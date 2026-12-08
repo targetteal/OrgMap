@@ -520,16 +520,28 @@ function ModelSettings({ context: c }: { context: FeatureContext }) {
                               <option value="GUIDE">
                                 Guia do círculo e autoenergização elegível
                               </option>
+                              <option value="FREE">
+                                Autoenergização livre — qualquer pessoa em
+                                qualquer papel
+                              </option>
                               <option value="LEGACY">
                                 Autoridades configuradas na estrutura
                               </option>
                             </select>
+                            {draft.assignment === "FREE" && (
+                              <p className="o2-hint">
+                                Sem restrições de guia, elegibilidade ou
+                                autoenergização por círculo. As opções mais
+                                restritivas de energização não se aplicam.
+                              </p>
+                            )}
                           </Field>
                           <Field
                             label="Escolha dos guias de subcírculos"
                             name="o2-guide-selection"
                           >
                             <select
+                              disabled={draft.assignment === "FREE"}
                               value={draft.guideSelection}
                               onChange={(event) =>
                                 update(

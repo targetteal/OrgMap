@@ -86,7 +86,7 @@ function validateEssentialDefinitions(value: unknown): EssentialDefinitionOverri
 }
 export const defaultRules = {
   membership: "OCCUPANCY" as "OCCUPANCY" | "LEGACY",
-  assignment: "GUIDE" as "GUIDE" | "LEGACY",
+  assignment: "GUIDE" as "GUIDE" | "LEGACY" | "FREE",
   guideSelection: "PARENT_GUIDE" as "PARENT_GUIDE" | "LEGACY",
   structureChanges: "GOVERNANCE" as "GOVERNANCE" | "LEGACY",
   essentialFunctions: [...functionCodes] as RoleFunction[],
@@ -138,7 +138,7 @@ export function resolveRules(value: unknown): {
     fail(422, "UNSUPPORTED_MODEL_RULE");
   for (const [key, options] of [
     ["membership", ["OCCUPANCY", "LEGACY"]],
-    ["assignment", ["GUIDE", "LEGACY"]],
+    ["assignment", ["GUIDE", "LEGACY", "FREE"]],
     ["guideSelection", ["PARENT_GUIDE", "LEGACY"]],
     ["structureChanges", ["GOVERNANCE", "LEGACY"]],
   ] as const)

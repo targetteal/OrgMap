@@ -233,9 +233,11 @@ export class GovernanceModel {
     if (this.ctx.member.member_type === "GUEST") return false;
     if (model.phase === "PREPARATION" && isOwner(this.ctx)) return true;
     if (action === "ASSIGN")
-      return model.rules.assignment === "LEGACY"
-        ? null
-        : this.hasFunction(circleId, "GUIDE");
+      return model.rules.assignment === "FREE"
+        ? true
+        : model.rules.assignment === "LEGACY"
+          ? null
+          : this.hasFunction(circleId, "GUIDE");
     if (action === "DECISION")
       return this.participates(circleId);
     if(action==='RECORD')return null; // operational content keeps its existing technical authority.
@@ -251,6 +253,7 @@ export class GovernanceModel {
     await this.member(input.memberId);
     if (this.ctx.member.member_type === "GUEST") return false;
     if (model.phase === "PREPARATION") return isOwner(this.ctx);
+    if (model.rules.assignment === "FREE") return true;
     const binding = await this.binding(role.id),
       fn = binding.functionCode;
     if (fn && model.rules.electedFunctions.includes(fn))
@@ -304,7 +307,12 @@ export class GovernanceModel {
     await this.member(input.memberId);
     const fn = (await this.binding(role.id)).functionCode;
     if (model.phase === "PREPARATION" && isOwner(this.ctx)) return true;
-    if (fn && model.rules.electedFunctions.includes(fn) && !input.election)
+    if (
+      model.rules.assignment !== "FREE" &&
+      fn &&
+      model.rules.electedFunctions.includes(fn) &&
+      !input.election
+    )
       fail(422, "ELECTION_REQUIRED");
     if (input.election) {
       if (!fn || !model.rules.electedFunctions.includes(fn))
@@ -362,14 +370,16 @@ export class GovernanceModel {
       return true;
     }
     const fn = (await this.binding(role.id)).functionCode;
-    if (
-      (fn === "GUIDE" && model.rules.guideSelection === "PARENT_GUIDE") ||
-      (fn && model.rules.electedFunctions.includes(fn))
+    if (model.rules.assignment !== "FREE" &&
+      ((fn === "GUIDE" && model.rules.guideSelection === "PARENT_GUIDE") ||
+        (fn && model.rules.electedFunctions.includes(fn)))
     )
       return false; // removal of others from these functions has not been authorized.
-    return model.rules.assignment === "LEGACY"
-      ? null
-      : this.hasFunction(role.parent_id, "GUIDE");
+    return model.rules.assignment === "FREE"
+      ? true
+      : model.rules.assignment === "LEGACY"
+        ? null
+        : this.hasFunction(role.parent_id, "GUIDE");
   }
   async audit(resourceId: string, action: string, snapshot: unknown) {
     const model = await this.model();

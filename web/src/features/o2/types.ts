@@ -15,7 +15,7 @@ export type EssentialDefinition={purpose:string;responsibilities:string[];artifa
 export type EssentialDefinitions=Record<RoleFunction,EssentialDefinition>;
 export type ModelRules = {
   membership: "OCCUPANCY" | "LEGACY";
-  assignment: "GUIDE" | "LEGACY";
+  assignment: "GUIDE" | "LEGACY" | "FREE";
   guideSelection: "PARENT_GUIDE" | "LEGACY";
   structureChanges: "GOVERNANCE" | "LEGACY";
   essentialFunctions: RoleFunction[];
