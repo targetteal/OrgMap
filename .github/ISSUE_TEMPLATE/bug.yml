@@ -1,0 +1,53 @@
+name: Bug
+description: Algo que deveria funcionar e não funciona
+title: "[Bug] "
+labels: ["bug", "triagem"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Descreva o problema em português, com o máximo de contexto: a tela, o que você fez e o que esperava que acontecesse.
+
+  - type: textarea
+    id: o-que-acontece
+    attributes:
+      label: O que acontece hoje
+      description: O comportamento atual, com suas palavras.
+      placeholder: Ao clicar em ..., a tela ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: como-reproduzir
+    attributes:
+      label: Como reproduzir
+      description: O caminho até o problema. Se não souber reproduzir sempre, descreva o que estava fazendo quando aconteceu.
+      placeholder: |
+        1. Abra ...
+        2. Clique em ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que você esperava
+    validations:
+      required: true
+
+  - type: input
+    id: onde
+    attributes:
+      label: Onde acontece
+      description: Tela, organização ou link, se aplicável.
+    validations:
+      required: false
+
+  - type: textarea
+    id: contexto
+    attributes:
+      label: Contexto adicional
+      description: Prints, frequência, pessoas afetadas, qualquer coisa que ajude a entender.
+    validations:
+      required: false

@@ -1,0 +1,52 @@
+name: Proposta
+description: Uma mudança, melhoria ou funcionalidade nova para o OrgMap
+title: "[Proposta] "
+labels: ["triagem"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use este formulário para propor uma mudança no OrgMap. Descreva a tensão antes da solução — o que incomoda hoje e o resultado que você gostaria de ver.
+
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Tipo
+      options:
+        - Funcionalidade nova
+        - Melhoria de algo que já existe
+        - Dívida técnica
+        - Pesquisa
+    validations:
+      required: true
+
+  - type: textarea
+    id: tensao
+    attributes:
+      label: Qual é a tensão
+      description: O que acontece hoje que incomoda, e para quem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: resultado
+    attributes:
+      label: O que queremos
+      description: O resultado esperado, não necessariamente a solução.
+    validations:
+      required: true
+
+  - type: textarea
+    id: criterio
+    attributes:
+      label: Como saberemos que resolveu
+      description: Um ou dois critérios observáveis.
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas consideradas
+    validations:
+      required: false
