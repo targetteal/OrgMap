@@ -21,12 +21,16 @@ const content = {
   ],
 };
 const valueSchemas: Record<string, unknown> = {
-  policies: closed({
-    key: string,
-    value: { anyOf: [string, bool, { type: "integer" }] },
-    allowOverride: bool,
-    parentId: nullableId,
-  }),
+  policies: closed(
+    {
+      key: string,
+      value: { anyOf: [string, bool, { type: "integer" }] },
+      allowOverride: bool,
+      reviewDurationHours: { type: "integer", minimum: 1, maximum: 8760 },
+      parentId: nullableId,
+    },
+    ["key", "value", "allowOverride", "parentId"],
+  ),
   fields: closed({
     key: string,
     label: string,

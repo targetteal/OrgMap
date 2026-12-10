@@ -38,7 +38,7 @@ const fields: Record<string, unknown> = {
   tensionRevision: {type:'object',additionalProperties:false,required:['version','descriptionRich'],properties:{version:{type:'integer',minimum:1},descriptionRich:obj}},
   newDocument: {type:'object',additionalProperties:false,required:['title','richContent'],properties:{title:str,richContent:obj}},
   documentRevision: {type:'object',additionalProperties:false,required:['documentId','version','richContent'],properties:{documentId:guid,version:{type:'integer',minimum:1},richContent:obj}},
-  reviewDurationHours: {type:'number',exclusiveMinimum:0,maximum:8760},
+  conduction: { type: "string", enum: ["ASYNC"] },
   branchId: guid,
   kind: { type: "string", enum: ["GOVERNANCE", "DOCUMENT", "ELECTION"] },
   payload: payloadSchema,
@@ -333,7 +333,7 @@ export function createGovernanceModule(
       (g, r, b) => g.amend((r.params as any).id, b),
       true,
     );
-    post("/proposals/:id/actions/submit", "submit", ["reviewDurationHours"], [], (g, r, b) =>
+    post("/proposals/:id/actions/submit", "submit", ["conduction"], [], (g, r, b) =>
       g.submit((r.params as any).id,b),
     );
     post(

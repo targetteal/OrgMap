@@ -1301,7 +1301,7 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
           {modal === 'conduct' && detail ? (
             <ConductionForm c={c} circleId={detail.proposal.circleId!} policy={detail.proposal.policy} allowOverride={detail.proposal.allowOverride} busy={busy} error={error} onCancel={cancelDialog} onSubmit={async delivery=>{
               try{
-                if(delivery.mode==='async') await command('/proposals/'+selectedId+'/actions/submit',{reviewDurationHours:delivery.reviewDurationHours},detail.proposal.version);
+                if(delivery.mode==='async') await command('/proposals/'+selectedId+'/actions/submit',{conduction:'ASYNC'},detail.proposal.version);
                 else await command('/meetings/'+delivery.meetingId+'/agenda',{title:detail.proposal.title,sourceId:detail.proposal.id},delivery.meetingVersion);
                 setModal(null);c.notify(d('saved'));
               }catch{}
@@ -1437,7 +1437,7 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
               disabled={busy}
               onSubmit={async (values) => {
                 try {
-                  const delivery=values._delivery as {mode:'draft'|'async'|'meeting';reviewDurationHours?:number;meetingId?:string;meetingVersion?:number}|undefined;
+                  const delivery=values._delivery as {mode:'draft'|'async'|'meeting';meetingId?:string;meetingVersion?:number}|undefined;
                   const attachments=values._attachments as {index:number;file:File}[]|undefined;
                   delete values._delivery;
                   delete values._attachments;
@@ -1488,7 +1488,7 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
                   }
                   if(result.id && endpoint==='/proposals' && delivery && delivery.mode!=='draft') {
                     try {
-                      if(delivery.mode==='async') await command('/proposals/'+result.id+'/actions/submit',{reviewDurationHours:delivery.reviewDurationHours},result.version);
+                      if(delivery.mode==='async') await command('/proposals/'+result.id+'/actions/submit',{conduction:'ASYNC'},result.version);
                       else await c.api(apiRoot+'/meetings/'+delivery.meetingId+'/agenda',{method:'POST',version:delivery.meetingVersion,body:{title:values.title,sourceId:result.id}});
                     } catch {
                       setModal(null);
@@ -1895,12 +1895,14 @@ function ProposalPayload({
   );
 }
 type AgendaMeeting={id:string;circleId:string;title:string;state:string;startAt:string;version:number;method:string};
-function ConductionForm({c,circleId,policy,allowOverride,busy,error,onCancel,onSubmit}:{c:FeatureContext;circleId:string;policy?:Policy;allowOverride?:boolean;busy:boolean;error:string;onCancel:(event:MouseEvent<HTMLButtonElement>)=>void;onSubmit:(delivery:{mode:'async';reviewDurationHours:number}|{mode:'meeting';meetingId:string;meetingVersion:number})=>Promise<void>}){
+function ConductionForm({c,circleId,policy,allowOverride,busy,error,onCancel,onSubmit}:{c:FeatureContext;circleId:string;policy?:Policy;allowOverride?:boolean;busy:boolean;error:string;onCancel:(event:MouseEvent<HTMLButtonElement>)=>void;onSubmit:(delivery:{mode:'async'}|{mode:'meeting';meetingId:string;meetingVersion:number})=>Promise<void>}){
   const {locale,formatInstant,formatNumber}=useGovernanceLocalization();
   const cm=proposalComposerTranslator(locale);
   const asyncOk=policy?.method==='CONSENT_WINDOW'||allowOverride!==false;
   const [mode,setMode]=useState<'async'|'meeting'>(asyncOk?'async':'meeting');
-  const [duration,setDuration]=useState(()=>Math.min(30,Math.max(1,Math.round((policy?.reviewDurationHours??168)/24)))*24);
+  const hours=policy?.reviewDurationHours??168;
+  const periodCount=formatNumber(hours%24===0?hours/24:hours);
+  const periodUnit=cm(hours%24===0?(hours===24?'day':'days'):(hours===1?'hour':'hours'));
   const [meetingId,setMeetingId]=useState('');
   const [targets,setTargets]=useState<AgendaMeeting[]>([]);
   const [loadError,setLoadError]=useState('');
@@ -1911,7 +1913,7 @@ function ConductionForm({c,circleId,policy,allowOverride,busy,error,onCancel,onS
     void Promise.all([c.api<{items:AgendaMeeting[]}>('/organizations/'+c.organizationId+'/meeting-agenda-items/targets',{signal:abort.signal}),c.api<{items:AgendaMeeting[]}>('/organizations/'+c.organizationId+'/meetings?circleId='+encodeURIComponent(circleId),{signal:abort.signal})]).then(([response,meetings])=>{if(!abort.signal.aborted)setTargets(response.data.items.filter(target=>target.circleId===circleId).map(target=>({...target,startAt:meetings.data.items.find(item=>item.id===target.id)?.startAt??''})));}).catch(e=>{if(!abort.signal.aborted)setLoadError(governanceError(e,locale));});
     return()=>abort.abort();
   },[c,circleId,locale]);
-  return <form className="gov-form" onSubmit={async event=>{event.preventDefault();if(mode==='async')await onSubmit({mode:'async',reviewDurationHours:duration});else if(meeting)await onSubmit({mode:'meeting',meetingId:meeting.id,meetingVersion:meeting.version});}}>
+  return <form className="gov-form" onSubmit={async event=>{event.preventDefault();if(mode==='async')await onSubmit({mode:'async'});else if(meeting)await onSubmit({mode:'meeting',meetingId:meeting.id,meetingVersion:meeting.version});}}>
     <div className="proposal-async-choice">
       <Clock size={21} aria-hidden="true"/>
       <div><strong>{cm('asyncTitle')}</strong><p>{cm('asyncHelp')}</p></div>
@@ -1919,8 +1921,8 @@ function ConductionForm({c,circleId,policy,allowOverride,busy,error,onCancel,onS
     </div>
     {!asyncOk&&<p className="muted">{cm('mandatoryProcess')}</p>}
     {mode==='async'?<div className="proposal-conduction-details">
-      <Field label={cm('objectionPeriod')}><select value={duration} onChange={event=>setDuration(Number(event.target.value))}>{[...new Set([1,3,5,7,10,14,21,30,duration/24])].sort((a,b)=>a-b).map(days=><option key={days} value={days*24}>{formatNumber(days)} {cm(days===1?'day':'days')}</option>)}</select></Field>
-      <p className="proposal-conduction-note"><MessageSquare size={18} aria-hidden="true"/><span>{cm('asyncNote',{count:formatNumber(duration/24),unit:cm(duration===24?'day':'days')})}</span></p>
+      <p><strong>{cm('objectionPeriod')}:</strong> {periodCount} {periodUnit}</p>
+      <p className="proposal-conduction-note"><MessageSquare size={18} aria-hidden="true"/><span>{cm('asyncNote',{count:periodCount,unit:periodUnit})}</span></p>
     </div>:<div className="proposal-conduction-details">
       <Field label={cm('meetingLabel')}><select value={meetingId} onChange={event=>setMeetingId(event.target.value)}><option value="">{cm('noMeeting')}</option>{targets.map(target=><option key={target.id} value={target.id}>{target.title}{target.startAt?' · '+formatInstant(target.startAt):''}</option>)}</select></Field>
       <p className="proposal-conduction-note"><CalendarDays size={18} aria-hidden="true"/><span>{cm('meetingNote')}</span></p>
@@ -2426,7 +2428,7 @@ function CreateForm({
   useEffect(()=>{
     if(!isComposer||!composerReady||!circle)return;
     const abort=new AbortController();setAsyncAvailable(null);setTargets([]);setMeetingId('');setComposerLoadError('');
-    void c.api<{configuration:Policy;allowOverride?:boolean}>('/organizations/'+c.organizationId+'/governance/policies/'+circle+'/effective',{signal:abort.signal}).then(response=>{if(!abort.signal.aborted){setAsyncAvailable(response.data.configuration.method==='CONSENT_WINDOW'||response.data.allowOverride!==false);setDuration(Math.min(30,Math.max(1,Math.round((response.data.configuration.reviewDurationHours??168)/24)))*24);}}).catch(e=>{if(!abort.signal.aborted)setComposerLoadError(cm('loadProcessFailed',{reason:governanceError(e,locale)}));});
+    void c.api<{configuration:Policy;allowOverride?:boolean}>('/organizations/'+c.organizationId+'/governance/policies/'+circle+'/effective',{signal:abort.signal}).then(response=>{if(!abort.signal.aborted){setAsyncAvailable(response.data.configuration.method==='CONSENT_WINDOW'||response.data.allowOverride!==false);setDuration(response.data.configuration.reviewDurationHours??168);}}).catch(e=>{if(!abort.signal.aborted)setComposerLoadError(cm('loadProcessFailed',{reason:governanceError(e,locale)}));});
     if(c.bootstrap.modules.meetings!==false) void Promise.all([c.api<{items:AgendaMeeting[]}>('/organizations/'+c.organizationId+'/meeting-agenda-items/targets',{signal:abort.signal}),c.api<{items:AgendaMeeting[]}>('/organizations/'+c.organizationId+'/meetings?circleId='+encodeURIComponent(circle),{signal:abort.signal})]).then(([response,meetings])=>{if(!abort.signal.aborted)setTargets(response.data.items.filter(target=>target.circleId===circle).map(target=>({...target,startAt:meetings.data.items.find(item=>item.id===target.id)?.startAt??''})));}).catch(e=>{if(!abort.signal.aborted)setComposerLoadError(cm('loadMeetingsFailed',{reason:governanceError(e,locale)}));});
     return()=>abort.abort();
   },[isComposer,composerReady,eligibilityScope,circle,locale]);
@@ -2570,9 +2572,8 @@ function CreateForm({
         if(sourceId==='new') {if(!newTensionTitle.trim()||!newTensionRich||!toPlainText(newTensionRich).trim()){setLocalError(new LocalGovernanceFormError(cm('sourceDetailsRequired')));setComposerStep(0);return;}values.newTension={title:newTensionTitle,descriptionRich:newTensionRich};}
         const target=targets.find(item=>item.id===meetingId);
         if(submitDelivery==='async' && asyncAvailable!==true){setLocalError(new LocalGovernanceFormError(cm(asyncAvailable===false?'mandatoryProcessError':'waitProcess')));return;}
-        if(submitDelivery==='async' && (!Number.isFinite(duration)||duration<=0||duration>8760)){setLocalError(new LocalGovernanceFormError(cm('durationInvalid')));return;}
         if(submitDelivery==='meeting'&&!target){setLocalError(new LocalGovernanceFormError(cm('meetingUnavailable')));return;}
-        values._delivery=submitDelivery==='meeting'?{mode:submitDelivery,meetingId:target!.id,meetingVersion:target!.version}:submitDelivery==='async'?{mode:submitDelivery,reviewDurationHours:duration}:{mode:'draft'};
+        values._delivery=submitDelivery==='meeting'?{mode:submitDelivery,meetingId:target!.id,meetingVersion:target!.version}:submitDelivery==='async'?{mode:submitDelivery}:{mode:'draft'};
       }
     }
     onSubmit(values);
@@ -3216,8 +3217,8 @@ function CreateForm({
         {asyncAvailable===null&&<p role="status" className="muted">{cm('checkingProcess')}</p>}
         {asyncAvailable===false&&<p className="muted">{cm('mandatoryProcess')}</p>}
         {delivery==='async'?<div className="proposal-conduction-details">
-          <Field label={cm('objectionPeriod')}><select value={duration} onChange={event=>setDuration(Number(event.target.value))}>{[...new Set([1,3,5,7,10,14,21,30,duration/24])].sort((a,b)=>a-b).map(days=><option key={days} value={days*24}>{formatNumber(days)} {cm(days===1?'day':'days')}</option>)}</select></Field>
-          <p className="proposal-conduction-note"><MessageSquare size={18} aria-hidden="true"/><span>{cm('asyncNote',{count:formatNumber(duration/24),unit:cm(duration===24?'day':'days')})}</span></p>
+          <p><strong>{cm('objectionPeriod')}:</strong> {formatNumber(duration%24===0?duration/24:duration)} {cm(duration%24===0?(duration===24?'day':'days'):(duration===1?'hour':'hours'))}</p>
+          <p className="proposal-conduction-note"><MessageSquare size={18} aria-hidden="true"/><span>{cm('asyncNote',{count:formatNumber(duration%24===0?duration/24:duration),unit:cm(duration%24===0?(duration===24?'day':'days'):(duration===1?'hour':'hours'))})}</span></p>
         </div>:<div className="proposal-conduction-details">
           <Field label={cm('meetingLabel')}><select value={meetingId} onChange={event=>{setMeetingId(event.target.value);setDelivery(event.target.value?'meeting':'draft');}}><option value="">{cm('noMeeting')}</option>{targets.map(target=><option key={target.id} value={target.id}>{target.title}{target.startAt?' · '+formatInstant(target.startAt):''}</option>)}</select></Field>
           <p className="proposal-conduction-note"><CalendarDays size={18} aria-hidden="true"/><span>{cm(meetingId?'meetingNote':'draftNote')}</span></p>

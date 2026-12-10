@@ -140,7 +140,7 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     organizationalPolicy: async ctx => {
       const source = await readOrganizationalPolicy(ctx, 'governance.method');
       if (!source) return null;
-      const input: OrganizationalGovernancePolicy = { key: 'governance.method', value: source.value as OrganizationalGovernancePolicy['value'], allowOverride: source.allowOverride };
+      const input: OrganizationalGovernancePolicy = { key: 'governance.method', value: source.value as OrganizationalGovernancePolicy['value'], reviewDurationHours: source.reviewDurationHours, allowOverride: source.allowOverride };
       organizationalGovernancePolicy(input);
       return input;
     },

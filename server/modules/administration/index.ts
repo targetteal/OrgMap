@@ -177,6 +177,9 @@ export async function readOrganizationalPolicy(ctx: Ctx, key: string) {
         id: row.id as string,
         value: row.value.value as unknown,
         allowOverride: row.value.allowOverride === true,
+        reviewDurationHours: row.value.reviewDurationHours as
+          | number
+          | undefined,
         revision: row.version as number,
       }
     : null;
@@ -205,6 +208,7 @@ export interface AdministrationOptions {
       key: "governance.method";
       value: string;
       allowOverride: boolean;
+      reviewDurationHours?: number;
       revision: number;
     },
   ) => Promise<unknown>;
@@ -713,6 +717,7 @@ export function createAdministration(
             key: "governance.method",
             value: value.value,
             allowOverride: value.allowOverride,
+            reviewDurationHours: value.reviewDurationHours,
             revision: (existing?.version ?? 0) + 1,
           });
         const row = (

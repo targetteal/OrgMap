@@ -27,12 +27,26 @@ import {
 export type OrganizationalGovernancePolicy = {
   key: "governance.method";
   value: Policy["method"];
+  reviewDurationHours?: number;
   allowOverride: boolean;
 };
 export function organizationalGovernancePolicy(input: OrganizationalGovernancePolicy): Policy {
-  if (input.key !== "governance.method" || typeof input.allowOverride !== "boolean")
+  if (
+    input.key !== "governance.method" ||
+    typeof input.allowOverride !== "boolean" ||
+    (input.reviewDurationHours !== undefined &&
+      (!Number.isInteger(input.reviewDurationHours) ||
+        input.reviewDurationHours < 1 ||
+        input.reviewDurationHours > 8760))
+  )
     fail(422, "INVALID_GOVERNANCE_POLICY");
-  return policy({ ...defaultPolicy, method: input.value });
+  return policy({
+    ...defaultPolicy,
+    method: input.value,
+    ...(input.reviewDurationHours !== undefined
+      ? { reviewDurationHours: input.reviewDurationHours }
+      : {}),
+  });
 }
 function samePolicy(a: Policy, b: Policy) {
   return Object.keys(defaultPolicy).filter(key => key !== 'decisionProcess').every(key =>
@@ -42,7 +56,12 @@ function samePolicy(a: Policy, b: Policy) {
 /** Admin calls before saving its root policy, inside the same ctx.c transaction. */
 export async function validateOrgPolicy(
   ctx: Ctx,
-  input: { key: string; value: unknown; allowOverride: boolean },
+  input: {
+    key: string;
+    value: unknown;
+    allowOverride: boolean;
+    reviewDurationHours?: number;
+  },
 ): Promise<void> {
   if (input.key !== "governance.method") return;
   if (ctx.mode !== "write" && ctx.mode !== "authorization_write")
@@ -429,7 +448,7 @@ export class Governance {
         fail(409, "GOVERNANCE_POLICY_RECONCILIATION_REQUIRED");
       return { configuration: policy({...config,decisionProcess}), policySource: "LOCAL", packageSource:packaged??null, allowOverride: organizational?.allowOverride ?? true, localVersion:local.version as number, leadLinkAccessAvailable:!!this.ports.isLeadLink };
     }
-    return { configuration: policy({...packageDefault,...(orgDefault?{method:orgDefault.method}:{}),decisionProcess}), policySource: organizational ? "ORGANIZATION" : packaged ? "PACKAGE" : "DOMAIN", packageSource:packaged??null, allowOverride: organizational?.allowOverride ?? true, leadLinkAccessAvailable:!!this.ports.isLeadLink };
+    return { configuration: policy({...packageDefault,...(orgDefault?{method:orgDefault.method,reviewDurationHours:orgDefault.reviewDurationHours}:{}),decisionProcess}), policySource: organizational ? "ORGANIZATION" : packaged ? "PACKAGE" : "DOMAIN", packageSource:packaged??null, allowOverride: organizational?.allowOverride ?? true, leadLinkAccessAvailable:!!this.ports.isLeadLink };
   }
   async authorizePolicy(input: any) {
     this.owner();
@@ -766,7 +785,7 @@ export class Governance {
     await this.history(pid, "ProposalRevised", row);
     return camel(row);
   }
-  async submit(pid: string, input: {reviewDurationHours?:number} = {}) {
+  async submit(pid: string, input: {conduction?:"ASYNC"} = {}) {
     this.writable();
     const p = await this.row("gov_proposals", pid);
     version(this.request, p.version);
@@ -783,11 +802,12 @@ export class Governance {
       fail(422, "ELECTION_CANDIDATE_REQUIRED");
     const resolution = await this.policyResolution(p.circle_id);
     const baseConfig = resolution.configuration;
-    if (input.reviewDurationHours !== undefined && (!Number.isFinite(input.reviewDurationHours) || input.reviewDurationHours <= 0 || input.reviewDurationHours > 8760)) fail(422,'INVALID_REQUEST');
-    if (input.reviewDurationHours !== undefined && baseConfig.method !== 'CONSENT_WINDOW' && !resolution.allowOverride) fail(409,'GOVERNANCE_OVERRIDE_DENIED');
-    // An explicit response period selects asynchronous conduction for this round only.
+    if (input.conduction !== undefined && input.conduction !== 'ASYNC') fail(400,'INVALID_REQUEST');
+    if (input.conduction === 'ASYNC' && baseConfig.method !== 'CONSENT_WINDOW' && !resolution.allowOverride) fail(409,'GOVERNANCE_OVERRIDE_DENIED');
+    // An explicit asynchronous conduction selects CONSENT_WINDOW for this round only;
+    // its review period comes from the circle's effective policy, never from the proposer.
     // The circle policy and immutable snapshots of earlier rounds remain unchanged.
-    const config = input.reviewDurationHours === undefined ? baseConfig : {...baseConfig,method:'CONSENT_WINDOW' as const,reviewDurationHours:input.reviewDurationHours};
+    const config = input.conduction === 'ASYNC' ? {...baseConfig,method:'CONSENT_WINDOW' as const} : baseConfig;
     const organicAsync = config.decisionProcess === 'HOLACRACY_O2' && config.method === 'CONSENT_WINDOW' && ['GOVERNANCE','DOCUMENT'].includes(p.kind);
     if (organicAsync) await this.assertConsentScope(p,payload);
     if (organicAsync && (!this.ports.scheduleConsent || !this.ports.consentDistributionReady || !this.ports.notifyProposal))

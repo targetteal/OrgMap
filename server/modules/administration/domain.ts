@@ -199,7 +199,7 @@ export const defaults = (
 });
 export function validate(kind: Kind, input: unknown) {
   const keys: Record<Kind, string[]> = {
-    policy: ["key", "value", "allowOverride", "parentId"],
+    policy: ["key", "value", "allowOverride", "reviewDurationHours", "parentId"],
     field: [
       "key",
       "label",
@@ -248,6 +248,14 @@ export function validate(kind: Kind, input: unknown) {
       !("value" in x)
     )
       fail(422, "INVALID_POLICY");
+    if (
+      x.reviewDurationHours !== undefined &&
+      (x.key !== "governance.method" ||
+        !Number.isInteger(x.reviewDurationHours) ||
+        x.reviewDurationHours < 1 ||
+        x.reviewDurationHours > 8760)
+    )
+      fail(422, "INVALID_POLICY_VALUE");
     const valid =
       x.key === "governance.method"
         ? ["MANUAL_FACILITATED", "CONSENT_ROUND", "CONSENT_WINDOW"].includes(

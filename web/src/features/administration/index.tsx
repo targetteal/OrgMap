@@ -57,6 +57,7 @@ const historyLabels: Record<string, string> = {
   key: "Política ou campo",
   value: "Valor",
   allowOverride: "Permitir ajustes locais",
+  reviewDurationHours: "Período de objeção (horas)",
   parentId: "Origem",
   name: "Nome",
   title: "Título",
@@ -212,6 +213,7 @@ const blank: Record<string, any> = {
   policies: {
     key: "governance.method",
     value: "MANUAL_FACILITATED",
+    reviewDurationHours: 168,
     parentId: null,
     allowOverride: false,
   },
@@ -1441,16 +1443,20 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 <select
                   disabled={!!selected}
                   value={draft.key}
-                  onChange={(e) =>
-                    setDraft({
+                  onChange={(e) => {
+                    const next = {
                       ...draft,
                       key: e.target.value,
                       value:
                         e.target.value === "governance.method"
                           ? "MANUAL_FACILITATED"
                           : false,
-                    })
-                  }
+                    };
+                    if (e.target.value === "governance.method")
+                      next.reviewDurationHours = next.reviewDurationHours ?? 168;
+                    else delete next.reviewDurationHours;
+                    setDraft(next);
+                  }}
                 >
                   {Object.entries(policyLabels)
                     .filter(
@@ -1475,18 +1481,38 @@ function Administration({ context: c }: { context: FeatureContext }) {
               ) : (
                 <>
                   {draft.key === "governance.method" ? (
-                    <Field label="Método" name="value">
-                      <select
-                        value={draft.value}
-                        onChange={(e) => value("value", e.target.value)}
+                    <>
+                      <Field label="Método" name="value">
+                        <select
+                          value={draft.value}
+                          onChange={(e) => value("value", e.target.value)}
+                        >
+                          {Object.entries(methodLabels).map(([key, label]) => (
+                            <option key={key} value={key}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field
+                        label="Período de objeção (horas)"
+                        name="reviewDurationHours"
                       >
-                        {Object.entries(methodLabels).map(([key, label]) => (
-                          <option key={key} value={key}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
+                        <input
+                          type="number"
+                          min={1}
+                          max={8760}
+                          required
+                          value={draft.reviewDurationHours ?? 168}
+                          onChange={(e) =>
+                            value(
+                              "reviewDurationHours",
+                              Number(e.target.value),
+                            )
+                          }
+                        />
+                      </Field>
+                    </>
                   ) : (
                     check("Habilitar gestão coletiva", "value")
                   )}

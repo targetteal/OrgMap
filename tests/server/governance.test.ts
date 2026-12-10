@@ -225,6 +225,11 @@ test("organizational governance policy resolves future rounds, preserves snapsho
   const orgRound=await round();
   assert.equal(orgRound.detail.rounds[0].policy.method,"CONSENT_WINDOW");
   assert.ok(orgRound.detail.rounds[0].deadline);
+  await saveRoot({key:"governance.method",value:"CONSENT_WINDOW",reviewDurationHours:72,allowOverride:true});
+  assert.equal((await effective()).configuration.reviewDurationHours,72);
+  assert.equal((await round()).detail.rounds[0].policy.reviewDurationHours,72);
+  await assert.rejects(saveRoot({key:"governance.method",value:"CONSENT_WINDOW",reviewDurationHours:0,allowOverride:true}),/INVALID_GOVERNANCE_POLICY/);
+  await saveRoot({key:"governance.method",value:"CONSENT_WINDOW",allowOverride:true});
   assert.equal(data(await call("GET",path+"/proposals/"+domainRound.id,undefined,a)).rounds[0].policy.method,"MANUAL_FACILITATED");
   const local={...defaultPolicy,method:"CONSENT_ROUND" as const,workflowSteps:["PRESENT","DECIDE"]};
   const localKey=randomUUID();
@@ -260,7 +265,7 @@ test("organizational governance policy resolves future rounds, preserves snapsho
     assert.equal((await ctx.c.query("SELECT count(*)::int AS n FROM gov_policies WHERE organization_id=$1",[org])).rows[0].n,1);
   });
 });
-test("an explicit response period opens only that proposal asynchronously and preserves organization locks", async()=>{
+test("an explicit asynchronous conduction opens only that proposal, uses the organization review period and preserves locks", async()=>{
   const owner=await user();const A=data(await call('POST','/organizations',{name:'Per-proposal conduction'},owner));
   const org=A.organization.id,path='/organizations/'+org,circleId=data(await call('GET',path+'/bootstrap',undefined,owner)).rootCircleId;
   const effective=()=>call('GET',path+'/governance/policies/'+circleId+'/effective',undefined,owner).then(data);
@@ -268,12 +273,19 @@ test("an explicit response period opens only that proposal asynchronously and pr
   const doc=data(await call('POST',path+'/documents',{title:'Agreement',ownerId:circleId,workflow:'GOVERNANCE',visibility:'ORGANIZATION',content:'Text'},owner));
   const draft=()=>call('POST',path+'/proposals',{title:'Async choice',circleId,kind:'DOCUMENT',payload:{documentId:doc.id,documentVersion:1}},owner).then(data);
   const proposal=await draft(),url=path+'/proposals/'+proposal.id+'/actions/submit';
-  assert.equal((await call('POST',url,{reviewDurationHours:0},owner,1)).statusCode,400);
-  const submitted=data(await call('POST',url,{reviewDurationHours:168},owner,1));
+  assert.equal((await call('POST',url,{reviewDurationHours:24},owner,1)).statusCode,400);
+  assert.equal((await call('POST',url,{conduction:'MEETING'},owner,1)).statusCode,400);
+  const submitted=data(await call('POST',url,{conduction:'ASYNC'},owner,1));
   assert.equal(submitted.round.policy.method,'CONSENT_WINDOW');assert.equal(submitted.round.policy.reviewDurationHours,168);assert.ok(submitted.round.deadline);
   assert.equal((await effective()).configuration.method,'MANUAL_FACILITATED');
-  await withOrg(org,owner,async ctx=>{await ctx.c.query("INSERT INTO administration_records(organization_id,id,kind,value) VALUES($1,$2,'policy',$3)",[org,randomUUID(),{key:'governance.method',value:'MANUAL_FACILITATED',allowOverride:false}]);});
-  const locked=await draft(),denied=await call('POST',path+'/proposals/'+locked.id+'/actions/submit',{reviewDurationHours:24},owner,1);
+  // The objection period is an organizational setting, not a per-proposal choice.
+  const policyId=randomUUID();
+  await withOrg(org,owner,async ctx=>{await ctx.c.query("INSERT INTO administration_records(organization_id,id,kind,value) VALUES($1,$2,'policy',$3)",[org,policyId,{key:'governance.method',value:'MANUAL_FACILITATED',allowOverride:true,reviewDurationHours:48}]);});
+  assert.equal((await effective()).configuration.reviewDurationHours,48);
+  const governed=await draft(),governedSubmit=data(await call('POST',path+'/proposals/'+governed.id+'/actions/submit',{conduction:'ASYNC'},owner,1));
+  assert.equal(governedSubmit.round.policy.reviewDurationHours,48);
+  await withOrg(org,owner,async ctx=>{await ctx.c.query("UPDATE administration_records SET value=$3 WHERE organization_id=$1 AND id=$2",[org,policyId,{key:'governance.method',value:'MANUAL_FACILITATED',allowOverride:false,reviewDurationHours:48}]);});
+  const locked=await draft(),denied=await call('POST',path+'/proposals/'+locked.id+'/actions/submit',{conduction:'ASYNC'},owner,1);
   assert.equal(denied.statusCode,409);assert.equal(denied.json().error.code,'GOVERNANCE_OVERRIDE_DENIED');
   const detail=data(await call('GET',path+'/proposals/'+locked.id,undefined,owner));assert.equal(detail.proposal.state,'DRAFT');assert.equal(detail.rounds.length,0);
 });
@@ -309,8 +321,8 @@ test("escalation interrupts an asynchronous round without voting or deciding", a
   const sourceDetail=data(await call('GET',path+'/proposals/'+proposal.id,undefined,owner));
   assert.equal(sourceDetail.originTension.title,'Tensão de origem');assert.equal(sourceDetail.originTension.description,'Contexto da tensão');
   const url = path + "/proposals/" + proposal.id;
-  const submitted = data(await call("POST", url + "/actions/submit", {reviewDurationHours:48}, owner, 1));
-  assert.equal(submitted.round.policy.reviewDurationHours,48);
+  const submitted = data(await call("POST", url + "/actions/submit", {conduction:"ASYNC"}, owner, 1));
+  assert.equal(submitted.round.policy.reviewDurationHours,168);
   assert.ok(submitted.round.deadline);
   data(await call("POST", url + "/votes", {choice:"CONSENT"}, voter, 2));
   assert.notEqual((await call("POST", url + "/actions/escalate", {reason:"Discuss"}, outsider, 2)).statusCode, 200);

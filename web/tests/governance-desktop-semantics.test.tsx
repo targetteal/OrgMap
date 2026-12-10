@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {JSDOM} from 'jsdom';
+import {fileURLToPath} from 'node:url';
 import {createServer} from 'vite';
 import React,{act} from 'react';
 const dom=new JSDOM('<!doctype html><main></main>',{url:'http://qa.localhost'});
@@ -9,7 +10,7 @@ Object.defineProperty(globalThis,'IS_REACT_ACT_ENVIRONMENT',{value:true,configur
 dom.window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
 dom.window.HTMLDialogElement.prototype.close=function(){this.open=false;};
 const {createRoot}=await import('react-dom/client');
-const vite=await createServer({root:new URL('../',import.meta.url).pathname,configFile:false,logLevel:'error',server:{middlewareMode:true,watch:null,hmr:false,ws:false},appType:'custom'});
+const vite=await createServer({root:fileURLToPath(new URL('../',import.meta.url)),configFile:false,logLevel:'error',server:{middlewareMode:true,watch:null,hmr:false,ws:false},appType:'custom'});
 const {Modal,feature}=await vite.ssrLoadModule('/src/features/governance/index.tsx');
 const {LocalizationProvider}=await vite.ssrLoadModule('/src/localization/index.tsx');
 const Component=feature.Component,container=document.querySelector('main')!;
@@ -266,11 +267,11 @@ for(const intent of ['async','draft'])test('composer offers explicit async condu
   await act(async()=>button('Continuar').click());
   const toggle=form.querySelector<HTMLButtonElement>('[role=switch]')!;assert.equal(toggle.disabled,false);assert.equal(toggle.getAttribute('aria-checked'),'false');
   await act(async()=>toggle.click());assert.equal(toggle.getAttribute('aria-checked'),'true');assert.match(form.textContent!,/escalar|escalação/);
-  const period=[...form.querySelectorAll('select')].find(select=>[...select.options].some(option=>option.textContent==='7 dias'))!;assert.equal(period.value,'168');
+  assert.match(form.textContent!,/Período de objeção:\s*7 dias/,'the objection period comes from the effective policy, not the proposer');
   if(intent==='draft')await act(async()=>form.dispatchEvent(new dom.window.SubmitEvent('submit',{bubbles:true,cancelable:true,submitter:button('Salvar rascunho')})));
   else await act(async()=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
   assert.equal(posts.length,intent==='draft'?1:2);assert.equal(posts[0].options.body._delivery,undefined);
-  if(intent==='async'){assert.match(posts[1].path,/actions\/submit$/);assert.deepEqual(posts[1].options.body,{reviewDurationHours:168});assert.equal(posts[1].options.version,1);}
+  if(intent==='async'){assert.match(posts[1].path,/actions\/submit$/);assert.deepEqual(posts[1].options.body,{conduction:'ASYNC'});assert.equal(posts[1].options.version,1);}
  }finally{await act(async()=>root.unmount());}
 });
 
