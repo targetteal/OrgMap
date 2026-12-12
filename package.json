@@ -53,6 +53,7 @@
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
+    "@fastify/static": "11.0.0",
     "@fastify/websocket": "11.3.4",
     "@js-temporal/polyfill": "0.5.1",
     "@modelcontextprotocol/sdk": "1.32.1",

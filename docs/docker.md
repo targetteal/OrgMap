@@ -1,5 +1,7 @@
 # Rodar o OrgMap com Docker
 
+Para o ensaio no Coolify, veja o [Compose e a preparação do banco](coolify.md).
+
 Você precisa de Docker com Compose v2 e de um terminal. Para hospedar com HTTPS público, use um servidor Linux com domínio apontado para ele. Para trabalhar no código com recarga, siga o [guia de contribuição](../CONTRIBUTING.md).
 
 ## Testar em localhost

@@ -6,6 +6,7 @@ import { OrganizationLedger } from "../ops/organization-ledger.js";
 import { acquireOrganizationHostLease, assertHostDatabaseBinding } from "../ops/organization-host-lease.js";
 import { enterManagedWriter } from "./managed-writer.js";
 import { configureOrganizationDeletionHttp } from "../ops/organization-deletion-http-configuration.js";
+import { registerWeb } from "./web-static.js";
 const directory=process.env.ORGMAP_LIFECYCLE_LEDGER_DIRECTORY;
 let ownerLease:Awaited<ReturnType<typeof acquireOrganizationHostLease>>|undefined;
 let registration:{release():Promise<void>}|null|undefined;
@@ -17,6 +18,7 @@ try {
   else registration=await enterManagedWriter();
   deletionHttp=await configureOrganizationDeletionHttp(pool);
   app=await buildApp([createOrgMapIntegration(await loadIntegrationOptions())],{migrationMaxPrefix:999,organizationDeletion:deletionHttp?.options});
+  if (process.env.ORGMAP_WEB_DIRECTORY) await registerWeb(app, process.env.ORGMAP_WEB_DIRECTORY);
   await app.listen({host:process.env.ORGMAP_HTTP_HOST??"127.0.0.1",port:Number(process.env.PORT??3001)});
 } catch(error) {await app?.close();await deletionHttp?.close();await pool.end();await registration?.release();await ownerLease?.release();throw error;}
 let closing:Promise<void>|undefined;
