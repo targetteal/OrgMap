@@ -19,6 +19,27 @@ services:
       timeout: 3s
       retries: 30
 
+  prepare:
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      target: coolify
+      args:
+        NODE_IMAGE: node:24-bookworm-slim
+    entrypoint: ["node", "--import", "tsx", "ops/docker/operator.ts", "prepare"]
+    restart: "no"
+    environment:
+      ORGMAP_PUBLIC_URL: ${ORGMAP_PUBLIC_URL:?}
+      ORGMAP_MAIL_FROM: ${ORGMAP_MAIL_FROM:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      ORGMAP_DB_PASSWORD: ${ORGMAP_DB_PASSWORD:?}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - postgres-socket:/var/run/postgresql
+      - data:/var/lib/orgmap
+
   app:
     build:
       context: .
@@ -39,6 +60,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      prepare:
+        condition: service_completed_successfully
     volumes:
       - postgres-socket:/var/run/postgresql
       - data:/var/lib/orgmap
