@@ -1,6 +1,6 @@
+import { PersonAvatar } from "./PersonAvatar";
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Bookmark,Building2,Check,ChevronRight,LogOut,MailPlus,Plus,Search,Settings2,SlidersHorizontal,UserRound,X} from 'lucide-react';
-import {initials} from './model';
 import {useLocalization} from './localization';
 import {accountMenuTranslator} from './account-menu-messages';
 import './account-menu.css';
@@ -19,7 +19,7 @@ export function AccountMenu({name,organizations,organizationId,organizationName,
  const visibleOrganizations=organizations.filter(item=>searchKey(item.name).includes(searchKey(query)));
  return <div ref={root} tabIndex={-1} className="popover identity-menu mare-account-menu" role="dialog" aria-label={a('menu')} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();if(view!=='main')setView('main');else onClose();}}}>
   {view==='main'?<>
-   <header className="account-menu-person"><span className="account-menu-avatar">{initials(name)}</span><div><strong>{name}</strong><button type="button" onClick={()=>go('/account/general')}>{a('manageAccount')}<ArrowRight size={12}/></button></div><button type="button" className="account-menu-close" aria-label={a('closeMenu')} onClick={onClose}><X size={16}/></button></header>
+   <header className="account-menu-person"><PersonAvatar className="account-menu-avatar" name={name} own/><div><strong>{name}</strong><button type="button" onClick={()=>go('/account/general')}>{a('manageAccount')}<ArrowRight size={12}/></button></div><button type="button" className="account-menu-close" aria-label={a('closeMenu')} onClick={onClose}><X size={16}/></button></header>
    <button type="button" ref={organizationButton} className="account-menu-organization" onClick={()=>openView('organizations')}><Building2 size={18}/><span><small>{a('currentOrganization')}</small><strong>{organizationName}</strong></span><ChevronRight size={16}/></button>
    <div className="account-menu-actions">
     {links.some(link=>link.path==='/platform/favorites')&&<button type="button" onClick={()=>go('/platform/favorites')}><Bookmark size={17}/><span>{a('favorites')}</span></button>}

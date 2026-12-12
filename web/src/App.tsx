@@ -1,3 +1,4 @@
+import { AvatarProvider, PersonAvatar, PHOTO_CHANGED } from "./PersonAvatar";
 import { AccountMenu } from "./AccountMenu";
 import { NotificationDropdown } from "./NotificationDropdown";
 import {useMobileNavigation} from "./use-mobile-navigation";
@@ -103,7 +104,7 @@ import { EnrollmentPage } from "./features/interoperability/enrollment";
 import { AccountPage, AccountNavigation, RecoveryPage } from "./account";
 import { features } from "./features/registry";
 import type { FeatureContext } from "./feature-contract";
-import { packedNodes, initials, entityPath, structureReturnPath, platformEntityReturnPath, safeDestination } from "./model";
+import { packedNodes, entityPath, structureReturnPath, platformEntityReturnPath, safeDestination } from "./model";
 const modules = moduleLinks;
 const unavailable: Record<string, string> = {
   "/goals": "Objetivos",
@@ -161,6 +162,7 @@ function useRoute(canNavigate: () => boolean = () => true, clean: (value:string)
 
 function Auth({
   register,
+  registrationEmail,
   onSession,
   navigate,
   brandingRef,
@@ -170,6 +172,7 @@ function Auth({
   onRetrySession,
 }: {
   register: boolean;
+  registrationEmail?: string;
   onSession: (s: Session) => void;
   navigate: (s: string) => void;
   brandingRef?: string | null;
@@ -248,6 +251,7 @@ function Auth({
           <AuthTextField label={a('name')} name="displayName" maxLength={200} autoComplete="name" />
         )}
         <AuthTextField label={a('email')} name="email" type="email" autoComplete="email" inputMode="email"
+          key={register ? "registration-email" : "login-email"} defaultValue={register ? registrationEmail : undefined}
           invalid={credentialsFailed} describedBy={credentialsFailed ? errorId : undefined} />
         <div className="auth-password-group">
           <AuthPasswordField
@@ -330,6 +334,13 @@ export function App() {
     };
   }, []);
   const admissionCapability = useRef<{organizationId:string;token:string}|null>(null);
+  const [registrationEmail, setRegistrationEmail] = useState<string>();
+  const [photoRevision, setPhotoRevision] = useState(0);
+  useEffect(() => {
+    const changed = () => setPhotoRevision(value => value + 1);
+    window.addEventListener(PHOTO_CHANGED, changed);
+    return () => window.removeEventListener(PHOTO_CHANGED, changed);
+  }, []);
   const invitationCapability = useRef<string|undefined>(undefined);
   const cleanAdmissionRoute = useCallback((value:string) => {
     const invitation=invitationRoute(value);
@@ -345,6 +356,7 @@ export function App() {
     return next.path;
   },[]);
   const [route, navigate] = useRoute(canNavigate,cleanAdmissionRoute);
+  useEffect(() => { if (route.split(/[?#]/, 1)[0] !== "/register") setRegistrationEmail(undefined); }, [route]);
   const [invitationRevision,setInvitationRevision]=useState(0);
   useEffect(()=>{
     const changed=()=>{if(location.pathname===invitationPath)setInvitationRevision(value=>value+1);};
@@ -1052,13 +1064,19 @@ export function App() {
             body: { accountId: str("accountId") },
           });
           break;
-        case "member-edit":
-          await command(base + `/members/${selectedMember!.id}`, {
+        case "member-edit": {
+          const member = selectedMember!;
+          const orgRole = str("orgRole");
+          const status = str("status");
+          const changeRole = !!orgRole && orgRole !== member.orgRole;
+          const changeStatus = !!status && (!changeRole || status !== member.status);
+          if (changeRole || changeStatus) await command(base + `/members/${member.id}`, {
             method: "PATCH",
-            version: selectedMember!.version,
-            body: { status: str("status") },
+            version: member.version,
+            body: { ...(changeStatus ? { status } : {}), ...(changeRole ? { orgRole } : {}) },
           });
           break;
+        }
         case "end":
         case "end-association":
           await command(base + (form === "end-association"
@@ -1327,13 +1345,24 @@ export function App() {
         {form === "member-edit" && selectedMember && (
           <>
             <p>Estado atual de <strong>{selectedMember.displayName}</strong>: {selectedMember.status === "ACTIVE" ? "Ativo" : selectedMember.status === "SUSPENDED" ? "Suspenso" : "Não informado"}.</p>
-            <p>Ao suspender, esta pessoa perde o acesso à organização até que seja reativada.</p>
-            <Field label="Estado" name="status">
-              <select name="status" defaultValue={selectedMember.status}>
-                <option value="ACTIVE">Ativo</option>
-                <option value="SUSPENDED">Suspenso</option>
-              </select>
-            </Field>
+            {(selectedMember.orgRole === "OWNER" || (selectedMember.memberType !== "GUEST" && selectedMember.status === "ACTIVE")) && (
+              <Field label="Papel na organização" name="orgRole">
+                <select name="orgRole" defaultValue={selectedMember.orgRole}>
+                  <option value="MEMBER">Membro</option>
+                  <option value="OWNER">Proprietário</option>
+                </select>
+                <small>Proprietários têm os mesmos poderes para administrar a organização.</small>
+              </Field>
+            )}
+            {selectedMember.id !== bootstrap?.membership.id && <>
+              <p>Ao suspender, esta pessoa perde o acesso à organização até que seja reativada.</p>
+              <Field label="Estado" name="status">
+                <select name="status" defaultValue={selectedMember.status}>
+                  <option value="ACTIVE">Ativo</option>
+                  <option value="SUSPENDED">Suspenso</option>
+                </select>
+              </Field>
+            </>}
           </>
         )}
         {form === "accept-invite" && (
@@ -1391,12 +1420,13 @@ export function App() {
       }} onBack={()=>{invitationCapability.current=undefined;navigate(session?'/structure':'/login');}}/>;
   if (path === "/forgot-password" || path === "/reset-password")
     return (
-      <RecoveryPage key={path} reset={path === "/reset-password"} navigate={navigate} locale={publicLocale} onLocaleChange={choosePublicLocale}/>
+      <RecoveryPage key={path} reset={path === "/reset-password"} navigate={navigate} onRegister={email => { setRegistrationEmail(email); navigate("/register"); }} locale={publicLocale} onLocaleChange={choosePublicLocale}/>
     );
   if (!session)
     return (
         <Auth
           register={path === "/register"}
+          registrationEmail={registrationEmail}
           locale={publicLocale}
           onLocaleChange={choosePublicLocale}
           sessionIssue={sessionError ? sessionError.kind==='expired' ? publicAuthTranslator(publicLocale)('sessionExpired') : formatError(sessionError.error,publicLocale) : undefined}
@@ -1432,6 +1462,7 @@ export function App() {
     return (
       <LocalizationProvider key={session.account.id} accountId={session.account.id} preferences={accountPreferences ?? null}>
       <GlobalAccessibilityProvider accountId={session.account.id} organizationId={orgId || null} reducedMotion={accountPreferences?.reducedMotion}>
+      <AvatarProvider accountId={session.account.id} revision={photoRevision}>
       <AccountShell path={matchPath} session={session} bootstrap={bootstrap} context={featureContext} Search={globalSearchFeature?.GlobalSearch} navigate={navigate} onLogout={() => void logout()} onChangeOrg={changeOrg}>
           {preferenceNotice}
           {navigationIssue && (
@@ -1449,6 +1480,7 @@ export function App() {
             registerNavigationGuard={registerNavigationGuard}
           />}
       </AccountShell>
+      </AvatarProvider>
       </GlobalAccessibilityProvider>
       </LocalizationProvider>
     );
@@ -1483,6 +1515,7 @@ export function App() {
     );
   return (
     <LocalizationProvider key={session.account.id} accountId={session.account.id} preferences={accountPreferences ?? null}>
+      <AvatarProvider accountId={session.account.id} organizationId={bootstrap?.organization.id} revision={photoRevision + (bootstrap?.authorizationRevision ?? 0)}>
       <GlobalAccessibilityProvider accountId={session.account.id} organizationId={orgId || null} reducedMotion={accountPreferences?.reducedMotion}>
     <AccessibilitySkipLink />
     <WorkspaceBrandingShell organizationId={bootstrap?.organization.id ?? null} accountId={session.account.id}
@@ -1648,9 +1681,7 @@ export function App() {
               onClick={() => setMenu(!menu)}
             >
               <WorkspaceBrand organizationId={bootstrap?.organization.id ?? null} accountId={session.account.id} name={bootstrap?.organization.name ?? activeOrg?.name ?? 'Organização'}/>
-              <span className="avatar small">
-                {initials(session.account.displayName)}
-              </span>
+              <PersonAvatar className="avatar small" name={session.account.displayName} own/>
               <ChevronDown size={13} />
             </Button>
             {menu && <AccountMenu name={session.account.displayName} organizations={session.organizations} organizationId={orgId} organizationName={activeOrg?.name ?? bootstrap?.organization.name ?? 'Organização'} guest={isGuest}
@@ -1781,12 +1812,7 @@ export function App() {
                     )
                     .map((r) => (
                       <div className="entity-row" key={r.id}>
-                        <span className="avatar">
-                          {initials(
-                            members.find((m) => m.id === r.memberId)
-                              ?.displayName ?? "?",
-                          )}
-                        </span>
+                        <PersonAvatar className="avatar" memberId={r.memberId} name={members.find(m => m.id === r.memberId)?.displayName ?? "?"}/>
                         <Button
                           onClick={() => navigateFromEntity("/members/" + r.memberId)}
                         >
@@ -1940,6 +1966,7 @@ export function App() {
       )}
     </WorkspaceBrandingShell>
     </GlobalAccessibilityProvider>
+    </AvatarProvider>
       </LocalizationProvider>
   );
 }

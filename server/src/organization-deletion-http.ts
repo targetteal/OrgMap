@@ -4,7 +4,7 @@ import { pool } from './db.js';
 import { assertManagedWriter } from './managed-writer.js';
 import { body, fail, id, key } from './core.js';
 import type { ModuleRuntime } from './runtime.js';
-import { acceptOrganizationDeletion } from './organization-deletion-acceptance.js';
+import { requestOrganizationDeletion } from './organization-deletion-acceptance.js';
 import { readOrganizationDeletionPreflight } from './organization-deletion-preflight.js';
 
 /** Host configuration only. The private acceptance login is never the app
@@ -60,9 +60,20 @@ export async function registerOrganizationDeletionRoutes(app:FastifyInstance,cor
     return core.envelope(request,{...result,available,canAccept:available&&result.canAccept,
       operationalReason:!available?'OPERATIONS_UNAVAILABLE':result.pendingFederatedSessions>500?'SESSION_RECONCILIATION_REQUIRED':result.continuityBlockedAccounts>0?'AUTH_CONTINUITY_REQUIRED':null,backupCopies:'UNKNOWN'});
   });
+  app.post(route+'/deletion-requests/cancel',request=>core.tenant(request,{
+    mode:'authorization_write', authorize:ctx=>!ctx.principal&&ctx.member.org_role==='OWNER'&&ctx.member.member_type==='MEMBER',
+  },async ctx=>{
+    const input=body(request,['approvalId']);
+    const result=await ctx.c.query(
+      "UPDATE organizations SET closure_requested_by=NULL, closure_requested_at=NULL, closure_request_id=NULL WHERE id=$1 AND closure_request_id=$2",
+      [ctx.org.id,id(input.approvalId)],
+    );
+    if(!result.rowCount)fail(409,'CLOSURE_APPROVAL_EXPIRED');
+    return {cancelled:true};
+  }));
   app.post(route+'/deletion-requests',async(request,reply)=>{
     const actor=await authenticate(request),orgId=id((request.params as any).organizationId).toLowerCase();
-    const input=body(request,['confirmationOrganizationId','confirmationName','currentPassword','totpCode']);
+    const input=body(request,['confirmationOrganizationId','confirmationName','currentPassword','totpCode','approvalId']);
     if(id(input.confirmationOrganizationId).toLowerCase()!==orgId||typeof input.confirmationName!=='string'||!input.confirmationName||input.confirmationName.length>200)fail(400,'CONFIRMATION_INVALID');
     const expected=/^"([1-9][0-9]*)"$/.exec(String(request.headers['if-match']??''));
     if(!expected||!Number.isSafeInteger(Number(expected[1])))fail(428,'IF_MATCH_REQUIRED');
@@ -70,11 +81,16 @@ export async function registerOrganizationDeletionRoutes(app:FastifyInstance,cor
     if(input.totpCode!==undefined&&(typeof input.totpCode!=='string'||!/^\d{6}$/.test(input.totpCode)))fail(400,'INVALID_REQUEST');
     const requestKey=key(request);
     if(!await operational())fail(503,'DELETION_OPERATIONS_UNAVAILABLE');
-    const result=await acceptOrganizationDeletion(options!.acceptancePool!,{
+    const result=await requestOrganizationDeletion(options!.acceptancePool!,{
       organizationId:orgId,sessionToken:request.cookies.orgmap_session??'',csrfToken:String(request.headers['x-csrf-token']??''),
       expectedVersion:Number(expected![1]),confirmationName:input.confirmationName,
       credentials:{currentPassword:input.currentPassword,totpCode:input.totpCode},idempotencyKey:requestKey,
+      approvalId:input.approvalId===undefined?undefined:id(input.approvalId).toLowerCase(),
     },core,core.lifecycleAuthMethods());
+    if("pendingId" in result) {
+      reply.code(202);
+      return core.envelope(request,{state:"AWAITING_APPROVAL",pendingId:result.pendingId});
+    }
     const reauthenticationRequired=actor.auth_method==='FEDERATED'&&actor.auth_organization_id===orgId;
     if(reauthenticationRequired)reply.clearCookie('orgmap_session',{path:'/'});
     reply.code(202);

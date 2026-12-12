@@ -1,3 +1,4 @@
+import { readClosureAuthority } from "./organization-ownership.js";
 import type { Pool } from 'pg';
 import { digest, fail, id } from './core.js';
 import { assertManagedWriter } from './managed-writer.js';
@@ -6,7 +7,7 @@ import type { LifecycleAuthMethodsPort } from './organization-lifecycle-contract
 
 /** Informative snapshot only. No password, receipt, mutation or authorization
  * to cut; acceptance independently revalidates all conditions. */
-export async function readOrganizationDeletionPreflight(pool:Pool,input:{organizationId:string;sessionToken:string;expectedVersion?:number},methods:LifecycleAuthMethodsPort|undefined):Promise<{organizationVersion:number;dependentAccounts:number;continuityBlockedAccounts:number;pendingFederatedSessions:number;canAccept:boolean}> {
+export async function readOrganizationDeletionPreflight(pool:Pool,input:{organizationId:string;sessionToken:string;expectedVersion?:number},methods:LifecycleAuthMethodsPort|undefined):Promise<{organizationVersion:number;dependentAccounts:number;continuityBlockedAccounts:number;pendingFederatedSessions:number;canAccept:boolean;ownership:Awaited<ReturnType<typeof readClosureAuthority>>}> {
  if(!methods)fail(503,'AUTH_CONTINUITY_UNAVAILABLE');
  const orgId=id(input.organizationId).toLowerCase();
  if(typeof input.sessionToken!=='string'||!input.sessionToken)fail(401,'UNAUTHENTICATED');
@@ -42,7 +43,8 @@ export async function readOrganizationDeletionPreflight(pool:Pool,input:{organiz
     const active=others.length?(await c.query("SELECT organization_id FROM organization_lifecycle WHERE organization_id=ANY($1::uuid[]) AND state='ACTIVE'",[others])).rows.map(row=>String(row.organization_id).toLowerCase()):[];
     if(!hasIndependentLoginMethod(false,orgId,bindings,new Set(active)))continuityBlockedAccounts++;
    }
-   const result={organizationVersion:org.version,dependentAccounts,continuityBlockedAccounts,pendingFederatedSessions:sessions.length,canAccept:continuityBlockedAccounts===0&&sessions.length<=500};
+   const ownership=await readClosureAuthority(c,orgId,discovered.account_id);
+   const result={ownership,organizationVersion:org.version,dependentAccounts,continuityBlockedAccounts,pendingFederatedSessions:sessions.length,canAccept:continuityBlockedAccounts===0&&sessions.length<=500&&!ownership.cooldownUntil};
    await c.query('COMMIT');return result;
   }catch(error){await c.query('ROLLBACK').catch(()=>{});throw error;}
  }finally{c.release();}

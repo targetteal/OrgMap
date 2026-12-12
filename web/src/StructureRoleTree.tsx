@@ -1,6 +1,7 @@
+import { PersonAvatar } from "./PersonAvatar";
 import {useState} from 'react';
 import type {Member, Relation, Structure, StructureNode} from './api';
-import {entityPath, initials} from './model';
+import {entityPath} from './model';
 import {Button} from './ui';
 import {StructureIcon} from './StructureIcon';
 import {ChevronRight, Circle, Search} from 'lucide-react';
@@ -18,7 +19,7 @@ export function StructureRoleTree({nodes, parentId, navigate, seen = new Set<str
     const people=[...new Set(relations.filter(relation=>relation.roleId===node.entityId).map(relation=>relation.memberId))].map(id=>members.find(member=>member.id===id)).filter((member):member is Member=>!!member);
     return <Button key={node.nodeId} className="entity-row mare-role-list-row" onClick={()=>navigate(entityPath(node))}>
       <Circle size={18}/><span className="mare-role-list-copy"><strong>{node.name}</strong>{purpose&&<small>{purpose}</small>}</span>
-      {people.length?<span className="mare-role-list-people" aria-label={people.map(person=>person.displayName).join(', ')}>{people.slice(0,3).map(person=><span className="avatar" key={person.id} title={person.displayName}>{initials(person.displayName)}</span>)}{people.length>3&&<small>+{people.length-3}</small>}</span>:<small>Papel</small>}
+      {people.length?<span className="mare-role-list-people" aria-label={people.map(person=>person.displayName).join(', ')}>{people.slice(0,3).map(person=><PersonAvatar className="avatar" key={person.id} title={person.displayName} name={person.displayName} memberId={person.id}/>)}{people.length>3&&<small>+{people.length-3}</small>}</span>:<small>Papel</small>}
       <ChevronRight size={16}/>
     </Button>;
   })}{circles.map(node=><details key={node.nodeId} open={term?true:undefined}><summary><StructureIcon size={18}/><span>{node.name}</span></summary><Button className="entity-row" onClick={()=>navigate(entityPath(node))}>Abrir {node.name}</Button><StructureRoleTree nodes={nodes} parentId={node.nodeId} navigate={navigate} seen={next} definitions={definitions} members={members} relations={relations} filter={term}/></details>)}</div>;

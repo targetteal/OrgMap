@@ -398,13 +398,13 @@ test("real SCIM authority and signed OIDC preserve suspension origin, current ad
         url: "/test/" + org + "/access",
         headers: { cookie: member.cookie },
       });
-    async function state(active: boolean) {
+    async function state(active: boolean, headers = a.headers) {
       const currentSource = await request(
         "GET",
         p + "/scim/v2/Users/" + resource.id,
         undefined,
         undefined,
-        a.headers,
+        headers,
       );
       assert.equal(currentSource.statusCode, 200, currentSource.body);
       return request(
@@ -412,7 +412,7 @@ test("real SCIM authority and signed OIDC preserve suspension origin, current ad
         p + "/scim/v2/Users/" + resource.id,
         undefined,
         { ...payload, active },
-        { ...a.headers, "if-match": currentSource.json().meta.version },
+        { ...headers, "if-match": currentSource.json().meta.version },
       );
     }
     const origin = {
@@ -564,6 +564,44 @@ test("real SCIM authority and signed OIDC preserve suspension origin, current ad
     configuration[a.key].mappingRevision = 1;
     assert.equal((await access(otherOrg)).statusCode, 200);
     assert.deepEqual(await snapshot(), globalBefore);
+    assert.equal((await current()).status, "ACTIVE");
+    // Once manually promoted, SCIM may remove this owner's access only while
+    // another active owner remains. A suspension also starts the solo cooldown.
+    const founder = (await admin.query(
+      "SELECT id,version FROM members WHERE organization_id=$1 AND org_role='OWNER' AND status='ACTIVE'",
+      [organizationId],
+    )).rows[0];
+    const promote = await request(
+      "PATCH", `/organizations/${organizationId}/members/${memberId}`, owner, { orgRole: "OWNER" },
+      { "if-match": '"' + (await current()).version + '"' },
+    );
+    assert.equal(promote.statusCode, 200, promote.body);
+    result = await state(false);
+    assert.equal(result.statusCode, 200, result.body);
+    assert.equal((await current()).org_role, "OWNER");
+    const cooldown = (await admin.query(
+      "SELECT sole_owner_closure_after > clock_timestamp() + interval '6 days' AS required FROM organizations WHERE id=$1",
+      [organizationId],
+    )).rows[0];
+    assert.equal(cooldown.required, true);
+    result = await state(true);
+    assert.equal(result.statusCode, 200, result.body);
+    const soleOwnerCredential = await request("POST", p + "/credentials", member, {
+      label: "SCIM sole owner fixture",
+      kind: "SCIM",
+      connectionId: a.id,
+      scopes: ["members.provision"],
+      expiresAt: new Date(Date.now() + 86400000).toISOString(),
+    });
+    assert.equal(soleOwnerCredential.statusCode, 200, soleOwnerCredential.body);
+    const relinquish = await request(
+      "PATCH", `/organizations/${organizationId}/members/${founder.id}`, owner, { orgRole: "MEMBER" },
+      { "if-match": '"' + founder.version + '"' },
+    );
+    assert.equal(relinquish.statusCode, 200, relinquish.body);
+    result = await state(false, { authorization: "Bearer " + soleOwnerCredential.json().data.secret });
+    assert.equal(result.statusCode, 422, result.body);
+    assert.equal(result.json().detail, "LAST_OWNER_PROTECTED");
     assert.equal((await current()).status, "ACTIVE");
     const migrations = (
       await admin.query(

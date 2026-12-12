@@ -94,13 +94,13 @@ export function AuthPasswordField({label,showLabel,name,autoComplete,minLength,m
  </div>;
 }
 
-export function AuthTextField({label,name,type='text',autoComplete,maxLength,invalid,describedBy,inputMode}:{
- label:string;name:string;type?:string;autoComplete?:string;maxLength?:number;invalid?:boolean;describedBy?:string;inputMode?:'email'|'text';
+export function AuthTextField({label,name,type='text',autoComplete,maxLength,invalid,describedBy,inputMode,defaultValue}:{
+ label:string;name:string;type?:string;autoComplete?:string;maxLength?:number;invalid?:boolean;describedBy?:string;inputMode?:'email'|'text';defaultValue?:string;
 }){
  const id=useId();
  return <div className={'field auth-field'+(invalid?' auth-field-invalid':'')}>
   <label htmlFor={id}>{label}</label>
-  <input id={id} name={name} type={type} required maxLength={maxLength} autoComplete={autoComplete} inputMode={inputMode}
+  <input id={id} name={name} type={type} defaultValue={defaultValue} required maxLength={maxLength} autoComplete={autoComplete} inputMode={inputMode}
    aria-invalid={invalid||undefined} aria-describedby={describedBy} spellCheck={type==='email'?false:undefined} autoCapitalize={type==='email'?'none':undefined}/>
  </div>;
 }

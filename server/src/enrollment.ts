@@ -313,17 +313,6 @@ export function createEnrollmentServices(deps: {
         );
     }
     if (member) {
-      if (
-        !active &&
-        member.org_role === "OWNER" &&
-        !(
-          await ctx.c.query(
-            "SELECT 1 FROM members WHERE organization_id=$1 AND org_role='OWNER' AND status='ACTIVE' AND id<>$2",
-            [ctx.org.id, member.id],
-          )
-        ).rowCount
-      )
-        fail(422, "LAST_OWNER_PROTECTED");
       if (!active && member.status === "ACTIVE")
         await deps.assertTargetAccountLocked(ctx, member.account_id);
       // Repeating deprovisioning must never turn a manual, unknown or foreign

@@ -1,10 +1,10 @@
+import { PersonAvatar } from "../../PersonAvatar";
 import {
   BarChart3, CalendarDays, ChevronLeft, ChevronsUpDown, Circle, CircleCheck, CircleDot,
   Filter, Flag, GanttChart, GitBranch, Globe, Heart, List, Lock, OctagonX, Plus,
   Search, Settings, Target, TriangleAlert, Users, X,
 } from "lucide-react";
 import { useEffect, useRef, useState, useId, Children, cloneElement, isValidElement, type ReactElement, type ReactNode, } from "react";
-import { initials } from "../../model";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import {goalsMetadata} from './metadata';
 import { errorMessage, RequestError } from "../../api";
@@ -639,7 +639,7 @@ function Goals({ context: c }: {
         if (!g.ownerId) return null;
         if (g.ownerType === "MEMBER") {
             const name = c.members.find((m) => m.id === g.ownerId)?.displayName;
-            return <span className="goals-avatar" aria-hidden="true">{name ? initials(name) : <Users size={12}/>}</span>;
+            return <PersonAvatar className="goals-avatar" memberId={name ? g.ownerId : undefined} name={name ?? ""} fallback={name ? undefined : <Users size={12}/>}/>;
         }
         const node = c.structure?.nodes.find((n) => n.entityId === g.ownerId);
         return <span className="goals-avatar entity" aria-hidden="true">{node?.kind === "CIRCLE" ? <CircleDot size={13}/> : <Circle size={13}/>}</span>;

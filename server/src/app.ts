@@ -28,6 +28,11 @@ import {
 } from "./core.js";
 import { createRuntime, type Ctx, type OrgMapModule } from "./runtime.js";
 import { validateMigrationSelection, type MigrationScope } from "./migration-selection.js";
+function publicOrganization(row: any) {
+  const { sole_owner_closure_after, closure_requested_by, closure_requested_at, closure_request_id, ...details } = row;
+  return camel(details);
+}
+
 export async function buildApp(
   modules: OrgMapModule[] = [],
   options: { migrationMaxPrefix?: number; migrationScope?: MigrationScope; organizationDeletion?: OrganizationDeletionHttpOptions } = {},
@@ -81,7 +86,9 @@ export async function buildApp(
                 : x.statusCode >= 400 && x.statusCode < 500
                   ? x.statusCode
                   : 500,
-            x.code === "23505"
+            x.constraint === "orgmap_active_owner"
+              ? "LAST_OWNER_PROTECTED"
+              : x.code === "23505"
               ? "STATE_CONFLICT"
               : x.code?.startsWith("23")
                 ? "DOMAIN_INVARIANT"
@@ -353,7 +360,7 @@ export async function buildApp(
         await c.query("SELECT * FROM organizations WHERE id=$1", [orgId])
       ).rows[0];
       const result = {
-        organization: camel(org),
+        organization: publicOrganization(org),
         membership: { id: memberId, orgRole: "OWNER" },
         rootCircle: entity(root),
       };
@@ -510,7 +517,7 @@ export async function buildApp(
       ).rows[0].id;
       return {
         organization: {
-          ...camel(ctx.org),
+          ...publicOrganization(ctx.org),
           name: settings.name,
           locale: settings.locale,
           timeZone: settings.timezone,
@@ -1005,8 +1012,10 @@ export async function buildApp(
         return member ? [member.account_id] : [];
       },
     }, async (ctx) => {
-      const b = body(r, ["status"]);
-      if (!["ACTIVE", "SUSPENDED"].includes(b.status))
+      const b = body(r, ["status", "orgRole"]);
+      if ((b.status === undefined && b.orgRole === undefined) ||
+          (b.status !== undefined && !["ACTIVE", "SUSPENDED"].includes(b.status)) ||
+          (b.orgRole !== undefined && !["OWNER", "MEMBER"].includes(b.orgRole)))
         fail(400, "INVALID_REQUEST");
       const m = (
         await ctx.c.query(
@@ -1016,21 +1025,26 @@ export async function buildApp(
       ).rows[0];
       if (!m) fail(404, "RESOURCE_NOT_FOUND");
       version(r, m.version);
-      if (m.org_role === "OWNER") fail(422, "LAST_OWNER_PROTECTED");
-      if (b.status === "SUSPENDED" && m.status === "ACTIVE")
+      const nextStatus = b.status ?? m.status;
+      const nextRole = b.orgRole ?? m.org_role;
+      if (nextRole !== m.org_role && ctx.principal) fail(403, "ACTION_DENIED");
+      if (nextRole === "OWNER" && m.org_role !== "OWNER" &&
+          (m.member_type !== "MEMBER" || m.status !== "ACTIVE" || nextStatus !== "ACTIVE"))
+        fail(422, "OWNER_PROMOTION_REQUIRES_ACTIVE_MEMBER");
+      if (b.status === undefined && nextRole === m.org_role) return { membership: camel(m) };
+      if (nextStatus === "SUSPENDED" && m.status === "ACTIVE")
         await core.assertTargetAccountLocked(ctx, m.account_id);
       const updated = (
         await ctx.c.query(
-          "UPDATE members SET status=$3,suspension_origin=$4,version=version+1 WHERE organization_id=$1 AND id=$2 RETURNING *",
-          [
-            ctx.org.id,
-            m.id,
-            b.status,
-            b.status === "SUSPENDED" ? { type: "MANUAL" } : null,
-          ],
+          "UPDATE members SET status=$3,org_role=$4,suspension_origin=$5,version=version+1 WHERE organization_id=$1 AND id=$2 RETURNING *",
+          [ctx.org.id, m.id, nextStatus, nextRole, b.status === undefined
+            ? m.suspension_origin : nextStatus === "SUSPENDED" ? { type: "MANUAL" } : null],
         )
       ).rows[0];
-      await changed(ctx, r, m.id, "OrganizationMemberStatusChanged");
+      if (nextRole !== m.org_role)
+        await changed(ctx, r, m.id, nextRole === "OWNER" ? "OrganizationMemberPromotedToOwner" : "OrganizationOwnerDemotedToMember");
+      if (b.status !== undefined)
+        await changed(ctx, r, m.id, "OrganizationMemberStatusChanged");
       return { membership: camel(updated) };
     }),
   );

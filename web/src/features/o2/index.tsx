@@ -1,3 +1,4 @@
+import { PersonAvatar } from "../../PersonAvatar";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, Settings2 } from "lucide-react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
@@ -16,7 +17,6 @@ import {
 } from "./types";
 import "./o2.css";
 import {SettingsFrame} from "../administration/SettingsFrame";
-import {initials} from "../../model";
 
 const settingsPath = "/settings/governance-model";
 const basePath = (c: FeatureContext) =>
@@ -809,7 +809,7 @@ function CircleOptions({
             {memberIds.map((memberId) => (
               <li key={memberId}>
                 <Button className="mare-entity-person" onClick={() => c.navigate('/members/' + encodeURIComponent(memberId))}>
-                  <span className="avatar" aria-hidden="true">{initials(memberNames.get(memberId) ?? "Pessoa da organização")}</span>
+                  <PersonAvatar className="avatar" memberId={memberId} name={memberNames.get(memberId) ?? "Pessoa da organização"}/>
                   <span><strong data-entity-member={memberId}>{memberNames.get(memberId) ?? "Pessoa da organização"}</strong><small>{memberId === c.bootstrap.membership.id ? "Você" : "Integrante do círculo"}</small></span>
                 </Button>
               </li>
@@ -979,7 +979,7 @@ function RoleOccupancies({
                   <li key={occupancy.source + occupancy.id}>
                     <div>
                       <Button className="mare-entity-person" onClick={() => c.navigate('/members/' + encodeURIComponent(occupancy.memberId))}>
-                        <span className="avatar" aria-hidden="true">{initials(names.get(occupancy.memberId) ?? "Pessoa da organização")}</span>
+                        <PersonAvatar className="avatar" memberId={occupancy.memberId} name={names.get(occupancy.memberId) ?? "Pessoa da organização"}/>
                         <strong data-entity-member={occupancy.memberId}>{names.get(occupancy.memberId) ?? "Pessoa da organização"}{occupancy.memberId === c.bootstrap.membership.id ? " (você)" : ""}</strong>
                       </Button>
                       <span>

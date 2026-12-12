@@ -1,3 +1,4 @@
+import { PersonAvatar } from "./PersonAvatar";
 import { StructureCreateMenu } from "./StructureCreateMenu";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { Search, ChevronDown, ChevronRight, Circle, List, Waypoints, Filter, Plus, X, Bookmark } from "lucide-react";
@@ -6,7 +7,7 @@ import type { VisibleStructureNode } from "./api";
 import { errorMessage } from "./api";
 import { Button, Notice } from "./ui";
 import { StructureIcon } from "./StructureIcon";
-import { entityPath, initials, structureReturnPath } from "./model";
+import { entityPath, structureReturnPath } from "./model";
 import { structureParentLabel } from "./structure-breadcrumb";
 import { StructureViews, type SavedStructureView, type StructureViewConfig, type ViewGraph } from "./StructureViews";
 import "./structure-directory.css";
@@ -166,7 +167,7 @@ export function StructureDirectory({ context, initialState, onStateChange, selec
     return <li key={node.nodeId} className={'outline-row '+(circle?'outline-circle':'outline-role')+(selectedNodeId===node.nodeId?' outline-selected':'')} style={{'--depth':depth} as CSSProperties}>
       <div className="outline-row-line">
         {circle&&children.length>0&&<button className="outline-disclosure" aria-label={(folded?'Expandir ':'Recolher ')+node.name} aria-expanded={!folded} onClick={()=>toggleCircle(node.nodeId)}>{folded?<ChevronRight size={15}/>:<ChevronDown size={15}/>}</button>}
-        <button data-node={node.nodeId} className="outline-open" aria-label={'Abrir '+(circle?'círculo ':'papel ')+node.name} aria-current={selectedNodeId===node.nodeId?'location':undefined} title={node.name} onClick={()=>openEntity(node)}><span className="outline-title"><span className="outline-entity-icon">{circle?<StructureIcon size={19}/>:<Circle size={14}/>}</span><strong>{node.name}</strong>{people.length>0&&<span className="outline-people" title={people.map(person=>person.displayName).join(', ')}>{people.slice(0,3).map(person=><span className="outline-avatar" key={person.id} aria-hidden="true">{initials(person.displayName)}</span>)}{people.length>3&&<small>+{people.length-3}</small>}</span>}</span><span className={'outline-purpose'+(circle&&folded?' outline-folded':'')+(definition?.purpose||circle&&folded?'':' outline-purpose-empty')} title={summary}>{summary}</span></button>
+        <button data-node={node.nodeId} className="outline-open" aria-label={'Abrir '+(circle?'círculo ':'papel ')+node.name} aria-current={selectedNodeId===node.nodeId?'location':undefined} title={node.name} onClick={()=>openEntity(node)}><span className="outline-title"><span className="outline-entity-icon">{circle?<StructureIcon size={19}/>:<Circle size={14}/>}</span><strong>{node.name}</strong>{people.length>0&&<span className="outline-people" title={people.map(person=>person.displayName).join(', ')}>{people.slice(0,3).map(person=><PersonAvatar className="outline-avatar" key={person.id} name={person.displayName} memberId={person.id}/>)}{people.length>3&&<small>+{people.length-3}</small>}</span>}</span><span className={'outline-purpose'+(circle&&folded?' outline-folded':'')+(definition?.purpose||circle&&folded?'':' outline-purpose-empty')} title={summary}>{summary}</span></button>
       </div>
       {circle&&children.length>0&&!folded&&<ul className="outline-children" aria-label={'Papéis e subcírculos de '+node.name}>{children.map(child=>renderNode(child,next,depth+1))}</ul>}
     </li>;

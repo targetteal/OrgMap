@@ -13,7 +13,7 @@ import type {FastifyInstance,HTTPMethods} from 'fastify';
 const origin='http://deletion-http.localhost:5273';
 type Actor={cookie:string;csrf:string;email:string;password:string;accountId:string};
 async function register(app:FastifyInstance):Promise<Actor>{const email=`${randomUUID()}@fixture.invalid`,password=`Synthetic-${randomUUID()}`;const r=await app.inject({method:'POST',url:'/api/v1/auth/register',headers:{origin},payload:{email,password,displayName:'Fixture'}});assert.equal(r.statusCode,201,r.body);return {cookie:`orgmap_session=${r.cookies.find(x=>x.name==='orgmap_session')!.value}`,csrf:r.json().data.csrfToken,email,password,accountId:r.json().data.account.id};}
-async function call(app:FastifyInstance,u:Actor,method:HTTPMethods,url:string,body?:object,version?:number,key=randomUUID(),csrf=u.csrf){return app.inject({method,url,payload:body,headers:{origin,cookie:u.cookie,'x-csrf-token':csrf,'idempotency-key':key,...(version===undefined?{}:{'if-match':`"${version}"`})}});}
+async function call(app:FastifyInstance,u:Actor,method:HTTPMethods,url:string,body?:object,version?:number,key:string=randomUUID(),csrf=u.csrf){return app.inject({method,url,payload:body,headers:{origin,cookie:u.cookie,'x-csrf-token':csrf,'idempotency-key':key,...(version===undefined?{}:{'if-match':`"${version}"`})}});}
 function data(r:{statusCode:number;body:string;json:()=>any},status=200){assert.equal(r.statusCode,status,r.body);return r.json().data;}
 
 test('real deletion HTTP gates and initiator receipt survive relogin without exposing internal authority',async()=>{
@@ -42,6 +42,11 @@ test('real deletion HTTP gates and initiator receipt survive relogin without exp
   const {buildApp}=await import('../../server/src/app.js'),{createOrgMapIntegration}=await import('../../server/integration/index.js'),{createOrganizationDeletionReadiness}=await import('../../server/ops/organization-deletion-readiness.js');
   unavailable=await buildApp([createOrgMapIntegration()],{migrationMaxPrefix:999});
   const owner=await register(unavailable),other=await register(unavailable),member=await register(unavailable),guest=await register(unavailable);
+  const recoveryCount=async()=> (await source!.query("SELECT (SELECT count(*)::int FROM password_recovery) AS recovery, (SELECT count(*)::int FROM account_mail) AS mail")).rows[0];
+  const beforeRecovery=await recoveryCount();
+  const recovery=await call(unavailable,owner,'POST','/api/v1/auth/recovery/request',{email:`${randomUUID()}@fixture.invalid`});
+  assert.deepEqual(data(recovery),{accepted:true});
+  assert.deepEqual(await recoveryCount(),beforeRecovery);
   const A=data(await call(unavailable,owner,'POST','/api/v1/organizations',{name:'Delete fixture A'}),201), B=data(await call(unavailable,owner,'POST','/api/v1/organizations',{name:'Preserve B'}),201);
   const base=`/api/v1/organizations/${A.organization.id}`, otherBase=`/api/v1/organizations/${B.organization.id}`;
   const membership=data(await call(unavailable,owner,'POST',`${base}/members`,{accountId:member.accountId}),201).membership;
@@ -62,6 +67,89 @@ test('real deletion HTTP gates and initiator receipt survive relogin without exp
   assert.equal((await call(app,owner,'POST',`${base}/deletion-requests`,{...payload,confirmationName:'Wrong'},orgVersion)).statusCode,400);
   assert.equal((await call(app,owner,'POST',`${base}/deletion-requests`,payload,orgVersion+1)).statusCode,409);
   for(const actor of [member,guest,other]){const r=await call(app,actor,'POST',`${base}/deletion-requests`,{...payload,currentPassword:actor.password},orgVersion);assert.ok([403,404].includes(r.statusCode),r.body);}
+  // A second active owner has the same authority, including changing ownership.
+  const shared=data(await call(app,owner,'POST','/api/v1/organizations',{name:'Shared closure fixture'}),201);
+  const sharedId=shared.organization.id, sharedBase=`/api/v1/organizations/${sharedId}`;
+  const firstId=shared.membership.id;
+  const second=data(await call(app,owner,'POST',`${sharedBase}/members`,{accountId:member.accountId}),201).membership;
+  const third=data(await call(app,owner,'POST',`${sharedBase}/members`,{accountId:other.accountId}),201).membership;
+  const change=(actor:Actor,memberId:string,payload:object,version:number)=>
+   call(app!,actor,'PATCH',`${sharedBase}/members/${memberId}`,payload,version);
+  const closure=(actor:Actor,approvalId?:string,key?:string)=>call(app!,actor,'POST',`${sharedBase}/deletion-requests`,{
+   confirmationOrganizationId:sharedId,confirmationName:'Shared closure fixture',currentPassword:actor.password,
+   ...(approvalId?{approvalId}:{}),
+  },shared.organization.version,key);
+  const preflight=async(actor:Actor)=>data(await call(app!,actor,'GET',`${sharedBase}/deletion-preflight`));
+  const reject=(r:{statusCode:number;body:string;json:()=>any},status:number,code:string)=>{
+   assert.equal(r.statusCode,status,r.body);assert.equal(r.json().error.code,code,r.body);
+  };
+  const requestApproval=async(actor:Actor,key?:string)=>{
+   const payload=data(await closure(actor,undefined,key),202);
+   assert.equal(payload.state,'AWAITING_APPROVAL');assert.match(payload.pendingId,/^[0-9a-f-]{36}$/);
+   return payload.pendingId as string;
+  };
+  const cancel=(actor:Actor,approvalId:string)=>call(app!,actor,'POST',`${sharedBase}/deletion-requests/cancel`,{approvalId});
+  reject(await change(member,second.id,{orgRole:'OWNER'},second.version),403,'ACTION_DENIED');
+  const promoted=data(await change(owner,second.id,{orgRole:'OWNER'},second.version)).membership;
+  assert.equal(promoted.orgRole,'OWNER');
+  reject(await change(owner,second.id,{orgRole:'MEMBER'},second.version),409,'VERSION_CONFLICT');
+  const promotedThird=data(await change(member,third.id,{orgRole:'OWNER'},third.version)).membership;
+  assert.equal(promotedThird.orgRole,'OWNER');
+  const demotedThird=data(await change(other,third.id,{orgRole:'MEMBER'},promotedThird.version)).membership;
+  assert.equal(demotedThird.orgRole,'MEMBER');
+  assert.equal((await preflight(member)).ownership.ownerCount,2);
+  assert.equal((await source.query(
+   "SELECT count(*)::int n FROM audit_events WHERE organization_id=$1 AND actor_id=$2 AND resource_id=$3 AND action='OrganizationMemberPromotedToOwner' AND at IS NOT NULL",
+   [sharedId,member.accountId,third.id],
+  )).rows[0].n,1);
+
+  const requestKey=randomUUID(), pending=await requestApproval(owner,requestKey);
+  assert.equal(await requestApproval(owner,requestKey),pending);
+  assert.equal((await preflight(owner)).ownership.pending.requestedByMe,true);
+  assert.equal((await preflight(member)).ownership.pending.requestedByMe,false);
+  reject(await closure(owner,pending),403,'CLOSURE_APPROVER_MUST_DIFFER');
+  reject(await closure(other,pending),403,'ACTION_DENIED');
+  assert.equal((await cancel(other,pending)).statusCode,403);
+  data(await cancel(member,pending));
+  reject(await closure(member,pending),409,'CLOSURE_APPROVAL_EXPIRED');
+  reject(await closure(owner,undefined,requestKey),409,'CLOSURE_APPROVAL_EXPIRED');
+
+  const expired=await requestApproval(owner);
+  await source.query("UPDATE organizations SET closure_requested_at=clock_timestamp()-interval '49 hours' WHERE id=$1",[sharedId]);
+  assert.equal((await preflight(member)).ownership.pending,null);
+  reject(await closure(member,expired),409,'CLOSURE_APPROVAL_EXPIRED');
+  const invalidated=await requestApproval(owner);
+  const suspended=data(await change(owner,second.id,{status:'SUSPENDED'},promoted.version)).membership;
+  const alone=await preflight(owner);
+  assert.equal(alone.canAccept,false);
+  assert.equal(alone.ownership.pending,null);
+  assert.ok(new Date(alone.ownership.cooldownUntil).getTime() > Date.now() + 6.99 * 86400000);
+  reject(await closure(owner),409,'OWNER_CLOSURE_COOLDOWN');
+  reject(await change(owner,firstId,{status:'SUSPENDED'},1),422,'LAST_OWNER_PROTECTED');
+  reject(await change(owner,firstId,{orgRole:'MEMBER'},1),422,'LAST_OWNER_PROTECTED');
+  const reactivated=data(await change(owner,second.id,{status:'ACTIVE'},suspended.version)).membership;
+  reject(await closure(member,invalidated),409,'CLOSURE_APPROVAL_EXPIRED');
+
+  const results=await Promise.all([
+   change(owner,firstId,{orgRole:'MEMBER'},1),
+   change(member,second.id,{orgRole:'MEMBER'},reactivated.version),
+  ]);
+  assert.deepEqual(results.map(r=>r.statusCode).sort(),[200,422]);
+  reject(results.find(r=>r.statusCode===422)!,422,'LAST_OWNER_PROTECTED');
+  const surviving=results[0].statusCode===200 ? member : owner;
+  const former=surviving===member ? owner : member;
+  const formerId=former===owner ? firstId : second.id;
+  const formerVersion=results.find(r=>r.statusCode===200)!.json().data.membership.version;
+  assert.equal((await preflight(surviving)).ownership.ownerCount,1);
+  reject(await closure(surviving),409,'OWNER_CLOSURE_COOLDOWN');
+  await source.query("UPDATE organizations SET sole_owner_closure_after=clock_timestamp()-interval '1 second' WHERE id=$1",[sharedId]);
+  assert.equal((await preflight(surviving)).canAccept,true);
+  data(await change(surviving,formerId,{orgRole:'OWNER'},formerVersion));
+  const approved=await requestApproval(surviving);
+  const cutShared=data(await closure(former,approved),202);
+  assert.equal(cutShared.state,'DELETION_PENDING');
+  assert.equal((await source.query("SELECT state FROM organization_lifecycle WHERE organization_id=$1",[sharedId])).rows[0].state,'DELETION_PENDING');
+
   // Enroll through the real MFA endpoints; enrollment consumes the current-window TOTP.
   const mfaOwner=await register(app),mfaOrg=data(await call(app,mfaOwner,'POST','/api/v1/organizations',{name:'MFA HTTP closure'}),201);
   const mfaBase=`/api/v1/organizations/${mfaOrg.organization.id}`;

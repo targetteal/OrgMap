@@ -7,7 +7,7 @@ export type MigrationSelection =
 export function isFoundationMigration(name: string): boolean {
   if (!/^\d{3}_[a-z0-9_]+\.sql$/.test(name)) return false;
   const prefix = Number(name.slice(0, 3));
-  return prefix <= 19 || (prefix >= 500 && prefix <= 519) || prefix === 943;
+  return prefix <= 19 || (prefix >= 500 && prefix <= 519) || prefix === 943 || prefix === 947;
 }
 
 export function validateMigrationSelection(

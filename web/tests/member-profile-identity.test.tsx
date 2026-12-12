@@ -10,7 +10,7 @@ const {createRoot}=await import('react-dom/client');
 const vite=await createServer({root:new URL('../',import.meta.url).pathname,configFile:false,logLevel:'error',server:{middlewareMode:true,watch:null,hmr:false,ws:false},appType:'custom'});
 const {MemberProfileContent}=await vite.ssrLoadModule('/src/MemberProfileContent.tsx');
 test.after(async()=>{await vite.close();dom.window.close();});
-test('profile distinguishes status, type and access without duplicate summary or owner self-edit',async()=>{
+test('profile distinguishes status, type and access and permits owner self-edit',async()=>{
  const root=createRoot(document.querySelector('main')!);
  const structure={nodes:[],memberships:[],occupancies:[],coverage:{complete:true}};
  const render=(member:any,guest=false)=>act(async()=>root.render(<MemberProfileContent member={member} structure={structure} context={null} path={'/members/'+member.id} guest={guest} owner={true} currentMemberId="self" navigate={()=>{}} onEdit={()=>{}}/>));
@@ -25,7 +25,7 @@ test('profile distinguishes status, type and access without duplicate summary or
    const details=[...document.querySelectorAll('.mare-profile-details div')];
    assert.equal(details.find(row=>row.querySelector('dt')?.textContent==='Tipo')?.querySelector('dd')?.textContent,type);
    assert.equal(details.find(row=>row.querySelector('dt')?.textContent==='Acesso')?.querySelector('dd')?.textContent,access);
-   assert.equal(!![...identity.querySelectorAll('button')].find(b=>b.textContent==='Alterar acesso'),member.id!=='self');
+   assert.equal(!![...identity.querySelectorAll('button')].find(b=>b.textContent==='Alterar acesso'),true);
   }
   await render({id:'member',displayName:'Membro',status:'ACTIVE',memberType:'MEMBER',orgRole:'MEMBER'},true);
   assert.equal(document.querySelector('.mare-profile-details'),null);assert.equal(document.querySelector('.mare-profile-identity p'),null);

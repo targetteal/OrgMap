@@ -711,7 +711,7 @@ export function createRuntime() {
         [ctx.org.id, aid],
       )
     ).rows[0];
-    if (m?.org_role === "OWNER" && input.status !== "ACTIVE")
+    if (m?.org_role === "OWNER" && input.status !== "ACTIVE" && ctx.member.org_role !== "OWNER")
       fail(422, "LAST_OWNER_PROTECTED");
     if (m?.status === "ACTIVE" && input.status === "SUSPENDED")
       await assertTargetAccountLocked(ctx, m.account_id);

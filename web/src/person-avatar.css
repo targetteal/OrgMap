@@ -1,0 +1,9 @@
+.person-avatar { position: relative; overflow: hidden; }
+.person-avatar-hidden { visibility: hidden; }
+.person-avatar-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--mare-subtle); }
+.person-avatar-map-image { clip-path: circle(50%) fill-box; pointer-events: none; }
+
+.account-photo-preview { width: min(100%, 240px); aspect-ratio: 1; overflow: hidden; border-radius: 10px; }
+.account-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+
+.account-photo input[type="range"] { accent-color: var(--mare-primary); }

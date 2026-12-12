@@ -1,3 +1,4 @@
+import { PersonAvatar } from "./PersonAvatar";
 import {Circle, CircleDot, CircleCheck, CirclePause, CircleHelp} from 'lucide-react';
 import type {Member,Structure} from './api';
 import type {FeatureContext} from './feature-contract';
@@ -5,7 +6,7 @@ import {memberAffiliations} from './member-directory';
 import {memberProfilePath,memberProfileTab,type MemberProfileTab} from './member-profile-route';
 import {MemberActivity} from './member-profile';
 import {MemberProfileIndicators} from './MemberProfileIndicators';
-import {entityPath,initials} from './model';
+import {entityPath} from './model';
 import {Button} from './ui';
 
 export function MemberProfileContent({member,structure,context,path,guest,owner,currentMemberId,navigate,onEdit}:{member:Member;structure:Structure|null;context:FeatureContext|null;path:string;guest:boolean;owner:boolean;currentMemberId:string;navigate:(path:string)=>void;onEdit:()=>void}) {
@@ -18,7 +19,7 @@ export function MemberProfileContent({member,structure,context,path,guest,owner,
  const access=member.orgRole==='OWNER'?'Proprietário':member.orgRole==='MEMBER'?'Membro':'Acesso não informado';
  const type=member.memberType==='GUEST'?'Convidado':member.memberType==='MEMBER'?'Membro':'Tipo não informado';
  return <>
-  <div className="mare-profile-identity"><span className="mare-member-avatar large" aria-hidden="true">{initials(member.displayName)}</span><div><h1>{member.displayName}</h1>{!guest&&<p><span className={'mare-member-state '+(member.status==='ACTIVE'?'active':member.status==='SUSPENDED'?'suspended':'unknown')}>{member.status==='ACTIVE'?<CircleCheck size={14} aria-hidden="true"/>:member.status==='SUSPENDED'?<CirclePause size={14} aria-hidden="true"/>:<CircleHelp size={14} aria-hidden="true"/>}{status}</span></p>}</div>{owner&&member.id!==currentMemberId&&member.orgRole!=='OWNER'&&<Button onClick={onEdit}>Alterar acesso</Button>}</div>
+  <div className="mare-profile-identity"><PersonAvatar className="mare-member-avatar large" name={member.displayName} memberId={member.id}/><div><h1>{member.displayName}</h1>{!guest&&<p><span className={'mare-member-state '+(member.status==='ACTIVE'?'active':member.status==='SUSPENDED'?'suspended':'unknown')}>{member.status==='ACTIVE'?<CircleCheck size={14} aria-hidden="true"/>:member.status==='SUSPENDED'?<CirclePause size={14} aria-hidden="true"/>:<CircleHelp size={14} aria-hidden="true"/>}{status}</span></p>}</div>{owner&&(member.id!==currentMemberId||member.orgRole==='OWNER')&&<Button onClick={onEdit}>Alterar acesso</Button>}</div>
   <nav className="entity-tabs member-profile-tabs" aria-label="Perfil do membro">{anchor('general','Visão geral',primaryTab==='general')}{anchor('structure','Estrutura',primaryTab==='structure')}{!guest&&anchor('activity','Atividade',primaryTab==='activity')}</nav>
   <article className="entity-content mare-profile-body">
    {(tab==='general'||tab==='structure')&&<>

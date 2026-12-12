@@ -1,3 +1,4 @@
+import { ProfilePhoto, type PhotoSummary } from "./ProfilePhoto";
 import { useLocalization, formatError } from "../localization";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { User, Shield, Settings2, Monitor, ArrowLeft, Accessibility, Building2, CheckCircle2, KeyRound, ShieldCheck, Clock3, CircleSlash } from "lucide-react";
@@ -106,6 +107,7 @@ export function AccountPage({
     setMessage(text);
     notify(text);
   };
+  const [media, setMedia] = useState<PhotoSummary>();
   const [account, setAccount] = useState<Account | null>(null),
     [methods, setMethods] = useState<
       {
@@ -131,7 +133,7 @@ export function AccountPage({
     const ctrl = new AbortController();
     setError("");
     Promise.all([
-      request<{ account: Account; authMethods: typeof methods }>("/account", {
+      request<{ account: Account; authMethods: typeof methods; media?: PhotoSummary }>("/account", {
         signal: ctrl.signal,
       }),
       request<{ preferences: Preferences }>("/account/preferences", {
@@ -144,6 +146,7 @@ export function AccountPage({
       .then(([a, p, s]) => {
         if (ctrl.signal.aborted) return;
         setAccount(a.data.account);
+        setMedia(a.data.media);
         setMethods(a.data.authMethods);
         setPreferences(p.data.preferences);
         setSessions(s.data.items);
@@ -333,7 +336,11 @@ export function AccountPage({
               </button>
             </div>
           </form>
-          <EmailChange key={account.id} account={account} disabled={dirty || busy} onChanged={async () => {
+          {media && <ProfilePhoto key={"photo-" + account.id} name={account.displayName} summary={media} disabled={dirty || busy} onChanged={photo => {
+            setMedia(current => current && { ...current, photo });
+            setRefresh(value => value + 1);
+          }}/> }
+          <EmailChange key={"email-" + account.id} account={account} disabled={dirty || busy} onChanged={async () => {
             await refreshSession?.();
             setRefresh((v) => v + 1);
           }} />
@@ -613,10 +620,12 @@ export const feature: FeatureDefinition = {
 export function RecoveryPage({
   reset,
   navigate,
+  onRegister,
   locale,
   onLocaleChange,
 }: {
   reset: boolean;
+  onRegister: (email: string) => void;
   navigate: (path: string) => void;
   locale:Locale;
   onLocaleChange:(locale:Locale)=>void;
@@ -625,10 +634,13 @@ export function RecoveryPage({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
     [done, setDone] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const submittedEmail = useRef("");
   const key = useRef(crypto.randomUUID());
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
+    if (!reset) submittedEmail.current = String(data.get("email") ?? "").trim();
     setBusy(true);
     setError(null);
     try {
@@ -654,7 +666,7 @@ export function RecoveryPage({
   }
   return (
     <AuthLayout locale={locale} onLocaleChange={onLocaleChange}>
-      <form className="auth-form" onSubmit={submit}>
+      <form ref={form} className="auth-form" onSubmit={submit}>
         <Button className="auth-link auth-back" onClick={() => navigate("/login")}>
           <ArrowLeft size={16} aria-hidden="true" />
           {a('backToSignIn')}
@@ -662,6 +674,7 @@ export function RecoveryPage({
         <header className="auth-heading">
           <h1>{reset ? a('resetTitle') : a('recoverTitle')}</h1>
           {!done && <p>{reset ? a('resetIntro') : a('recoverIntro')}</p>}
+          {!reset && <p>{a('codeExpiry')}</p>}
         </header>
         {error !== null && <AuthNotice>{locale==='pt-BR'?errorMessage(error):formatError(error,locale)}</AuthNotice>}
         {done ? (
@@ -702,6 +715,12 @@ export function RecoveryPage({
             <Button className="auth-secondary" onClick={() => navigate("/reset-password")}>
               <KeyRound size={18} aria-hidden="true" />
               {a('haveCode')}
+            </Button>
+            <Button className="auth-secondary" onClick={() => {
+              const email = form.current && new FormData(form.current).get("email");
+              onRegister(done ? submittedEmail.current : String(email ?? "").trim());
+            }}>
+              {a('registerAction')}
             </Button>
           </div>
         )}

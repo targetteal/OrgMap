@@ -1,3 +1,4 @@
+import { readClosureAuthority } from "./organization-ownership.js";
 import type { Pool, PoolClient } from "pg";
 import { randomUUID } from "node:crypto";
 import { assertManagedWriter } from "./managed-writer.js";
@@ -64,13 +65,25 @@ export async function preflightOrganizationDeletionAcceptance(c: PoolClient, inp
 /** Private service entry only. No HTTP registration or login provisioning.
  * The caller must supply the real Account security and Interop services and a
  * dedicated acceptance pool; SQL verifies the private login role. */
-export async function acceptOrganizationDeletion(pool: Pool, input: {
- organizationId: string; sessionToken: string; csrfToken: string; expectedVersion: number;
- confirmationName: string; credentials: AccountReauthenticationCredentials; idempotencyKey: string;
-}, security: SecurityServices, methods: LifecycleAuthMethodsPort | undefined): Promise<{jobId:string;fence:string;expiredSessions?:number;replayed?:boolean}> {
+type ClosureInput = {
+  organizationId: string; sessionToken: string; csrfToken: string; expectedVersion: number;
+  confirmationName: string; credentials: AccountReauthenticationCredentials; idempotencyKey: string; approvalId?: string;
+};
+type AcceptedClosure = {jobId:string;fence:string;expiredSessions?:number;replayed?:boolean};
+
+export async function acceptOrganizationDeletion(pool: Pool, input: ClosureInput,
+  security: SecurityServices, methods: LifecycleAuthMethodsPort | undefined): Promise<AcceptedClosure> {
+  const result = await requestOrganizationDeletion(pool, input, security, methods, false);
+  if ("pendingId" in result) fail(409, "CLOSURE_APPROVAL_REQUIRED");
+  return result as AcceptedClosure;
+}
+
+export async function requestOrganizationDeletion(pool: Pool, input: ClosureInput,
+  security: SecurityServices, methods: LifecycleAuthMethodsPort | undefined,
+  allowApprovalRequest = true): Promise<AcceptedClosure | { pendingId: string }> {
  if (typeof input.idempotencyKey !== "string" || input.idempotencyKey.length<1 || input.idempotencyKey.length>128) fail(400,"IDEMPOTENCY_KEY_REQUIRED");
  const organizationId=id(input.organizationId).toLowerCase();
- const requestHash=digest(JSON.stringify({organizationId,expectedVersion:input.expectedVersion,confirmationName:input.confirmationName}));
+ const requestHash=digest(JSON.stringify({organizationId,expectedVersion:input.expectedVersion,confirmationName:input.confirmationName,...(input.approvalId ? { approvalId: input.approvalId } : {})}));
  const c=await pool.connect();
  try {
   await assertManagedWriter(c);
@@ -82,11 +95,50 @@ export async function acceptOrganizationDeletion(pool: Pool, input: {
    return replay;
   }
   const proof=await preflightOrganizationDeletionAcceptance(c,input,security,methods);
+  const authority = await readClosureAuthority(c, organizationId, proof.actorAccountId);
+  if (authority.cooldownUntil) fail(409, "OWNER_CLOSURE_COOLDOWN");
+  if (input.approvalId) {
+    if (authority.ownerCount < 2 || authority.pending?.id !== input.approvalId)
+      fail(409, "CLOSURE_APPROVAL_EXPIRED");
+    if (authority.pending!.requestedByMe) fail(403, "CLOSURE_APPROVER_MUST_DIFFER");
+  } else {
+    const prior = (await c.query(
+      "SELECT hash,result FROM command_results WHERE organization_id=$1 AND actor_id=$2 AND operation='closure-approval-request' AND key=$3",
+      [organizationId, proof.actorAccountId, input.idempotencyKey],
+    )).rows[0];
+    if (prior) {
+      if (prior.hash !== requestHash) fail(409, "IDEMPOTENCY_CONFLICT");
+      const pendingId = authority.pending?.id;
+      if (!pendingId || prior.result.pendingId !== pendingId) fail(409, "CLOSURE_APPROVAL_EXPIRED");
+      if (!allowApprovalRequest) fail(409, "CLOSURE_APPROVAL_REQUIRED");
+      await c.query("COMMIT");
+      return { pendingId: pendingId! };
+    }
+    if (authority.ownerCount > 1) {
+      if (!allowApprovalRequest) fail(409, "CLOSURE_APPROVAL_REQUIRED");
+      if (authority.pending) fail(409, "CLOSURE_APPROVAL_ALREADY_PENDING");
+      const pendingId = randomUUID();
+      await c.query(
+        "UPDATE organizations SET closure_requested_by=$2, closure_requested_at=clock_timestamp(), closure_request_id=$3 WHERE id=$1",
+        [organizationId, proof.actorAccountId, pendingId],
+      );
+      await c.query(
+        "INSERT INTO command_results VALUES($1,$2,'closure-approval-request',$3,$4,$5)",
+        [organizationId, proof.actorAccountId, input.idempotencyKey, requestHash, { pendingId }],
+      );
+      await c.query("COMMIT");
+      return { pendingId };
+    }
+  }
   const receipt=(await c.query("SELECT orgmap_acceptance_mint_receipt($1,$2,$3,$4,$5,$6::uuid[]) AS id",[organizationId,proof.actorAccountId,proof.sessionId,requestHash,proof.fence,proof.accountIds])).rows[0]?.id;
   if (typeof receipt!=="string") throw Error("DELETION_RECEIPT_INVALID");
   const job=randomUUID();
   const result=(await c.query("SELECT orgmap_acceptance_cut($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS result",[receipt,organizationId,proof.actorAccountId,proof.sessionId,requestHash,proof.fence,input.expectedVersion,input.confirmationName,input.idempotencyKey,job])).rows[0]?.result;
   if (!result || result.jobId!==job || typeof result.fence!=="string" || !Number.isSafeInteger(result.expiredSessions)) throw Error("DELETION_CUT_RESULT_INVALID");
+  await c.query(
+    "UPDATE organizations SET closure_requested_by=NULL, closure_requested_at=NULL, closure_request_id=NULL, sole_owner_closure_after=NULL WHERE id=$1",
+    [organizationId],
+  );
   await c.query("COMMIT");
   return result;
  } catch(error) { await c.query("ROLLBACK").catch(()=>{}); throw error; }

@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
+import "./person-avatar.css";
 import { App } from "./App";
 import "./mare-foundation.css";
 import "./account/theme.css";

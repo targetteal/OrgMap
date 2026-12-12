@@ -177,8 +177,9 @@ const messages: Record<string, string> = {
   IDEMPOTENCY_CONFLICT:
     "Esta tentativa já foi registrada com outros dados. Feche e reabra o formulário antes de tentar novamente.",
   PRECONDITION_REQUIRED: "Atualize os dados antes de salvar esta alteração.",
+  OWNER_PROMOTION_REQUIRES_ACTIVE_MEMBER: "Somente um membro ativo pode se tornar proprietário.",
   LAST_OWNER_PROTECTED:
-    "O proprietário da organização não pode ser suspenso por este comando.",
+    "O último proprietário ativo não pode ser suspenso nem rebaixado.",
   FIELD_GOVERNED:
     "Esta alteração exige um processo de governança. Registre uma proposta para continuar.",
   MODULE_DISABLED:

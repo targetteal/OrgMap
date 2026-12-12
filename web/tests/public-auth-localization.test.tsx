@@ -25,11 +25,19 @@ test('Spanish recovery keeps the request generic and never claims local mailbox 
  const calls:Array<{url:string;body:any;method:string}>=[];
  globalThis.fetch=async(url,options={})=>{calls.push({url:String(url),body:JSON.parse(String(options.body)),method:String(options.method)});return response({data:{}});};
  const root=createRoot(container);
+ const registration: string[]=[];
+ const register=()=>Array.from(container.querySelectorAll("button")).find(button=>button.textContent?.trim()==="Crear cuenta")!;
  try{
-  await act(async()=>root.render(<RecoveryPage reset={false} navigate={()=>{}} locale="es-ES" onLocaleChange={()=>{}}/>));
+  await act(async()=>root.render(<RecoveryPage reset={false} navigate={()=>{}} onRegister={(email:string)=>registration.push(email)} locale="es-ES" onLocaleChange={()=>{}}/>));
   assert.match(container.textContent!,/Recuperar acceso/);
   assert.equal(container.querySelector('select')?.value,'es-ES');
-  await enter('email','synthetic@example.test');await submit();
+  assert.match(container.textContent!,/30 minutos/);
+  await enter('email','synthetic@example.test');
+  await act(async()=>register().click());
+  assert.deepEqual(registration,['synthetic@example.test']);
+  await submit();
+  await act(async()=>register().click());
+  assert.deepEqual(registration,['synthetic@example.test','synthetic@example.test']);
   assert.deepEqual(calls,[{url:'/api/v1/auth/recovery/request',body:{email:'synthetic@example.test'},method:'POST'}]);
   assert.match(container.textContent!,/Si existe una cuenta con este correo/);
   assert.doesNotMatch(container.textContent!,/local|entregado/i);
@@ -41,7 +49,7 @@ test('Japanese reset preserves token and password payload and announces completi
  globalThis.fetch=async(url,options={})=>{calls.push({url:String(url),body:JSON.parse(String(options.body))});return response({data:{}});};
  const root=createRoot(container);
  try{
-  await act(async()=>root.render(<RecoveryPage reset navigate={()=>{}} locale="ja-JP" onLocaleChange={()=>{}}/>));
+  await act(async()=>root.render(<RecoveryPage reset navigate={()=>{}} onRegister={()=>{}} locale="ja-JP" onLocaleChange={()=>{}}/>));
   assert.match(container.textContent!,/新しいパスワードを設定/);
   const password=container.querySelector<HTMLInputElement>('input[name="newPassword"]')!;
   assert.equal(password.minLength,12);assert.equal(password.maxLength,1024);
@@ -56,13 +64,13 @@ test('failed recovery keeps the form available with a localized error',async()=>
  globalThis.fetch=async()=>response({error:{code:'INVALID_REQUEST'}},400);
  const root=createRoot(container);
  try{
-  await act(async()=>root.render(<RecoveryPage reset navigate={()=>{}} locale="es-ES" onLocaleChange={()=>{}}/>));
+  await act(async()=>root.render(<RecoveryPage reset navigate={()=>{}} onRegister={()=>{}} locale="es-ES" onLocaleChange={()=>{}}/>));
   await enter('token','invalid');await enter('newPassword','synthetic-long-password');await submit();
   assert.match(container.textContent!,/Revisa los campos completados/);
   await enter('newPassword','another-synthetic-password');
   assert.match(container.textContent!,/Revisa los campos completados/);
   assert.ok(container.querySelector('input[name="token"]'));
-  await act(async()=>root.render(<RecoveryPage reset navigate={()=>{}} locale="ja-JP" onLocaleChange={()=>{}}/>));
+  await act(async()=>root.render(<RecoveryPage reset navigate={()=>{}} onRegister={()=>{}} locale="ja-JP" onLocaleChange={()=>{}}/>));
   assert.match(container.textContent!,/入力内容を確認して再試行/);
   assert.doesNotMatch(container.textContent!,/Revisa los campos completados/);
  }finally{await act(async()=>root.unmount());}

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 import pg from "pg";
-import { loadMigrationPlan, receiptAttestation, integratedAttestation, mareAttestation, workAttestation, tenantCommandAttestation, invitationLifecycleAttestation, notificationContextAttestation, hasReviewedReceiptReconciliation, classifyMigrationUpgrade, corePublicationFingerprint } from "../../server/src/migration-plan.js";
+import { loadMigrationPlan, receiptAttestation, integratedAttestation, mareAttestation, workAttestation, tenantCommandAttestation, invitationLifecycleAttestation, ownershipAttestation, hasReviewedReceiptReconciliation, classifyMigrationUpgrade, corePublicationFingerprint } from "../../server/src/migration-plan.js";
 import { selectMigrationNames } from "../../server/src/migration-selection.js";
 
 const plan = await loadMigrationPlan({ scope: "all" });
@@ -37,7 +37,8 @@ test("closed migration plan preserves selected sets, frozen SQL and historical s
   assert.deepEqual([...ordered].sort(), selectMigrationNames([...plan.sources.keys()], { scope: "all" }));
   for (const name of plan.deferred) assert.ok(ordered.indexOf(name) > ordered.indexOf(receiptAttestation));
   assert.ok(ordered.indexOf(publication) > ordered.indexOf(plan.deferred.at(-1)!));
-  assert.equal(ordered.at(-1), notificationContextAttestation);
+  assert.equal(ordered.at(-1), ownershipAttestation);
+  await assert.rejects(loadMigrationPlan({ maxPrefix: 947 }), /MIGRATION_OWNERSHIP_REQUIRES_948/);
   await assert.rejects(loadMigrationPlan({ maxPrefix: 945 }), /MIGRATION_NOTIFICATION_CONTEXT_REQUIRES_946/);
   await assert.rejects(loadMigrationPlan({ maxPrefix: 943 }), /MIGRATION_INVITATION_LIFECYCLE_REQUIRES_944/);
   await assert.rejects(loadMigrationPlan({ maxPrefix: 939 }), /MIGRATION_WORK_REQUIRES_940/);
@@ -92,6 +93,10 @@ test("closed migration plan preserves selected sets, frozen SQL and historical s
     await writeFile(join(dir,notificationMigration.name),notificationMigration.source+'\n-- changed after review\n');
     await assert.rejects(loadMigrationPlan({scope:'all'},url),/NOTIFICATION_CONTEXT_REVIEW_SOURCE_MISMATCH/);
     await writeFile(join(dir,notificationMigration.name),notificationMigration.source);
+    const ownershipMigration=frozen.sources.get('947_organization_ownership.sql')!;
+    await writeFile(join(dir,ownershipMigration.name),ownershipMigration.source+'\n-- changed after review\n');
+    await assert.rejects(loadMigrationPlan({scope:'all'},url),/OWNERSHIP_REVIEW_SOURCE_MISMATCH/);
+    await writeFile(join(dir,ownershipMigration.name),ownershipMigration.source);
     for (const name of [mareAttestation, "939_work_project_extensions.sql"]) {
       const original = frozen.sources.get(name)!;
       await writeFile(join(dir, name), original.source + "\n-- changed after review\n");
@@ -149,7 +154,7 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
     await pool.query("INSERT INTO work_checklist(organization_id,id,task_id,title,done) VALUES($1,$2,$3,'Retained legacy checklist',true)", [org, checklist, task]);
     async function proof() {
       return Promise.all([
-        pool.query("SELECT * FROM accounts WHERE id=$1", [account]), pool.query("SELECT * FROM organizations WHERE id=$1", [org]),
+        pool.query("SELECT * FROM accounts WHERE id=$1", [account]), pool.query("SELECT to_jsonb(o) - ARRAY['sole_owner_closure_after','closure_requested_by','closure_requested_at','closure_request_id'] AS organization FROM organizations o WHERE id=$1", [org]),
         pool.query("SELECT * FROM members WHERE organization_id=$1", [org]),
         pool.query("SELECT organization_id,id,title,description,visibility,creator_id,version FROM work_projects WHERE organization_id=$1", [org]),
         pool.query("SELECT organization_id,id,project_id,creator_id,title,description,status,version FROM work_tasks WHERE organization_id=$1", [org]),
@@ -162,18 +167,18 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
   }
   try {
     const fresh = await fixture();
-    await t.test("fresh default migrator executes historical pins and reaches the reviewed 946 pin", async () => {
+    await t.test("fresh default migrator executes historical pins and reaches the reviewed 948 pin", async () => {
       const result = await migrate(fresh.url); assert.equal(result.code, 0, result.log);
       const applied = await ledger(fresh.pool);
       assert.equal(applied.length, plan.selected.length);
       assert.ok(applied.some(row => row.name === receiptAttestation));
       assert.equal((await fresh.pool.query("SELECT count(*)::int AS count FROM schema_migration_reconciliations")).rows[0].count, 0);
-      const c = await fresh.pool.connect(); try { assert.equal(await schema(c), plan.notificationContextReview!.schemaFingerprint); } finally { c.release(); }
+      const c = await fresh.pool.connect(); try { assert.equal(await schema(c), plan.ownershipReview!.schemaFingerprint); } finally { c.release(); }
       assert.equal((await fresh.pool.query("SELECT orgmap_migration_schema_ready() AS ready")).rows[0].ready, true);
       assert.equal(await classifyMigrationUpgrade(fresh.pool, await loadMigrationPlan({scope:"foundation"}),new Map(applied.map(row=>[row.name,row.checksum]))),"NATIVE");
     });
     const native934 = await fixture();
-    await t.test("native 934 upgrades to 946 and replay preserves ledger", async () => {
+    await t.test("native 934 upgrades to 948 and replay preserves ledger", async () => {
       const first = await migrate(native934.url, 934); assert.equal(first.code, 0, first.log);
       const before = await ledger(native934.pool), sent = await sentinels(native934.pool);
       await native934.pool.query("CREATE TABLE migration_checkpoint_drift(id int)");
@@ -297,7 +302,7 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
       assert.deepEqual(await extra(),beforeExtra);
       assert.deepEqual(await retained.proof(),beforeProof);
       assert.deepEqual((await ledger(legacy507.pool)).filter(row=>beforeLedger.some(old=>old.name===row.name)),beforeLedger);
-      const c=await legacy507.pool.connect(); try {assert.equal(await schema(c),plan.notificationContextReview!.schemaFingerprint);} finally {c.release();}
+      const c=await legacy507.pool.connect(); try {assert.equal(await schema(c),plan.ownershipReview!.schemaFingerprint);} finally {c.release();}
       assert.equal((await legacy507.pool.query("SELECT orgmap_migration_schema_ready() AS ready")).rows[0].ready,true);
       const replay=await migrate(legacy507.url);assert.equal(replay.code,0,replay.log);
       assert.deepEqual(await extra(),beforeExtra);

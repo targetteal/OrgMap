@@ -1,3 +1,4 @@
+import { MapAvatar } from "./PersonAvatar";
 import { StructureCreateMenu } from "./StructureCreateMenu";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useAccessibility } from "./accessibility";
@@ -1250,6 +1251,7 @@ export function StructureExplorer({
                             >
                               {initials(m.displayName)}
                             </text>
+                            <MapAvatar memberId={m.id} x={n.x - 78 + i * 20} y={n.y + 26} r={9}/>
                           </g>
                         ))}
                   </>
@@ -1280,7 +1282,7 @@ export function StructureExplorer({
               return <g key={"content" + n.nodeId} pointerEvents="none" aria-hidden="true">
                 {labels && layout.arc && <CircleArcLabel node={n} screenScale={screenScale} opacity={fade} pathId={arcIdPrefix + "-" + n.nodeId.replace(/[^a-zA-Z0-9_-]/g, "")}/>}
                 {labels && layout.label && <PackLabelText node={n} label={layout.label} opacity={fade}/>}
-                {layout.chips.length > 0 && <g className="sx-member-chips" opacity={fade}>{layout.chips.map(chip => <g key={chip.key}><circle cx={chip.x} cy={chip.y} r={chip.r} className="sx-member-chip"/><text x={chip.x} y={chip.y} textAnchor="middle" dominantBaseline="central" className="sx-member-chip-text" style={{fontSize: chip.r * (chip.text.length > 2 ? .78 : .92)}}>{chip.text}</text></g>)}</g>}
+                {layout.chips.length > 0 && <g className="sx-member-chips" opacity={fade}>{layout.chips.map(chip => <g key={chip.key}><circle cx={chip.x} cy={chip.y} r={chip.r} className="sx-member-chip"/><text x={chip.x} y={chip.y} textAnchor="middle" dominantBaseline="central" className="sx-member-chip-text" style={{fontSize: chip.r * (chip.text.length > 2 ? .78 : .92)}}>{chip.text}</text>{chip.key !== "more" && <MapAvatar memberId={chip.key} x={chip.x} y={chip.y} r={chip.r}/>}</g>)}</g>}
               </g>;
             })}
             {mode === "network" && labels && networkLabels(scene.nodes, screenScale, inspectedNode, {x1: camera.x * screenScale + 4, y1: camera.y * screenScale + 4, x2: (camera.x + camera.width) * screenScale - 60, y2: (camera.y + camera.height) * screenScale - 4}).map(label => <text key={"label" + label.node.nodeId} className={"sx-network-text" + (label.node.kind === "CIRCLE" ? " sx-network-text-group" : "") + (label.node.nodeId === inspectedNode ? " sx-network-text-active" : "")} x={label.x} y={label.y} textAnchor={label.anchor} dominantBaseline="central" pointerEvents="none" aria-hidden="true" opacity={opacity(label.node)} style={{fontSize: label.font, strokeWidth: 3.5 / screenScale}}>{label.node.name}</text>)}

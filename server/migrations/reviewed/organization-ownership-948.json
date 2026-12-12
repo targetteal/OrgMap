@@ -1,0 +1,8 @@
+{
+  "scope": "947_organization_ownership.sql",
+  "sourceSha256": "a057db12faa440466f78059e94cc1601aa02f3fe409938b70f4aebd437cd1eb0",
+  "previousReviewedFingerprint": "ad14da07cee4ebf73566b6dceb6c506790e459d0120de3f87c4bf80e22847f6a",
+  "previousReviewedSnapshotSha256": "f0945012aefce28d53349c5167b0c3bb33da19efba9197f09a1b71fe28586b3b",
+  "measuredFingerprint": "ac898e4364b9b9467be1f6f0c57aabdb9f25b829bb451970c815b91136ab3627",
+  "review": "Two independent disposable PostgreSQL 18 databases produced the same fingerprint after the official migrator through 946 and exact additive 947 SQL. Ownership state stays on the organization row, uses the lifecycle lock, and does not expand RLS or deletion privileges."
+}

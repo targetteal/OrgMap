@@ -1,3 +1,4 @@
+import { PersonAvatar } from "../../PersonAvatar";
 import type { FeatureContext } from "../../feature-contract";
 import { useLocalization } from "../../localization";
 import { workTranslator } from "./messages";
@@ -44,14 +45,11 @@ export function taskAssignedToMember(
           principal.kind === "MEMBER" && principal.memberId === memberId,
       );
 }
-function initials(name: string) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase();
-}
-function PersonChip({ name, compact }: { name: string; compact: boolean }) {
+function PersonChip({ name, memberId, compact }: { name: string; memberId: string; compact: boolean }) {
   const short = compact ? name.split(/\s+/).filter(Boolean)[0] ?? name : name;
   return (
     <span className="work-person-chip" title={name}>
-      <span className="work-person-avatar" aria-hidden="true">{initials(name)}</span>
+      <PersonAvatar className="work-person-avatar" memberId={memberId} name={name}/>
       <span>{short}</span>
       {short !== name && <span className="work-sr-only">{name.slice(short.length)}</span>}
     </span>
@@ -83,7 +81,7 @@ export function TaskAssigneesView({
       {principals.map((principal) =>
         principal.kind === "MEMBER" ? (
           <li key={"MEMBER:" + principal.memberId} className="work-assignee-member">
-            <PersonChip name={name(principal.memberId)} compact={compact} />
+            <PersonChip memberId={principal.memberId} name={name(principal.memberId)} compact={compact} />
           </li>
         ) : (
           <li key={"ROLE:" + principal.roleId} className="work-assignee-role">
@@ -117,7 +115,7 @@ export function TaskAssigneesView({
         <li className="work-assignee-people">
           <span className="work-sr-only">{text("Pessoas atuais")}: </span>
           {people.map((person) => (
-            <PersonChip key={person.memberId} name={name(person.memberId)} compact={compact} />
+            <PersonChip key={person.memberId} memberId={person.memberId} name={name(person.memberId)} compact={compact} />
           ))}
         </li>
       ) : null}

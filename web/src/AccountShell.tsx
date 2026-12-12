@@ -1,3 +1,4 @@
+import { PersonAvatar } from "./PersonAvatar";
 import {useMobileNavigation} from "./use-mobile-navigation";
 import {sessionOwnsBootstrap} from "./session-scope";
 import {WorkspaceBrandingShell} from "./WorkspaceBrand";
@@ -6,7 +7,6 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import {ArrowLeft,Building2,Check,ChevronDown,LogOut,Menu,Search as SearchIcon,X} from "lucide-react";
 import type {Bootstrap,Session} from "./api";
 import type {FeatureContext,FeatureComponent} from "./feature-contract";
-import {initials} from "./model";
 import {Button} from "./ui";
 import {AccountNavigation} from "./account";
 import {accountUiTranslator} from "./account/ui-messages";
@@ -39,7 +39,7 @@ export function AccountShell({session,bootstrap:tenantBootstrap,context:tenantCo
   <div className="workspace" inert={mobileNavigation.modalOpen?true:undefined}><header className="topbar">
    <button ref={element=>{opener.current=element;mobileNavigation.openerRef.current=element;}} type="button" className="account-nav-toggle" aria-label={a('openNavigation')} aria-expanded={open} onClick={()=>setOpen(value=>!value)}><Menu size={20}/></button>
    <h1 className="mare-page-title">{titles[current]??a('myAccount')}</h1>
-   <div className="identity relative account-identity" ref={menu}><Button className="identity-button" ariaLabel={a('accountMenu')} expanded={identity} onClick={()=>setIdentity(value=>!value)}><span className="avatar small">{initials(session.account.displayName)}</span><span>{session.account.displayName}</span><ChevronDown size={14}/></Button>
+   <div className="identity relative account-identity" ref={menu}><Button className="identity-button" ariaLabel={a('accountMenu')} expanded={identity} onClick={()=>setIdentity(value=>!value)}><PersonAvatar className="avatar small"  name={session.account.displayName} own/><span>{session.account.displayName}</span><ChevronDown size={14}/></Button>
     {identity&&<div ref={identityPanel} tabIndex={-1} className="account-identity-menu" role="dialog" aria-label={a('accountMenu')} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closeIdentityMenu();}}}><strong>{session.account.displayName}</strong>{session.organizations.length>0&&<><span>{a('yourOrganizations')}</span>{session.organizations.length>5&&<label className="account-identity-search"><SearchIcon size={16} aria-hidden="true"/><input aria-label={m('searchOrganization')} placeholder={m('searchPlaceholder')} value={orgQuery} onChange={event=>setOrgQuery(event.target.value)}/></label>}<div className="account-identity-organizations">{visibleOrganizations.length?visibleOrganizations.map(org=><button key={org.id} type="button" aria-current={org.id===bootstrap?.organization.id?'true':undefined} onClick={()=>{setIdentity(false);setOrgQuery('');onChangeOrg(org.id);}}><Building2 size={16}/><span>{org.name}</span>{org.id===bootstrap?.organization.id&&<Check size={15}/>}</button>):<p role="status">{m('noOrganizationsFound')}</p>}</div></>}<button type="button" onClick={onLogout}><LogOut size={16}/>{t('nav.signOut')}</button></div>}
    </div>
   </header><main id="account-content" tabIndex={-1} className="main-content account-main">

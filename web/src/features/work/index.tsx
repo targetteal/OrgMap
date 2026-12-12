@@ -1,3 +1,4 @@
+import { PersonAvatar } from "../../PersonAvatar";
 import { ProjectContextLine, ProjectRelationFields } from "./project-relations";
 import { PlanningIntentFields, PlanningIntentView, planningIntentPayload, type PlanningIntent } from "./planning-intent";
 import { roleChoiceLabel } from "../../role-choice-label";
@@ -936,14 +937,14 @@ function Work({ context: c, onMutation, embeddedProject = false }: { context: Fe
   const orderedProperties = defaultProjectProperties.filter(hasProjectProperty);
   const collectionColumns = `minmax(220px,1fr) ${orderedProperties.map((property)=>`${projectPropertyWidths[property]}px`).join(" ")} 110px`;
   const collectionWidth = 40+220+110+orderedProperties.reduce((sum,property)=>sum+projectPropertyWidths[property],0)+16*(orderedProperties.length+1)+16+(projectSort === "MANUAL" && !guest ? 120 : 0);
-  const participantNames = (project:Project) => (project.contextLinks ?? []).filter((link)=>link.kind === "PARTICIPANT").map((link)=>memberName(link.targetId));
   const projectPeopleFields = (project: Project) => ([['PARTICIPANT','Participantes'],['FOLLOWER','Acompanhamento sem notificações']] as const).map(([kind,label]) => {
     const links = (project.contextLinks ?? []).filter(link => link.kind === kind);
     return links.length ? <div key={kind}><dt>{label}</dt><dd>{links.map(link=>memberName(link.targetId)).join(', ')}</dd></div> : null;
   });
   const projectParticipants = (project:Project) => {
-    const names=participantNames(project);
-    return <span className="mare-project-participants">{guest ? <span className="mare-no-participants">Identidades não compartilhadas</span> : names.length ? <span className="mare-participant-avatars" role="img" aria-label={`Participantes: ${names.join(", ")}`} title={names.join(", ")}>{names.slice(0,3).map((name,index)=><span className="mare-participant-avatar" key={index} aria-hidden="true">{name.split(/\s+/).filter(Boolean).slice(0,2).map((part)=>part[0]).join("")}</span>)}{names.length>3 && <span className="mare-participant-avatar" aria-hidden="true">+{names.length-3}</span>}</span> : <span className="mare-no-participants mare-empty-value"><span aria-hidden="true">—</span><span className="work-sr-only">Sem participantes</span></span>}</span>;
+    const people=(project.contextLinks ?? []).filter(link => link.kind === "PARTICIPANT");
+    const names=people.map(link => memberName(link.targetId));
+    return <span className="mare-project-participants">{guest ? <span className="mare-no-participants">Identidades não compartilhadas</span> : names.length ? <span className="mare-participant-avatars" role="img" aria-label={`Participantes: ${names.join(", ")}`} title={names.join(", ")}>{names.slice(0,3).map((name,index)=><PersonAvatar className="mare-participant-avatar" key={people[index].targetId} memberId={people[index].targetId} name={name}/>)}{names.length>3 && <span className="mare-participant-avatar" aria-hidden="true">+{names.length-3}</span>}</span> : <span className="mare-no-participants mare-empty-value"><span aria-hidden="true">—</span><span className="work-sr-only">Sem participantes</span></span>}</span>;
   };
   const projectFilterCount = [projectPersonFilter, projectCircleFilter, projectRoleFilter, projectStateFilter, projectTagFilter].filter(Boolean).length;
   const clearProjectFilters = () => { setProjectPersonFilter(""); setProjectCircleFilter(""); setProjectRoleFilter(""); setProjectStateFilter(""); setProjectTagFilter(""); setQuery(""); };

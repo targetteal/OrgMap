@@ -1,3 +1,4 @@
+import { PersonAvatar } from "../../PersonAvatar";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -398,7 +399,7 @@ export function O2MeetingPanel({
           <span className="o2-agenda-number">{index + 1}</span><span>{a.title}<small>{person(a.presenterId)} · {panel.treatments.find((t: any) => t.agendaId === a.id)?.mode === "ADAPT" ? "Adaptar" : "Sincronizar"}{a.status === "COMPLETED" ? " · Concluída" : ""}</small></span>
         </button>)}</div>
         {!detail.agenda.length && <p className="muted">Nenhum assunto na pauta.</p>}
-        <div className="o2-room-presence"><button type="button" onClick={() => setDialog("people")}><span>Presentes ({present.length})</span><div className="o2-presence-avatars">{present.slice(0, 5).map((participant: any) => <span className="o2-avatar" key={participant.memberId} title={person(participant.memberId)}>{person(participant.memberId).split(" ").slice(0, 2).map((part: string) => part[0]).join("")}</span>)}</div></button>
+        <div className="o2-room-presence"><button type="button" onClick={() => setDialog("people")}><span>Presentes ({present.length})</span><div className="o2-presence-avatars">{present.slice(0, 5).map((participant: any) => <PersonAvatar className="o2-avatar" key={participant.memberId} title={person(participant.memberId)} memberId={participant.memberId} name={person(participant.memberId)}/>)}</div></button>
           {running && canDeclarePresence && <Button disabled={busy} onClick={() => void command("presence", {attendance: panel.present ? "ABSENT" : "PRESENT"})}>{panel.present ? <CheckCircle2 size={15} /> : <Plus size={15} />}{panel.present ? "Minha presença confirmada" : "Estou presente"}</Button>}
         </div>
       </aside>}
@@ -428,7 +429,7 @@ export function O2MeetingPanel({
                 {m.sections.find((s: any) => s.id === m.currentStep)?.title}
               </h2>
               <p>{m.sections.find((s: any) => s.id === m.currentStep)?.kind === "CHECKIN" ? "Como você chega hoje? Uma rodada breve para chegar, escutar e estar presente." : m.sections.find((s: any) => s.id === m.currentStep)?.kind === "CHECKOUT" ? "Como você sai deste encontro? Compartilhe o que ficou e o que pode melhorar." : "Compartilhe atualizações e identifique tensões. O roteiro pode ser ajustado conforme a necessidade do círculo."}</p>
-              {["CHECKIN", "CHECKOUT"].includes(currentSection?.kind) && <div className="o2-round-people">{present.map((participant: any) => <div key={participant.memberId}><span className="o2-avatar">{person(participant.memberId).split(" ").slice(0, 2).map((part: string) => part[0]).join("")}</span><span>{person(participant.memberId)}</span></div>)}<small>A rodada acontece em conversa. Não é preciso registrar uma resposta de cada pessoa.</small></div>}
+              {["CHECKIN", "CHECKOUT"].includes(currentSection?.kind) && <div className="o2-round-people">{present.map((participant: any) => <div key={participant.memberId}><PersonAvatar className="o2-avatar" memberId={participant.memberId} name={person(participant.memberId)}/><span>{person(participant.memberId)}</span></div>)}<small>A rodada acontece em conversa. Não é preciso registrar uma resposta de cada pessoa.</small></div>}
               {panel.canConduct && (nextSection || detail.capabilities.secretaryOperation) && <Button className="primary o2-next-step" disabled={busy} onClick={() => nextSection ? void command("step", {sectionId: nextSection.id}) : setDialog("close")}>{nextSection ? `Ir para ${nextSection.title}` : "Concluir encontro"}<ArrowRight size={16}/></Button>}
               {(currentSection?.kind === "PROJECTS" || currentSection?.id === "review") && (
                 <>
@@ -686,7 +687,7 @@ export function O2MeetingPanel({
         >
           {dialog === "people" ? <div className="o2-people-dialog">
             <div className="o2-people-list">{detail.participants.filter((participant: any) => participant.access !== "DENY").map((participant: any) => <div key={participant.memberId}>
-              <span className="o2-avatar">{person(participant.memberId).split(" ").slice(0, 2).map((name: string) => name[0]).join("")}</span>
+              <PersonAvatar className="o2-avatar" memberId={participant.memberId} name={person(participant.memberId)}/>
               <span><strong>{person(participant.memberId)}</strong><small>{participant.attendance === "PRESENT" ? "Presença confirmada" : participant.attendance === "ABSENT" ? "Ausente" : "Presença não confirmada"}</small></span>
               {participant.attendance === "PRESENT" && <CheckCircle2 size={18} />}
             </div>)}</div>
