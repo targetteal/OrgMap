@@ -1,0 +1,8 @@
+{
+  "scope": "949_collaboration.sql",
+  "sourceSha256": "b83251c9368becd8f3e4c0fb021f099ba0badbb667962d3c12c82b7befd43ae7",
+  "previousReviewedFingerprint": "ac898e4364b9b9467be1f6f0c57aabdb9f25b829bb451970c815b91136ab3627",
+  "previousReviewedSnapshotSha256": "9d14d6f8b4a7e3e053ffd0764033807b88736b128c0ca0b21625a45b07d46019",
+  "measuredFingerprint": "0ad5bcd24ae28b3c376206c8bcf26bce39db2badd2d765ff0b49bd6d873924e7",
+  "review": "Two independent disposable PostgreSQL 18 databases produced the same fingerprint after the official migrator through 948 and the consolidated additive 949 collaboration schema. Collaboration tables remain tenant-owned, reuse existing teardown cursors, and add managed Base webhook columns to interop_connections without expanding RLS or deletion privileges."
+}

@@ -14,8 +14,13 @@ import { richTextSchema } from "./schema.js";
 
 export const RICH_TEXT_PROTOCOL = "orgmap-richtext-yjs-v1" as const;
 export const RICH_TEXT_FRAGMENT = "richtext" as const;
+export function yPositionMetadataRoot<Fragment extends string>(
+  fragment: Fragment,
+) {
+  return `__tiptap_position_migrations:root:${fragment}` as const;
+}
 export const RICH_TEXT_POSITION_METADATA =
-  "__tiptap_position_migrations:root:richtext" as const;
+  yPositionMetadataRoot(RICH_TEXT_FRAGMENT);
 export const YJS_LIMITS = Object.freeze({
   snapshotBytes: 2_000_000,
   updateBytes: 1_000_000,
@@ -27,9 +32,10 @@ function bytes(value: Uint8Array, max: number) {
   if (!(value instanceof Uint8Array) || value.byteLength > max)
     invalid("tamanho binário inválido");
 }
-function validatePositionMetadata(doc: Y.Doc) {
-  if (!doc.share.has(RICH_TEXT_POSITION_METADATA)) return;
-  const map = doc.getMap(RICH_TEXT_POSITION_METADATA);
+export function validateYPositionMetadata(doc: Y.Doc, fragment: string) {
+  const root = yPositionMetadataRoot(fragment);
+  if (!doc.share.has(root)) return;
+  const map = doc.getMap(root);
   if (map._start) invalid("tipo de metadados incompatível");
   if (map.size > 10_000) invalid("metadados excedem o limite");
   const integer = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0;
@@ -93,7 +99,7 @@ function validatePositionMetadata(doc: Y.Doc) {
         if (
           !integer(target.client) ||
           !integer(target.clock) ||
-          (target.tname !== undefined && target.tname !== RICH_TEXT_FRAGMENT) ||
+          (target.tname !== undefined && target.tname !== fragment) ||
           (target.assoc !== undefined && ![-1, 0, 1].includes(target.assoc)) ||
           (target.boundary !== undefined &&
             !["start", "end"].includes(target.boundary))
@@ -125,7 +131,7 @@ export function readRichYDoc(doc: Y.Doc): RichDocument {
   for (const key of doc.share.keys())
     if (key !== RICH_TEXT_FRAGMENT && key !== RICH_TEXT_POSITION_METADATA)
       invalid("raiz desconhecida");
-  validatePositionMetadata(doc);
+  validateYPositionMetadata(doc, RICH_TEXT_FRAGMENT);
   let fragment: Y.XmlFragment;
   try {
     fragment = doc.getXmlFragment(RICH_TEXT_FRAGMENT);
@@ -266,12 +272,10 @@ export function migrateLegacyNotes(snapshot: Uint8Array): {
       version: 1,
       doc: {
         type: "doc",
-        content: plain
-          .split("\n")
-          .map((t) => ({
-            type: "paragraph",
-            ...(t ? { content: [{ type: "text", text: t }] } : {}),
-          })),
+        content: plain.split("\n").map((t) => ({
+          type: "paragraph",
+          ...(t ? { content: [{ type: "text", text: t }] } : {}),
+        })),
       },
     });
     if (toPlainText(document) !== plain)
