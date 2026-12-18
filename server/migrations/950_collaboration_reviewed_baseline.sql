@@ -1,8 +1,8 @@
 -- Fingerprint independently measured after 949 in two disposable local databases.
 DO $$
 DECLARE
-  reviewed constant text := '0ad5bcd24ae28b3c376206c8bcf26bce39db2badd2d765ff0b49bd6d873924e7';
-  source_digest constant text := 'd6591fe0652306c0e7f096cd3d28f664956790b2e24d639429df66ff58349ce3';
+  reviewed constant text := '32f8aca357513a0e20f9245b25dc0bf7df0aaf8663fa68e962bb6c34d72054f3';
+  source_digest constant text := '7cabe56f39ede922d1f35b05365205ea948dd7c98d24d69d9bb101ff491a68bb';
   prior record;
 BEGIN
   PERFORM pg_advisory_xact_lock(730184);

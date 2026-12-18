@@ -752,7 +752,7 @@ test(
 );
 
 test(
-  "MAIL02: integrated invitation retry rechecks current flags, domains, grantor and old sender cannot finalize a rotated intent",
+  "MAIL02: integrated invitation retry rechecks current flags, domains, grantor and blocks rotation during in-flight delivery",
   { timeout: 60000 },
   async () => {
     const f = await fixture();
@@ -891,36 +891,53 @@ test(
         } finally {
           probe.release();
         }
-        // Rotation is a real command that revokes the old token and its in-flight job.
-        rotated = data(
-          await call(
-            f.app,
-            "POST",
-            A.base +
-              "/invitations/" +
-              issued.invitation.id +
-              "/actions/change-access",
-            { personalMessage: "New current intent" },
-            inviter,
-            { "if-match": '"' + issued.invitation.version + '"' },
-          ),
-        );
-        const oldAcceptance = await call(
+        // An AUTHORIZED in-flight transport blocks rotation/revocation.
+        const blocked = await call(
           f.app,
           "POST",
-          "/invitations/accept",
-          { token: proofToken(oldMail!.text) },
-          target,
+          A.base +
+            "/invitations/" +
+            issued.invitation.id +
+            "/actions/change-access",
+          { personalMessage: "New current intent" },
+          inviter,
+          { "if-match": '"' + issued.invitation.version + '"' },
         );
-        assert.equal(oldAcceptance.statusCode, 404, oldAcceptance.body);
+        assert.equal(blocked.statusCode, 409, blocked.body);
+        assert.equal(
+          blocked.json().error.code,
+          "INVITATION_DELIVERY_IN_PROGRESS",
+        );
       } finally {
         release();
         oldResult = await oldWorker;
       }
-      assert.equal(oldResult, 0);
-      const fenced = await job("invitation_delivery", issued.deliveryJobId);
-      assert.equal(fenced.state, "CANCELLED");
-      assert.equal(fenced.token, null);
+      assert.equal(oldResult, 1);
+      const delivered = await job("invitation_delivery", issued.deliveryJobId);
+      assert.equal(delivered.state, "DELIVERED");
+      assert.equal(delivered.token, null);
+      // Once the observed outcome settles, rotation revokes the old token.
+      rotated = data(
+        await call(
+          f.app,
+          "POST",
+          A.base +
+            "/invitations/" +
+            issued.invitation.id +
+            "/actions/change-access",
+          { personalMessage: "New current intent" },
+          inviter,
+          { "if-match": '"' + issued.invitation.version + '"' },
+        ),
+      );
+      const oldAcceptance = await call(
+        f.app,
+        "POST",
+        "/invitations/accept",
+        { token: proofToken(oldMail!.text) },
+        target,
+      );
+      assert.equal(oldAcceptance.statusCode, 404, oldAcceptance.body);
       assert.notEqual(
         (await job("invitation_delivery", rotated.deliveryJobId)).lease_token,
         oldLease,
@@ -934,7 +951,7 @@ test(
       const mails = await messages(f.smtpDirectory);
       assert.equal(mails.length, 2); // Already-started remote mail cannot be undone.
       const current = mails.find((mail) =>
-        mail.includes("New current intent"),
+        mailText(mail).includes("New current intent"),
       )!;
       data(
         await call(

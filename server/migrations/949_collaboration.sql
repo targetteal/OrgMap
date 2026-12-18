@@ -544,7 +544,7 @@ CREATE TABLE collaboration_message_reads (
   message_id uuid NOT NULL,
   PRIMARY KEY (organization_id,room_id,member_id,message_id),
   FOREIGN KEY (organization_id,room_id) REFERENCES collaboration_rooms(organization_id,id) ON DELETE CASCADE,
-  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id) ON DELETE CASCADE,
+  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id),
   FOREIGN KEY (organization_id,room_id,message_id) REFERENCES collaboration_messages(organization_id,room_id,id) ON DELETE CASCADE
 );
 ALTER TABLE collaboration_message_reads ENABLE ROW LEVEL SECURITY;
@@ -614,7 +614,7 @@ CREATE TABLE collaboration_table_preferences (
   version integer NOT NULL DEFAULT 1 CHECK (version>0),
   PRIMARY KEY (organization_id,room_id,member_id,collection_id,view_key),
   FOREIGN KEY (organization_id,room_id) REFERENCES collaboration_rooms(organization_id,id) ON DELETE CASCADE,
-  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id) ON DELETE CASCADE
+  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id)
 );
 ALTER TABLE collaboration_table_preferences ENABLE ROW LEVEL SECURITY;
 CREATE POLICY own_authorized_table_preference ON collaboration_table_preferences TO orgmap_app
@@ -677,7 +677,7 @@ CREATE TABLE collaboration_saved_messages (
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (organization_id,room_id,member_id,message_id),
   FOREIGN KEY (organization_id,room_id) REFERENCES collaboration_rooms(organization_id,id) ON DELETE CASCADE,
-  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id) ON DELETE CASCADE,
+  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id),
   FOREIGN KEY (organization_id,room_id,message_id) REFERENCES collaboration_messages(organization_id,room_id,id) ON DELETE CASCADE
 );
 CREATE INDEX collaboration_saved_messages_personal ON collaboration_saved_messages(organization_id,member_id,state,updated_at DESC,room_id DESC,message_id DESC);
@@ -772,7 +772,7 @@ CREATE TABLE collaboration_bot_installations (
   PRIMARY KEY (organization_id,room_id,member_id,id),
   UNIQUE (id),
   FOREIGN KEY (organization_id,room_id) REFERENCES collaboration_rooms(organization_id,id) ON DELETE CASCADE,
-  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id) ON DELETE CASCADE
+  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id)
 );
 CREATE UNIQUE INDEX collaboration_bot_name ON collaboration_bot_installations(organization_id,room_id,member_id,lower(label));
 ALTER TABLE collaboration_bot_installations ENABLE ROW LEVEL SECURITY;
@@ -946,7 +946,7 @@ CREATE TABLE collaboration_workshop_choices (
   card_id uuid NOT NULL,
   PRIMARY KEY(organization_id,room_id,round_id,member_id,card_id),
   FOREIGN KEY(organization_id,room_id,round_id) REFERENCES collaboration_workshop_rounds(organization_id,room_id,id) ON DELETE CASCADE,
-  FOREIGN KEY(organization_id,member_id) REFERENCES members(organization_id,id) ON DELETE CASCADE
+  FOREIGN KEY(organization_id,member_id) REFERENCES members(organization_id,id)
 );
 ALTER TABLE collaboration_workshop_choices ENABLE ROW LEVEL SECURITY;
 CREATE POLICY own_workshop_choices ON collaboration_workshop_choices TO orgmap_app USING (
@@ -1180,7 +1180,7 @@ CREATE TABLE collaboration_fluxer_checkpoints (
  checkpoint jsonb NOT NULL CHECK (jsonb_typeof(checkpoint)='object' AND octet_length(checkpoint::text)<2048),
  PRIMARY KEY (organization_id,room_id,member_id),
  FOREIGN KEY (organization_id,room_id) REFERENCES collaboration_rooms(organization_id,id) ON DELETE CASCADE,
- FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id) ON DELETE CASCADE
+ FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id)
 );
 ALTER TABLE collaboration_fluxer_checkpoints ENABLE ROW LEVEL SECURITY;
 CREATE POLICY fluxer_checkpoint_recipient ON collaboration_fluxer_checkpoints FOR ALL TO orgmap_app USING (
@@ -1248,7 +1248,7 @@ CREATE TABLE collaboration_library_layouts (
   layout jsonb NOT NULL CHECK (jsonb_typeof(layout)='object' AND octet_length(layout::text)<=262144),
   version integer NOT NULL DEFAULT 1 CHECK (version>0),
   PRIMARY KEY (organization_id, member_id, context_key),
-  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id) ON DELETE CASCADE
+  FOREIGN KEY (organization_id,member_id) REFERENCES members(organization_id,id)
 );
 ALTER TABLE collaboration_library_layouts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY own_library_layout ON collaboration_library_layouts TO orgmap_app
@@ -1477,7 +1477,7 @@ CREATE TABLE collaboration_fluxer_channel_intents (
   intent jsonb NOT NULL CHECK (jsonb_typeof(intent) = 'object' AND octet_length(intent::text) < 32768),
   PRIMARY KEY (organization_id, member_id, operation_id),
   UNIQUE (guild_id, channel_id),
-  FOREIGN KEY (organization_id, member_id) REFERENCES members(organization_id,id) ON DELETE CASCADE
+  FOREIGN KEY (organization_id, member_id) REFERENCES members(organization_id,id)
 );
 ALTER TABLE collaboration_fluxer_channel_intents ENABLE ROW LEVEL SECURITY;
 CREATE POLICY collaboration_channel_intent_actor ON collaboration_fluxer_channel_intents

@@ -50,6 +50,11 @@ services:
       ORGMAP_PUBLIC_URL: ${ORGMAP_PUBLIC_URL:-http://localhost:5230}
       ORGMAP_MAIL_FROM: ${ORGMAP_MAIL_FROM:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
+      ORGMAP_DATA_DIR: /var/lib/orgmap
+      ORGMAP_LUME_API_KEY: ${ORGMAP_LUME_API_KEY:-}
+      ORGMAP_LUME_BASE_URL: ${ORGMAP_LUME_BASE_URL:-}
+      ORGMAP_LUME_MODEL: ${ORGMAP_LUME_MODEL:-}
+      ORGMAP_LUME_ORGANIZATIONS: ${ORGMAP_LUME_ORGANIZATIONS:-*}
     depends_on:
       postgres:
         condition: service_healthy

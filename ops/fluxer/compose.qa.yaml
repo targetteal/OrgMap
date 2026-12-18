@@ -1,0 +1,45 @@
+name: orgmap-fluxer-qa
+# QA local apenas. O env_file e a CA abaixo ficam em diretório privado fora do Git.
+services:
+  fluxer:
+    image: ghcr.io/fluxerapp/fluxer:2026.1213.174433
+    ports:
+      - "127.0.0.1:18781:8080"
+    stop_grace_period: 130s
+    extra_hosts:
+      - "qa.orgmap.localhost:host-gateway"
+    env_file:
+      - ../../.orgmap/fluxer/orgmap/private/oidc.env
+    environment:
+      FLUXER_EMAIL_DELIVERY: "off"
+      FLUXER_ACCOUNT_IDENTITY: username
+      FLUXER_SSO_ENABLED: "true"
+      FLUXER_SSO_ISSUER: https://qa.orgmap.localhost:18443
+      FLUXER_SSO_CLIENT_ID: fluxer-qa
+      FLUXER_SSO_DISPLAY_NAME: OrgMap
+      FLUXER_SSO_SCOPE: openid profile
+      FLUXER_SSO_AUTO_PROVISION: "true"
+      FLUXER_SSO_ALLOW_PRIVATE_ADDRESSES: "true"
+      NODE_EXTRA_CA_CERTS: /etc/fluxer-orgmap-ca.crt
+      FLUXER_NODE_EXTRA_CA_CERTS: /etc/fluxer-orgmap-ca.crt
+      FLUXER_DOMAIN: localhost
+      FLUXER_EDGE_MODE: proxy
+      FLUXER_EDGE_TRUSTED_PROXIES: private_ranges
+      FLUXER_PUBLIC_SCHEME: http
+      FLUXER_PUBLIC_PORT: "18780"
+      FLUXER_PUBLIC_ORIGIN: http://localhost:18780
+      FLUXER_LIVEKIT_ENABLED: "false"
+      FLUXER_UPDATE_CHECK: "false"
+      FLUXER_INSTALL_METHOD: compose
+    volumes:
+      - data:/var/lib/fluxer
+      - ../../.orgmap/fluxer/orgmap/private/ca.crt:/etc/fluxer-orgmap-ca.crt:ro
+volumes:
+  data:
+
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.248.81.0/28

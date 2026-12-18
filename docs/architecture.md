@@ -25,6 +25,10 @@ flowchart LR
 | `server/src/` | Fundação HTTP, identidade, persistência e migrations. |
 | `server/modules/` | Regras e serviços de domínio. |
 | `server/integration/` | Adapters, ports entre módulos e launchers. |
+| `server/modules/collaboration/` | Base de conhecimento, Quadros, Canais e adaptador Fluxer. |
+| `server/modules/lume/` | Assistente Lume, memória e contexto (opcional). |
+| `ops/fluxer/` | Emissor OIDC, proxy/QA local e adaptadores do fork Fluxer. |
+| `ops/docker/` | Imagens, runtime e operador de instalações Docker/Coolify. |
 | `server/ops/` | Backup, recuperação e vínculo de host/dados. |
 | `server/iam-mail/` | Fila e worker de mensagens da conta. |
 | `server/migrations/` | SQL versionado e checkpoints revisados. |
@@ -45,6 +49,21 @@ flowchart LR
 | `platform` | `platform` | Pesquisa, arquivos, notificações e jobs transversais. |
 | `goals` | `goals` | Objetivos, indicadores e progresso. |
 | `interoperability` | `interoperability` | Federação, APIs e integrações. |
+| `collaboration` | `collaboration` | Plugins `chat` (Canais), `pages` (Base) e `boards` (Quadros/Freero), com Webhooks da Base e ponte Fluxer opcional. |
+| `lume` | `lume` | Assistente opcional com provedor OpenAI-compatible; sem chave, fica desregistrado. |
+
+## Colaboração e integrações
+
+Os três plugins de colaboração são ativados por organização (`chat`, `pages`,
+`boards`) e compartilham o módulo `collaboration`. A Base guarda páginas,
+coleções, automações e webhooks assinados cuja chave fica em
+`ORGMAP_DATA_DIR/base-webhooks.key`. Os Quadros usam o editor Freero embutido
+no bundle web e persistem documentos Yjs no PostgreSQL, sem serviço externo.
+Os Canais podem usar a interface clássica ou um iframe Fluxer servido por uma
+origem separada; o OrgMap continua sendo a autoridade de catálogo e autorização.
+O Fluxer é opcional, distribuído em imagem própria, e se conecta por SSO OIDC
+através do emissor em `ops/fluxer/`. O Lume é opcional e só é montado quando há
+`ORGMAP_LUME_API_KEY`. Veja [plugins.md](plugins.md).
 
 ## Limites a preservar
 
@@ -53,6 +72,7 @@ flowchart LR
 - **Migrations:** acrescente arquivos novos; não reescreva SQL já aplicado nem os checksums revisados para contornar um upgrade.
 - **Conteúdo rico:** use `packages/content` e os componentes de `web/src/editor`; não trate HTML arbitrário como documento válido.
 - **Visual:** use os tokens de [Maré](../DESIGN.md) e o tema da organização. Evite cores fixas ou novos estilos paralelos de botão, modal e navegação.
+- **Colaboração:** plugins são independentes e a autorização é decidida no servidor; uma rota de Canais/Fluxer ou Quadro não pode ampliar acesso por si só. O License do Freero e os avisos embutidos não podem ser removidos do bundle.
 - **Estado local:** `.orgmap/`, dependências, builds, credenciais e dados de execução são ignorados pelo Git.
 
 ## Encontrar o lugar certo para uma alteração

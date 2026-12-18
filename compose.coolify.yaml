@@ -80,6 +80,16 @@ services:
       ORGMAP_MAIL_FROM: ${ORGMAP_MAIL_FROM:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       ORGMAP_MFA_KEY_FILE: /var/lib/orgmap/mfa.key
+      ORGMAP_DATA_DIR: /var/lib/orgmap
+      ORGMAP_LUME_API_KEY: ${ORGMAP_LUME_API_KEY:-}
+      ORGMAP_LUME_BASE_URL: ${ORGMAP_LUME_BASE_URL:-}
+      ORGMAP_LUME_MODEL: ${ORGMAP_LUME_MODEL:-}
+      ORGMAP_LUME_ORGANIZATIONS: ${ORGMAP_LUME_ORGANIZATIONS:-*}
+      ORGMAP_FLUXER_ACTIVE_CONFIG: ${ORGMAP_FLUXER_ACTIVE_CONFIG:-}
+      ORGMAP_FLUXER_ALLOW_INTERNAL_API: ${ORGMAP_FLUXER_ALLOW_INTERNAL_API:-}
+      ORGMAP_FLUXER_ORG: ${ORGMAP_FLUXER_ORG:-}
+      VITE_FLUXER_URL: ${VITE_FLUXER_URL:-}
+      VITE_FLUXER_SHELL: ${ORGMAP_PUBLIC_URL:?}
     depends_on:
       postgres:
         condition: service_healthy
@@ -97,6 +107,69 @@ services:
       retries: 24
       start_period: 30s
 
+  fluxer-issuer:
+    profiles: ["fluxer"]
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      target: coolify
+      args:
+        NODE_IMAGE: node:24-bookworm-slim
+    entrypoint: ["node", "--import", "tsx", "ops/fluxer/serve-issuer.ts"]
+    restart: unless-stopped
+    environment:
+      ORGMAP_FLUXER_ISSUER_HOST: "0.0.0.0"
+      ORGMAP_FLUXER_ISSUER: ${ORGMAP_FLUXER_ISSUER:-}
+      ORGMAP_FLUXER_ISSUER_PORT: ${ORGMAP_FLUXER_ISSUER_PORT:-8443}
+      ORGMAP_FLUXER_ORG: ${ORGMAP_FLUXER_ORG:-}
+      ORGMAP_FLUXER_CLIENT_ID: ${ORGMAP_FLUXER_CLIENT_ID:-}
+      ORGMAP_FLUXER_TLS_DIR: /var/lib/orgmap/fluxer-issuer
+      ORGMAP_FLUXER_ACTIVE_CONFIG: ${ORGMAP_FLUXER_ACTIVE_CONFIG:-/var/lib/orgmap/fluxer.json}
+      VITE_FLUXER_URL: ${VITE_FLUXER_URL:-}
+      ORGMAP_FLUXER_API_ORIGIN: http://app:3001
+      ORGMAP_FLUXER_ALLOW_INTERNAL_API: "1"
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - data:/var/lib/orgmap
+    expose:
+      - "8443"
+
+  fluxer:
+    profiles: ["fluxer"]
+    image: ghcr.io/fluxerapp/fluxer:2026.1213.174433
+    restart: unless-stopped
+    stop_grace_period: 130s
+    environment:
+      FLUXER_EMAIL_DELIVERY: "off"
+      FLUXER_ACCOUNT_IDENTITY: username
+      FLUXER_SSO_ENABLED: "true"
+      FLUXER_SSO_ISSUER: ${ORGMAP_FLUXER_ISSUER:-}
+      FLUXER_SSO_CLIENT_ID: ${ORGMAP_FLUXER_CLIENT_ID:-}
+      FLUXER_SSO_CLIENT_SECRET_FILE: /var/lib/orgmap/fluxer-issuer/client-secret
+      FLUXER_SSO_DISPLAY_NAME: OrgMap
+      FLUXER_SSO_SCOPE: openid profile
+      FLUXER_SSO_AUTO_PROVISION: "true"
+      FLUXER_SSO_ALLOW_PRIVATE_ADDRESSES: "true"
+      NODE_EXTRA_CA_CERTS: /var/lib/orgmap/fluxer-issuer/server.crt
+      FLUXER_NODE_EXTRA_CA_CERTS: /var/lib/orgmap/fluxer-issuer/server.crt
+      FLUXER_DOMAIN: ${ORGMAP_FLUXER_DOMAIN:-}
+      FLUXER_EDGE_MODE: proxy
+      FLUXER_EDGE_TRUSTED_PROXIES: private_ranges
+      FLUXER_PUBLIC_SCHEME: https
+      FLUXER_PUBLIC_PORT: "443"
+      FLUXER_PUBLIC_ORIGIN: ${VITE_FLUXER_URL:-}
+      FLUXER_LIVEKIT_ENABLED: "false"
+      FLUXER_UPDATE_CHECK: "false"
+      FLUXER_INSTALL_METHOD: compose
+    volumes:
+      - fluxer-data:/var/lib/fluxer
+      - data:/var/lib/orgmap:ro
+    depends_on:
+      fluxer-issuer:
+        condition: service_started
+
 networks:
   database:
     internal: true
@@ -105,3 +178,4 @@ volumes:
   postgres:
   postgres-socket:
   data:
+  fluxer-data:

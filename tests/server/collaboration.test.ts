@@ -2058,8 +2058,8 @@ test("collaboration protects archived conversations and persists shared document
 
             // Ordered catalog events establish that replays and conflicts emit
             // no hint, and that the sibling room receives no drawing event.
-            data(await call("POST", privatePath + "/rename", unrelated, { title: "Quadro privado" }));
-            data(await call("POST", path + "/rename", owner, { title: "Quadro de trabalho" }));
+            data(await call("POST", privatePath + "/rename", unrelated, { title: "Quadro privado renomeado" }));
+            data(await call("POST", path + "/rename", owner, { title: "Quadro de trabalho renomeado" }));
             assert.equal(await isolated.next(), "event: catalog\ndata: {}");
             assert.equal(await sender.next(), "event: catalog\ndata: {}");
             assert.equal(await receiver.next(), "event: catalog\ndata: {}");
@@ -2161,7 +2161,7 @@ test("collaboration protects archived conversations and persists shared document
                 title,
                 expectedTitle,
               });
-            data(await rename("Novo quadro privado", "Quadro privado"));
+            data(await rename("Novo quadro privado", "Quadro privado renomeado"));
             assert.equal(await preview("catalog"), "event: catalog\ndata: {}");
             data(await rename("Quadro privado", "Novo quadro privado"));
             assert.equal(await preview("catalog"), "event: catalog\ndata: {}");

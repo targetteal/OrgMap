@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { open, readFile, stat } from 'node:fs/promises';
-import {localFluxerBridge,type LocalFluxerConfig} from './fluxer-client.js';
+import type { LocalFluxerConfig } from './fluxer-client.js';
 import { Ajv } from 'ajv';
 import type { IntegrationOptions } from './index.js';
 
@@ -63,6 +63,7 @@ export async function loadFluxerInstallation(path: string, org: string, client: 
       const doc: unknown = JSON.parse(await file.readFile("utf8"));
       if (!validate(doc) || Object.keys(doc).length !== 1 || !doc.localFluxer ||
           doc.localFluxer.org !== org || doc.localFluxer.api !== client) throw Error();
+      const { localFluxerBridge } = await import('./fluxer-client.js');
       return localFluxerBridge(doc.localFluxer);
     } finally { await file.close(); }
   } catch { throw Error("FLUXER_INSTALLATION_INVALID"); }
@@ -79,7 +80,7 @@ export async function loadIntegrationOptions(path = process.env.ORGMAP_INTEGRATI
       throw Error('invalid configuration file');
     document = JSON.parse(await readFile(path, 'utf8'));
     if (!validate(document)) throw Error('invalid configuration document');
-    if(document.localFluxer)fluxer=localFluxerBridge(document.localFluxer);
+    if(document.localFluxer){const {localFluxerBridge}=await import('./fluxer-client.js');fluxer=localFluxerBridge(document.localFluxer);}
     if (process.env.ORGMAP_FLUXER_ACTIVE_CONFIG) {
       if (fluxer || !process.env.ORGMAP_FLUXER_ORG || !process.env.VITE_FLUXER_URL ||
           !process.env.VITE_FLUXER_SHELL || process.env.VITE_FLUXER_SHELL !== process.env.ALLOWED_ORIGINS)

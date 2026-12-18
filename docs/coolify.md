@@ -22,6 +22,10 @@ Cadastre as variáveis do painel apenas para execução. O build usa
 | `ORGMAP_MFA_KEY_FILE` | Caminho do arquivo privado da chave MFA. Antes de testar MFA, forneça a chave do ensaio no caminho indicado no Compose, com modo 0600 e dono UID 1000. |
 | `ORGMAP_CURSOR_SECRET`, `ORGMAP_PROFILE_CURSOR_SECRET` | Opcionais. Sem configuração própria, o servidor gera chaves de paginação a cada início. |
 | `PORT`, `ORGMAP_HTTP_HOST`, `ORGMAP_WEB_DIRECTORY` | Definidas no Compose ou na imagem para disponibilizar a API e o frontend. |
+| `ORGMAP_DATA_DIR` | Diretório persistente da instalação no contêiner (`/var/lib/orgmap`). A chave `base-webhooks.key`, os dados opcionais do Lume e o JSON privado de Fluxer ficam nesse volume. |
+| `ORGMAP_LUME_API_KEY`, `ORGMAP_LUME_BASE_URL`, `ORGMAP_LUME_MODEL`, `ORGMAP_LUME_ORGANIZATIONS` | Opcionais. Sem `ORGMAP_LUME_API_KEY`, o assistente Lume não sobe. `ORGMAP_LUME_ORGANIZATIONS` aceita lista separada por vírgula ou `*` (padrão). |
+| `ORGMAP_FLUXER_ACTIVE_CONFIG`, `ORGMAP_FLUXER_ALLOW_INTERNAL_API` | Opcionais. Apontam o JSON privado do vínculo Fluxer (`0600`) e liberam URLs internas de rede Docker para a ponte. Se `ORGMAP_FLUXER_ACTIVE_CONFIG` estiver vazio e `/var/lib/orgmap/fluxer.json` existir, o runtime usa esse arquivo. |
+| `ORGMAP_FLUXER_ORG`, `VITE_FLUXER_URL` | Opcionais; organização e origem pública do cliente Fluxer quando o vínculo está ativo. `VITE_FLUXER_SHELL` acompanha a origem pública do OrgMap. |
 
 Os fluxos administrativos de exclusão que usam
 `ORGMAP_LIFECYCLE_ACCEPTANCE_DATABASE_URL`,
@@ -33,8 +37,10 @@ preparação padrão aplica a seleção integral de migrations, sem definir
 O volume `data` em `/var/lib/orgmap` guarda mídia, arquivos de configuração
 privados e o registro de vínculo da instalação. O banco contém as referências e
 os metadados. O conteúdo de avatares, capas, identidade visual e anexos fica em
-disco no diretório `blobs` desse volume em uma instalação nova. Em PostgreSQL
-18, o volume do banco fica montado em `/var/lib/postgresql`.
+disco no diretório `blobs` desse volume em uma instalação nova. Também ficam nele
+a chave de webhooks da Base (`base-webhooks.key`), os dados opcionais do Lume
+(`lume/`), o JSON privado do Fluxer (`fluxer.json`) e o diretório TLS do emissor.
+Em PostgreSQL 18, o volume do banco fica montado em `/var/lib/postgresql`.
 
 ## Construir e iniciar
 
@@ -59,3 +65,42 @@ e os workers têm somente as credenciais de execução. O start normal da imagem
 
 Verifique `/api/ready`, a página inicial e a tela de registro. Para testar uma
 instalação nova, use volumes e credenciais exclusivos do ensaio.
+
+## Perfil Fluxer (opcional)
+
+O `compose.coolify.yaml` traz o perfil `fluxer`, desligado por padrão. O deploy
+sem o perfil continua subindo apenas PostgreSQL, preparação e aplicação. Com o
+perfil, sobem também:
+
+- `fluxer-issuer`: o emissor OIDC do OrgMap (`ops/fluxer/serve-issuer.ts`) na
+  mesma imagem `coolify`, escutando em `0.0.0.0:8443` na rede interna, com o
+  diretório TLS em `/var/lib/orgmap/fluxer-issuer` (volume `data`).
+- `fluxer`: a imagem externa `ghcr.io/fluxerapp/fluxer:2026.1213.174433`, com o
+  estado em `fluxer-data:/var/lib/fluxer`, sem porta publicada no host e SSO
+  apontando para o emissor.
+
+Variáveis do perfil (preencha no painel antes de ativar):
+
+| Variável | Uso |
+| --- | --- |
+| `ORGMAP_FLUXER_ORG` | UUID da organização vinculada. |
+| `ORGMAP_FLUXER_ISSUER` | Origem pública HTTPS do emissor OIDC. |
+| `ORGMAP_FLUXER_ISSUER_PORT` | Porta de escuta do emissor no contêiner (padrão `8443`). |
+| `ORGMAP_FLUXER_CLIENT_ID`, `ORGMAP_FLUXER_DOMAIN` | Cliente OIDC e domínio público do Fluxer. |
+| `VITE_FLUXER_URL` | Origem pública HTTPS do cliente Fluxer (`FLUXER_PUBLIC_ORIGIN`). |
+| `ORGMAP_FLUXER_ACTIVE_CONFIG` | JSON privado do vínculo Fluxer, por padrão `/var/lib/orgmap/fluxer.json`. |
+
+Prepare o diretório TLS em `/var/lib/orgmap/fluxer-issuer/` com `server.crt`,
+`server.key` e `client-secret`, todos legíveis apenas pelo dono (`0600`). O
+certificado precisa cobrir o hostname do emissor e ser confiável pelo Fluxer
+(o serviço `fluxer` monta o volume `data` somente para leitura e usa
+`server.crt` como CA). Suba o perfil junto com a preparação:
+
+```sh
+docker compose -f compose.coolify.yaml build app fluxer-issuer
+docker compose -f compose.coolify.yaml --profile fluxer up -d --wait
+```
+
+O emissor usa `http://app:3001` como API interna (`ORGMAP_FLUXER_ALLOW_INTERNAL_API=1`)
+e aceita origens HTTPS públicas. Detalhes do vínculo, do fork e dos roteiros de
+QA estão em `ops/fluxer/installation.md` e [plugins.md](plugins.md).

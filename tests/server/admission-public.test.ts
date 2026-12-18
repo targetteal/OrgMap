@@ -988,12 +988,17 @@ test("pending proof cannot reactivate a new suspension, promote Guest, or retain
     u = await user(),
     req = await request(A, u, issued.linkToken),
     raw = await mailbox(A, u, req);
-  await scoped(A.id, (c) =>
-    c.query(
+  const secondOwner = await user();
+  await scoped(A.id, async (c) => {
+    await c.query(
+      "INSERT INTO members(organization_id,id,account_id,org_role) VALUES($1,$2,$3,'OWNER')",
+      [A.id, randomUUID(), secondOwner.id],
+    );
+    await c.query(
       "UPDATE members SET org_role='MEMBER' WHERE organization_id=$1 AND id=$2",
       [A.id, A.member],
-    ),
-  );
+    );
+  });
   denied(
     await call("POST", req.path, { mailboxToken: raw }, u),
     "ADMISSION_INVALID",

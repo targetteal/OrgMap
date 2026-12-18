@@ -37,8 +37,9 @@ COPY --chown=node:node packages packages/
 COPY --chown=node:node scripts/iam-mail.ts scripts/
 COPY --chown=node:node ops/vps/supervisor.mjs ops/vps/
 COPY --chown=node:node ops/docker/runtime.ts ops/docker/
+COPY --chown=node:node ops/fluxer ops/fluxer/
 USER node
-ENV NODE_ENV=production
+ENV NODE_ENV=production ORGMAP_DATA_DIR=/var/lib/orgmap
 ENTRYPOINT ["node", "--import", "tsx", "ops/docker/runtime.ts"]
 
 FROM app AS coolify

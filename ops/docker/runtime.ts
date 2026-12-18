@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { startSmtpSink } from '../../server/src/smtp.js';
 
 const root = '/var/lib/orgmap';
+process.env.ORGMAP_DATA_DIR ||= root;
 const installation = JSON.parse(await readFile(root + '/installation.json', 'utf8'));
 if (!/^orgmap_(fresh|restore)_[a-f0-9]{32}$/.test(installation.database) ||
     !['integration.json', 'restored/storage-config.json'].includes(installation.configuration))
@@ -19,6 +21,9 @@ process.env.IAM_MAIL_ENV_FILE = root + '/iam-mail.env';
 process.env.ALLOWED_ORIGINS = origin.origin;
 process.env.COOKIE_SECURE = String(origin.protocol === 'https:');
 process.env.ORGMAP_ENABLE_IAM_MAIL = 'true';
+// Optional Fluxer binding kept private in the persistent data volume.
+if (!process.env.ORGMAP_FLUXER_ACTIVE_CONFIG && existsSync(root + '/fluxer.json'))
+  process.env.ORGMAP_FLUXER_ACTIVE_CONFIG = root + '/fluxer.json';
 
 const brevoKey = process.env.BREVO_API_KEY;
 if (brevoKey && !process.env.ORGMAP_MAIL_FROM)
