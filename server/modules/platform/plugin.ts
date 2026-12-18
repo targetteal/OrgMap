@@ -314,6 +314,7 @@ export function createPlatform(options: {
       [],
       (r: FastifyRequest, reply: any) => {
         reply.header("X-Content-Type-Options", "nosniff");
+        reply.header("Cache-Control", "private, no-store");
         reply.header("Content-Disposition", "attachment");
         return core.tenant(r, false, async (ctx) => {
           const file = (
@@ -368,6 +369,7 @@ export function createPlatform(options: {
                 id: item.id,
                 title: text(item.title, 500),
                 description: item.description?.slice(0, 1000),
+                ...(item.personal === true ? { personal: true } : {}),
               });
           }
         }

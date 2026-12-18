@@ -1,0 +1,143 @@
+.co-shell .collab-page .pg-grip:not([hidden]) {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0;
+  color: var(--muted);
+  border-radius: 5px;
+  touch-action: none;
+  cursor: grab;
+}
+.co-shell .pg-grip:is(:hover, [aria-expanded="true"], [data-moving]) {
+  color: var(--accent);
+  background: var(--selected);
+}
+.co-shell .collab-page .pg-grip[data-moving] {
+  cursor: grabbing;
+}
+.pg-line {
+  position: absolute;
+  z-index: 8;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.pg-line::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: inherit;
+}
+.pg-popup {
+  position: absolute;
+  z-index: 15;
+  display: grid;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow:
+    0 2px 5px #132f3610,
+    0 10px 30px #132f361a;
+}
+.co-shell .pg-popup button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  text-align: left;
+}
+.co-shell .pg-popup button:disabled {
+  opacity: 0.4;
+}
+.pg-feedback {
+  position: sticky;
+  bottom: 12px;
+  z-index: 9;
+  height: 0;
+  pointer-events: none;
+}
+.pg-feedback > span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  padding: 8px 12px;
+  color: var(--mare-ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 15px #132f361a;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.pg-feedback > span.pg-announce {
+  overflow: hidden;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  padding: 0;
+}
+@container (max-width: 640px) {
+  .co-shell .co-scroll .collab-page:has(.pg-grip) {
+    padding-left: 28px;
+  }
+}
+.pg-line::after {
+  content: attr(data-position);
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 5px 9px;
+  border-radius: 6px 6px 0 0;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A record editor sits inside a collection whose button rules set display. */
+.co-shell .collab-page .pg-grip[hidden] {
+  display: none;
+}
+.co-shell .collab-page .pg-convert {
+  display: grid;
+  gap: 5px;
+  padding: 8px 10px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.co-shell .pg-convert select {
+  font-size: 14px;
+  min-height: 38px;
+  color: var(--mare-ink);
+  padding: 5px 8px;
+}
+.pg-popup {
+  max-height: min(80dvh, 400px);
+  overflow: auto;
+}
+.co-shell .pg-popup .pg-range {
+  padding: 7px 12px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  border-bottom: 1px solid var(--border);
+}
+.co-shell .pg-popup .pg-restriction {
+  max-width: min(230px, 68vw);
+  white-space: normal;
+  text-align: left;
+}

@@ -1,0 +1,58 @@
+.co-shell[data-plugin="boards"]:fullscreen {
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--surface);
+}
+.co-shell[data-plugin="boards"]:fullscreen > .co-list,
+.co-shell[data-plugin="boards"]:fullscreen
+  > .co-room
+  > .co-title
+  :is(.co-expand, .co-back) {
+  display: none;
+}
+.co-shell[data-plugin="boards"]:fullscreen > .co-room {
+  position: relative;
+}
+.co-shell[data-plugin="boards"]:fullscreen
+  > .co-room
+  > .co-title
+  .board-fullscreen {
+  background: var(--mare-subtle);
+  color: var(--accent);
+}
+/* Keep the regular title row for editors, presentations and sync warnings. */
+@media (min-width: 1000px) and (min-height: 620px) {
+  .co-shell[data-plugin="boards"]:fullscreen
+    > .co-room:has(
+      > .co-board-stage[data-reading="false"]:not([data-inspecting])
+        > .mare-board:not(.presenting)
+    ):not(
+      :has(
+        > [role="alert"],
+        > [role="status"],
+        .co-draft-notice,
+        .mare-presenterinfo
+      )
+    )
+    > .co-title {
+    position: absolute;
+    z-index: 12;
+    left: 16px;
+    top: 14px;
+    max-width: calc(100% - 340px);
+    min-height: 42px;
+    padding: 3px 6px;
+    gap: 5px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--mare-ink) 7%, transparent);
+    & h2 {
+      flex: 0 1 auto;
+      max-width: 34vw;
+      font-size: 15px;
+      letter-spacing: -0.2px;
+      margin: 0 8px 0 4px;
+    }
+  }
+}

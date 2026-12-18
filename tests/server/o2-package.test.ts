@@ -18,7 +18,7 @@ if (database !== process.env.O2_PACKAGE_TEST_DATABASE || !/^orgmap_o2pkg_[a-f0-9
 const origin = "http://o2-package.localhost:5213";
 process.env.ALLOWED_ORIGINS = origin;
 const blobs = await mkdtemp(join(tmpdir(), "orgmap-o2-package-test-"));
-const app = await buildApp([createOrgMapIntegration({ blobsDirectory: blobs })], { migrationMaxPrefix: 899 });
+const app = await buildApp([createOrgMapIntegration({ blobsDirectory: blobs })], { migrationScope: "all" });
 after(async () => { await app.close(); await pool.end(); await rm(blobs, { recursive: true, force: true }); });
 type Actor = { accountId: string; cookie: string; csrf: string; memberId?: string; email: string };
 let registrationAddress=1;

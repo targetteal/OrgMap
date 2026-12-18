@@ -89,12 +89,12 @@ export function StructureDocumentPanel({context,entity,documentId,expanded,onTog
 
 
 /** These controls navigate sections in one document; they are not separate tab panels. */
-export function StructureEntityNavigation({kind}:{kind:StructureNode['kind']}) {
+export function StructureEntityNavigation({kind,hasSpaces=false}:{kind:StructureNode['kind'];hasSpaces?:boolean}) {
   const ref = useRef<HTMLElement>(null);
   const [active, setActive] = useState('entity-overview');
   const requested = useRef<string|null>(null);
   const sections = kind === 'CIRCLE'
-    ? [['entity-overview','Visão geral'],['entity-roles','Papéis'],['entity-restrictions','Restrições'],['entity-projects','Projetos']]
+    ? [['entity-overview','Visão geral'],['entity-roles','Papéis'],...(hasSpaces ? [['entity-spaces','Espaços']] : []),['entity-restrictions','Restrições'],['entity-projects','Projetos']]
     : [['entity-overview','Visão geral'],['entity-restrictions','Restrições'],['entity-projects','Projetos']];
   useEffect(() => {
     const content = ref.current?.closest('aside')?.querySelector<HTMLElement>('.structure-entity-content');
@@ -113,10 +113,11 @@ export function StructureEntityNavigation({kind}:{kind:StructureNode['kind']}) {
       setActive(current);
     };
     const release = () => { requested.current = null; };
+    if (!hasSpaces && requested.current === 'entity-spaces') { release(); update(); }
     content.addEventListener('scroll', update, {passive:true});
     for (const type of ['wheel','touchstart','keydown'] as const) content.addEventListener(type, release, {passive:true});
     return () => { content.removeEventListener('scroll', update); for (const type of ['wheel','touchstart','keydown'] as const) content.removeEventListener(type, release); };
-  }, [kind]);
+  }, [kind,hasSpaces]);
   function go(id:string) {
     const section = ref.current?.closest('aside')?.querySelector<HTMLElement>('#' + id);
     if (!section) return;

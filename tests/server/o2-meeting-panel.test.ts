@@ -592,6 +592,7 @@ test("two logins share focus, presence, process; invited member has no governanc
     assert.equal(attached.proposal.authorId, l.memberId);
     assert.equal(attached.proposal.state, "DRAFT");
     assert.equal(attached.proposal.revision, 1);
+    assert.equal(attached.proposal.scheduledMeeting?.meetingId, nextMeeting);
     assert.equal((await f.call(l, "GET", nextUrl)).meeting.state, "SCHEDULED");
     assert.equal(
       (await f.call(l, "GET", nextUrl + "/panel")).processes.length,
@@ -615,6 +616,12 @@ test("two logins share focus, presence, process; invited member has no governanc
     await nextCommand('complete',{agendaId:dispatched.targetId});
     next=await f.call(l,'GET',nextUrl);await f.call(l,'POST',nextUrl+'/actions/close',{},next.meeting.version);
     const preparedMinutes=(await f.call(l,'GET',nextUrl+'/report/versions')).items[0].snapshot;
+    const linked=(await f.call(l,'GET',f.base+'/proposals/'+prepared.id)).proposal;
+    assert.equal(linked.originMeeting?.state,'CLOSED');
+    assert.equal(linked.originMeeting.meetingId,nextMeeting);
+    assert.equal(linked.originMeeting.revision,1);
+    assert.ok(linked.originMeeting.reportId);
+    assert.equal(linked.scheduledMeeting,undefined);
     assert.equal(preparedMinutes.o2.decisions[0].changes.length,2);
     assert.equal(preparedMinutes.agenda.find((a:any)=>a.id===dispatched.targetId).status,'COMPLETED');
     // Voluntary substitution stays local and does not inherit permanent template authority.
@@ -858,4 +865,143 @@ test("two logins share focus, presence, process; invited member has no governanc
   } finally {
     await app.close();
   }
+});
+
+test("O2 amendment preserves objections, requires renewed consent and applies only through the scribe", async (t) => {
+  const app = await buildApp([createOrgMapIntegration()], { migrationScope: "all" });
+  try {
+    const f = await seedO2Panel(app, origin);
+    const { scribe, facilitator, proposalId } = f;
+    const path = f.base + "/proposals/" + proposalId;
+    const step = (action: string, extra: Record<string, unknown> = {}) =>
+      f.panelCommand(facilitator, "process", { proposalId, revision: 1, action, ...extra });
+    const state = async () => {
+      const panel = await f.call(scribe, "GET", f.url + "/panel");
+      return panel.processes.find((p: any) => p.proposalId === proposalId);
+    };
+    const attemptAdvance = async (revision: number) =>
+      f.raw(facilitator, "POST", f.url + "/panel/actions/process",
+        { proposalId, revision, action: "advance", confirmed: true },
+        (await f.call(scribe, "GET", f.url)).meeting.version);
+
+    await step("start");
+    await step("advance");
+    await step("reaction", { reason: "A revisão precisa considerar a rotina de eventos." });
+    await step("advance");
+    await step("advance");
+    await step("objection", { objectorId:scribe.memberId, reason: "Avisos urgentes de cancelamento perderiam o prazo." });
+    await step("objection", { reason: "O alinhamento exporia dados de participantes em peças internas." });
+    await step("integrate");
+    const { objections } = await state();
+    assert.equal(objections.length, 2);
+    assert.equal(objections[0].recordedBy,facilitator.memberId);
+    assert.equal(objections[0].objectorId,scribe.memberId);
+    await step("resolve", {
+      objectionId: objections[0].id, valid: true,
+      reason: "Excetuar avisos urgentes de cancelamento na emenda.",
+    });
+    const before = await state();
+    assert.equal(before.stage, "INTEGRATE");
+    assert.equal(before.objections[0].resolved, true);
+    assert.equal(before.objections[1].resolved, false);
+    assert.equal((await attemptAdvance(1)).json().error.code, "VALID_OBJECTIONS_PENDING");
+
+    const first = await f.call(scribe, "GET", path);
+    await f.call(scribe, "POST", path + "/revisions", {
+      draftOnly: true,
+      payload: { documents: [{ documentRevision: {
+        documentId: first.revisions[0].payload.documents[0].documentId,
+        version: first.meetingDocuments[0].editableDocumentVersion,
+        richContent: fromPlainText("Alinhar publicações com Comunicação, exceto avisos urgentes de cancelamento."),
+      } }] },
+    }, first.proposal.version);
+    const amended = await f.call(scribe, "GET", path);
+    assert.equal(amended.proposal.revision, 2);
+    assert.equal(amended.proposal.state, "DRAFT");
+    assert.equal(amended.proposal.consentMeetingId, undefined);
+    assert.equal((await attemptAdvance(2)).json().error.code, "PROPOSAL_CHANGED_RESTART_REQUIRED");
+    assert.deepEqual((await state()).objections, before.objections);
+
+    await step("start", { revision: 2 });
+    const restarted = await state();
+    assert.equal(restarted.revision, 2);
+    assert.equal(restarted.stage, "PRESENT");
+    assert.deepEqual(restarted.objections, before.objections);
+    const second = (action:string,extra:Record<string,unknown>={})=>step(action,{revision:2,...extra});
+    assert.equal(restarted.history.find((e:any)=>e.action==="reaction").reason,"A revisão precisa considerar a rotina de eventos.");
+    for(let i=0;i<3;i++)await second("advance");
+    assert.equal((await attemptAdvance(2)).json().error.code,"VALID_OBJECTIONS_PENDING");
+    await second("integrate");
+    await second("resolve",{objectionId:objections[1].id,valid:true,reason:"A circulação se limita às peças públicas, conforme esclarecimento da proponente."});
+    assert.equal((await f.raw(facilitator,"POST",f.url+"/panel/actions/process",{proposalId,revision:2,action:"resolve",objectionId:objections[1].id,valid:false,reason:"Substituir o resultado."},(await f.call(scribe,"GET",f.url)).meeting.version)).statusCode,409);
+    await second("advance");
+    assert.equal((await state()).stage,"OBJECT");
+    const consent=async (actor:typeof scribe)=> f.raw(actor,"POST",path+"/actions/meeting-consent",{meetingVersion:(await f.call(scribe,"GET",f.url)).meeting.version,revision:2,confirmed:true,reason:"Nova rodada concluída sem objeções válidas pendentes."},amended.proposal.version);
+    assert.ok((await consent(scribe)).statusCode>=400);
+    await second("advance",{confirmed:true});
+    assert.ok((await consent(facilitator)).statusCode>=400);
+    const result=await consent(scribe);
+    assert.equal(result.statusCode,200,result.body);
+    assert.equal(result.json().data.proposal.applyState,"APPLIED");
+    const final=await state();
+    assert.deepEqual(final.objections.map((o:any)=>o.resolvedRevision),[1,2]);
+    assert.equal(final.history.at(-1).stage,"APPROVED");
+    assert.deepEqual(final.history.filter((e:any)=>e.action==="start").map((e:any)=>e.revision),[1,2]);
+  } finally {
+    await app.close();
+  }
+});
+test("attach an existing tension and proposal atomically, only by their author, without general edit", async () => {
+  const app = await buildApp([createOrgMapIntegration()], {migrationScope:"all"});
+  try {
+    const f=await seedO2Panel(app,origin);
+    const person=f.facilitator;
+    const tension=await f.call(person,"POST",f.base+"/tensions",{circleId:f.rootId,title:"Duas versões concorrentes"});
+    const proposal=await f.call(person,"POST",f.base+"/proposals",{
+      title:"Indicar versão vigente",circleId:f.rootId,kind:"GOVERNANCE",tensionId:tension.id,
+      payload:{changes:[{kind:"CREATE",entityId:randomUUID(),entityKind:"ROLE",parentCircleId:f.rootId,name:"Revisão final",purpose:"Distinguir a publicação vigente"}]},
+    });
+    const room=await f.call(f.scribe,"GET",f.url);
+    const scheduled=await f.call(f.scribe,"POST",f.base+"/meeting-series",{
+      title:"Reunião sem convite individual",circleId:f.rootId,localStart:"2027-01-01T18:00",timeZone:"America/Sao_Paulo",
+      durationMinutes:60,recurrence:{frequency:"ONCE"},sections:room.meeting.sections,participants:[],
+      notesProtocol:"orgmap-richtext-yjs-v1",policy:{notesOnlyNoter:true,windowDays:7},
+    });
+    const url=f.base+"/meetings/"+scheduled.occurrenceIds[0];
+    const read=()=>f.call(person,"GET",url);
+    const initial=await read();
+    assert.equal(initial.meeting.state,"SCHEDULED");
+    assert.equal(initial.capabilities.edit,false);
+    assert.ok(!initial.participants.some((p:any)=>p.memberId===person.memberId));
+    const attach={proposalId:proposal.id,proposalVersion:proposal.version,tensionId:tension.id,tensionVersion:tension.version+1};
+    const path=url+"/panel/actions/attach";
+    const version=initial.meeting.version;
+    assert.equal((await f.raw(person,"POST",path,{...attach,tensionVersion:tension.version},version)).statusCode,409);
+    assert.ok((await f.raw(f.scribe,"POST",path,attach,version)).statusCode>=400);
+    assert.equal((await read()).agenda.length,initial.agenda.length);
+    const key=randomUUID();
+    const response=await f.raw(person,"POST",path,attach,version,key);
+    assert.equal(response.statusCode,200,response.body);
+    const {agendaId}=response.json().data;
+    assert.ok(agendaId);
+    assert.equal((await f.raw(person,"POST",path,attach,version,key)).json().data.agendaId,agendaId);
+    const detail=await read();
+    assert.equal(detail.agenda.length,initial.agenda.length+1);
+    assert.equal(detail.agenda.find((a:any)=>a.id===agendaId).sourceId,tension.id);
+    assert.equal(detail.actions.find((a:any)=>a.targetId===proposal.id).agendaId,agendaId);
+    const panel=await f.call(person,"GET",url+"/panel");
+    assert.equal(panel.treatments.find((x:any)=>x.agendaId===agendaId).mode,"ADAPT");
+    const readProposal=async()=> (await f.call(person,"GET",f.base+"/proposals/"+proposal.id)).proposal;
+    const agendaTrace=async()=> (await f.call(person,"GET",f.base+"/tensions/"+tension.id+"/trace")).items.find((t:any)=>t.kind==="AGENDA");
+    assert.equal((await agendaTrace())?.meetingId,scheduled.occurrenceIds[0]);
+    const linked=await readProposal();
+    assert.equal(linked.scheduledMeeting?.agendaId,agendaId);
+    assert.equal(linked.originMeeting?.meetingId,scheduled.occurrenceIds[0]);
+    await f.call(f.scribe,"POST",url+"/actions/participants",{participants:[{memberId:person.memberId,access:"DENY"}]},detail.meeting.version);
+    assert.equal((await f.raw(person,"GET",url)).statusCode,404);
+    const denied=await readProposal();
+    assert.equal(denied.scheduledMeeting,undefined);
+    assert.ok(!denied.originMeeting);
+    assert.equal(await agendaTrace(),undefined);
+  } finally {await app.close();}
 });

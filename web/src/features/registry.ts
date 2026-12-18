@@ -1,3 +1,4 @@
+import { manifests } from "./collaboration/metadata";
 import { invitationTrackingFeature } from "./administration/InvitationTracking";
 import {memberIndicatorConsentFeature} from "./administration/member-indicator-consents";
 import type { FeatureDefinition } from "../feature-contract";
@@ -48,6 +49,9 @@ const publicationsFeature: FeatureDefinition = {
   Component: deferredFeature(() => import("./publications").then(({publicationsFeature}) => ({feature:publicationsFeature}))),
 };
 export const features: FeatureDefinition[] = [
+  ...manifests.map(meta=>({...meta,Component:deferredFeature(()=>import("./collaboration"))})),
+  {id:"plugins", label:"Plugins", module:"platform", matches:path=>path==="/plugins",
+    Component:deferredFeature(()=>import("./collaboration/Settings"))},
   governance,
   interoperability,
   structureAdvanced,

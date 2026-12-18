@@ -17,7 +17,18 @@ try {
   else if(directory){const ledger=await OrganizationLedger.open(directory);ownerLease=await acquireOrganizationHostLease(ledger);const client=await pool.connect();try{await assertHostDatabaseBinding(ledger,ownerLease,client);registration=await enterManagedWriter({ledger,token:ownerLease.token,client});}finally{client.release();}}
   else registration=await enterManagedWriter();
   deletionHttp=await configureOrganizationDeletionHttp(pool);
-  app=await buildApp([createOrgMapIntegration(await loadIntegrationOptions())],{migrationMaxPrefix:999,organizationDeletion:deletionHttp?.options});
+  const lumeKey=process.env.ORGMAP_LUME_API_KEY??process.env.OPENCODE_GO_API_KEY;
+  const plugins=[createOrgMapIntegration(await loadIntegrationOptions())];
+  if(lumeKey){
+    const {lumeLocal}=await import("../integration/lume-local.js");
+    const configured=process.env.ORGMAP_LUME_ORGANIZATIONS?.trim();
+    const spaces=!configured||configured==="*"
+      ?"*" as const
+      :new Set(configured.split(",").map(value=>value.trim()).filter(Boolean));
+    plugins.push(lumeLocal(lumeKey,spaces));
+  }
+  app=await buildApp(plugins,{migrationMaxPrefix:999,organizationDeletion:deletionHttp?.options});
+  if(!lumeKey)app.get("/api/v1/lume/status",async()=>({enabled:false,voice:false}));
   if (process.env.ORGMAP_WEB_DIRECTORY) await registerWeb(app, process.env.ORGMAP_WEB_DIRECTORY);
   await app.listen({host:process.env.ORGMAP_HTTP_HOST??"127.0.0.1",port:Number(process.env.PORT??3001)});
 } catch(error) {await app?.close();await deletionHttp?.close();await pool.end();await registration?.release();await ownerLease?.release();throw error;}

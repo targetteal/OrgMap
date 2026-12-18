@@ -925,7 +925,8 @@ export async function buildApp(
           "SELECT m.id,a.display_name" +
             (guest
               ? ""
-              : ",m.account_id,m.status,m.org_role,m.member_type,m.version") +
+              : ",m.account_id,m.status,m.org_role,m.member_type,m.version," +
+                "(m.status='ACTIVE' AND EXISTS (SELECT 1 FROM account_media am WHERE am.account_id=m.account_id AND am.kind='PHOTO' AND am.state='ACTIVE')) AS has_avatar") +
             " FROM members m JOIN accounts a ON a.id=m.account_id WHERE organization_id=$1 AND a.display_name ILIKE $2 AND m.id>$4 AND ($5::uuid[] IS NULL OR m.id=ANY($5::uuid[])) ORDER BY m.id LIMIT $3",
           [org.id, "%" + filter + "%", limit + 1, last, visible],
         )

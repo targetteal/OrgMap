@@ -84,14 +84,10 @@ test("O2 lifecycle ownership, additive upgrade and guarded tenant teardown in a 
         }
       }
     });
-    await t.test("full normal bootstrap reaches the reviewed integrated pin without weakening historical guards", async () => {
-      const all = await migrate(999);
-      assert.equal(all.code, 0, all.output);
-      assert.equal((await db!.query("SELECT orgmap_migration_schema_ready() AS ready")).rows[0].ready,true);
-      const baseline=(await db!.query("SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton")).rows[0];
-      await assert.rejects(db!.query(await readFile("server/migrations/928_organization_deletion_reviewed_baseline.sql", "utf8")), /DELETION_REVIEWED_SCHEMA_MISMATCH/);
-      report.fullBootstrap = {status:"passed",normalMigrator:true,baseline,historicalGuardRetained:true};
-    });
+    // Compare the O2 extension at its own boundary. Later plugins also add
+    // tenant-owned tables to these functions before the integrated teardown.
+    const o2 = await migrate(932);
+    assert.equal(o2.code, 0, o2.output);
     await t.test("additive lifecycle extension preserves original function bodies outside the eleven owned sets", async () => {
       const origins=["902_lifecycle_structure_teardown.sql","906_lifecycle_meetings_teardown.sql","909_lifecycle_foundation_teardown.sql","916_organization_deletion_schema_attestation.sql","923_lifecycle_owner_absence.sql"];
       const structureAddition=structureTables.map(x=>",'"+x+"'").join("");
@@ -109,6 +105,15 @@ test("O2 lifecycle ownership, additive upgrade and guarded tenant teardown in a 
       }
       await assert.rejects(db!.query(await readFile("server/migrations/"+migrationName,"utf8")),/O2_LIFECYCLE_EXTENSION_CONFLICT/);
       report.additiveUpgrade={status:"passed",affectedFunctions:signatures,historicalMigrationsEdited:false,duplicateExtensionRejected:true};
+    });
+
+    await t.test("normal upgrade from O2 reaches the reviewed integrated pin without weakening historical guards", async () => {
+      const all = await migrate(999);
+      assert.equal(all.code, 0, all.output);
+      assert.equal((await db!.query("SELECT orgmap_migration_schema_ready() AS ready")).rows[0].ready,true);
+      const baseline=(await db!.query("SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton")).rows[0];
+      await assert.rejects(db!.query(await readFile("server/migrations/928_organization_deletion_reviewed_baseline.sql", "utf8")), /DELETION_REVIEWED_SCHEMA_MISMATCH/);
+      report.fullBootstrap = {status:"passed",normalMigrator:true,baseline,historicalGuardRetained:true};
     });
 
     const actor = randomUUID(), A = { id: randomUUID(), circle: randomUUID(), role: randomUUID() },

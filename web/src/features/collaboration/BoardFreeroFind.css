@@ -1,0 +1,246 @@
+.board-freero-preview header {
+  position: relative;
+  z-index: 3;
+}
+.board-freero-preview .bf-search {
+  position: absolute;
+  right: 12px;
+  top: calc(100% + 6px);
+  width: min(384px, calc(100% - 24px));
+  box-sizing: border-box;
+  max-height: min(460px, 60dvh);
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  padding: 8px;
+  background: var(--surface, #fff);
+  border: 1px solid #cedfdf;
+  box-shadow: 0 8px 30px #14353c24;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.bf-search .bf-query,
+.bf-search button.bf-visit,
+.bf-search button[role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 0 10px;
+}
+.bf-search .bf-query {
+  border-radius: 10px;
+  padding-right: 0;
+  box-shadow: inset 0 0 0 1px #ccdedd;
+}
+.bf-search .bf-query:focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent, #0b7077);
+}
+.bf-search input[role="combobox"] {
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+  min-width: 0;
+  flex: 1;
+  background: none;
+  padding: 0;
+  outline: none;
+  border: 0;
+  box-shadow: none;
+}
+.bf-search [role="status"],
+.bf-search small {
+  font-size: 12px;
+  color: var(--mare-muted, #486467);
+}
+.bf-search [role="status"] {
+  padding: 9px 10px 5px;
+}
+.bf-search [role="listbox"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bf-search button[role="option"] {
+  height: auto;
+  justify-content: flex-start;
+  min-height: 48px;
+  width: 100%;
+  font: inherit;
+  padding-block: 8px;
+}
+.bf-search svg {
+  flex: none;
+  color: var(--accent, #0b7077);
+}
+.bf-search button[aria-selected="true"] {
+  background: var(--mare-subtle, #dff2ef);
+  box-shadow: inset 3px 0 var(--accent, #0b7077);
+}
+.bf-search button span {
+  min-width: 0;
+}
+.bf-search button > span > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bf-search button.bf-visit {
+  flex: none;
+  width: 100%;
+  font-weight: 600;
+  color: var(--accent, #0b7077);
+  margin-top: 5px;
+  min-height: 44px;
+  justify-content: center;
+  background: var(--mare-subtle, #f3f8f8);
+}
+
+.bf-search button > span > span {
+  display: -webkit-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.bf-search mark {
+  background: #ffe9a7;
+  color: inherit;
+  border-radius: 3px;
+}
+.bf-search button.bf-path {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  justify-content: flex-start;
+  min-height: 44px;
+  width: 100%;
+  font-weight: 600;
+  color: var(--accent);
+}
+.bf-search .bf-path span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bf-search .bf-neighbors + .bf-visit {
+  background: transparent;
+}
+.bf-find-status {
+  display: flex;
+  align-items: center;
+}
+.bf-find-status [role="status"] {
+  flex: 1;
+}
+.bf-search .bf-find-status button {
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border-radius: 10px;
+  border: 0;
+  cursor: pointer;
+}
+.bf-search .bf-find-status button:hover,
+.bf-search .bf-path:hover {
+  background: var(--mare-subtle);
+}
+.bf-search button[role="option"]:hover:not([aria-selected="true"]) {
+  background: color-mix(in srgb, var(--mare-subtle) 50%, transparent);
+}
+@media (max-height: 560px) {
+  .board-freero-preview .bf-search {
+    max-height: calc(100dvh - 136px);
+    overflow: auto;
+  }
+  .bf-search [role="listbox"] {
+    min-height: 56px;
+  }
+}
+
+.bf-search .bf-find-status .bf-reselect {
+  width: max-content;
+  flex: none;
+  margin-block: 4px;
+  color: var(--accent);
+  font-weight: 600;
+  padding-inline: 10px;
+  background: var(--mare-subtle);
+}
+.bf-search .bf-find-links,
+.bf-search .bf-branch > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bf-search .bf-find-links > button.bf-visit {
+  flex: 1 0 150px;
+  padding-inline: 6px;
+  gap: 5px;
+}
+.bf-search .bf-branch {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  min-width: 0;
+}
+.bf-branch > span {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bf-search .bf-branch label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.bf-search .bf-branch select,
+.bf-search .bf-branch textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: inherit;
+  background: var(--surface);
+  font: inherit;
+  font-size: 16px;
+}
+.bf-search .bf-branch > div {
+  justify-content: flex-end;
+}
+.bf-search .bf-branch button {
+  width: auto;
+  height: 44px;
+  padding-inline: 14px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--mare-subtle);
+}
+.board-freero-preview.bf-native .bf-search .bf-branch button[type="submit"] {
+  color: var(--mare-on-primary, white);
+  background: var(--mare-primary);
+}
+.bf-search .bf-branch button:disabled {
+  opacity: 0.6;
+}
+
+.bf-search .bf-reading-links {
+  display: flex;
+  gap: 4px;
+}
+.bf-search .bf-reading-links .bf-visit:first-child {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+}
+.bf-search .bf-reading-links .bf-visit + .bf-visit {
+  width: 44px;
+  padding: 0;
+}

@@ -1,0 +1,59 @@
+.collection-duplicate > button {
+  gap: 6px;
+  white-space: nowrap;
+}
+.co-shell dialog.collection-duplicate-dialog {
+  box-sizing: border-box;
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 22px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.collection-duplicate-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.collab-page .collection-duplicate-dialog h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.collection-duplicate-dialog p {
+  margin-block: 14px;
+  line-height: 1.6;
+}
+.collection-duplicate-dialog .collection-duplicate-hint {
+  color: var(--muted);
+  font-size: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.collection-duplicate-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.co-shell .collab-page .collection-duplicate-dialog button {
+  min-height: 40px;
+}
+.co-shell .collab-page .collection-duplicate-dialog .co-primary {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: var(--accent);
+  padding-inline: 14px;
+}
+.collection-duplicate-dialog [role="alert"] {
+  color: var(--mare-error);
+}
+.co-shell dialog.collection-duplicate-dialog[open] {
+  height: fit-content;
+  min-height: 0;
+}
+.co-shell dialog.collection-duplicate-dialog footer {
+  margin-top: 16px;
+  justify-content: flex-end;
+}

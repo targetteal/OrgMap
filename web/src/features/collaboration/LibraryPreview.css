@@ -1,0 +1,15 @@
+.ls-preview [aria-label="Localização do resultado"] {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.ls-preview [aria-label="Localização do resultado"] > svg {
+  flex-shrink: 0;
+}
+.ls-preview .ls-result-kind {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}

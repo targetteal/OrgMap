@@ -1,0 +1,139 @@
+.co-personal-bots,
+.co-bot-list {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.co-bot-head,
+.co-bot-row,
+.co-bot-key,
+.co-personal-bots form,
+.co-personal-bots button,
+.co-shell .co-agent-desk button.co-add-bot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.co-bot-head {
+  align-items: flex-start;
+  gap: 12px;
+}
+.co-bot-head svg,
+.co-bot-row svg {
+  flex: none;
+  color: var(--accent);
+}
+.co-bot-head h3,
+.co-bot-row strong {
+  overflow-wrap: anywhere;
+}
+.co-bot-head h3 {
+  margin-bottom: 4px;
+}
+.co-personal-bots form {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.co-personal-bots form label,
+.co-bot-row strong,
+.co-bot-key code {
+  min-width: 0;
+  flex: 1 1 150px;
+}
+.co-shell .co-personal-bots input {
+  height: 40px;
+  min-width: 0;
+  width: 100%;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-weight: 400;
+  color: var(--mare-ink);
+  background: var(--surface);
+}
+.co-bot-list {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  gap: 10px;
+}
+.co-bot-row,
+.co-bot-key {
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.co-bot-key,
+.co-bot-url {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  padding: 10px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  user-select: all;
+}
+.co-bot-key {
+  user-select: auto;
+}
+.co-bot-key code {
+  user-select: all;
+}
+.co-shell .co-agent-desk button.co-add-bot {
+  margin-right: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+.co-personal-bots button,
+.co-add-bot {
+  font-size: 13px;
+  min-height: 36px;
+}
+.co-personal-bots details {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.co-personal-bots summary {
+  cursor: pointer;
+}
+.co-personal-bots details code.co-bot-url {
+  display: block;
+  margin: 10px 0;
+}
+.co-shell .co-personal-bots button.co-bot-download {
+  justify-self: start;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+.co-access {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.co-access .co-bot-row small,
+.co-access-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.co-access .co-bot-row small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.co-access .co-bot-row strong {
+  flex-basis: 80px;
+}
+.co-access-actions {
+  justify-content: space-between;
+}
+.co-shell .co-access-actions button {
+  font-size: 12px;
+  padding: 5px;
+  color: var(--accent);
+  min-height: 32px;
+}
+.co-access-confirm footer {
+  margin-top: 10px;
+}

@@ -1,0 +1,81 @@
+.co-shell .collab-page :is(.co-doc-heading, .co-doc-heading-editor) {
+  margin: 0 0 0.7em;
+  padding: 0;
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.15;
+  font-weight: 720;
+  color: var(--mare-ink);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.co-shell
+  .co-board-reader
+  .collab-page
+  :is(.co-doc-heading, .co-doc-heading-editor) {
+  font-size: clamp(23px, 5.5cqw, 31px);
+}
+.co-shell
+  .collab-page
+  :is(.co-doc-heading button, .co-doc-heading-editor textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  border: none;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  border-radius: 4px;
+}
+.co-shell .collab-page .co-doc-heading button svg {
+  color: var(--muted);
+  opacity: 0;
+  margin-inline: 0.4em -1em;
+  vertical-align: middle;
+}
+.co-shell .collab-page .co-doc-heading button:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.co-shell .collab-page .co-doc-heading-editor textarea {
+  resize: none;
+  overflow: hidden;
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  white-space: pre-wrap;
+}
+.co-shell .collab-page .co-doc-heading-editor p {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: normal;
+  margin: 16px 0 0;
+}
+.co-shell .collab-page .co-doc-heading-editor div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.co-shell .collab-page .co-doc-heading-editor button {
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 36px;
+  padding-inline: 10px;
+}
+.co-shell .collab-page .co-doc-heading-editor button:last-child {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.co-shell .collab-page .co-doc-heading-editor {
+  display: block;
+}
+.co-shell .collab-page .co-doc-heading button {
+  min-height: 0;
+}

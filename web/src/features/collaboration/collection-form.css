@@ -1,0 +1,122 @@
+.collab-collection-form {
+  border-top: 1px solid var(--border);
+  padding: 0.75rem;
+}
+
+.collab-collection-form > h4 {
+  margin: 0 0 0.65rem;
+  font-size: 0.95rem;
+}
+
+.collab-collection-form > form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.65rem;
+  max-width: 42rem;
+}
+
+.collab-collection-form label {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.collab-collection-form :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.collab-collection-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  grid-column: 1 / -1;
+}
+
+.collab-collection-form-actions p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.collab-collection-form-actions [role="alert"] {
+  color: var(--mare-error);
+}
+
+/* Keep the form independent from the inline forms used by the page toolbar. */
+.co-shell .collab-collection .collab-collection-form {
+  padding: 22px 0;
+  container-type: inline-size;
+}
+.co-shell .collab-collection .collab-collection-form > form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  border: none;
+  gap: 16px;
+  align-items: start;
+}
+.co-shell .collab-collection .collab-collection-form > form > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-items: stretch;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mare-ink);
+}
+.co-shell
+  .collab-collection
+  .collab-collection-form
+  form
+  :is(input:not([type="checkbox"]), select, .collab-relation-trigger) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  font-size: 14px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+.co-shell
+  .collab-collection
+  .collab-collection-form
+  form
+  input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  margin: 9px 0;
+}
+.co-shell .collab-collection .collab-collection-form-actions button {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-radius: 8px;
+  padding: 9px 14px;
+  min-height: 40px;
+}
+@container (max-width:520px) {
+  .co-shell .collab-collection .collab-collection-form > form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.co-shell
+  .collab-collection
+  .collab-collection-form-actions
+  button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 91%, black);
+  color: var(--accent-foreground);
+}
+.co-shell .collab-collection .collab-collection-form-actions [role="alert"] {
+  flex: 1 1 240px;
+  line-height: 1.5;
+  background: color-mix(in srgb, var(--mare-error) 6%, var(--surface));
+  border-radius: 7px;
+  padding: 8px 10px;
+}

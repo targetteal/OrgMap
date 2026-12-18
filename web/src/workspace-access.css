@@ -1,0 +1,23 @@
+/* Keep the live editor mounted while the returning tab verifies membership. */
+body:has(.workspace-access[open]) .app-shell,
+body:has(.workspace-access[open]) .app-shell * {
+  visibility: hidden !important;
+}
+dialog.workspace-access[open] {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  width: min(24rem, 90vw);
+  text-align: center;
+  padding: 2rem;
+  color: var(--mare-ink);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+dialog.workspace-access::backdrop {
+  background: var(--mare-surface, #f7faf9);
+  backdrop-filter: none;
+}
+.workspace-access p { margin: 0; }

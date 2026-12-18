@@ -84,8 +84,11 @@ export async function request<T>(
     version?: number;
     signal?: AbortSignal;
     key?: string;
+    expectedSessionCsrf?: string;
   } = {},
 ): Promise<Envelope<T>> {
+  if (options.expectedSessionCsrf !== undefined && (!csrf || options.expectedSessionCsrf !== csrf))
+    throw new RequestError("CSRF_INVALID", "Sua sessão mudou. Abra o espaço novamente.");
   const method = options.method ?? "GET";
   const multipart = typeof FormData !== "undefined" && options.body instanceof FormData;
   const binary = typeof Blob !== "undefined" && options.body instanceof Blob;
@@ -136,6 +139,15 @@ export async function request<T>(
   const blockedOrganization = credentialBlockedOrganization(path, response.status, result.error?.code);
   if (blockedOrganization && typeof window !== "undefined")
     window.dispatchEvent(new CustomEvent("orgmap:credential-required", {detail:{organizationId:blockedOrganization}}));
+  // A missing room alone says nothing about membership. A denied workspace
+  // collection prompts the shell to verify access to this tenant separately.
+  if (response.status === 404 && result.error?.code === "RESOURCE_NOT_FOUND" &&
+      !options.signal?.aborted && typeof window !== "undefined") {
+    const match = /^\/organizations\/([^/]+)\/(?:platform\/notifications|collaboration(?:\/plugins)?)(?:\?|$)/.exec(path);
+    if (match) window.dispatchEvent(new CustomEvent("orgmap:verify-membership", {
+      detail: { organizationId: match[1] },
+    }));
+  }
   if (!response.ok)
     throw new RequestError(
       result.error?.code ?? "REQUEST_FAILED",

@@ -1,3 +1,5 @@
+import { recent, recentResources } from "../collaboration/RoomVisits";
+import type { Catalog } from "../../../../packages/contracts/collaboration";
 import { CommentsThread } from "./CommentsThread";
 export { CommentsThread } from "./CommentsThread";
 export type { CommentsThreadProps } from "./CommentsThread";
@@ -9,6 +11,7 @@ import {
   Paperclip,
   Bell,
   RefreshCw,
+  LockKeyhole, FileText, PanelsTopLeft, Hash,
 } from "lucide-react";
 import type { FeatureDefinition, FeatureContext } from "../../feature-contract";
 import { Button, Field, Notice, Dialog } from "../../ui";
@@ -65,6 +68,7 @@ function useRead<T>(
   path: string | null,
   revision = 0,
   retainOnRefresh = false,
+  refreshInterval = 0,
 ) {
   const scopeKey = JSON.stringify([
     context.organizationId,
@@ -88,7 +92,17 @@ function useRead<T>(
     }
     const c = new AbortController();
     setState(previous => ({ key: requestKey, scope: scopeKey, data: retainOnRefresh && previous.scope === scopeKey ? previous.data : undefined, error: "", pending:true }));
-    context
+    let timer: number | undefined;
+    // Background reads keep keyed rows mounted until a response arrives.
+    // Scope and revision changes still clear results immediately.
+    const schedule = () => {
+      if (!refreshInterval || c.signal.aborted) return;
+      timer = window.setTimeout(() => {
+        if (document.hidden || navigator.onLine === false) schedule();
+        else read();
+      }, refreshInterval);
+    };
+    const read = () => context
       .api<T>(path, { signal: c.signal })
       .then((r) => {
         if (!c.signal.aborted)
@@ -96,10 +110,15 @@ function useRead<T>(
       })
       .catch((e) => {
         if (!c.signal.aborted)
-          setState(previous => ({ key: requestKey, scope: scopeKey, data: retainOnRefresh && previous.scope === scopeKey ? previous.data : undefined, error: errorMessage(e), pending:false }));
-      });
-    return () => c.abort();
-  }, [requestKey]);
+          setState(previous => ({ key: requestKey, scope: scopeKey, data: retainOnRefresh && e?.code === "NETWORK_ERROR" && previous.scope === scopeKey ? previous.data : undefined, error: errorMessage(e), pending:false }));
+      })
+      .finally(schedule);
+    read();
+    return () => {
+      c.abort();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [requestKey, refreshInterval]);
   return state.key === requestKey
     ? { data: state.data, error: state.error, loading: state.pending }
     : { data: retainOnRefresh && state.scope === scopeKey ? state.data : undefined, error: "", loading: path !== null };
@@ -124,6 +143,48 @@ async function download(c: FeatureContext, path: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function PersonalResult() {
+  const { locale } = useLocalization();
+  return <span className="platform-private-result"><LockKeyhole size={13} aria-hidden="true" />{platformTranslator(locale)("personalResult")}</span>;
+}
+
+// A room can be archived or become private without changing the member's
+// authorization revision. Drop previous hits while the server checks access.
+function useSearchRevision() {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRevision(value => value + 1);
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) refresh();
+    };
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+  return [revision, setRevision] as const;
+}
+
+const searchRefreshMs = 15000;
+
+function useSearchFocus(data: unknown) {
+  const input = useRef<HTMLInputElement>(null);
+  const focused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (focused.current && !focused.current.isConnected) {
+      focused.current = null;
+      if (document.activeElement === document.body) input.current?.focus();
+    }
+  }, [data]);
+  return { input, remember: (event: React.FocusEvent<HTMLElement>) => {
+    focused.current = event.target;
+  } };
+}
+
 function SearchOverlay({
   context,
   onClose,
@@ -138,14 +199,33 @@ function SearchOverlay({
   const { locale, formatNumber } = useLocalization();
   const t = platformTranslator(locale);
   const labels = searchLabels(context, locale);
+  const [revision] = useSearchRevision();
+  const browsing = !query.trim();
+  const visits = browsing && context.bootstrap.membership.memberType !== "GUEST" ? recent(context) : [];
+  const catalog = useRead<Catalog>(context, visits.length ? "/organizations/" + context.organizationId + "/collaboration" : null, revision, false, searchRefreshMs);
   const list = useRead<{
-    items: { id: string; type: string; title: string }[];
-  }>(context, base(context) + "/search?q=" + encodeURIComponent(query));
+    items: { id: string; type: string; title: string; personal?: boolean }[];
+  }>(context, browsing ? null : base(context) + "/search?q=" + encodeURIComponent(query), revision, false, searchRefreshMs);
+  const searchFocus = useSearchFocus(browsing ? catalog.data : list.data);
+  // The dialog opens after React mounts the input. Focus once it is interactive.
+  useEffect(() => { searchFocus.input.current?.focus(); }, [searchFocus.input]);
+  const items = browsing ? (catalog.data ? recentResources(catalog.data, visits) : []) : list.data?.items ?? [];
+  const sections = browsing ? ["recent"] : [...new Set(items.map(x => x.type))];
+  const loading = browsing ? catalog.loading : list.loading;
   return (
     <Dialog title={t("search")} onClose={onClose}>
-      <div className="platform-search-overlay">
+      <div className="platform-search-overlay" onFocusCapture={searchFocus.remember} onKeyDown={event => {
+        if (event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("input, button.platform-search-item:enabled"));
+        const index = stops.indexOf(event.target as HTMLElement);
+        if (index < 0 || stops.length < 2) return;
+        event.preventDefault();
+        stops[(index + (event.key === "ArrowDown" ? 1 : -1) + stops.length) % stops.length].focus();
+      }}>
         <Field label={t("searchOrganization")} name="search">
           <input
+            ref={searchFocus.input}
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -153,16 +233,15 @@ function SearchOverlay({
           />
         </Field>
         {list.error && <Notice>{list.error}</Notice>}
-        {list.error ? null : !list.data ? (
+        {list.error ? null : loading ? (
           <p role="status">{t("searching")}</p>
-        ) : list.data.items.length === 0 ? (
-          <p className="empty-state">{t("noResults")}</p>
+        ) : items.length === 0 ? (
+          <p className="empty-state">{t(browsing ? "startSearch" : "noResults")}</p>
         ) : (
-          [...new Set(list.data.items.map((x) => x.type))].map((type) => (
+          sections.map((type) => (
             <section key={type}>
-              <h3>{resourceLabel(type, t)}</h3>
-              {list
-                .data!.items.filter((x) => x.type === type)
+              <h3>{browsing ? t("resumeWork") : resourceLabel(type, t)}</h3>
+              {items.filter((x) => browsing || x.type === type)
                 .map((x) => (
                   <Button
                     key={x.id}
@@ -175,17 +254,24 @@ function SearchOverlay({
                       context.navigate(destination);
                     }}
                   >
-                    {x.title}
+                    {x.type === "knowledge-page" && <FileText size={16} aria-hidden="true" />}
+                    {x.type === "workspace-channel" && <Hash size={16} aria-hidden="true" />}
+                    {x.type === "workspace-board" && <PanelsTopLeft size={16} aria-hidden="true" />}
+                    <span className="platform-hit-title">{x.title}</span>
+                    {browsing && <small className="platform-recent-type">{resourceLabel(x.type, t)}</small>}
+                    {x.personal && <PersonalResult />}
                   </Button>
                 ))}
             </section>
           ))
         )}
-        <footer>
-          {t(list.data?.items.length === 1 ? "result" : "results", {
-            count: formatNumber(list.data?.items.length ?? 0),
-          })}
-        </footer>
+        {!browsing && list.data && (
+          <footer>
+            {t(list.data.items.length === 1 ? "result" : "results", {
+              count: formatNumber(list.data.items.length),
+            })}
+          </footer>
+        )}
       </div>
     </Dialog>
   );
@@ -193,6 +279,7 @@ function SearchOverlay({
 export function GlobalSearch({ context }: Props) {
   const { locale } = useLocalization();
   const labels = searchLabels(context, locale);
+  const apple = typeof navigator !== "undefined" && /Mac|iPad|iPhone/.test(navigator.platform);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   useEffect(() => { setQuery(""); }, [context.organizationId, context.bootstrap.membership.id]);
@@ -211,12 +298,15 @@ export function GlobalSearch({ context }: Props) {
       <button
         type="button"
         className="platform-global-search"
-        aria-label={labels.header}
+        aria-label={platformTranslator(locale)("searchOrganization")}
+        title={labels.header}
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Meta+k Control+k"
         onClick={() => setOpen(true)}
       >
         <Search size={16} />
-        <span>{labels.header}</span>
-        <kbd>⌘ K</kbd>
+        <span>{platformTranslator(locale)("searchOrganization")}</span>
+        <kbd aria-hidden="true">{apple ? "⌘ K" : "Ctrl K"}</kbd>
       </button>
       {open && (
         <SearchOverlay context={context} onClose={() => setOpen(false)} query={query} setQuery={setQuery} />
@@ -279,7 +369,7 @@ function SearchPage({ context }: Props) {
   const params = new URLSearchParams(context.path.split("?")[1]),
     [query, setQuery] = useState(params.get("q") ?? ""),
     [type, setType] = useState(params.get("type") ?? ""),
-    [rev, setRev] = useState(0),
+    [rev, setRev] = useSearchRevision(),
     [error, setError] = useState("");
   const urlQuery = params.get("q") ?? "";
   const urlType = guest ? "" : params.get("type") ?? "";
@@ -290,7 +380,7 @@ function SearchPage({ context }: Props) {
     guest ? null : base(context) + "/capabilities",
   );
   const results = useRead<{
-    items: { type: string; id: string; title: string; description?: string }[];
+    items: { type: string; id: string; title: string; description?: string; personal?: boolean }[];
   }>(
     context,
     base(context) +
@@ -298,12 +388,16 @@ function SearchPage({ context }: Props) {
       encodeURIComponent(params.get("q") ?? "") +
       "&type=" +
       encodeURIComponent(urlType),
-    rev,
+    rev, false, searchRefreshMs,
   );
+  const searchFocus = useSearchFocus(results.data);
   const focus = resultToFocus(context);
+  const restored = useRef<string | null>(null);
   useEffect(() => {
-    if (!focus || !results.data?.items.some(item => focus === `resource-entry-${item.type}-${item.id}`)) return;
-    document.getElementById(focus)?.focus();
+    if (!focus || restored.current === focus || !results.data) return;
+    restored.current = focus;
+    if (results.data.items.some(item => focus === `resource-entry-${item.type}-${item.id}`))
+      document.getElementById(focus)?.focus();
   }, [focus, results.data]);
   const views = useRead<{
     items: {
@@ -327,6 +421,7 @@ function SearchPage({ context }: Props) {
       >
         <Field label={t("search")} name="query">
           <input
+            ref={searchFocus.input}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("resourceName")}
@@ -361,7 +456,7 @@ function SearchPage({ context }: Props) {
       ) : results.data?.items.length === 0 ? (
         <p className="empty-state">{t("tryAnother")}</p>
       ) : (
-        <div className="platform-list">
+        <div className="platform-list" onFocusCapture={searchFocus.remember}>
           {results.data?.items.map((item) => (
             <div className="platform-result-row" key={item.type + item.id}>
               <button
@@ -378,6 +473,7 @@ function SearchPage({ context }: Props) {
               >
                 <span className="platform-result-type">{resourceLabel(item.type, t)}</span>
                 <strong>{item.title}</strong>
+                {item.personal && <PersonalResult />}
                 {item.description && <span>{item.description}</span>}
               </button>
               {resourcePanelDestination(item.type, item.id) && resourceDestination(item.type, item.id, undefined, context.bootstrap) !== resourcePanelDestination(item.type, item.id) &&
@@ -778,6 +874,9 @@ function Preferences({ context }: Props) {
     ["projects", t("notificationProjects")],
     ["meetings", t("notificationMeetings")],
     ["members", t("notificationMembers")],
+    ["knowledge", t("notificationKnowledge")],
+    ["channels", t("notificationChannels")],
+    ["boards", t("notificationBoards")],
   ];
   const targetEvent=new URLSearchParams(context.path?.split("?")[1]??"").get("event"),focusedEvent=useRef<string|null>(null),selectedEvent=useRef<string|null>(null);
   useEffect(()=>{
@@ -897,7 +996,7 @@ function Preferences({ context }: Props) {
         >
           <h2>{tabs.find((t) => t[0] === tab)?.[1]}</h2>
           <p className="muted">
-            {t("notificationModuleHelp")}
+            {t(["knowledge","channels","boards"].includes(tab)?"notificationRoomHelp":"notificationModuleHelp")}
           </p>
           <h3>{t("notificationGlobals")}</h3>
           {prefs.data.events.some((event) => event.effective.EMAIL?.origin === "ORGANIZATION_EMAIL_DISABLED") && (

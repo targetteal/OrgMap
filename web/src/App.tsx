@@ -1,4 +1,9 @@
 import { AvatarProvider, PersonAvatar, PHOTO_CHANGED } from "./PersonAvatar";
+import {lazy,Suspense} from "react";
+import { watchWorkspaceReturn } from "./workspace-access";
+import "./workspace-access.css";
+import {useRailPreference,moveRailFocus,RailHint} from "./WorkspaceNavigation";
+import "./workspace-navigation.css";
 import { AccountMenu } from "./AccountMenu";
 import { NotificationDropdown } from "./NotificationDropdown";
 import {useMobileNavigation} from "./use-mobile-navigation";
@@ -102,6 +107,7 @@ import {
 } from "./account/formatting";
 import { EnrollmentPage } from "./features/interoperability/enrollment";
 import { AccountPage, AccountNavigation, RecoveryPage } from "./account";
+import { PluginLinks, CircleSpaces } from "./features/collaboration/PluginLinks";
 import { features } from "./features/registry";
 import type { FeatureContext } from "./feature-contract";
 import { packedNodes, entityPath, structureReturnPath, platformEntityReturnPath, safeDestination } from "./model";
@@ -312,6 +318,7 @@ type FormKind =
   | "invite"
   | "accept-invite"
   | null;
+const Lume = lazy(() => import("./features/lume").then(module => ({ default: module.Lume })));
 export function App() {
   const navigationGuards = useRef(new NavigationGate());
   const [navigationIssue, setNavigationIssue] = useState("");
@@ -341,6 +348,27 @@ export function App() {
     window.addEventListener(PHOTO_CHANGED, changed);
     return () => window.removeEventListener(PHOTO_CHANGED, changed);
   }, []);
+  const lumeEnv = import.meta.env?.VITE_LUME_LOCAL === "1";
+  const [lumeEnabled, setLumeEnabled] = useState(lumeEnv);
+  useEffect(() => {
+    if (lumeEnv) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    fetch("/api/v1/lume/status", {
+      signal: controller.signal,
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled && data && data.enabled === true) setLumeEnabled(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [lumeEnv]);
   const invitationCapability = useRef<string|undefined>(undefined);
   const cleanAdmissionRoute = useCallback((value:string) => {
     const invitation=invitationRoute(value);
@@ -396,6 +424,9 @@ export function App() {
   const [credentialGateOrg, setCredentialGateOrg] = useState("");
   const [purposeDraft, setPurposeDraft] = useState<RichDocument | undefined>(undefined);
   const [definitionDraft, setDefinitionDraft] = useState<EntityDefinition>({});
+  // Synthetic Lab links may select only an existing membership on first load.
+  const initialLumeSpace = useRef(import.meta.env?.VITE_LUME_LOCAL === "1"
+    ? new URLSearchParams(location.search).get("lumeSpace") : null);
   const [orgId, setOrgId] = useState(""),
     [bootstrap, setBootstrap] = useState<Bootstrap | null>(null),
     [structure, setStructure] = useState<Structure | null>(null),
@@ -420,6 +451,7 @@ export function App() {
     [localQuery, setLocalQuery] = useState(""),
     [view, setView] = useState<"pack" | "tree">("pack"),
     [zoom, setZoom] = useState(1),
+    [accessLostAccount, setAccessLostAccount] = useState(""),
     [toast, setToast] = useState(""),
     [audit, setAudit] = useState<
       { id: string; action: string; at: string; resourceId: string }[]
@@ -429,6 +461,8 @@ export function App() {
   const mobileNavigation=useMobileNavigation(mobile,()=>setMobile(false));
   const generation = useRef(0);
   const installedAccount = useRef<string|null>(null);
+  const accessDialog = useRef<HTMLDialogElement>(null);
+  const [accessRetry, setAccessRetry] = useState(false);
   const tenantBootstrap = useRef(bootstrap);
   tenantBootstrap.current = bootstrap;
   const explorerState = useRef<{
@@ -450,6 +484,7 @@ export function App() {
   const isGuest = isGuestBootstrap(bootstrap) || knownGuest;
   const guestRouteAllowed = (!knownGuest || !!bootstrap) && guestRouteAvailable(bootstrap, matchPath);
   const guestNoResources = isGuest && !!bootstrap && !(bootstrap.sharedResources?.length);
+  const [spacesCircle, setSpacesCircle] = useState<string | null>(null);
   const [entityFocusExpanded, setEntityFocusExpanded] = useState(false);
   const selectedId = /^\/(circles|roles)\/([^/]+)/.exec(path)?.[2];
   const selected = structure?.nodes.find((n) => n.entityId === selectedId);
@@ -533,21 +568,11 @@ export function App() {
     path.startsWith("/members") || path.startsWith("/settings/members");
   const feature = features.find((f) => f.matches(matchPath));
   const globalSearchFeature = features.find((f) => f.GlobalSearch);
-  const [sidebarExpanded, setSidebarExpanded] = useState(true);
   const focusedSurface = !!feature?.collapseSidebar?.(matchPath);
   const settingsSurface = matchPath === "/structure/advanced" || /^\/(administration|settings)(?:\/|$)/.test(matchPath);
-  const expandedBeforeFocus = useRef<boolean | null>(null);
-  useEffect(() => {
-    if (focusedSurface) {
-      expandedBeforeFocus.current = sidebarExpanded;
-      setSidebarExpanded(false);
-    } else if (expandedBeforeFocus.current !== null) {
-      setSidebarExpanded(expandedBeforeFocus.current);
-      expandedBeforeFocus.current = null;
-    }
-  }, [focusedSurface]);
-  const shouldCollapse = true;
-  const secondaryCollapsed = !sidebarExpanded;
+  const rail = useRailPreference(session?.account.id,orgId,focusedSurface);
+  const secondaryCollapsed = !rail.expanded;
+  useEffect(()=>{if(!mobileNavigation.narrow)setMobile(false)},[mobileNavigation.narrow]);
   const settingsPath =
     feature?.settingsPath ??
     (memberModule ? "/settings/members" : titlePlaceholder());
@@ -563,7 +588,7 @@ export function App() {
         ? membersNavLabel
         : feature?.module === "members" ? feature.label
         : (modules.find((m) => path.startsWith(m.path))?.label ?? "Estrutura");
-  const primaryPages: Record<string,string> = {"/structure":structureNavLabel,"/structure/directory":structureNavLabel,"/structure/history":shellText('history'),"/structure/proposals":shellText('proposals'),"/structure/working-agreements":shellText('restrictions'),"/structure/tensions":shellText('tensions'),"/projects":moduleLabel('projects','Projetos'),"/goals":moduleLabel('goals','Objetivos'),"/meetings":moduleLabel('meetings','Reuniões'),"/members":membersNavLabel};
+  const primaryPages: Record<string,string> = {"/plugins":"Plugins","/knowledge":"Base de conhecimento","/channels":"Canais","/boards":"Quadros","/structure":structureNavLabel,"/structure/directory":structureNavLabel,"/structure/history":shellText('history'),"/structure/proposals":shellText('proposals'),"/structure/working-agreements":shellText('restrictions'),"/structure/tensions":shellText('tensions'),"/projects":moduleLabel('projects','Projetos'),"/goals":moduleLabel('goals','Objetivos'),"/meetings":moduleLabel('meetings','Reuniões'),"/members":membersNavLabel};
   const primaryPage = (/^\/(?:roles|circles)\//.test(path)?structureNavLabel:undefined) ?? primaryPages[path] ?? Object.entries(primaryPages).filter(([base])=>base!=="/structure").find(([base])=>path.startsWith(base+"/"))?.[1] ?? (path.startsWith("/administration") || path.startsWith("/settings/") || path === "/structure/advanced" ? shellText('settings') : "");
   const activeOrg = session?.organizations.find((o) => o.id === orgId);
   const isUnavailable = Object.keys(unavailable).find((p) => path === p);
@@ -593,6 +618,11 @@ export function App() {
   },[]);
   const installSession = useCallback((s: Session) => {
     if(installedAccount.current!==s.account.id || !s.organizations.length || (tenantBootstrap.current && !sessionOwnsBootstrap(s,tenantBootstrap.current)))clearTenantContext();
+    const requestedSpace = initialLumeSpace.current;
+    initialLumeSpace.current = null;
+    if (requestedSpace && s.organizations.some(o=>o.id===requestedSpace))
+      sessionStorage.setItem("orgmap.activeOrg", requestedSpace);
+    if (installedAccount.current !== s.account.id || s.organizations.length) setAccessLostAccount("");
     installedAccount.current=s.account.id;
     setSessionError(null);
     setSession((previous) =>
@@ -771,11 +801,12 @@ export function App() {
     setRefresh((value) => value + 1);
   }, [knownGuest, matchPath, admission?.organizationId]);
   useEffect(() => {
-    if (admission || !knownGuest || !bootstrap) return;
-    const controller = new AbortController();
-    let checking = false;
+    if (admission || !bootstrap || !orgId) return;
+    const dialog = accessDialog.current;
+    let pending: AbortController | undefined;
+    let disposed = false;
     const invalidate = () => {
-      if (controller.signal.aborted) return;
+      if (disposed) return;
       ++generation.current;
       explorerState.current = null;
       setGuestSnapshotPath("");
@@ -786,20 +817,59 @@ export function App() {
       setRefresh((value) => value + 1);
     };
     const check = async () => {
-      if (checking || document.visibilityState === "hidden") return;
-      checking = true;
+      if (pending || document.hidden || disposed) return;
+      const controller = new AbortController();
+      pending = controller;
+      setAccessRetry(false);
       try {
-        const current = await request<Bootstrap>(`/organizations/${orgId}/bootstrap`, { signal: controller.signal });
-        if (!controller.signal.aborted && current.data.authorizationRevision !== bootstrap.authorizationRevision) invalidate();
-      } catch {
-        if (!controller.signal.aborted) invalidate();
-      } finally { checking = false; }
+        const current = await request<Bootstrap>(`/organizations/${orgId}/bootstrap`, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        });
+        if (disposed || controller.signal.aborted) return;
+        if (current.data.membership.id !== bootstrap.membership.id ||
+            current.data.membership.memberType !== bootstrap.membership.memberType ||
+            (knownGuest && current.data.authorizationRevision !== bootstrap.authorizationRevision)) {
+          invalidate();
+        } else dialog?.close();
+      } catch (error) {
+        if (disposed || controller.signal.aborted) return;
+        if (error instanceof RequestError && error.code === "RESOURCE_NOT_FOUND") {
+          setAccessLostAccount(installedAccount.current ?? "");
+          clearTenantContext();
+          void loadSession();
+        } else if (dialog?.open) setAccessRetry(true);
+        else if (knownGuest) invalidate();
+      } finally {
+        if (pending === controller) pending = undefined;
+      }
     };
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
-    const timer = window.setInterval(check, 30000);
-    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
-  }, [knownGuest, orgId, bootstrap, admission?.organizationId]);
+    const conceal = () => {
+      // A request started before backgrounding or losing the network cannot
+      // authorize the next visit. Keep unsent edits mounted behind the dialog.
+      pending?.abort();
+      pending = undefined;
+      if (dialog && !dialog.open) dialog.showModal();
+    };
+    const verify = (event: Event) => {
+      if ((event as CustomEvent).detail?.organizationId === orgId) void check();
+    };
+    const retry = () => { if (dialog?.open) void check(); };
+    const stopWatching = watchWorkspaceReturn(window, document, conceal, check);
+    dialog?.addEventListener("click", retry);
+    window.addEventListener("orgmap:verify-membership", verify);
+    if (knownGuest) window.addEventListener("focus", check);
+    const timer = knownGuest ? window.setInterval(check, 30000) : undefined;
+    return () => {
+      disposed = true;
+      pending?.abort();
+      dialog?.removeEventListener("click", retry);
+      dialog?.close();
+      stopWatching();
+      window.clearInterval(timer);
+      window.removeEventListener("orgmap:verify-membership", verify);
+      window.removeEventListener("focus", check);
+    };
+  }, [knownGuest, orgId, bootstrap, admission?.organizationId, clearTenantContext, loadSession]);
 
   useEffect(() => {
     if (!orgId || !canLoadStructureHistory(bootstrap,path)) return;
@@ -1484,30 +1554,47 @@ export function App() {
       </GlobalAccessibilityProvider>
       </LocalizationProvider>
     );
+  const lostLastWorkspace = accessLostAccount === session.account.id && !session.organizations.length;
+  // A saved resource URL alone does not establish prior membership.
+  const unavailableLink = !session.organizations.length &&
+    /^\/(?:structure\/proposals|circles|knowledge|channels|boards)\/[^/]+/.test(path);
+  const showAccessHelp = lostLastWorkspace || unavailableLink;
   if (!session.organizations.length || path === "/organizations/new")
     return (
       <main className="auth-page">
         <OrgMapBrand className="auth-brand" />
         <div className="auth-form">
-          <h1>Crie seu espaço de trabalho</h1>
-          <p>
-            Comece com uma organização vazia. Construa os círculos, os papéis e
-            as relações que fazem sentido para vocês.
-          </p>
-          <Button className="primary" onClick={() => openForm("organization")}>
+          {showAccessHelp ? (
+            <div role="alert">
+              <h1>{shellText(lostLastWorkspace ? "accessLost" : "linkUnavailable")}</h1>
+              <p>{shellText(lostLastWorkspace ? "accessLostHelp" : "linkUnavailableHelp")}</p>
+            </div>
+          ) : (
+            <>
+              <h1>Crie seu espaço de trabalho</h1>
+              <p>
+                Comece com uma organização vazia. Construa os círculos, os papéis e
+                as relações que fazem sentido para vocês.
+              </p>
+            </>
+          )}
+          {!showAccessHelp && <Button className="primary" onClick={() => openForm("organization")}>
             <Plus size={16} /> Criar organização
-          </Button>
+          </Button>}
           {session.organizations.length > 0 && (
             <Button onClick={() => navigate("/structure")}>
               Voltar à organização
             </Button>
           )}
-          <Button onClick={() => navigate("/account/general")}>
+          <Button className={showAccessHelp ? "primary" : undefined} onClick={() => navigate("/account/general")}>
             Minha conta
           </Button>
           <Button onClick={() => navigate(invitationPath)}>
             Aceitar convite
           </Button>
+          {showAccessHelp && <Button onClick={() => openForm("organization")}>
+            <Plus size={16} /> Criar organização
+          </Button>}
           <Button onClick={() => void logout()}>Sair</Button>
         </div>
         {dialog}
@@ -1518,16 +1605,21 @@ export function App() {
       <AvatarProvider accountId={session.account.id} organizationId={bootstrap?.organization.id} revision={photoRevision + (bootstrap?.authorizationRevision ?? 0)}>
       <GlobalAccessibilityProvider accountId={session.account.id} organizationId={orgId || null} reducedMotion={accountPreferences?.reducedMotion}>
     <AccessibilitySkipLink />
+    <dialog className="workspace-access" ref={accessDialog} aria-labelledby="access-check-status" onCancel={event=>event.preventDefault()}>
+      <OrgMapBrand variant="symbol" />
+      <p id="access-check-status" role="status">{shellText(accessRetry ? "checkAccessFailed" : "checkingAccess")}</p>
+      {accessRetry && <Button className="primary">{shellText("retryAccess")}</Button>}
+    </dialog>
     <WorkspaceBrandingShell organizationId={bootstrap?.organization.id ?? null} accountId={session.account.id}
       className={
         "app-shell " + (secondaryCollapsed ? "secondary-collapsed" : "")
       }
     >
       {mobile && <div className="mobile-shade" onClick={() => setMobile(false)} />}
-      <aside ref={mobileNavigation.sidebarRef} className={"sidebar mare-sidebar " + (mobile ? "open" : "")} aria-label={shellText('mainNavigation')} role={mobileNavigation.modalOpen ? "dialog" : undefined} aria-modal={mobileNavigation.modalOpen || undefined} inert={mobileNavigation.narrow && !mobile ? true : undefined}>
+      <aside onKeyDown={moveRailFocus} ref={mobileNavigation.sidebarRef} className={"sidebar mare-sidebar " + (mobile ? "open" : "")} aria-label={shellText('mainNavigation')} role={mobileNavigation.modalOpen ? "dialog" : undefined} aria-modal={mobileNavigation.modalOpen || undefined} inert={mobileNavigation.narrow && !mobile ? true : undefined}>
         {bootstrap && <>
-          <div className="mare-sidebar-head"><OrgMapHomeLink navigate={navigate} /><Button ariaLabel={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} title={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} onClick={() => mobileNavigation.narrow ? setMobile(false) : setSidebarExpanded(v => !v)}>{mobileNavigation.narrow ? <X size={20}/> : secondaryCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</Button></div>
-          <div className="mare-sidebar-scroll">
+          <div className="mare-sidebar-head"><OrgMapHomeLink navigate={navigate} /><Button ariaLabel={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} title={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} onClick={() => mobileNavigation.narrow ? setMobile(false) : rail.toggle()}>{mobileNavigation.narrow ? <X size={20}/> : secondaryCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</Button></div>
+          <nav aria-label={shellText("mainNavigation")} className="mare-sidebar-scroll">
             {guestModuleAvailable(bootstrap, "structure") && <>
               <div className="mare-section-title"><StructureIcon/> <span>{shellText('structureSection')}</span></div>
               <Button className={"nav-item mare-subnav " + (path === "/structure" || path === "/structure/directory" || !!selectedId ? "selected" : "")} title={structureNavLabel} ariaCurrent={path === "/structure" || path === "/structure/directory" || !!selectedId ? "page" : undefined} onClick={() => { navigate("/structure"); setMobile(false); }}><SourceIcon name="explore"/><span>{structureNavLabel}</span></Button>
@@ -1536,36 +1628,35 @@ export function App() {
             {guestModuleAvailable(bootstrap, "governance") && <><div className="mare-section-title"><Scale size={20}/><span>{t('nav.governance')}</span></div>
               {[["/structure/proposals", shellText('proposals'), "proposals"], ["/structure/working-agreements", shellText('restrictions'), "agreements"], ["/structure/tensions", shellText('tensions'), "tensions"]].filter(([url]) => guestRouteAvailable(bootstrap,url)).map(([url,label,icon]) => <Button key={url} className={"nav-item " + (path.startsWith(url) ? "selected" : "")} title={label} ariaCurrent={path.startsWith(url) ? "page" : undefined} onClick={() => { navigate(url); setMobile(false); }}><SourceIcon name={icon as "proposals" | "agreements" | "tensions"}/><span>{label}</span></Button>)}
             </>}
-            <div className="mare-sidebar-rule"/>
+
+            {!isGuest && featureContext && <div className="mare-rail-group"><div className="mare-section-title"><span>{shellText("collaboration")}</span></div><PluginLinks key={orgId+featureContext.bootstrap.membership.id} context={featureContext} close={()=>setMobile(false)}/></div>}
+            <div className="mare-rail-group"><div className="mare-section-title"><span>{shellText("work")}</span></div>
             {modules.filter(m => ["projects", "goals", "meetings", "members"].includes(m.module) && guestRailPath(bootstrap,m.module,m.path)!==null).map(m => <Button key={m.path} className={"nav-item " + (path===m.path||path.startsWith(m.path+'/') ? "selected" : "")} title={m.module === "members" ? membersNavLabel : moduleLabel(m.module,m.label)} ariaCurrent={path===m.path||path.startsWith(m.path+'/') ? "page" : undefined} onClick={() => { navigate(guestRailPath(bootstrap,m.module,m.path) ?? m.path); setMobile(false); }}><SourceIcon name={m.icon}/><span>{m.module === "members" ? membersNavLabel : moduleLabel(m.module,m.label)}</span></Button>)}
 
-          </div>
+            </div>
+          </nav>
           {!isGuest && <Button className={"nav-item settings-link" + (settingsSurface ? " selected" : "")} title={shellText('settings')} ariaCurrent={settingsSurface ? "page" : undefined} onClick={() => { navigate("/administration/settings"); setMobile(false); }}><Settings2 size={16}/><span>{shellText('settings')}</span></Button>}
         </>}
       </aside>
+      {secondaryCollapsed&&!mobileNavigation.narrow&&<RailHint/>}
       <div className="workspace" data-main-page={primaryPage ? path : undefined} inert={mobileNavigation.modalOpen ? true : undefined}>
         <header className="topbar">
           <Button
-            className={
-              "mobile-toggle " +
-              (shouldCollapse ? "desktop-sidebar-toggle" : "")
-            }
+            className="mobile-toggle desktop-sidebar-toggle"
             ariaLabel={mobileNavigation.narrow ? shellText('openNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')}
             expanded={mobileNavigation.narrow ? mobile : !secondaryCollapsed}
             title={mobileNavigation.narrow ? (mobile ? shellText('closeNavigation') : shellText('openNavigation')) : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')}
             onClick={event => {
               mobileNavigation.openerRef.current = event.currentTarget;
-              if (
-                shouldCollapse &&
-                window.matchMedia("(min-width:768px)").matches
-              )
-                setSidebarExpanded((v) => !v);
+              if (!mobileNavigation.narrow)
+                rail.toggle();
               else setMobile(!mobile);
             }}
           >
             <Menu size={20} />
           </Button>
           <h1 className="mare-page-title">{primaryPage || title}</h1>
+          <div id="orgmap-page-tools" style={{ display: "contents" }} />
           {globalSearchFeature?.GlobalSearch && featureContext ? (
             <globalSearchFeature.GlobalSearch
               key={orgId}
@@ -1668,7 +1759,7 @@ export function App() {
                         />
                       ),
                   )}
-              <Button disabled title="Feedback ainda indisponível nesta versão" ariaLabel="Feedback indisponível"><SourceIcon name="feedback" size={20}/></Button>
+
               <Button title={shellText('tensions')} ariaLabel={shellText('tensions')} onClick={()=>navigate('/structure/tensions')}><SourceIcon name="tensions" size={20}/></Button>
               {featureContext && bootstrap.modules.platform !== false && <NotificationDropdown context={featureContext}/>}
             </div>
@@ -1770,7 +1861,7 @@ export function App() {
                   <h2 id="mare-entity-title" tabIndex={-1}>{selected.name}</h2>
                 </div>
               </header>
-              <StructureEntityNavigation key={orgId + selected.entityId} kind={selected.kind}/>
+              <StructureEntityNavigation key={orgId + selected.entityId} kind={selected.kind} hasSpaces={spacesCircle === selected.entityId && !isGuest}/>
               <article className="entity-content structure-entity-content">
                 <section id="entity-overview" className={purposeRich || purpose ? "" : "structure-purpose-empty"}>
                   <h3>Propósito</h3>
@@ -1881,6 +1972,7 @@ export function App() {
                     <StructureRoleTree key={selected.nodeId} nodes={structure?.nodes ?? []} parentId={selected.nodeId} navigate={navigateWithinEntity} definitions={structure?.roles} members={members} relations={activeRelations(structure?.occupancies ?? [])}/>
                   </section>
                 )}
+                {featureContext && !isGuest && selected.kind==='CIRCLE' && <CircleSpaces onAvailable={setSpacesCircle} key={"spaces-"+orgId+selected.entityId} context={featureContext}/>}
                 {featureContext && <StructureRelated key={orgId + selected.entityId} context={featureContext} entity={selected}/>}
                 {featureContext && <details className="mare-entity-activity mare-disclosure"><summary>Atividade e mais detalhes</summary>
                   {features.filter(f => f.EntitySections && f.id !== "governance-model" && (!isGuest || f.id === "platform")).map(f => f.EntitySections && <f.EntitySections key={f.id + orgId + selected.entityId} context={featureContext}/>)}
@@ -1955,6 +2047,9 @@ export function App() {
           )}
         </main>
       </div>
+      {lumeEnabled && featureContext && !knownGuest && !credentialGateOrg && (
+        <Suspense fallback={null}><Lume key={[orgId,session.account.id,bootstrap?.authorizationRevision].join(":")} c={featureContext} hidden={!!dialog||mobileNavigation.modalOpen||loading}/></Suspense>
+      )}
       {dialog}
       {credentialGateOrg === orgId && orgId && bootstrap && <Dialog title="Confirme o acesso à organização" hideClose onClose={()=>{}}><OrganizationCredentialGate organizationId={orgId} onVerified={()=>setCredentialGateOrg("")} navigate={navigate}/>{navigationIssue&&<Notice>{navigationIssue}</Notice>}</Dialog>}
       {bootstrap && orgId && !changingTrackingOrganization && !loading && form !== 'invite' && <OrganizationEntry key={session.account.id + ":" + orgId} accountId={session.account.id} organizationId={orgId} bootstrap={bootstrap} path={matchPath} implicitLanding={implicitEntryLanding.current} onResolved={() => { implicitEntryLanding.current = false; }} navigate={navigate} />}

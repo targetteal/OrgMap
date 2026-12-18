@@ -1,0 +1,48 @@
+.mare-board .mare-boardzoom .board-navigation {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  border-radius: 10px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--board-ink) 5%, transparent);
+  padding: 3px;
+}
+.mare-board .board-navigation button {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+}
+.mare-board .board-navigation button[aria-disabled="true"] {
+  opacity: 0.38;
+  cursor: default;
+  background: transparent;
+}
+@container (max-width: 435px) {
+  .mare-board .mare-boardzoom:has(.board-navigation) > div {
+    gap: 0;
+  }
+  .mare-board .mare-boardzoom:has(.board-navigation) {
+    gap: 3px;
+  }
+  .mare-board .mare-boardzoom:has(.board-navigation) .mare-boardhelp {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+  }
+  .mare-board .mare-boardzoom:has(.board-navigation) .mare-boardhelp p {
+    z-index: 2;
+  }
+  .mare-board .mare-boardzoom:has(.mare-minimap) .mare-boardhelp {
+    display: none;
+  }
+  .mare-board .board-navigation button {
+    min-width: 32px;
+  }
+}
+@container (max-width: 365px) {
+  .mare-board .mare-boardzoom:has(.board-navigation) > :is(nav, div) > button {
+    min-width: 32px;
+    padding-inline: 4px;
+  }
+}

@@ -1,3 +1,4 @@
+import {scheduledPlacement,originMeeting} from "./lume-context.js";
 import {validateRoleMentions} from "../../content/role-mentions.js";
 import {proposalEntityReferences} from './entity-references.js';
 import { cursor, pageInput } from "./pagination.js";
@@ -39,6 +40,8 @@ const fields: Record<string, unknown> = {
   newDocument: {type:'object',additionalProperties:false,required:['title','richContent'],properties:{title:str,richContent:obj}},
   documentRevision: {type:'object',additionalProperties:false,required:['documentId','version','richContent'],properties:{documentId:guid,version:{type:'integer',minimum:1},richContent:obj}},
   conduction: { type: "string", enum: ["ASYNC"] },
+  // The review period is an organizational policy, never a per-proposal field.
+  reviewDurationHours: false,
   branchId: guid,
   kind: { type: "string", enum: ["GOVERNANCE", "DOCUMENT", "ELECTION"] },
   payload: payloadSchema,
@@ -333,7 +336,7 @@ export function createGovernanceModule(
       (g, r, b) => g.amend((r.params as any).id, b),
       true,
     );
-    post("/proposals/:id/actions/submit", "submit", ["conduction"], [], (g, r, b) =>
+    post("/proposals/:id/actions/submit", "submit", ["conduction", "reviewDurationHours"], [], (g, r, b) =>
       g.submit((r.params as any).id,b),
     );
     post(
@@ -735,7 +738,7 @@ export function createGovernanceModule(
           const originTension=originTensionId && !g.isGuest() && await ports.trace?.tension(ctx,originTensionId) ? camel(await g.row('gov_tensions',originTensionId)) : null;
           const policyResolution = await g.policyResolution(p.circle_id);
           return {
-            proposal: {...camel(p),tensionId:originTension?originTensionId:null,canEdit:await g.canEditProposal(p),canAmend,canVote,
+            proposal: {...camel(p),originMeeting:await originMeeting(ctx,ports,p),scheduledMeeting:await scheduledPlacement(ctx,ports,p),tensionId:originTension?originTensionId:null,canEdit:await g.canEditProposal(p),canAmend,canVote,
               policy: policyResolution.configuration,
               allowOverride: policyResolution.allowOverride,
               meetingConsentRequired:await g.meetingConsentRequired(p),

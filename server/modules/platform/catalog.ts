@@ -132,6 +132,10 @@ export const notificationEvents = [
     label: "Ata publicada",
     description: "Quando uma ata de reunião fica disponível",
   },
+  { event: "KnowledgePageUpdated", module: "knowledge", label: "Página atualizada", description: "Atividade em itens que você acompanha" },
+  { event: "BoardUpdated", module: "boards", label: "Quadro atualizado", description: "Atividade em itens que você acompanha" },
+  { event: "ChannelMessagePosted", module: "channels", label: "Nova mensagem no canal", description: "Atividade em itens que você acompanha" },
+  { event: "DirectMessagePosted", module: "channels", label: "Nova mensagem direta", description: "Atividade em itens que você acompanha" },
 ] as const;
 export const eventModule = (event: string) =>
   notificationEvents.find((x) => x.event === event)?.module;

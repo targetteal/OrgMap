@@ -1,0 +1,160 @@
+.mare-board :is(.bp-state, .mare-presentation, .bf-live-areas) .bl-read {
+  margin: auto;
+  padding: 0;
+  width: min(430px, calc(100vw - 24px));
+  height: fit-content;
+  max-height: min(740px, 88dvh);
+  overflow: hidden;
+  color: var(--board-ink);
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  border-radius: 16px;
+  box-shadow: 0 16px 70px #0d273c30;
+  font-weight: 400;
+  white-space: normal;
+}
+.bl-read[open] {
+  display: flex;
+  flex-direction: column;
+}
+.bl-read::backdrop {
+  background: #13293955;
+}
+.bl-read header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 14px 14px 20px;
+  gap: 8px;
+  border-bottom: 1px solid var(--board-line);
+}
+.bl-read header div {
+  min-width: 0;
+}
+.bl-read header strong {
+  font-size: 17px;
+  letter-spacing: -0.35px;
+}
+.bl-read header small {
+  display: block;
+  font-size: 13px;
+  color: var(--board-muted);
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bl-scroll {
+  padding: 4px 18px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--board-surface) 95%, var(--board-muted));
+  overflow-wrap: anywhere;
+}
+.bl-read h3 {
+  margin: 20px 0 9px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.bl-read .bl-note,
+.mare-board :is(.bp-state, .mare-presentation, .bf-live-areas) .bl-read button.bl-page {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 17px;
+  margin: 10px 0 0;
+  border-radius: 6px;
+  font-size: 17px;
+  line-height: 1.45;
+  border: 1px solid #12202512;
+  box-shadow: 0 2px 4px #1220250d;
+  background: var(--board-surface);
+}
+.bl-read .bl-note {
+  white-space: pre-wrap;
+  color: #263331;
+  background: #ffed91;
+}
+.bl-read .bl-note.rose {
+  background: #ffcbd6;
+}
+.bl-read .bl-note.mint {
+  background: #c9eaa9;
+}
+.bl-read .bl-note.sky {
+  background: #bddbfa;
+}
+.mare-board .bl-read .mare-pagepreview-title,
+.mare-board .bl-read .mare-pagepreview-excerpt {
+  display: block;
+  white-space: pre-line;
+  font-size: 16px;
+}
+.mare-board .bl-read .mare-pagepreview-kind {
+  display: flex;
+  font-size: 12px;
+}
+.mare-board .bl-read button.bl-page:enabled:hover {
+  border-color: var(--board-accent);
+}
+.mare-board .bp-state > button {
+  flex: none;
+}
+@container (max-width:740px) {
+  .mare-board .board-peers[data-following] .bp-state {
+    gap: 3px;
+    padding-left: 8px;
+  }
+  .mare-board .board-peers[data-following] .bp-state::before {
+    display: none;
+  }
+}
+/* Reserve the excerpt while the authorized preview loads to keep the next page in place. */
+.mare-board .bl-read .mare-pagepreview-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  line-height: 1.45;
+  min-height: 5.8em;
+}
+
+.mare-board .bl-read header button {
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+.bl-read header div {
+  flex: 1;
+  overflow: hidden;
+}
+.bl-read header strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mare-board .bl-read header .bl-update {
+  color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 8%, var(--board-surface));
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+.bf-live-areas:empty,
+.bf-workshop:has(.bv-panel) .bf-live-areas {
+  display: none;
+}
+.mare-board .bf-live-areas > .bl-trigger {
+  width: 100%;
+  min-height: 44px;
+  min-width: 0;
+  justify-content: flex-start;
+  color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 8%, var(--board-surface));
+  border: 0;
+  margin-block: 4px;
+  font-weight: 600;
+}
+.bf-live-areas > .bl-trigger span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

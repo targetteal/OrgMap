@@ -1,0 +1,109 @@
+.pi-index {
+  position: sticky;
+  top: 24px;
+  height: 0;
+  margin-left: auto;
+  width: 34px;
+  z-index: 8;
+}
+.co-shell .pi-index > button {
+  display: flex;
+  align-items: end;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  padding: 10px 7px;
+  color: var(--muted);
+}
+.pi-index > button svg {
+  display: none;
+}
+.pi-index i {
+  height: 2px;
+  border-radius: 4px;
+  background: var(--muted);
+  opacity: 0.36;
+}
+.pi-index i[data-current] {
+  background: var(--accent);
+  opacity: 1;
+}
+.pi-pop {
+  position: absolute;
+  top: 0;
+  right: 30px;
+  background: var(--surface);
+  width: min(288px, calc(100vw - 60px));
+  box-sizing: border-box;
+  max-height: 55dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px #142e3924;
+}
+.pi-pop strong,
+.collab-page-slash-section {
+  display: block;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.045em;
+  line-height: 16px;
+  color: var(--muted);
+  padding: 6px 9px;
+}
+.co-shell .pi-pop button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  color: var(--mare-ink);
+  border-radius: 6px;
+}
+.co-shell .pi-pop button:is([aria-current], :hover, :focus-visible) {
+  color: var(--accent);
+  background: var(--selected);
+}
+@media (max-width: 900px) {
+  .pi-index {
+    top: 5px;
+  }
+  .pi-index + .collab-page > .co-doc-top {
+    padding-right: 26px;
+    gap: 3px;
+  }
+  .pi-index > button i {
+    display: none;
+  }
+  .pi-index > button svg {
+    display: block;
+  }
+  .co-shell .pi-index > button {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+}
+
+.co-shell .co-title .pi-parent {
+  min-width: 0;
+  max-width: 22%;
+  font-size: 13px;
+  color: var(--muted);
+  gap: 10px;
+}
+.pi-parent span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1000px) {
+  .co-shell .co-title .pi-parent {
+    display: none;
+  }
+}

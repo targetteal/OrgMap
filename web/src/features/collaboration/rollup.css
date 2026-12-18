@@ -1,0 +1,198 @@
+.co-shell .cv-properties .ru-settings {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+  color: var(--muted);
+}
+.co-shell .cv-properties .ru-settings label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.co-shell .ru-settings select {
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  padding: 8px;
+}
+.co-shell .cv-property-panel .cv-properties .ru-settings button,
+.co-shell
+  .cv-property-panel
+  .cv-properties
+  .ru-settings
+  button:hover:not(:disabled) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  padding: 10px;
+  border-radius: 8px;
+}
+.ru-sample {
+  background: var(--surface-muted);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 12px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.ru-sample strong {
+  color: var(--accent);
+}
+.co-shell .collab-collection button.ru-value {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  justify-content: flex-end;
+  background: transparent;
+  border: 0;
+  font-size: 14px;
+  color: var(--mare-ink);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.co-shell .collab-collection button.ru-value:hover {
+  background: var(--hover);
+}
+.ru-value > svg {
+  flex: none;
+  color: var(--muted);
+}
+.ru-value > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ru-track {
+  flex: 1;
+  min-width: 24px;
+  height: 6px;
+  border-radius: 5px;
+  background: var(--border);
+}
+.ru-track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 5px;
+}
+.co-shell .collab-collection dialog.ru-detail[open] {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 24px));
+  margin: auto;
+  padding: 0;
+  max-height: 85dvh;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--mare-ink);
+  background: var(--surface);
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 14px 56px #1027342b;
+}
+.ru-detail::backdrop {
+  background: #10273440;
+}
+.co-shell .collab-collection dialog.ru-detail header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 15px;
+  border-bottom: 1px solid var(--border);
+  margin: 0;
+}
+.co-shell .ru-detail header h3 {
+  flex: 1;
+  font-size: 15px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ru-total {
+  padding: 18px 20px;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ru-total > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.ru-total strong {
+  font-size: 28px;
+  font-weight: 620;
+  color: var(--mare-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ru-list {
+  padding: 6px 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--border);
+}
+.co-shell .collab-collection .ru-list button {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  grid-template-columns: 8px minmax(0, 1fr) auto 16px;
+  gap: 10px;
+  padding: 10px;
+  border: 0;
+  text-align: left;
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+}
+.ru-list small,
+.ru-list svg {
+  color: var(--muted);
+}
+.ru-list i {
+  background: var(--border);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.ru-list i[data-stage="done"] {
+  background: var(--accent);
+}
+.ru-list i[data-stage="doing"] {
+  background: #d99330;
+}
+.co-shell .cv-properties .ru-edit > button {
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+}
+.ru-edit {
+  padding: 0 0 8px 24px;
+  min-width: 0;
+}
+.ru-edit p {
+  font-size: 14px;
+}
+.co-shell
+  .collab-collection
+  .cv-property-panel
+  .cv-properties
+  .ru-settings
+  button::selection {
+  background: transparent;
+  color: var(--accent-foreground);
+}

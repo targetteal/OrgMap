@@ -1,0 +1,50 @@
+.lu-root .lu-memory {
+  padding: 8px 14px 16px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.lu-memory .lu-row {
+  margin-bottom: 10px;
+}
+.lu-memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 4px 0 8px;
+}
+.lu-memory article {
+  margin-top: 10px;
+  border-top: 1px solid var(--mare-line);
+  padding-top: 10px;
+}
+.lu-memory label {
+  display: block;
+  font-weight: 650;
+}
+.lu-memory textarea {
+  display: block;
+  margin: 6px 0;
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-weight: 500;
+  color: inherit;
+  border-radius: 10px;
+  border: 1px solid var(--mare-line);
+  background: var(--mare-surface);
+  padding: 9px;
+}
+.lu-root .lu-memory button.lu-memory-main {
+  background: var(--lu-tint);
+  color: var(--mare-primary-ink);
+  font-weight: 750;
+  padding-inline: 10px;
+}
+.lu-root .lu-memory button.lu-memory-main:hover {
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  .lu-memory textarea {
+    font-size: 16px;
+  }
+}

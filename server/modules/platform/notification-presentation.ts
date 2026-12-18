@@ -23,6 +23,10 @@ const copy = {
   TaskAssigned: ['Tarefa atribuída','Task assigned','Tarea asignada','Tâche attribuée','Aufgabe zugewiesen','Attività assegnata','タスクが割り当てられました','Taak toegewezen'],
   ProjectUpdated: ['Projeto atualizado','Project updated','Proyecto actualizado','Projet mis à jour','Projekt aktualisiert','Progetto aggiornato','プロジェクトが更新されました','Project bijgewerkt'],
   MeetingScheduled: ['Reunião agendada','Meeting scheduled','Reunión programada','Réunion planifiée','Besprechung geplant','Riunione programmata','会議が予定されました','Vergadering gepland'],
+  KnowledgePageUpdated: ["Página atualizada", "Page updated", "Página actualizada", "Page mise à jour", "Seite aktualisiert", "Pagina aggiornata", "ページが更新されました", "Pagina bijgewerkt"],
+  BoardUpdated: ["Quadro atualizado", "Board updated", "Tablero actualizado", "Tableau mis à jour", "Board aktualisiert", "Lavagna aggiornata", "ボードが更新されました", "Bord bijgewerkt"],
+  ChannelMessagePosted: ["Nova mensagem no canal", "New channel message", "Nuevo mensaje en el canal", "Nouveau message dans le canal", "Neue Kanalnachricht", "Nuovo messaggio nel canale", "チャンネルの新着メッセージ", "Nieuw kanaalbericht"],
+  DirectMessagePosted: ["Nova mensagem direta", "New direct message", "Nuevo mensaje directo", "Nouveau message direct", "Neue Direktnachricht", "Nuovo messaggio diretto", "新しいダイレクトメッセージ", "Nieuw privébericht"],
   ReportPublished: ['Ata publicada','Meeting report published','Acta publicada','Compte rendu publié','Protokoll veröffentlicht','Verbale pubblicato','議事録が公開されました','Vergaderverslag gepubliceerd'],
   by: ['Por','By','Por','Par','Von','Da','実行者','Door'],
   on: ['Em','On','El','Le','Am','Il','日時','Op'],
@@ -93,7 +97,8 @@ const clean=(value:unknown,max:number)=>typeof value==='string'?Array.from(value
 const detailKeys=new Set<NotificationDetailKey>(['person','role','circle','scope','previousScope','startsAt','endsAt','deadline','decision','status','assignee','dueAt','location','occurrences','project','application']);
 export function normalizeNotificationContext(raw:unknown):NotificationContext {
   const value=raw&&typeof raw==='object'?raw as NotificationContext:{};
-  return {...(clean(value.resourceTitle,500)?{resourceTitle:clean(value.resourceTitle,500)}:{}),...(clean(value.excerpt,1000)?{excerpt:clean(value.excerpt,1000)}:{}),
+  return {...(typeof value.fluxerMessage==="string" && /^[1-9]\d{15,19}$/.test(value.fluxerMessage) ? {fluxerMessage:value.fluxerMessage}:{}),
+    ...(clean(value.resourceTitle,500)?{resourceTitle:clean(value.resourceTitle,500)}:{}),...(clean(value.excerpt,1000)?{excerpt:clean(value.excerpt,1000)}:{}),
     ...(Array.isArray(value.details)?{details:value.details.filter(d=>d&&detailKeys.has(d.key)&&clean(d.value,250)).slice(0,12).map(d=>({key:d.key,value:clean(d.value,250)}))}:{})};
 }
 export function notificationDestination(type:string,id:string,organizationId:string,override?:string) {
@@ -129,6 +134,9 @@ export async function notificationPresentation(ctx:Ctx,registry:ResourceRegistry
     ...(event==='InvitationDeliveryFailed'?{summary:notificationText(locale,'failureNote')}:context.excerpt?{summary:context.excerpt}:{}),
     ...(!guest&&clean(d.actor_name,200)?{actorName:clean(d.actor_name,200)}:{}),...(occurredAt?{occurredAt}:{}),
     details:(context.details??[]).map(d=>({label:notificationText(locale,d.key),value:format(d.key,d.value)})),
-    destination:notificationDestination(d.resource_type,d.resource_id,ctx.org.id,resource?.destination),
+    destination:notificationDestination(d.resource_type,d.resource_id,ctx.org.id,
+      d.resource_type==="fluxer-channel" && context.fluxerMessage && resource?.destination
+        ? resource.destination+"?fluxer=1&fluxerMessage="+context.fluxerMessage
+        : resource?.destination),
     preferencesDestination:'/platform/preferences?'+new URLSearchParams({organizationId:ctx.org.id,event})};
 }

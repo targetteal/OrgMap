@@ -1,0 +1,212 @@
+.app-shell .mare-sidebar.mare-sidebar {
+  padding: 10px;
+  gap: 0;
+  background: var(--mare-neutral);
+}
+.app-shell .mare-sidebar-head {
+  height: 48px;
+  padding: 0 6px 6px;
+}
+.app-shell .mare-sidebar-scroll,
+.mare-rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.mare-rail-group {
+  flex: none;
+}
+.mare-rail-group:not(:has(.nav-item)) {
+  display: none;
+}
+.app-shell .mare-sidebar .mare-section-title {
+  color: var(--mare-muted);
+  font-size: 10.5px;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+  font-weight: 650;
+  line-height: 16px;
+  padding: 17px 10px 5px;
+}
+.app-shell .mare-sidebar .mare-section-title svg {
+  display: none;
+}
+.app-shell .mare-sidebar.mare-sidebar .nav-item {
+  min-height: 35px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 10px;
+  width: 100%;
+  justify-content: flex-start;
+  line-height: 1.35;
+}
+.app-shell .mare-sidebar.mare-sidebar .nav-item.selected {
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+  font-weight: 650;
+  box-shadow: inset 3px 0 var(--mare-primary);
+}
+.app-shell .mare-sidebar .nav-item:focus-visible {
+  outline: 2px solid var(--mare-primary);
+  outline-offset: -2px;
+}
+.app-shell .mare-sidebar.mare-sidebar .settings-link {
+  margin-top: auto;
+  flex: none;
+}
+.app-shell .workspace > .topbar {
+  min-height: 54px;
+  height: 54px;
+  padding: 6px 18px;
+  gap: 14px;
+}
+.app-shell .workspace > .topbar .mare-page-title {
+  font-size: 17px;
+  font-weight: 640;
+  letter-spacing: -0.025em;
+}
+.app-shell .workspace > .topbar :is(.platform-global-search, .identity-button) {
+  border-radius: 8px;
+  min-height: 36px;
+  height: 36px;
+}
+.mare-rail-hint {
+  position: fixed;
+  z-index: 99;
+  pointer-events: none;
+  transform: translateY(-50%);
+  padding: 6px 10px;
+  background: var(--mare-ink);
+  color: var(--mare-surface);
+  font-size: 13px;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px #0002;
+}
+@media (min-width: 768px) {
+  .app-shell.secondary-collapsed {
+    grid-template-columns: 60px minmax(0, 1fr);
+  }
+  .app-shell.secondary-collapsed .mare-sidebar.mare-sidebar {
+    width: 60px;
+    padding: 10px 8px;
+  }
+  .app-shell.secondary-collapsed .mare-sidebar-head {
+    height: auto;
+    padding: 2px 0 6px;
+  }
+  .app-shell.secondary-collapsed .mare-sidebar.mare-sidebar .nav-item {
+    justify-content: center;
+    min-height: 38px;
+    padding: 7px 0;
+  }
+  .app-shell.secondary-collapsed .mare-sidebar .mare-section-title {
+    margin: 7px 8px;
+    padding: 0;
+    height: 1px;
+    border-top: 1px solid var(--mare-line);
+  }
+  .app-shell.secondary-collapsed
+    .mare-sidebar-scroll
+    > .mare-section-title:first-child {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .app-shell .mare-sidebar.mare-sidebar .nav-item {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .app-shell .workspace > .topbar {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .app-shell .workspace > .topbar .mare-page-title {
+    font-size: 15px;
+  }
+  .app-shell .workspace:has(.co-shell) > .topbar {
+    order: 2;
+    min-height: 54px;
+    height: auto;
+    padding: 6px 14px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--mare-line);
+    border-bottom: 0;
+    justify-content: space-between;
+  }
+  .app-shell .workspace:has(.co-shell) > .topbar .mare-page-title {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .app-shell
+    .workspace:has(.co-shell)
+    > .topbar
+    :is(
+      .mobile-toggle,
+      .identity-button,
+      .notification-bell,
+      .platform-global-search
+    ) {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .app-shell
+    .workspace:has(.co-shell)
+    > .topbar
+    :is(.notification-panel, .mare-account-menu, .search-results) {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    top: auto;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    max-height: 70dvh;
+    overflow-y: auto;
+  }
+}
+/* A plugin can supply contextual actions. Keep the four global controls in
+   their own row even when the local navigation has long translated labels. */
+@media (max-width: 767px) {
+  .app-shell
+    .workspace:has(.co-shell)
+    > .topbar:has(#orgmap-page-tools > :first-child) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .app-shell
+    .workspace:has(.co-shell)
+    > .topbar
+    #orgmap-page-tools
+    > :first-child {
+    order: -1;
+    flex-basis: 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+  .app-shell
+    .workspace:has(.co-shell)
+    > .topbar
+    #orgmap-page-tools
+    .fluxer-options {
+    top: auto;
+    bottom: calc(100% + 6px);
+    max-height: 60dvh;
+    overflow: auto;
+    right: 0;
+  }
+}
+@media (min-width: 768px) and (max-width: 900px) {
+  .app-shell .workspace > .topbar {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .app-shell .workspace > .topbar .identity-button .identity-org-name {
+    display: none;
+  }
+}

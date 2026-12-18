@@ -27,7 +27,7 @@ export type NotificationItem = {
 export function safeNotificationDestination(value?: string): string | null {
   if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\x00-\x1f]/.test(value)) return null;
   const url = new URL(value, "https://orgmap.invalid");
-  if (url.origin !== "https://orgmap.invalid" || !/^\/(?:organization-invitations|platform\/(?:preferences|notifications|resource)|circles|roles|members|projects|goals|structure|meetings)(?:\/|$)/.test(url.pathname)) return null;
+  if (url.origin !== "https://orgmap.invalid" || !/^\/(?:organization-invitations|knowledge|channels|boards|platform\/(?:preferences|notifications|resource)|circles|roles|members|projects|goals|structure|meetings)(?:\/|$)/.test(url.pathname)) return null;
   return url.pathname + url.search + url.hash;
 }
 
@@ -51,6 +51,6 @@ export function notificationTime(value: string | undefined, locale: string) {
   return {
     value,
     absolute: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date),
-    relative: Math.abs(minutes) < 60 ? relative.format(minutes, "minute") : Math.abs(hours) < 24 ? relative.format(hours, "hour") : relative.format(days, "day"),
+    relative: Math.abs(milliseconds) < 60000 ? relative.format(0, "second") : Math.abs(minutes) < 60 ? relative.format(minutes, "minute") : Math.abs(hours) < 24 ? relative.format(hours, "hour") : relative.format(days, "day"),
   };
 }

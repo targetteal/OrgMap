@@ -1,0 +1,44 @@
+.co-shell .pg-recover {
+  position: sticky;
+  top: 6px;
+  z-index: 16;
+  max-height: min(55vh, 360px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent);
+  padding: 10px 14px;
+  margin: 0 0 16px;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px #132f3614;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pg-recover > div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.co-shell .pg-recover p {
+  margin: 8px 0;
+}
+.pg-recover blockquote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+  padding: 10px;
+  background: var(--hover);
+  border-radius: 6px;
+}
+.co-shell .pg-recover button {
+  border-radius: 7px;
+  color: var(--accent);
+  font-weight: 600;
+  padding-inline: 8px;
+}
+.co-shell .pg-recover > div:last-child:not(:first-child) button:last-child {
+  color: var(--accent-foreground);
+  background: var(--accent);
+}

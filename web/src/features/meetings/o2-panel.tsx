@@ -1,4 +1,5 @@
 import { PersonAvatar } from "../../PersonAvatar";
+import { ProcessHistory } from "./process-history";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -33,6 +34,36 @@ import { useMeetingsLocalization } from "./use-localization";
 import { ReportPublicationStatus } from "./report-publication-status";
 import { meetingDecisionState } from "./decision-state";
 import "./o2-panel.css";
+export type LumeMeetingDetail = {
+  meetingId:string; circleId:string; stage:string; proposalId?:string;
+  revision?:number; role:string; summary:string;
+};
+declare global {
+  interface WindowEventMap {
+    "lume:meeting":CustomEvent<LumeMeetingDetail|null>;
+  }
+}
+export type MeetingText={kind:'reaction'|'objection'|'resolve';reason:string;objectionId?:string;meetingId:string;proposalId:string;revision:number;stage:string}
+function MeetingBridge({detail,review}:{detail:LumeMeetingDetail;review:(draft:MeetingText)=>boolean}){
+  useEffect(()=>{
+    function receive(e:Event){
+      const draft=(e as CustomEvent<MeetingText>).detail
+      if(draft?.meetingId!==detail.meetingId||draft.proposalId!==detail.proposalId||draft.revision!==detail.revision||draft.stage!==detail.stage||!draft.reason?.trim())return
+      if(review(draft))e.preventDefault()
+    }
+    window.addEventListener("lume:review",receive)
+    return()=>window.removeEventListener("lume:review",receive)
+  },[detail,review])
+  const fingerprint=JSON.stringify(detail);
+  useEffect(()=>{
+    const announce=()=>{window.dispatchEvent(new window.CustomEvent<LumeMeetingDetail>("lume:meeting",{detail}));};
+    announce();
+    window.addEventListener("lume:sync",announce);
+    return ()=>window.removeEventListener("lume:sync",announce);
+  },[fingerprint]);
+  useEffect(()=>()=>{window.dispatchEvent(new window.CustomEvent("lume:meeting",{detail:null}));},[]);
+  return null;
+}
 const labels: Record<string, string> = {
   PRESENT: "Apresentar proposta",
   REACT: "Reações",
@@ -159,6 +190,8 @@ export function O2MeetingPanel({
     {kind:'create'; agendaId:string; type?:MeetingProposalType} | {kind:'edit'; proposalId:string} | null
   >(null);
   const self = context.bootstrap.membership.id;
+  const [suggestion,setSuggestion]=useState("");
+  const [contributionFor,setContributionFor]=useState<string>();
   const [confirmation,setConfirmation]=useState<{id:string;revision:number;version:number;meetingVersion:number}>();
   const [publishedRestrictions,setPublishedRestrictions]=useState<{key:string;items:{id:string;title:string}[]}|null>(null);
   async function openDrafts() {
@@ -265,6 +298,8 @@ export function O2MeetingPanel({
     running = m.state === "RUNNING",
     canContribute = running && panel.member && panel.present,
     scribe = self === m.notetakerId && canContribute;
+  const pendingObjections = proc?.objections.filter((o:any)=>o.valid&&!o.resolved).length??0;
+  const canRecord = running && (canContribute || panel.canConduct) && p?.state==="DRAFT";
   const canDeclarePresence = detail.accessMode !== "SUPERVISED_READ" && context.bootstrap.membership.memberType !== "GUEST" && detail.participants.some((participant: any) => participant.memberId === self && participant.access !== "DENY");
   const person = (id: string) =>
     context.members.find((p) => p.id === id)?.displayName ?? "Participante";
@@ -284,6 +319,22 @@ export function O2MeetingPanel({
   const canCompleteTension = selected?.status === 'OPEN' && panel.canConduct && running && (!p || p.verdict !== 'ADOPT' || applied);
   const canRegisterOutcome = canContribute && selected?.status === 'OPEN' && (!p || p.state === 'WITHDRAWN' || detail.capabilities.edit);
   const canBringDraft = panel.member && (canContribute || m.state === 'SCHEDULED') && selected && (!p || p.state === 'WITHDRAWN');
+  const contributionKey=JSON.stringify([meetingId,selected?.id,p?.id,p?.revision,stage]);
+  const contributing=dialog==="reaction"||dialog==="objection"||dialog.startsWith("resolve:");
+  const staleContribution=contributing && (contributionFor!==contributionKey || !canRecord ||
+    (dialog.startsWith("resolve:") && (!panel.canConduct || !proc?.objections.some((o:any)=>o.id===dialog.slice(8) && !o.resolved))));
+  function reviewDraft(d:MeetingText){
+    if(!canRecord||busy||dialog||d.reason.length>2400)return false
+    if(d.kind==="resolve"&&stage==="INTEGRATE"&&panel.canConduct&&proc?.objections.some((o:any)=>!o.resolved&&o.id===d.objectionId))openContribution("resolve:"+d.objectionId,d.reason)
+    else if((d.kind==="reaction"&&stage==="REACT")||(d.kind==="objection"&&stage==="OBJECT"))openContribution(d.kind,d.reason)
+    else return false
+    return true
+  }
+  function openContribution(action:string,text="") {
+    setSuggestion(text)
+    setContributionFor(contributionKey);
+    setDialog(action);
+  }
   const confirmingProposal = dialog==='approve' || dialog==='consent';
   const confirmationCurrent = !!confirmation && confirmation.id===p?.id && confirmation.revision===p.revision &&
     confirmation.version===p.version && confirmation.meetingVersion===m.version && p.state==='DRAFT' && p.applyState==='PENDING' &&
@@ -350,6 +401,12 @@ export function O2MeetingPanel({
   }
   return (
     <div className={"o2-panel o2-room" + (closed || m.state === "CANCELLED" ? " o2-room-record" : "")}>
+      {m.id===meetingId && context.bootstrap.membership.memberType!=="GUEST" && <MeetingBridge review={reviewDraft} detail={{
+        meetingId,circleId:m.circleId,stage:!running?m.state:applied?'APPLIED':applicationConflict?'CONFLICT':p?.state==='WITHDRAWN'?'WITHDRAWN':stage||'PREPARE',
+        proposalId:p?.id,revision:p?.revision,
+        role:panel.present?([self===m.facilitatorId&&"FACILITATOR",self===m.notetakerId&&"SCRIBE",self===p?.authorId&&"PROPOSER",proc?.objections.some((o:any)=>o.objectorId===self&&!o.resolved)&&"OBJECTOR"].filter(Boolean).join("+")||(panel.member?"MEMBER":"OBSERVER")):"OBSERVER",
+        summary:[m.title,selected?.title,treatment?.mode,p?.title].filter(Boolean).join(" · ")
+      }}/>}
       <header className="o2-room-header">
         <button type="button" className="o2-back" onClick={() => context.navigate("/meetings")}><ArrowLeft size={15} />Reuniões</button>
         <TraceReturnLink context={context} returnTo={new URLSearchParams(context.path.split("?")[1] ?? "").get("returnTo")} disabled={busy}/>
@@ -393,7 +450,7 @@ export function O2MeetingPanel({
         </div>
         {stepNav}
       </header>
-      {!closed && m.state !== "CANCELLED" && <aside className="o2-queue">
+      {!closed && m.state !== "CANCELLED" && <aside data-lume-step="agenda" className="o2-queue">
         <div className="o2-queue-heading"><h2>Pauta <small>{detail.agenda.length}</small></h2>{canContribute && <Button ariaLabel="Adicionar assunto à reunião" title="Adicionar assunto à reunião" onClick={() => {setMode("SYNC");setDialog("tension");}}><Plus size={18}/></Button>}</div>
         <div className="o2-queue-items">{detail.agenda.map((a: any, index: number) => <button className={"o2-tension " + (selected?.id === a.id ? "selected" : "")} key={a.id} aria-current={selected?.id === a.id ? "true" : undefined} disabled={busy || (m.state !== "SCHEDULED" && (!panel.canConduct || !running))} onClick={() => m.state === "SCHEDULED" ? setPreparedId(a.id) : void command("focus", { agendaId: a.id })}>
           <span className="o2-agenda-number">{index + 1}</span><span>{a.title}<small>{person(a.presenterId)} · {panel.treatments.find((t: any) => t.agendaId === a.id)?.mode === "ADAPT" ? "Adaptar" : "Sincronizar"}{a.status === "COMPLETED" ? " · Concluída" : ""}</small></span>
@@ -491,13 +548,14 @@ export function O2MeetingPanel({
                     </a>
                   </li>)}</ul> : <p className="o2-outcomes-empty">Ainda não há encaminhamentos para esta tensão.</p>}
                 </section>}
-                {(p || canBringDraft) && <section className="o2-governance" aria-labelledby="o2-governance-title">
+                {(p || canBringDraft) && <section data-lume-step="proposal" className="o2-governance" aria-labelledby="o2-governance-title">
                   <div className="o2-governance-heading">
                     <h3 id="o2-governance-title">Proposta de governança</h3>
                     {canBringDraft && <Button onClick={() => void openDrafts()}>Trazer rascunho preparado</Button>}
                     {p && context.bootstrap.membership.memberType !== 'GUEST' && (p.authorId===self || (scribe && p.state==='DRAFT')) && p.applyState!=='APPLIED' && p.state!=='WITHDRAWN' &&
                       <Button onClick={() => setGovernanceDialog({kind:'edit',proposalId:p.id})}>Editar proposta</Button>}
                   </div>
+                  {p && proc && proc.revision!==p.revision && p.state==="DRAFT" && <p role="status">A proposta mudou. Apresente a versão {p.revision} e abra nova rodada de objeções. {pendingObjections>0 && "Há objeções anteriores ainda pendentes."}</p>}
                   {p && <><div className="o2-governance-proposal"><h4>{p.title}</h4>{p.kind === 'DOCUMENT' && <span className="o2-badge">Restrição</span>}</div><ProposalReading context={context} data={proposal} onDone={refreshGovernance} /></>}
                 {p && (applied || applicationConflict || approved || !stage || p.state !== "DRAFT") && (
                   <div className="o2-governance-footer">
@@ -524,7 +582,7 @@ export function O2MeetingPanel({
               {running &&
                 p &&
                 !!labels[stage] && (
-                  <section className="o2-process">
+                  <section data-lume-step="process" className="o2-process">
                     {applied || applicationConflict ? <details><summary>Histórico do processo de decisão</summary><IntegrativeDiagram stage={stage} history /></details> : <><h3>Processo de decisão integrativa</h3>
                     <p className="o2-diagram-caption" aria-hidden="true">Etapa atual <strong>{labels[stage]}</strong></p>
                     <IntegrativeDiagram stage={stage} /></>}
@@ -559,7 +617,7 @@ export function O2MeetingPanel({
                             <>
                               <Button
                                 className="primary"
-                                disabled={busy}
+                                disabled={busy || (pendingObjections>0 && (stage==="OBJECT" || stage==="INTEGRATE"))}
                                 onClick={() =>
                                   stage === "OBJECT"
                                     ? confirmProposal('approve')
@@ -568,13 +626,8 @@ export function O2MeetingPanel({
                               >
                                 Avançar etapa <ArrowRight size={18} />
                               </Button>
-                              {stage === "OBJECT" && (
+                              {stage === "OBJECT" && pendingObjections>0 && (
                                 <>
-                                  <Button
-                                    onClick={() => setDialog("objection")}
-                                  >
-                                    Registrar objeção
-                                  </Button>
                                   <Button
                                     onClick={() => void process("integrate")}
                                   >
@@ -587,22 +640,33 @@ export function O2MeetingPanel({
                         </div>
                       )}
                     </div>}
-                    {proc?.objections.map((o: any) => (
+                    <div className="o2-reactions">
+                    {canRecord && stage==="REACT" && <Button onClick={()=>openContribution("reaction")}>Registrar reação</Button>}
+                    {proc?.history?.filter((e:any)=>e.action==="reaction" && e.revision===p.revision).map((entry:any,index:number)=><p key={index}><strong>Reação · {person(entry.recordedBy)}</strong><br/>{entry.reason}</p>)}
+                    </div>
+                    <div data-lume-step="objections">
+                    {canRecord && stage==="OBJECT" && <Button onClick={()=>openContribution("objection")}>Registrar objeção</Button>}
+                    {pendingObjections>0 && <p role="status">{pendingObjections===1?"Uma objeção pendente":pendingObjections+" objeções pendentes"}. Integre uma por vez antes de avançar.</p>}
+                    {proc?.objections.map((o: any,index:number) => (
                       <div className="o2-objection" key={o.id}>
                         <p>
-                          {o.reason} · {o.resolved ? "Tratada" : "Pendente"}
+                          <strong>Objeção {index+1} · v{o.revision}{o.objectorId && " · "+person(o.objectorId)}</strong> · {o.resolved ? (o.valid?"Integrada":"Descartada") : "Pendente"}
                         </p>
+                        <p>{o.reason}</p>
+                        {o.resolution&&<p><strong>Resultado · v{o.resolvedRevision??o.revision}</strong> {o.resolution}</p>}
                         {stage === "INTEGRATE" &&
                           panel.canConduct &&
                           !o.resolved && (
                             <Button
-                              onClick={() => setDialog("resolve:" + o.id)}
+                              onClick={() => openContribution("resolve:" + o.id)}
                             >
                               Registrar integração / teste
                             </Button>
                           )}
                       </div>
                     ))}
+                    </div>
+                    <ProcessHistory process={proc} person={person}/>
                   </section>
                 )}
             </>
@@ -677,7 +741,7 @@ export function O2MeetingPanel({
                           ? "Excluir reunião"
                       : dialog === "consent"
                         ? "Efetivar proposta"
-                        : dialog === "objection"
+                        : dialog === "reaction" ? "Registrar reação" : dialog === "objection"
                           ? "Registrar objeção"
                           : dialog.startsWith("resolve:")
                             ? "Teste e integração"
@@ -726,6 +790,7 @@ export function O2MeetingPanel({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if(staleContribution)return;
                 const f = new FormData(e.currentTarget),
                   v = (k: string) => String(f.get(k) ?? "");
                 if (dialog === "tension")
@@ -747,8 +812,8 @@ export function O2MeetingPanel({
                   void command("assume", { role: v("role"), confirmed: true });
                 if (dialog === "approve" && confirmationCurrent)
                   void process("advance", { confirmed: true });
-                if (dialog === "objection")
-                  void process("objection", { reason: v("reason") });
+                if (dialog === "objection" || dialog==="reaction")
+                  void process(dialog, { reason: v("reason"), ...(dialog==="objection"?{objectorId:v("objectorId")||self}:{}) });
                 if (dialog.startsWith("resolve:"))
                   void process("resolve", {
                     objectionId: dialog.slice(8),
@@ -918,22 +983,26 @@ export function O2MeetingPanel({
                   </label>
                 </>
               )}
+              {staleContribution && <p role="alert">A proposta, a etapa ou sua participação mudou. Copie seu texto e reabra o formulário na etapa atual.</p>}
+              {dialog==="reaction" && <><p>Compartilhe sua impressão. A pessoa proponente poderá ajustar a proposta depois da rodada.</p><Field name="reason" label="Reação"><textarea name="reason" rows={4} defaultValue={suggestion} maxLength={10000} required/></Field></>}
               {(dialog === "objection" || dialog.startsWith("resolve:")) && (
                 <>
                   <p>
-                    Reações expressam opiniões. Uma objeção precisa indicar
-                    prejuízo ao propósito de um papel/círculo ou quebra dos
-                    meta-acordos. Após alteração, ofereça nova rodada de
-                    objeções.
+                    {dialog==="objection"?"Que dano essa proposta causaria ao seu papel? O que já aconteceu que sustenta essa previsão? Uma quebra de meta-acordo pode ser apontada diretamente.":"Confira com quem objetou se o dano foi removido e com quem propôs se a tensão continua atendida. Toda emenda exige nova rodada de objeções."}
                   </p>
+                  {dialog==="objection" && panel.canConduct && <Field name="objectorId" label="Quem apresentou a objeção?">
+                    <select name="objectorId" required defaultValue={self}>
+                      <option value={self}>Eu · {person(self)}</option>
+                      {present.filter((a:any)=>a.memberId!==self && a.isCircleMember).map((a:any)=><option key={a.memberId} value={a.memberId}>{person(a.memberId)}</option>)}
+                    </select>
+                  </Field>}
                   <Field
-                    label="Fundamento / resultado do teste"
-                    name="reason"
-                    required
-                  />
+                    name="reason" label={dialog==="objection"?"Fundamento da objeção":"Resultado do teste e da integração"}
+                  ><textarea rows={5} name="reason" defaultValue={suggestion} maxLength={10000} required/></Field>
                   {dialog.startsWith("resolve:") && (
                     <Field label="Resultado" name="valid">
-                      <select name="valid">
+                      <select name="valid" required defaultValue="">
+                        <option value="" disabled>Selecione o resultado</option>
                         <option value="true">Objeção integrada</option>
                         <option value="false">
                           Objeção testada e considerada inválida
@@ -996,7 +1065,7 @@ export function O2MeetingPanel({
               )}
               <footer>
                 <Button onClick={() => setDialog("")}>Cancelar</Button>
-                <button className="primary" disabled={busy || (confirmingProposal && !confirmationCurrent)}>
+                <button className="primary" disabled={busy || staleContribution || (confirmingProposal && !confirmationCurrent)}>
                   {dialog === "tension" ? "Adicionar tensão" : dialog === "cancel" ? "Cancelar reunião" : dialog === "delete" ? "Excluir" : "Confirmar"}
                 </button>
               </footer>

@@ -1,0 +1,58 @@
+.ct-pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 8px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ct-pages label {
+  margin-right: auto;
+}
+.co-shell .collab-page .collab-collection .ct-pages :is(button, select) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  width: auto;
+  min-width: 0;
+  min-height: 32px;
+  font: inherit;
+  color: inherit;
+  padding: 4px 6px;
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .ct-pages
+  :is(button:enabled, select):hover {
+  color: var(--accent);
+  background: var(--mare-subtle);
+}
+.co-shell .collab-page .collab-collection .ct-pages select {
+  cursor: pointer;
+  border-color: var(--border);
+}
+.ct-grid:has(.ct-pages) .collab-collection-table {
+  max-height: min(58dvh, 720px);
+  overflow: auto;
+  scroll-padding-block: 44px;
+}
+.co-shell .collab-page .ct-grid:has(.ct-pages) .collab-collection-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 1px 0 var(--ct-line);
+}
+@container (max-width:440px) {
+  .ct-pages {
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .co-shell .collab-page .collab-collection .ct-pages :is(button, select) {
+    padding-inline: 3px;
+    min-height: 40px;
+  }
+}

@@ -1,0 +1,84 @@
+.mare-board .mare-touchselection {
+  position: absolute;
+  left: 80px;
+  top: 68px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 96px);
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--board-accent);
+  border-radius: 10px;
+  background: var(--board-surface);
+  box-shadow: 0 3px 12px #18323712;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.mare-board .mare-touchselection button {
+  min-height: 40px;
+  font-size: 12px;
+}
+.co-shell .mare-board .mare-tapselect,
+.mare-board .mare-tapselect {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: inherit;
+  touch-action: none;
+  cursor: pointer;
+}
+.mare-board .mare-tapselect > span {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  background: var(--board-surface);
+  border: 1px solid var(--board-accent);
+  border-radius: 7px;
+  color: var(--board-accent);
+  box-shadow: 0 1px 4px #0001;
+}
+.mare-board .mare-tapselect[aria-pressed="true"] > span {
+  color: var(--accent-foreground, #fff);
+  background: var(--board-accent);
+}
+.mare-board .mare-tapselect:disabled {
+  opacity: 1;
+  cursor: default;
+  background: color-mix(in srgb, var(--board-surface) 50%, transparent);
+}
+.mare-board .mare-tapselect:disabled > span {
+  display: none;
+}
+.mare-tapselect small {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  color: var(--board-muted);
+  font-size: 11px;
+}
+.mare-board.touch-selecting .mare-cardtop {
+  visibility: hidden;
+}
+@container (max-width:740px) {
+  .mare-board .mare-touchselection {
+    left: 68px;
+    top: 62px;
+    max-width: calc(100% - 76px);
+    gap: 5px;
+    padding: 7px;
+  }
+  .mare-board .mare-touchselection > span {
+    width: 100%;
+  }
+}

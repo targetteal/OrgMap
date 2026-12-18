@@ -1,0 +1,142 @@
+.collab-relation-picker {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.collab-page .collab-collection button.collab-relation-trigger,
+button.collab-relation-trigger {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.32rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.24rem 0.42rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--mare-ink);
+  background: var(--surface);
+  text-align: start;
+}
+
+.collab-relation-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collab-relation-trigger > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.collab-relation-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 30;
+  inset: var(--relation-edge, 0) auto auto var(--relation-left, 0);
+  margin: 0;
+  width: var(--relation-width, 16rem);
+  max-height: var(--relation-height, 19rem);
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--mare-ink);
+  box-shadow: 0 0.6rem 1.6rem
+    color-mix(in srgb, var(--mare-ink) 16%, transparent);
+}
+
+.collab-relation-panel[popover]:not(:popover-open) {
+  display: none;
+}
+
+.collab-relation-panel[data-above="true"] {
+  transform: translateY(-100%);
+}
+
+.collab-relation-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.12rem 0.42rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--muted);
+}
+
+.collab-page .collab-collection .collab-relation-search input,
+.collab-relation-search input {
+  min-width: 0;
+  width: 100%;
+  min-height: 2rem;
+  border: 0;
+  padding: 0.2rem 0;
+  background: transparent;
+  color: var(--mare-ink);
+  font-size: max(0.88rem, 16px);
+}
+
+.collab-relation-search:focus-within {
+  border-color: var(--accent);
+}
+
+.collab-relation-options {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collab-relation-options > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.42rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.collab-relation-options > li span {
+  min-width: 0;
+}
+
+.collab-relation-options > li:is([data-active], :hover) {
+  background: var(--selected);
+}
+
+.collab-relation-options [aria-selected="true"] > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.collab-relation-empty {
+  padding: 0.35rem 0.45rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+@media (pointer: coarse) {
+  .collab-relation-options > li {
+    min-height: 2.75rem;
+  }
+}
+.co-shell .collab-relation-panel .collab-relation-search input:focus {
+  outline: none;
+  box-shadow: none;
+  border: 0;
+}
+.co-shell .collab-relation-panel .collab-relation-search:focus-within {
+  box-shadow: 0 0 0 2px var(--mare-subtle);
+}

@@ -1,0 +1,643 @@
+.co-shell .ba-panel:popover-open {
+  position: fixed;
+  inset: auto 14px auto auto;
+  top: min(114px, 15dvh);
+  width: min(386px, calc(100vw - 28px));
+  max-height: calc(85dvh - 14px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 14px;
+  background: var(--surface);
+  color: var(--mare-ink);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 48px #081a2033;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: normal;
+  white-space: normal;
+  text-align: left;
+}
+.co-shell .ba-panel :is(header, article, nav, button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.co-shell .ba-panel article {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.co-shell .ba-panel article div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.co-shell .ba-panel article span {
+  font-size: 12px;
+  max-width: 110px;
+}
+.co-shell .ba-panel :is(p, small) {
+  color: var(--muted);
+  margin: 0;
+  font-size: 13px;
+  display: block;
+  white-space: normal;
+}
+.co-shell .ba-panel h2 {
+  font-size: 16px;
+  font-weight: 650;
+  margin: 0;
+  flex: 1;
+  outline: none;
+}
+.co-shell .ba-panel svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.co-shell .ba-panel button {
+  flex: none;
+  justify-content: center;
+  min-height: 32px;
+  width: auto;
+  height: auto;
+  padding: 6px 8px;
+  font: inherit;
+  border-radius: 7px;
+  color: inherit;
+}
+.co-shell .ba-panel button:is(:hover, [aria-pressed="true"]) {
+  background: var(--selected);
+  color: var(--accent);
+}
+.co-shell .ba-panel nav {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 9px;
+}
+.co-shell .ba-panel :is(form, label) {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.co-shell .ba-panel form {
+  gap: 13px;
+}
+.co-shell .ba-panel label {
+  font-size: 13px;
+  font-weight: 550;
+}
+.co-shell .ba-panel select {
+  box-sizing: border-box;
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  font-weight: 400;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+  border-radius: 7px;
+}
+.co-shell .ba-panel button.ba-primary {
+  background: var(--accent);
+  color: var(--on-accent, var(--surface));
+  font-weight: 600;
+  min-height: 36px;
+  width: 100%;
+}
+.co-shell .ba-panel button.ba-primary:hover {
+  filter: brightness(0.93);
+}
+.co-shell .ba-panel form {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.co-shell .ba-panel select {
+  text-overflow: ellipsis;
+}
+@supports (appearance: base-select) {
+  .co-shell .ba-panel select,
+  .co-shell .ba-panel select::picker(select) {
+    appearance: base-select;
+  }
+  .co-shell .ba-panel select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .co-shell .ba-panel select::picker(select) {
+    margin-block: 4px;
+    padding: 4px;
+    background: var(--surface);
+    color: var(--mare-ink);
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 26px #081a2026;
+    max-width: calc(100vw - 38px);
+  }
+  .co-shell .ba-panel option {
+    border-radius: 7px;
+    padding: 8px;
+    font: inherit;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .co-shell .ba-panel option:checked {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .co-shell .ba-panel option:is(:hover, :focus-visible):enabled {
+    background: var(--selected);
+  }
+  .co-shell .ba-panel option:disabled {
+    color: var(--muted);
+  }
+}
+.co-shell .ba-panel:popover-open {
+  width: min(450px, calc(100vw - 24px));
+  top: min(84px, 12dvh);
+  max-height: calc(100dvh - min(84px, 12dvh) - 12px);
+  padding: 14px 18px 18px;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  right: 12px;
+  container-type: inline-size;
+}
+.co-shell .ba-panel :is(header, .ba-line, .ba-test) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.co-shell .ba-panel .ba-line > strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.co-shell .ba-panel :is(button, .ba-line) > svg {
+  flex-shrink: 0;
+}
+.co-shell .ba-panel :is(.ba-line, .ba-test) > svg {
+  color: var(--muted);
+  width: 16px;
+}
+.co-shell .ba-panel .ba-test {
+  flex-wrap: wrap;
+}
+.co-shell .ba-panel .ba-test button {
+  color: var(--accent);
+  background: var(--selected);
+  font-size: 13px;
+}
+.co-shell .ba-panel .ba-test [data-ok="true"] {
+  color: var(--accent);
+}
+.co-shell .ba-panel :is([role="alert"], [data-ok="false"]) {
+  color: var(--danger, #c05140);
+}
+.co-shell .ba-panel .ba-empty {
+  padding: 10px 2px 6px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.co-shell
+  .ba-panel
+  :is(.ba-hook, .ba-destination, form section, .ba-action, .ba-sub) {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+}
+.co-shell .ba-panel .ba-hook {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  gap: 10px;
+  background: var(--surface-muted, var(--surface));
+}
+.co-shell .ba-panel .ba-sub {
+  margin-left: 24px;
+}
+.co-shell .ba-panel :is(form section, .ba-destination) {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.co-shell .ba-panel form section > strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+.co-shell .ba-panel form {
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.co-shell .ba-panel :is(select, input) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  line-height: 1.3;
+  height: 34px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+.co-shell .ba-panel input.ba-name {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  border-color: transparent;
+  padding-inline: 3px;
+  height: 38px;
+}
+.co-shell .ba-panel .ba-line select {
+  flex: 1;
+  font-size: 13px;
+  background: var(--surface-muted, var(--surface));
+}
+.co-shell .ba-panel .ba-line select + select {
+  flex: 1.3;
+}
+.co-shell .ba-panel input.ba-name:hover {
+  border-color: var(--border);
+}
+.co-shell .ba-panel :is(input, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.co-shell .ba-panel .ba-more {
+  color: var(--muted);
+  font-size: 13px;
+  justify-self: start;
+  padding: 4px;
+  min-height: 28px;
+}
+.co-shell .ba-panel :is(.ba-hook, .ba-destination) small {
+  overflow-wrap: anywhere;
+}
+.co-shell .ba-panel .ba-hook > strong {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.co-shell .ba-panel button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.co-shell .ba-panel header {
+  position: sticky;
+  top: -14px;
+  z-index: 1;
+  padding-block: 8px;
+  margin-block: -8px;
+  background: var(--surface);
+}
+.co-shell .ba-panel form:has(.ba-hook) > .ba-primary {
+  display: none;
+}
+@container (max-width:340px) {
+  .co-shell .ba-panel article {
+    flex-wrap: wrap;
+  }
+  .co-shell .ba-panel article > div {
+    flex-basis: 100%;
+  }
+  .co-shell .ba-panel form > .ba-line:has(select + select) {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .co-shell .ba-panel .ba-line select + select {
+    grid-column: 2;
+  }
+  .co-shell .ba-panel .ba-sub {
+    margin-left: 0;
+  }
+}
+.co-shell .ba-panel form .ba-line select {
+  height: 31px;
+  min-height: 31px;
+  padding: 4px 7px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+}
+.co-shell .ba-panel form .ba-line select:is(:hover, :focus-visible, :open) {
+  background: var(--surface-muted);
+  border-color: var(--border);
+}
+.co-shell .ba-panel form .ba-line select::picker-icon,
+.co-shell .ba-panel .ba-sub select::picker-icon {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 4px 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  color: var(--muted);
+  flex: none;
+}
+.co-shell .ba-panel form .ba-line:has(select) {
+  gap: 4px;
+}
+.co-shell .ba-panel form .ba-line > svg {
+  margin-inline: 3px;
+}
+.co-shell .ba-panel form .ba-line:has(select + select) select {
+  font-size: 13px;
+  background: var(--surface-muted);
+  border-color: var(--border);
+}
+.co-shell .ba-panel form .ba-line select[aria-label="Quem fez a alteração"] {
+  color: var(--muted);
+  font-size: 13px;
+}
+.co-shell .ba-panel form .ba-line select[aria-label^="Ação"] {
+  color: var(--accent);
+}
+.co-shell .ba-panel .ba-action .ba-hook {
+  background: transparent;
+  border: 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--border);
+  border-radius: 0;
+}
+.co-shell .ba-panel form .ba-hook input {
+  height: 34px;
+  min-height: 34px;
+}
+.co-shell .ba-panel form .ba-more {
+  padding-left: 2px;
+}
+.co-shell .ba-panel form .ba-sub {
+  margin-left: 10px;
+}
+.co-shell .ba-panel form .ba-sub:not(:has(.ba-hook)) {
+  margin-left: 32px;
+}
+.co-shell .ba-panel form:has(.ba-hook) > section > small:last-child {
+  display: none;
+}
+.co-shell .ba-panel form section {
+  gap: 4px;
+}
+.co-shell .ba-panel form .ba-target-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.co-shell .ba-panel .ba-payload summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 4px 0;
+}
+.co-shell .ba-panel button.ba-direct {
+  color: var(--accent);
+  border: 1px solid var(--border);
+  font-weight: 550;
+  min-height: 36px;
+  margin-top: -4px;
+}
+.co-shell .ba-panel form .ba-payload small {
+  overflow-wrap: anywhere;
+}
+
+.co-shell
+  .ba-panel
+  :is(.ba-trigger, .ba-predicate, .ba-picker, .ba-preview-body) {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.co-shell .ba-panel .ba-predicate {
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted, var(--surface));
+}
+.co-shell .ba-panel .ba-trigger-property {
+  margin-inline-start: 28px;
+}
+.co-shell .ba-panel .ba-predicate-controls {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-inline-start: 26px;
+}
+.co-shell .ba-panel .ba-predicate-controls > * {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.co-shell .ba-panel .ba-compare-value {
+  display: grid;
+  gap: 6px;
+}
+.co-shell .ba-panel .ba-line > .ba-picker {
+  flex: 1;
+}
+.co-shell .ba-panel .ba-picker-toggle {
+  justify-content: start;
+  min-height: 34px;
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+  font-size: 13px;
+}
+.co-shell .ba-panel .ba-picker-toggle span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.co-shell .ba-panel .ba-picker-toggle > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.co-shell .ba-panel .ba-picker-menu {
+  display: grid;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.co-shell .ba-panel .ba-picker-search {
+  position: relative;
+}
+.co-shell .ba-panel .ba-picker-search svg {
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block-start: 8px;
+  color: var(--muted);
+}
+.co-shell .ba-panel .ba-picker-search input {
+  padding-inline-start: 31px;
+}
+.co-shell .ba-panel :is(.ba-picker-menu ul, .ba-selected-fields) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.co-shell .ba-panel .ba-picker-menu ul {
+  padding: 2px;
+  max-height: 176px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.co-shell .ba-panel .ba-picker-menu .ba-picker-option,
+.co-shell .ba-panel label.ba-content-option {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  flex-wrap: wrap;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+.co-shell .ba-panel .ba-picker-option span,
+.co-shell .ba-panel .ba-content-option span {
+  flex: 1;
+  min-width: 100px;
+}
+.co-shell .ba-panel .ba-picker-option:focus-within,
+.co-shell .ba-panel label.ba-picker-option:hover {
+  background: var(--surface-muted);
+}
+.co-shell
+  .ba-panel
+  :is(.ba-picker-option, .ba-content-option)
+  input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  min-height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.co-shell .ba-panel .ba-picker-empty {
+  padding: 6px;
+}
+.co-shell .ba-panel .ba-selected-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.co-shell .ba-panel .ba-selected-fields li {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding-inline-start: 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.co-shell .ba-panel .ba-selected-fields li[data-unavailable] {
+  color: var(--danger);
+}
+.co-shell .ba-panel .ba-selected-fields button {
+  min-height: 26px;
+  padding: 3px;
+}
+.co-shell .ba-panel .ba-selected-fields svg {
+  width: 13px;
+  height: 13px;
+}
+.co-shell .ba-panel .ba-preview {
+  margin-block-start: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 3px 8px;
+}
+.co-shell .ba-panel .ba-preview summary svg {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+  margin-inline: 4px;
+}
+.co-shell .ba-panel .ba-preview-body {
+  padding-block: 6px;
+}
+.co-shell .ba-panel .ba-preview pre {
+  min-width: 0;
+  max-height: 210px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  padding: 9px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.co-shell .ba-panel .ba-preview-values {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--surface-muted);
+  font-size: 12px;
+}
+.co-shell .ba-panel .ba-preview-values > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.co-shell .ba-panel .ba-preview-values dt {
+  font-weight: 600;
+}
+.co-shell .ba-panel .ba-preview-values dd {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.co-shell .ba-panel .ba-preview-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.co-shell .ba-panel .ba-content-settings {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  margin-block: 3px;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+.co-shell .ba-panel .ba-content-settings .ba-content-option {
+  padding: 3px 0;
+}

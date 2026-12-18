@@ -1,0 +1,17 @@
+.co-shell .ba-panel .ba-headers summary {
+  font-size: 13px;
+  padding-block: 6px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.co-shell .ba-panel .ba-headers > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 5px;
+  margin-block: 6px;
+  align-items: center;
+}
+.co-shell .ba-panel .ba-headers input {
+  min-width: 0;
+  width: 100%;
+}

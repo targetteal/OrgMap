@@ -1,3 +1,7 @@
+import {ProposalJourney} from "./proposal-journey";
+import {attachPrepared,proposalTargets,type AgendaMeeting} from "./proposal-agenda";
+import {takeLumeAmendment, type LumeAmendment, takeLumeTension, type LumeTensionInput, takeLumeProposal, type LumePreview} from "./lume-preview";
+import { takeProposalTitle } from "../../proposal-handoff";
 import { SearchSelect } from "../../SearchSelect";
 import { Dialog as SurfaceDialog } from "../../ui";
 import { governanceVocabulary } from "../../governance-vocabulary";
@@ -7,7 +11,8 @@ import {governanceUXTranslator} from './ux-messages';
 import {proposalComposerTranslator} from './proposal-composer-copy';
 import {DecisionWindow} from './decision-window';
 import {DefinitionListEditor, DefinitionList, words as definitionWords, type EntityDefinition, type DefinitionItem} from '../../structure-definition';
-import {DefinitionsDiff, DiffText, diffText, plain} from '../../text-diff';
+import {ProposalComparison,ProposalDefinitions} from './proposal-comparison';
+import './proposal-review.css';
 import {useDocumentActionText} from './document-action';
 import {DocumentContent, DocumentOrigin, type DocumentOriginData} from './document-content';
 import { canEditDraftInline, ProposalDraftEditor } from './proposal-draft-editor';
@@ -67,6 +72,7 @@ export type Row = {
   electorateCount?: number;
   ownVote?: string | null;
   canVote?: boolean;
+  originMeeting?:{meetingId:string;agendaId:string|null;circleId:string;title:string;startAt:string;state:string;version:number;revision:number|null;reportId:string|null}|null;
   scheduledMeeting?:{proposalId:string;meetingId:string;agendaId:string;circleId:string;title:string;startAt:string;state:string;version:number};
   deadline?: string | null;
   canProcess?: boolean;
@@ -315,8 +321,23 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
     [filter, setFilter] = useState(""),
     [search, setSearch] = useState("");
   const error=errorCause?governanceError(errorCause,locale):'';
+  const [lumeAmendment,setLumeAmendment]=useState<LumeAmendment>();
+  useEffect(()=>{if(modal!=='amend')setLumeAmendment(undefined);},[modal]);
+  const [lumeTension,setLumeTension]=useState<LumeTensionInput>();
+  const [lumePreview,setLumePreview]=useState<LumePreview>();
+  useEffect(()=>{if(modal!=='create'){setLumePreview(undefined);setLumeTension(undefined);}},[modal]);
+  const [suggestedTitle,setSuggestedTitle]=useState<string>();
+  const [suggestedSource,setSuggestedSource]=useState<string>();
+  useEffect(()=>{
+    if (modal !== 'create') {
+      setSuggestedTitle(undefined);
+      setSuggestedSource(undefined);
+    }
+  },[modal]);
   const [proposalEntryCircle,setProposalEntryCircle]=useState<string|undefined>();
   const [proposalEntryType,setProposalEntryType]=useState<"role"|"circle"|"restriction"|undefined>();
+  const versionSelector=useRef<HTMLSelectElement>(null);
+  const versionHeading=useRef<HTMLHeadingElement>(null);
   const [viewRevision,setViewRevision]=useState<number|null>(null);
   const [inlineEditing,setInlineEditing]=useState(false);
   const inlineEntry=useRef<string|undefined>(undefined);
@@ -417,12 +438,86 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
     return ()=>controller.abort();
   },[historyKey,c.api]);
   useEffect(()=>{setRestrictionPreview(null);setModal(null);},[c.organizationId,c.session.account.id,actor,c.bootstrap.authorizationRevision]);
+  const messageRoom = query.get('messageRoom');
+  const messageId = query.get('messageId');
+  const entryCircle = query.get('circleId');
+  const newRequested = query.get('new') === '1';
   useEffect(()=>{
-    if(section!=='proposals'||selectedId||guest||query.get('new')!=='1')return;
-    setProposalEntryCircle(query.get('circleId')||undefined);const entryType=query.get('proposalType');setProposalEntryType(entryType==='role'||entryType==='circle'||entryType==='restriction'?entryType:undefined);setModal('create');
-    const remaining=new URLSearchParams(query);remaining.delete('new');remaining.delete('circleId');remaining.delete('proposalType');
+    if(!newRequested || selectedId || guest || (section!=='proposals'&&section!=='tensions')) return;
+    if(messageRoom !== null || messageId !== null) {
+      if(query.has("lume") || query.has("suggestion")) return;
+      if(!messageRoom || !messageId || !/^[0-9a-f-]{36}$/.test(messageRoom) || !/^[1-9][0-9]{15,19}$/.test(messageId)) return;
+      const controller=new AbortController();
+      const expected="/channels/"+messageRoom+"?fluxerMessage="+messageId;
+      void c.api<{href:string}>(apiRoot+"/collaboration/rooms/"+messageRoom+"/fluxer-source/"+messageId,{
+        signal:controller.signal,
+      }).then(({data})=>{
+        if(controller.signal.aborted || data.href!==expected) return;
+        setSuggestedTitle(undefined);
+        setSuggestedSource(data.href);
+        setProposalEntryCircle(entryCircle||undefined);
+        setProposalEntryType(undefined);
+        setModal('create');
+      }).catch(()=>{
+        if(!controller.signal.aborted) c.notify("A mensagem de origem não está disponível.");
+      });
+      return ()=>controller.abort();
+    }
+    if(section==='tensions'&&query.get('lume')){
+      let cancelled=false;
+      queueMicrotask(()=>{
+        if(cancelled)return;
+        const preview=takeLumeTension(c,query.get('lume')!);
+        if(preview){
+          setLumeTension(preview);
+          setModal('create');
+        }else c.notify(composerText('sourceUnavailable'));
+        c.navigate(root);
+      });
+      return ()=>{cancelled=true;};
+    }
+    if(section!=='proposals')return;
+    const nonce=query.get('lume');
+    if(nonce){
+      // StrictMode replays mount effects. Consume the one-use draft only after commit.
+      let cancelled=false;
+      queueMicrotask(()=>{
+        if(cancelled)return;
+        const preview=takeLumeProposal(c,nonce,query.get('circleId'));
+        if(preview){
+          setLumePreview(preview);
+          setProposalEntryCircle(preview.circleId);
+          setProposalEntryType(preview.type);
+          setModal('create');
+        }else c.notify(composerText('sourceUnavailable'));
+        c.navigate(root);
+      });
+      return ()=>{cancelled=true;};
+    }
+    setLumePreview(undefined);
+    const suggested=takeProposalTitle(c,query.get('suggestion'));
+    if(suggested)setSuggestedTitle(suggested);
+    setProposalEntryCircle(entryCircle||undefined);const entryType=query.get('proposalType');setProposalEntryType(entryType==='role'||entryType==='circle'||entryType==='restriction'?entryType:undefined);setModal('create');
+    const remaining=new URLSearchParams(query);remaining.delete('new');remaining.delete('circleId');remaining.delete('proposalType');remaining.delete('suggestion');
     c.navigate(root+(remaining.size?'?'+remaining.toString():''));
-  },[c.path,c.organizationId,c.session.account.id,actor,c.bootstrap.authorizationRevision]);
+  },[c.path,c.organizationId,c.session.account.id,actor,c.bootstrap.authorizationRevision,guest]);
+  useEffect(()=>{
+    const nonce=query.get('amendLume');
+    if(!nonce||!selectedId||section!=='proposals'||guest||!detail||detail.proposal.id!==selectedId)return;
+    let cancelled=false;
+    queueMicrotask(()=>{
+      if(cancelled)return;
+      const preview=takeLumeAmendment(c,nonce,detail);
+      if(preview){
+        setInlineEditing(false);
+        setViewRevision(null);
+        setLumeAmendment(preview);
+        setModal('amend');
+      }else c.notify(composerText('sourceUnavailable'));
+      c.navigate('/structure/proposals/'+selectedId);
+    });
+    return ()=>{cancelled=true;};
+  },[c.path,referenceScope,detail,guest]);
   const detailEntityName=(eid?:string)=>c.structure.nodes.find(n=>n.entityId===eid)?.name ?? (!guest && detailReferenceScope===referenceScope && detail?.proposal.id===selectedId ? detail?.entityReferences?.find(ref=>ref.entityId===eid)?.name : undefined) ?? "—";
   const memberName = (mid: string) =>
     c.members.find((m) => m.id === mid)?.displayName ?? m('member');
@@ -582,6 +677,10 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
           {selectedId && (
             <button className="gov-back" onClick={() => c.navigate(root)}>{d('back')}</button>
           )}
+          {detail?.proposal.applyState==="APPLIED" && (detail.proposal.revision??0)>1 &&
+            <small className="gov-revised-title">{locale.startsWith("pt")
+              ? "Título da proposta · O texto aplicado está na revisão " + detail.proposal.revision
+              : "Proposal title · See revision " + detail.proposal.revision + " for the applied text"}</small>}
           <h1>
             {selected?.title ??
               {
@@ -618,7 +717,7 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
           )}
           {detail &&
             detail.proposal.state === "DRAFT" &&
-            !detail.proposal.meetingConsentRequired &&
+            !detail.proposal.meetingConsentRequired && !detail.proposal.meetingConsentPending && !detail.proposal.scheduledMeeting &&
             detail.proposal.canEdit && (
               <button
                 className="primary"
@@ -638,6 +737,15 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
                       )
                 }
               >{d('submit')}</button>
+            )}
+          {detail?.proposal.meetingConsentRequired && detail.proposal.state==="DRAFT" &&
+            detail.proposal.kind==="GOVERNANCE" && detail.proposal.authorId===actor &&
+            detail.originTension?.id && detail.proposal.canEdit && !detail.proposal.allowOverride &&
+            !detail.proposal.scheduledMeeting && !detail.proposal.originMeeting &&
+            !detail.proposal.meetingConsentPending && !detail.proposal.consentMeetingId &&
+            c.bootstrap.modules.meetings!==false && (
+              <button className="primary" disabled={busy||inlineEditing||(viewRevision!==null&&viewRevision!==detail.proposal.revision)}
+                onClick={()=>setModal("conduct")}>{composerText("scheduleProposal")}</button>
             )}
           {detail?.proposal.consentMeetingId && (
             <button className="primary" disabled={busy || inlineEditing || (viewRevision !== null && viewRevision !== detail.proposal.revision)} onClick={() => setModal('meeting-consent')}>
@@ -672,7 +780,14 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
               : 'The acting secretary can record consent after this revision is approved in the meeting.') : meetingConsentHelp('required')
           }</p>}
           <TraceReturnLink context={c} returnTo={query.get("returnTo")} disabled={busy} />
-          <TraceOrigin context={c} endpoint={`${apiRoot}/proposals/${detail.proposal.id}/origin`} returnTo={`/structure/proposals/${detail.proposal.id}`} disabled={busy} />
+          {!guest&&<ProposalJourney detail={detail} c={c} disabled={busy||inlineEditing}
+            onVersions={()=>{
+              setViewRevision(null);
+              setDetailTab('proposal');
+              window.setTimeout(()=>{(versionSelector.current??versionHeading.current)?.focus();},0);
+            }}
+            onDecision={()=>setDetailTab('decision')}/>}
+          {!detail.originTension&&!detail.proposal.originMeeting&&<TraceOrigin context={c} endpoint={`${apiRoot}/proposals/${detail.proposal.id}/origin`} returnTo={`/structure/proposals/${detail.proposal.id}`} disabled={busy} />}
         <nav className="proposal-detail-tabs" aria-label="Detalhes da proposta">{[["proposal","Proposta"],["decision","Decisão"],["activity","Atividade"]].map(([value,title])=><button key={value} type="button" aria-pressed={detailTab===value} disabled={inlineEditing&&value!=='proposal'} onClick={()=>setDetailTab(value as typeof detailTab)}>{title}</button>)}</nav>
         <div className="gov-detail">
           <section className="gov-evolution">
@@ -684,7 +799,7 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
               onReload={()=>{setInlineEditing(false);setRevision(value=>value+1);}}
             /> : <>
             <div className="gov-detail-toolbar">
-              <h2>
+              <h2 ref={versionHeading} tabIndex={-1}>
                 {d('changes',{count:formatNumber(detail.revisions.find(r=>r.number===(viewRevision??detail.proposal.revision))?.payload.changes?.length ?? 1)})}
               </h2>
               {!canEditDraftInline(detail) && (detail.proposal.canAmend ?? detail.proposal.canEdit) &&
@@ -697,7 +812,7 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
                   <button disabled={busy || (viewRevision!==null && viewRevision!==detail.proposal.revision)} onClick={() => {setViewRevision(null);setModal("amend");}}>{d('amend')}</button>
                 )}
             </div>
-            {detail.revisions.length>1&&<Field label={m('revisionOfChange')}><select value={viewRevision??detail.proposal.revision} onChange={e=>setViewRevision(Number(e.target.value))}>{detail.revisions.map(r=><option key={r.number} value={r.number}>{d('revision')} {r.number}{' ('+m(r.number===detail.proposal.revision?'current':'historical')+')'}</option>)}</select></Field>}
+            {detail.revisions.length>1&&<Field label={m('revisionOfChange')}><select ref={versionSelector} value={viewRevision??detail.proposal.revision} onChange={e=>setViewRevision(Number(e.target.value))}>{detail.revisions.map(r=><option key={r.number} value={r.number}>{d('revision')} {r.number}{' ('+m(r.number===detail.proposal.revision?'current':'historical')+')'}</option>)}</select></Field>}
             <ProposalPayload
               detail={detail}
               revision={viewRevision??undefined}
@@ -1296,13 +1411,21 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
                       ? f('editAgreement')
                       : (modal === 'create-direct-document' ? `Nova ${vocabulary.agreement.toLowerCase()}` : modal === 'create' && section === 'tensions'?d('addTension'):d('addProposal'))
           }
-          close={() => setModal(null)}
+          close={() => {
+            setModal(null);
+            if (suggestedSource) c.navigate(root);
+          }}
         >
           {modal === 'conduct' && detail ? (
-            <ConductionForm c={c} circleId={detail.proposal.circleId!} policy={detail.proposal.policy} allowOverride={detail.proposal.allowOverride} busy={busy} error={error} onCancel={cancelDialog} onSubmit={async delivery=>{
+            <ConductionForm c={c} tensionId={detail.originTension?.id} circleId={detail.proposal.circleId!} policy={detail.proposal.policy} allowOverride={detail.proposal.allowOverride} busy={busy} error={error} onCancel={cancelDialog} onSubmit={async delivery=>{
               try{
                 if(delivery.mode==='async') await command('/proposals/'+selectedId+'/actions/submit',{conduction:'ASYNC'},detail.proposal.version);
-                else await command('/meetings/'+delivery.meetingId+'/agenda',{title:detail.proposal.title,sourceId:detail.proposal.id},delivery.meetingVersion);
+                else if(delivery.o2&&detail.originTension&&detail.proposal.kind==='GOVERNANCE'){
+                  setBusy(true);
+                  try{await attachPrepared(c,detail.proposal.id,delivery.meetingId!,delivery.meetingVersion!,detail.proposal.version,detail);setRevision(v=>v+1);c.refresh();}
+                  catch(e){setError(e);return;}
+                  finally{setBusy(false);}
+                }else await command('/meetings/'+delivery.meetingId+'/agenda',{title:detail.proposal.title,sourceId:detail.proposal.id},delivery.meetingVersion);
                 setModal(null);c.notify(d('saved'));
               }catch{}
             }}/>
@@ -1403,6 +1526,9 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
             />
           ) : (
             <CreateForm
+              lumeAmendment={modal==='amend'?lumeAmendment:undefined}
+              lumeTension={modal==='create'?lumeTension:undefined}
+              lumePreview={modal==='create'?lumePreview:undefined}
               c={c}
               section={
                 modal.startsWith("edit-branch:")
@@ -1426,7 +1552,7 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
                   ? items.find((i) => i.id === modal.split(":")[1])
                   : undefined
               }
-              detail={modal === "amend" ? detail : undefined}
+              detail={modal === "amend" ? lumeAmendment?.detail??detail : undefined}
               document={
                 modal === "propose-document" || modal === "archive-document" ? docDetail?.document : undefined
               }
@@ -1434,10 +1560,12 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
               initialKind={modal === 'new-restriction' || (modal === 'create' && proposalEntryType === 'restriction') ? 'DOCUMENT' : undefined}
               initialEntityKind={modal === 'create' && proposalEntryType === 'circle' ? 'CIRCLE' : undefined}
               initialCircleId={modal==='create'?proposalEntryCircle:undefined}
+              initialTitle={modal==='create'?suggestedTitle:undefined}
+              initialMessageSource={modal==='create'?suggestedSource:undefined}
               disabled={busy}
               onSubmit={async (values) => {
                 try {
-                  const delivery=values._delivery as {mode:'draft'|'async'|'meeting';meetingId?:string;meetingVersion?:number}|undefined;
+                  const delivery=values._delivery as {mode:'draft'|'async'|'meeting';meetingId?:string;meetingVersion?:number;o2?:boolean}|undefined;
                   const attachments=values._attachments as {index:number;file:File}[]|undefined;
                   delete values._delivery;
                   delete values._attachments;
@@ -1466,12 +1594,15 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
                     endpoint,
                     values,
                     modal === "amend"
-                      ? detail!.proposal.version
+                      ? lumeAmendment?.detail.proposal.version??detail!.proposal.version
                       : modal.startsWith("edit-branch:")
                         ? items.find((i) => i.id === modal.split(":")[1])!
                             .version
                         : undefined,
                   );
+                  if(result.id && ((endpoint==='/proposals' && lumePreview)||(endpoint==='/tensions' && lumeTension))){
+                    window.dispatchEvent(new window.CustomEvent('lume:record',{detail:{kind:endpoint==='/tensions'?'tension':'proposal',id:result.id,title:values.title}}));
+                  }
                   if(result.id && endpoint==='/proposals' && attachments?.length) {
                     try {
                       const proposal=await c.api<Detail>(apiRoot+'/proposals/'+result.id);
@@ -1489,7 +1620,11 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
                   if(result.id && endpoint==='/proposals' && delivery && delivery.mode!=='draft') {
                     try {
                       if(delivery.mode==='async') await command('/proposals/'+result.id+'/actions/submit',{conduction:'ASYNC'},result.version);
-                      else await c.api(apiRoot+'/meetings/'+delivery.meetingId+'/agenda',{method:'POST',version:delivery.meetingVersion,body:{title:values.title,sourceId:result.id}});
+                      else if(delivery.o2&&values.kind==='GOVERNANCE'){
+                        setBusy(true);
+                        try{await attachPrepared(c,result.id,delivery.meetingId!,delivery.meetingVersion!,result.version);}
+                        finally{setBusy(false);}
+                      }else await c.api(apiRoot+'/meetings/'+delivery.meetingId+'/agenda',{method:'POST',version:delivery.meetingVersion,body:{title:values.title,sourceId:result.id}});
                     } catch {
                       setModal(null);
                       c.notify('O rascunho foi salvo, mas a condução não foi concluída. Abra a proposta para continuar.');
@@ -1498,9 +1633,12 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
                     }
                   }
                   setModal(null);
+                  if (suggestedSource && endpoint === "/tensions") c.navigate(root);
                   if (result.id && endpoint === "/proposals") {
                     if (delivery?.mode === 'draft') c.notify(d('saved'));
-                    else c.navigate("/structure/proposals/" + result.id);
+                    if(delivery?.mode!=='draft'||lumePreview)c.navigate("/structure/proposals/" + result.id);
+                  }else if(result.id && endpoint==='/tensions' && lumeTension){
+                    c.navigate('/structure/tensions?tensionId='+result.id);
                   }
                 } catch {}
               }}
@@ -1741,51 +1879,34 @@ function InlineProposal({context,id,docs,entityName,memberName,navigate}:{contex
   <footer><span className="proposal-context-action">Conteúdo da revisão {detail.proposal.revision}</span><button onClick={()=>navigate('/structure/proposals/'+id)}>Ver detalhes e condução</button></footer>
  </>}</section>;
 }
-function DefinitionDiff({kind,proposed,current,locale}:{kind:'responsibilities'|'artifacts';proposed?:DefinitionItem[];current?:DefinitionItem[];locale:string}) {
-  const t=definitionWords(locale);
-  return <section className="definition-section"><h3>{t[kind]}</h3><DefinitionsDiff proposed={proposed} current={current} empty={t.empty}/></section>;
-}
-function changeEntity(change:Change,context:FeatureContext){
-  return change.kind==='CREATE'?undefined:[...context.structure.circles,...context.structure.roles].find(e=>e.id===change.entityId);
-}
-function PurposeWordDiff({change,context}:{change:Change;context:FeatureContext}){
-  const current=changeEntity(change,context);
-  const next=change.purposeRich?toPlainText(change.purposeRich):change.purpose??'';
-  const before=current?(current.purposeRich?toPlainText(current.purposeRich):current.purpose??''):'';
-  return next===before?<RichTextView value={change.purposeRich??change.purpose??''}/>:<DiffText parts={diffText(before,next)}/>;
-}
-function ChangeDefinitions({kind,change,context,locale}:{kind:'responsibilities'|'artifacts';change:Change;context:FeatureContext;locale:string}) {
-  const current=changeEntity(change,context);
-  if(current) return <DefinitionDiff kind={kind} proposed={change[kind]} current={current[kind]} locale={locale}/>;
-  return <DefinitionList kind={kind} items={change[kind]} locale={locale}/>;
-}
-function ChangeEntityContent({change,context,locale,purposeLabel}:{change:Change;context:FeatureContext;locale:string;purposeLabel:string}) {
+function ChangeEntityContent({change,context,locale,purposeLabel,revision,previous}:{change:Change;context:FeatureContext;locale:string;purposeLabel:string;revision?:number;previous?:Change}) {
   const t=definitionWords(locale);
   const archived=change.kind==='ARCHIVE';
-  const entity=changeEntity(change,context) as any;
+  // A live structure is not an earlier snapshot. For applied or past revisions,
+  // compare only the actual payloads available for that entity and field.
+  const current=revision?previous:change.kind==='CREATE'?undefined:[...context.structure.circles,...context.structure.roles].find(e=>e.id===change.entityId);
   const purposeProvided=change.purpose!==undefined||change.purposeRich!==undefined;
-  const entityPurpose=entity?(entity.purposeRich?toPlainText(entity.purposeRich):entity.purpose??''):'';
+  const before=current?.purposeRich??current?.purpose;
+  const after=change.purposeRich??change.purpose;
   const definitions=(['responsibilities','artifacts'] as const).map(kind=>{
-    const rows:DefinitionItem[]=(entity?.[kind])??[];
-    if(archived) return rows.length?<section key={kind} className="definition-section"><h3>{t[kind]}</h3><DefinitionsDiff proposed={[]} current={rows}/></section>:null;
-    if(change[kind]!==undefined) return <ChangeDefinitions key={kind} kind={kind} change={change} context={context} locale={locale}/>;
-    return rows.length?<DefinitionList key={kind} kind={kind} items={rows} locale={locale}/>:null;
+    const rows=current?.[kind];
+    const proposed=archived?[]:change[kind];
+    if(!proposed)return !revision&&rows?.length?<DefinitionList key={kind} kind={kind} items={rows} locale={locale}/>:null;
+    if(!rows&&(!current||revision))return proposed.length?<DefinitionList key={kind} kind={kind} items={proposed} locale={locale}/>:null;
+    return <section key={kind} className="definition-section"><h3>{t[kind]}</h3><ProposalDefinitions proposed={proposed} current={rows} revision={revision} empty={t.empty}/></section>;
   });
   return <>
-    {archived
-      ? entityPurpose!==''&&<section className="proposal-definition-purpose"><h4>{purposeLabel}</h4><DiffText parts={diffText(entityPurpose,'')}/></section>
-      : (purposeProvided||entityPurpose!=='')&&<section className="proposal-definition-purpose"><h4>{purposeLabel}</h4>{purposeProvided?(change.purposeRich||change.purpose?<PurposeWordDiff change={change} context={context}/>:<p className="proposal-muted">Propósito ainda não definido.</p>):<RichTextView value={entity.purposeRich??entity.purpose??''}/>}</section>}
+    {(purposeProvided||(!revision&&before))&&<section className="proposal-definition-purpose"><h4>{purposeLabel}</h4>
+      {archived?<ProposalComparison current={before} revision={revision}/>:!purposeProvided||(!before&&after)?<RichTextView value={purposeProvided?after!:(before??'')}/>:before||after?<ProposalComparison current={before} proposed={after} revision={revision}/>:<p className="proposal-muted">Propósito ainda não definido.</p>}
+    </section>}
     {definitions}
   </>;
 }
-function DocumentPartContent({part,current,proposed}:{part:{documentId?:string;documentVersion?:number;documentAction?:string};current?:Row;proposed?:Detail['meetingDocument']}){
+function DocumentPartContent({part,current,proposed,historical}:{historical?:boolean;part:{documentId?:string;documentVersion?:number;documentAction?:string};current?:Row;proposed?:Detail['meetingDocument']}){
   const proposedDoc=proposed&&part.documentVersion===proposed.number?proposed:undefined;
-  const publishedText=plain(current?.richContent,current?.content??null);
-  const proposedText=proposedDoc?plain(proposedDoc.richContent,proposedDoc.content):'';
-  if(part.documentAction==='ARCHIVE')return publishedText!==''?<DiffText parts={diffText(publishedText,'')}/>:null;
-  if(!proposedDoc)return null;
-  if(publishedText!==proposedText)return publishedText||proposedText!==''?<DiffText parts={diffText(publishedText,proposedText)}/>:null;
-  return proposedText!==''?<RichTextView value={proposedDoc.richContent??proposedDoc.content??''}/>:null;
+  if(historical)return proposedDoc&&part.documentAction!=='ARCHIVE'?<RichTextView value={proposedDoc.richContent??proposedDoc.content}/>:null;
+  if(!proposedDoc&&part.documentAction!=='ARCHIVE')return null;
+  return <ProposalComparison current={current?.richContent??current?.content} proposed={part.documentAction==='ARCHIVE'?null:proposedDoc?.richContent??proposedDoc?.content}/>;
 }
 function ProposalPayload({
   detail,
@@ -1812,6 +1933,8 @@ function ProposalPayload({
   const documentText=useDocumentActionText();
   const proposalRevision = revision ?? detail.proposal.revision;
   const payload = detail.revisions.find(r => r.number === proposalRevision)?.payload;
+  const historical=detail.proposal.applyState==='APPLIED'||proposalRevision!==detail.proposal.revision;
+  const previous=historical&&proposalRevision?detail.revisions.find(r=>r.number===proposalRevision-1)?.payload.changes:undefined;
   const document = docs.find((d) => d.id === payload?.documentId);
   const content = proposalRevision === detail.proposal.revision ? detail.meetingDocument : historicalDocument;
   const contents = proposalRevision === detail.proposal.revision ? detail.meetingDocuments : historicalDocuments;
@@ -1835,7 +1958,7 @@ function ProposalPayload({
             }{" "}
             · {change.name ?? entityName(change.entityId)}
           </h3>
-          <ChangeEntityContent change={change} context={context} locale={locale} purposeLabel={f('purpose')} />
+          <ChangeEntityContent revision={historical?proposalRevision:undefined} previous={previous?.find(item=>item.entityId===change.entityId&&item.kind===change.kind)} change={change} context={context} locale={locale} purposeLabel={f('purpose')} />
           {change.kind === "FIELD" && (
             <p>
               {f('proposedValue')}: {" "}
@@ -1859,7 +1982,7 @@ function ProposalPayload({
             </h3>
             <p>{f('revisionLower')} {formatNumber(part.documentVersion??0)}</p>
             {proposalRevision === detail.proposal.revision
-              ? <DocumentPartContent part={part} current={partDocument} proposed={pinned}/>
+              ? <DocumentPartContent historical={historical} part={part} current={partDocument} proposed={pinned}/>
               : pinned && <RichTextView value={pinned.richContent ?? pinned.content}/>}
             {partDocument && <button className="gov-title-link" onClick={() => navigate('/structure/working-agreements/' + partDocument.id)}>{f('openAgreement')}</button>}
           </section>
@@ -1871,7 +1994,7 @@ function ProposalPayload({
           <p>
             {document?.title ?? content?.title ?? f('agreement')} · {f('revisionLower')} {formatNumber(payload.documentVersion??0)}
           </p>
-          {content && payload.documentVersion === content.number && (content.proposalRevision===undefined || content.proposalRevision===proposalRevision) && <DocumentPartContent part={{documentId:payload.documentId,documentVersion:payload.documentVersion,documentAction:payload.documentAction}} current={document} proposed={content}/>}
+          {content && payload.documentVersion === content.number && (content.proposalRevision===undefined || content.proposalRevision===proposalRevision) && <DocumentPartContent historical={historical} part={{documentId:payload.documentId,documentVersion:payload.documentVersion,documentAction:payload.documentAction}} current={document} proposed={content}/>}
           {document && <button className="gov-title-link" onClick={() => navigate('/structure/working-agreements/' + document.id)}>{f('openAgreement')}</button>}
         </>
       )}
@@ -1894,8 +2017,7 @@ function ProposalPayload({
     </article>
   );
 }
-type AgendaMeeting={id:string;circleId:string;title:string;state:string;startAt:string;version:number;method:string};
-function ConductionForm({c,circleId,policy,allowOverride,busy,error,onCancel,onSubmit}:{c:FeatureContext;circleId:string;policy?:Policy;allowOverride?:boolean;busy:boolean;error:string;onCancel:(event:MouseEvent<HTMLButtonElement>)=>void;onSubmit:(delivery:{mode:'async'}|{mode:'meeting';meetingId:string;meetingVersion:number})=>Promise<void>}){
+function ConductionForm({c,tensionId,circleId,policy,allowOverride,busy,error,onCancel,onSubmit}:{c:FeatureContext;tensionId?:string;circleId:string;policy?:Policy;allowOverride?:boolean;busy:boolean;error:string;onCancel:(event:MouseEvent<HTMLButtonElement>)=>void;onSubmit:(delivery:{mode:'async'}|{mode:'meeting';meetingId:string;meetingVersion:number;o2:boolean})=>Promise<void>}){
   const {locale,formatInstant,formatNumber}=useGovernanceLocalization();
   const cm=proposalComposerTranslator(locale);
   const asyncOk=policy?.method==='CONSENT_WINDOW'||allowOverride!==false;
@@ -1910,15 +2032,15 @@ function ConductionForm({c,circleId,policy,allowOverride,busy,error,onCancel,onS
   useEffect(()=>{
     if(c.bootstrap.modules.meetings===false)return;
     const abort=new AbortController();
-    void Promise.all([c.api<{items:AgendaMeeting[]}>('/organizations/'+c.organizationId+'/meeting-agenda-items/targets',{signal:abort.signal}),c.api<{items:AgendaMeeting[]}>('/organizations/'+c.organizationId+'/meetings?circleId='+encodeURIComponent(circleId),{signal:abort.signal})]).then(([response,meetings])=>{if(!abort.signal.aborted)setTargets(response.data.items.filter(target=>target.circleId===circleId).map(target=>({...target,startAt:meetings.data.items.find(item=>item.id===target.id)?.startAt??''})));}).catch(e=>{if(!abort.signal.aborted)setLoadError(governanceError(e,locale));});
+    void proposalTargets(c,circleId,abort.signal,tensionId).then(items=>{if(!abort.signal.aborted)setTargets(items);}).catch(e=>{if(!abort.signal.aborted)setLoadError(governanceError(e,locale));});
     return()=>abort.abort();
-  },[c,circleId,locale]);
-  return <form className="gov-form" onSubmit={async event=>{event.preventDefault();if(mode==='async')await onSubmit({mode:'async'});else if(meeting)await onSubmit({mode:'meeting',meetingId:meeting.id,meetingVersion:meeting.version});}}>
-    <div className="proposal-async-choice">
+  },[c,circleId,tensionId,locale]);
+  return <form className="gov-form" onSubmit={async event=>{event.preventDefault();if(mode==='async'&&asyncOk)await onSubmit({mode:'async'});else if(meeting)await onSubmit({mode:'meeting',meetingId:meeting.id,meetingVersion:meeting.version,o2:meeting.method==='HOLACRACY'});}}>
+    {asyncOk&&<div className="proposal-async-choice">
       <Clock size={21} aria-hidden="true"/>
       <div><strong>{cm('asyncTitle')}</strong><p>{cm('asyncHelp')}</p></div>
       <button type="button" role="switch" className="proposal-async-switch" aria-checked={mode==='async'} disabled={busy||!asyncOk} onClick={()=>setMode(mode==='async'?'meeting':'async')}><span/></button>
-    </div>
+    </div>}
     {!asyncOk&&<p className="muted">{cm('mandatoryProcess')}</p>}
     {mode==='async'?<div className="proposal-conduction-details">
       <p><strong>{cm('objectionPeriod')}:</strong> {periodCount} {periodUnit}</p>
@@ -2255,6 +2377,23 @@ function ContentForm({
   );
 }
 class LocalGovernanceFormError extends Error {}
+function sourceLinkDocument(path: string): RichDocument {
+  return {
+    format: "orgmap-richtext",
+    version: 1,
+    doc: {
+      type: "doc",
+      content: [{
+        type: "paragraph",
+        content: [{
+          type: "text",
+          text: "Abrir mensagem de origem",
+          marks: [{type:"link",attrs:{href:new URL(path,window.location.origin).href}}],
+        }],
+      }],
+    },
+  };
+}
 function CreateForm({
   c,
   section,
@@ -2269,6 +2408,11 @@ function CreateForm({
   documentAction:initialDocumentAction,
   initialKind,
   initialCircleId,
+  lumeAmendment,
+  lumeTension,
+  lumePreview,
+  initialTitle,
+  initialMessageSource,
   initialEntityKind,
   disabled: requestPending,
   onSubmit,
@@ -2286,6 +2430,11 @@ function CreateForm({
   documentAction?: 'ARCHIVE';
   initialKind?:string;
   initialCircleId?:string;
+  lumeAmendment?:LumeAmendment;
+  lumeTension?:LumeTensionInput;
+  lumePreview?:LumePreview;
+  initialTitle?:string;
+  initialMessageSource?:string;
   initialEntityKind?:"ROLE"|"CIRCLE";
   disabled: boolean;
   onSubmit: (b: any) => void;
@@ -2319,13 +2468,14 @@ function CreateForm({
     ),
     [partKind, setPartKind] = useState<'ROLE'|'CIRCLE'|'DOCUMENT'>(initialKind === 'DOCUMENT' || document ? 'DOCUMENT' : (initialEntityKind ?? 'ROLE')),
     [documentParts, setDocumentParts] = useState<DocumentPartDraft[]>(()=>{
+      if(lumePreview?.restriction)return [{mode:"CREATE",...lumePreview.restriction}];
       if(document) return [{mode:initialDocumentAction==='ARCHIVE'?'ARCHIVE':'PUBLISH' as const,documentId:document.id,documentVersion:initialDocumentAction==='ARCHIVE'?document.publishedVersion:document.draftVersion,documentBaseVersion:document.version}];
       return (original?.documents ?? []).map(part=>part.documentAction==='ARCHIVE'?{mode:'ARCHIVE' as const,documentId:part.documentId!,documentVersion:part.documentVersion,documentBaseVersion:part.documentBaseVersion}:{mode:'PUBLISH' as const,documentId:part.documentId!,documentVersion:part.documentVersion});
     }),
     [editingDocumentPart,setEditingDocumentPart] = useState<number|null>(null),
     [documentAction,setDocumentAction]=useState<'PUBLISH'|'ARCHIVE'>(original?.documentAction ?? initialDocumentAction ?? 'PUBLISH'),
     [circle, setCircle] = useState(
-      isComposer ? '' : detail?.proposal.circleId ??
+      isComposer ? '' : lumeTension?.circleId ?? initialCircleId ?? detail?.proposal.circleId ??
         meetingSource?.circleId ??
         tension?.circleId ??
         (document?.ownerId ? (()=>{const ownerNode=c.structure.nodes.find(node=>node.entityId===document.ownerId);return ownerNode?.kind==='ROLE'?c.structure.nodes.find(node=>node.nodeId===ownerNode.parentNodeId)?.entityId:document.ownerId;})() : undefined) ??
@@ -2337,7 +2487,7 @@ function CreateForm({
     [changeKind, setChangeKind] = useState(section==='proposals' && !detail && !branch && (!meetingSource || initialEntityKind) ? "CREATE" : "UPDATE"),
     [entityId, setEntityId] = useState(""),
     [list, setList] = useState<Change[]>(
-      original?.changes ?? branch?.changes ?? [],
+      original?.changes ?? branch?.changes ?? (lumePreview?.change?[lumePreview.change]:[]),
     ),
     [changeName, setChangeName] = useState(""),
     [purpose, setPurpose] = useState(""),
@@ -2358,19 +2508,21 @@ function CreateForm({
   const [purposeTouched,setPurposeTouched] = useState(false);
   const [definitionDraft, setDefinitionDraft] = useState<EntityDefinition>({});
   const currentDefinition = [...(c.structure.circles ?? []), ...(c.structure.roles ?? [])].find(entity => entity.id === entityId);
-  const [descriptionRich,setDescriptionRich] = useState<RichDocument|undefined>();
+  const [descriptionRich,setDescriptionRich] = useState<RichDocument|undefined>(() =>
+    lumeTension ? fromPlainText(lumeTension.description) : initialMessageSource && section==='tensions' ? sourceLinkDocument(initialMessageSource) : undefined);
   const [composerStep,setComposerStep]=useState(0);
   const composerFields=useRef<HTMLDivElement>(null);
   const formId=useId();
   useEffect(()=>{if(composerFields.current)composerFields.current.scrollTop=0;},[composerStep]);
   const [sources,setSources]=useState<Row[]>([]);
-  const [sourceId,setSourceId]=useState(tension?.id??'new');
+  const previewSource=lumePreview?.tension;
+  const [sourceId,setSourceId]=useState(tension?.id??(previewSource&&'id' in previewSource?previewSource.id:'new'));
   const [sourceDescriptionDrafts,setSourceDescriptionDrafts]=useState<Record<string,string>>({});
-  const selectedSource=sourceId&&sourceId!=='new'?(tension?.id===sourceId?tension:sources.find(item=>item.id===sourceId)):undefined;
+  const selectedSource=sourceId&&sourceId!=='new'?(tension?.id===sourceId?tension:sources.find(item=>item.id===sourceId&&item.circleId===circle)):undefined;
   const sourceNeedsDescription=!!selectedSource&&!selectedSource.description?.trim();
   const sourceDescriptionText=sourceDescriptionDrafts[sourceId]??'';
-  const [newTensionTitle,setNewTensionTitle]=useState('');
-  const [newTensionRich,setNewTensionRich]=useState<RichDocument|undefined>();
+  const [newTensionTitle,setNewTensionTitle]=useState(previewSource&&'title' in previewSource?previewSource.title:'');
+  const [newTensionRich,setNewTensionRich]=useState<RichDocument|undefined>(()=>previewSource&&'description' in previewSource?fromPlainText(previewSource.description):initialMessageSource ? sourceLinkDocument(initialMessageSource) : undefined);
   const [restrictionMode,setRestrictionMode]=useState<'CREATE'|'PUBLISH'|'ARCHIVE'>(initialDocumentAction==='ARCHIVE'?'ARCHIVE':document?'PUBLISH':'CREATE');
   const [newRestrictionName,setNewRestrictionName]=useState('');
   const [newRestrictionContent,setNewRestrictionContent]=useState<RichDocument|undefined>();
@@ -2401,7 +2553,7 @@ function CreateForm({
       const items=response.data.items;
       const documentOwner=document?.ownerId?c.structure.nodes.find(node=>node.entityId===document.ownerId):undefined;
       const documentCircle=documentOwner?.kind==='ROLE'?c.structure.nodes.find(node=>node.nodeId===documentOwner.parentNodeId)?.entityId:document?.ownerId;
-      const lockedContext=tension?.circleId??documentCircle;
+      const lockedContext=lumePreview?.circleId??tension?.circleId??documentCircle;
       const preferred=lockedContext??initialCircleId??c.bootstrap.rootCircleId;
       const authorized=items.find(item=>item.id===preferred);
       const selected=authorized?.id??(lockedContext?'':items[0]?.id??'');
@@ -2427,11 +2579,11 @@ function CreateForm({
   },[selectedDocument,docs]);
   useEffect(()=>{
     if(!isComposer||!composerReady||!circle)return;
-    const abort=new AbortController();setAsyncAvailable(null);setTargets([]);setMeetingId('');setComposerLoadError('');
+    const abort=new AbortController();setAsyncAvailable(null);setDelivery('draft');setTargets([]);setMeetingId('');setComposerLoadError('');
     void c.api<{configuration:Policy;allowOverride?:boolean}>('/organizations/'+c.organizationId+'/governance/policies/'+circle+'/effective',{signal:abort.signal}).then(response=>{if(!abort.signal.aborted){setAsyncAvailable(response.data.configuration.method==='CONSENT_WINDOW'||response.data.allowOverride!==false);setDuration(response.data.configuration.reviewDurationHours??168);}}).catch(e=>{if(!abort.signal.aborted)setComposerLoadError(cm('loadProcessFailed',{reason:governanceError(e,locale)}));});
-    if(c.bootstrap.modules.meetings!==false) void Promise.all([c.api<{items:AgendaMeeting[]}>('/organizations/'+c.organizationId+'/meeting-agenda-items/targets',{signal:abort.signal}),c.api<{items:AgendaMeeting[]}>('/organizations/'+c.organizationId+'/meetings?circleId='+encodeURIComponent(circle),{signal:abort.signal})]).then(([response,meetings])=>{if(!abort.signal.aborted)setTargets(response.data.items.filter(target=>target.circleId===circle).map(target=>({...target,startAt:meetings.data.items.find(item=>item.id===target.id)?.startAt??''})));}).catch(e=>{if(!abort.signal.aborted)setComposerLoadError(cm('loadMeetingsFailed',{reason:governanceError(e,locale)}));});
+    if(c.bootstrap.modules.meetings!==false) void proposalTargets(c,circle,abort.signal,sourceId==='new'?undefined:sourceId).then(items=>{if(!abort.signal.aborted)setTargets(items);}).catch(e=>{if(!abort.signal.aborted)setComposerLoadError(cm('loadMeetingsFailed',{reason:governanceError(e,locale)}));});
     return()=>abort.abort();
-  },[isComposer,composerReady,eligibilityScope,circle,locale]);
+  },[isComposer,composerReady,eligibilityScope,circle,locale,sourceId]);
   useEffect(()=>{
     if(section!=='proposals'||kind!=='ELECTION'||!circle)return;
     const abort=new AbortController();setElectableRoleIds([]);
@@ -2478,7 +2630,7 @@ function CreateForm({
       setLocalError("titleInvalid");
       return;
     }
-    if(editingChange!==null||editingDocumentPart!==null){
+    if((editingChange!==null&&!lumeAmendment)||editingDocumentPart!==null){
       setLocalError(new LocalGovernanceFormError(cm('saveChangeFirst')));
       return;
     }
@@ -2573,7 +2725,7 @@ function CreateForm({
         const target=targets.find(item=>item.id===meetingId);
         if(submitDelivery==='async' && asyncAvailable!==true){setLocalError(new LocalGovernanceFormError(cm(asyncAvailable===false?'mandatoryProcessError':'waitProcess')));return;}
         if(submitDelivery==='meeting'&&!target){setLocalError(new LocalGovernanceFormError(cm('meetingUnavailable')));return;}
-        values._delivery=submitDelivery==='meeting'?{mode:submitDelivery,meetingId:target!.id,meetingVersion:target!.version}:submitDelivery==='async'?{mode:submitDelivery}:{mode:'draft'};
+        values._delivery=submitDelivery==='meeting'?{mode:submitDelivery,meetingId:target!.id,meetingVersion:target!.version,o2:target!.method==='HOLACRACY'}:submitDelivery==='async'?{mode:submitDelivery}:{mode:'draft'};
       }
     }
     onSubmit(values);
@@ -2694,8 +2846,16 @@ function CreateForm({
     setPurposeRich(undefined);setPurposeTouched(false);
     setDefinitionDraft({});
   }
-  function editChange(index:number){
-    const change=list[index];
+  const previewOpened=useRef(false);
+  useEffect(()=>{
+    if(lumeAmendment?.kind==="structure"&&!previewOpened.current){previewOpened.current=true;editChange(lumeAmendment.index,lumeAmendment.changes[lumeAmendment.index]);return;}
+    if(lumePreview && composerReady && !previewOpened.current){
+      previewOpened.current=true;
+      if(lumePreview.restriction)editDocumentPart(0);
+      else editChange(0);
+    }
+  },[composerReady,lumePreview,lumeAmendment]);
+  function editChange(index:number,change=list[index]){
     changeBuilder.current?.scrollIntoView?.({block:'start'});
     const targetKind=(change.entityKind??c.structure.nodes.find(n=>n.entityId===change.entityId)?.kind??'ROLE') as 'ROLE'|'CIRCLE';
     setPartKind(targetKind);
@@ -2707,6 +2867,9 @@ function CreateForm({
     setPurposeTouched(change.purpose!==undefined||change.purposeRich!==undefined);
     setDefinitionDraft({...change.responsibilities!==undefined?{responsibilities:change.responsibilities}:{},...change.artifacts!==undefined?{artifacts:change.artifacts}:{}});
     setFieldId(change.fieldId??'');setFieldValue(change.value??null);setLocalError('');
+  }
+  if(lumeAmendment?.kind==="restriction"){
+    return <RestrictionAmendment input={lumeAmendment} disabled={disabled} onSubmit={onSubmit}/>;
   }
   return (
     <form className={"gov-form gov-create-form " + (section==='proposals'?'gov-proposal-form ':'') + (isComposer?'mare-governance-composer':'')} onSubmit={submit}>
@@ -2730,14 +2893,14 @@ function CreateForm({
                 ? (initialDocumentAction === 'ARCHIVE'
                     ? (circleDoc(document) ? f('removalProposalTitle',{title:document.title}) : documentText('archiveTitle',{title:document.title}))
                     : (circleDoc(document) ? f('changeProposalTitle',{title:document.title}) : f('publishTitle',{title:document.title})))
-                : (meetingSource?.title ?? branch?.title ?? tension?.title ?? "")
+                : (lumeTension?.title ?? lumePreview?.title ?? meetingSource?.title ?? branch?.title ?? tension?.title ?? initialTitle ?? "")
             }
           />
         </Field>
       )}
       {!detail && section !== "branches" && (
         <>
-        {isComposer ? <Field label={ui('circle')}><SearchSelect label={ui('circle')} value={circle} options={circles.map(node=>({value:node.entityId,label:node.name}))} disabled={!!tension||!!document||disabled} onChange={next=>{if(!parent||parent===circle)setParent(next);setCircle(next);setEntityId('');setSelectedDocument('');setList([]);setDocumentParts([]);}}/></Field> : <>
+        {isComposer ? <Field label={ui('circle')}><SearchSelect label={ui('circle')} value={circle} options={circles.map(node=>({value:node.entityId,label:node.name}))} disabled={!!lumePreview||!!tension||!!document||disabled} onChange={next=>{if(!parent||parent===circle)setParent(next);setCircle(next);setEntityId('');setSelectedDocument('');setList([]);setDocumentParts([]);}}/></Field> : <>
         <Field
           label={section === "documents" ? f('linkedCircle') : ui('circle')}
         >
@@ -2802,9 +2965,10 @@ function CreateForm({
           </select>
         </Field>
       )}
+      {lumeAmendment&&editingChange===lumeAmendment.index&&<section className="proposal-tension-source"><strong>{locale.startsWith('pt')?'Texto na revisão '+lumeAmendment.detail.proposal.revision:'Text in revision '+lumeAmendment.detail.proposal.revision}</strong><p>{lumeAmendment.before}</p></section>}
       {section === "proposals" && kind === "GOVERNANCE" && !isComposer && (
         <Field label={locale.startsWith('pt')?'Tipo de parte':'Part type'}>
-          <select value={partKind} onChange={(e) => {const value=e.target.value as 'ROLE'|'CIRCLE'|'DOCUMENT';setPartKind(value);if(value!=='DOCUMENT')setEntityKind(value);}}>
+          <select value={partKind} disabled={editingChange!==null||editingDocumentPart!==null} onChange={(e) => {const value=e.target.value as 'ROLE'|'CIRCLE'|'DOCUMENT';setPartKind(value);if(value!=='DOCUMENT')setEntityKind(value);}}>
             <option value="ROLE">Papel</option><option value="CIRCLE">Círculo</option><option value="DOCUMENT">Restrição</option>
           </select>
         </Field>
@@ -3209,11 +3373,11 @@ function CreateForm({
       </div>
       {isComposer && <div hidden={!composerReady||composerStep!==2} className="proposal-conduction">
         <div className="mare-governance-stage-heading"><h3>{cm('deliveryHeading')}</h3><p>{cm('deliveryHelp')}</p></div>
-        <div className="proposal-async-choice">
+        {asyncAvailable===true&&<div className="proposal-async-choice">
           <Clock size={21} aria-hidden="true"/>
           <div><strong id={formId+'-async-label'}>{cm('asyncTitle')}</strong><p id={formId+'-async-help'}>{cm('asyncHelp')}</p></div>
           <button type="button" role="switch" className="proposal-async-switch" aria-labelledby={formId+'-async-label'} aria-describedby={formId+'-async-help'} aria-checked={delivery==='async'} disabled={disabled||asyncAvailable!==true} onClick={()=>setDelivery(delivery==='async'?(meetingId?'meeting':'draft'):'async')}><span/></button>
-        </div>
+        </div>}
         {asyncAvailable===null&&<p role="status" className="muted">{cm('checkingProcess')}</p>}
         {asyncAvailable===false&&<p className="muted">{cm('mandatoryProcess')}</p>}
         {delivery==='async'?<div className="proposal-conduction-details">
@@ -3436,3 +3600,37 @@ export const feature: FeatureDefinition = {
   ...governanceMetadata,
   Component: ({context}) => <FeatureRoleMentions context={context}><GovernanceExperience context={context}/></FeatureRoleMentions>,
 };
+
+
+function RestrictionAmendment({input,disabled,onSubmit}:{
+  input:Extract<LumeAmendment,{kind:"restriction"}>;
+  disabled:boolean;
+  onSubmit:(body:unknown)=>void;
+}){
+  const {d,f,locale}=useGovernanceLocalization();
+  const [richContent,setRichContent]=useState(input.richContent);
+  const valid=!!toPlainText(richContent).trim()&&toPlainText(richContent).trim()!==input.before.trim();
+  const {proposal,revisions}=input.detail;
+  return <form className="gov-form gov-create-form" onSubmit={event=>{
+    event.preventDefault();
+    if(disabled||!valid)return;
+    const documentRevision={documentId:input.documentId,version:input.version,richContent};
+    if(proposal.kind==="DOCUMENT"){onSubmit({documentRevision});return;}
+    const payload=revisions.find(r=>r.number===proposal.revision)?.payload;
+    if(payload?.documents?.[input.index]?.documentId!==input.documentId)return;
+    onSubmit({payload:{...payload,documents:payload.documents.map((part,index)=>index===input.index?{documentRevision}:part)}});
+  }}>
+    <div className="gov-form-fields">
+      <h3>{input.title}</h3>
+      <section className="proposal-tension-source">
+        <strong>{d('revision')} {proposal.revision}</strong>
+        <RichTextView value={input.detail.meetingDocuments?.find(doc=>doc.documentId===input.documentId)?.richContent??input.before}/>
+      </section>
+      <RichTextEditor label={proposalComposerTranslator(locale)('proposedContent')} value={richContent} onChange={setRichContent} readOnly={disabled} pending={disabled}/>
+    </div>
+    <footer className="gov-form-footer">
+      <button type="button" disabled={disabled} onClick={cancelDialog}>{governanceUXTranslator(locale)('cancel')}</button>
+      <button type="submit" disabled={disabled||!valid} className="primary">{f('saveRevision')}</button>
+    </footer>
+  </form>;
+}

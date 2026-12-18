@@ -13,7 +13,7 @@ export type ResourceAction =
   | "export-private"
   | "import"
   | "follow";
-export type SearchItem = ResourceRef & { title: string; description?: string };
+export type SearchItem = ResourceRef & { title: string; description?: string; personal?: boolean };
 export type NotificationMailContent = { subject: string; text: string; html?: string };
 /** Adapters own domain ACL, serialization and import commands. No table name or SQL supplied by callers. */
 export interface ResourceAccessPort {

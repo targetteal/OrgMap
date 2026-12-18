@@ -1,0 +1,507 @@
+.ls-root {
+  margin: 6px 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ls-switch,
+.ls-line,
+.ls-dialog header,
+.ls-density,
+.ls-group summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ls-switch {
+  padding-left: 8px;
+}
+.co-shell .ls-switch select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px;
+  border: none;
+  background: transparent;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.co-shell .ls-switch button,
+.co-shell .ls-root .ls-line button {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  padding: 4px;
+}
+.ls-group summary {
+  cursor: pointer;
+  font-size: 12px;
+  min-height: 33px;
+  font-weight: 700;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.ls-group:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.co-shell .ls-group .co-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 7px;
+  color: var(--mare-ink);
+}
+.co-shell .co-list:has(.ls-root[data-compact="true"]) .co-item {
+  min-height: 28px;
+  font-size: 13px;
+  padding-block: 3px;
+}
+.co-shell dialog.ls-dialog[open] {
+  margin: auto;
+  height: fit-content;
+  max-height: 86dvh;
+  width: min(470px, 94vw);
+  padding: 20px;
+  box-sizing: border-box;
+}
+.ls-dialog header,
+.ls-line {
+  justify-content: space-between;
+}
+.co-shell .ls-dialog p {
+  color: var(--muted);
+  font-size: 13px;
+  margin-block: 8px 12px;
+}
+.co-shell .ls-dialog form {
+  display: flex;
+  padding: 12px 0;
+  gap: 6px;
+}
+.co-shell .ls-dialog form button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  background: var(--selected);
+  color: var(--accent);
+  font-weight: 650;
+  border-radius: 8px;
+}
+.ls-line select {
+  flex: 1;
+}
+.ls-line span,
+.ls-line strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ls-section {
+  margin: 12px 0;
+  padding: 10px;
+  background: var(--surface-muted);
+  border-radius: 10px;
+}
+.ls-section > select {
+  width: 100%;
+  margin-top: 6px;
+}
+.ls-icon {
+  position: relative;
+  padding: 7px;
+  display: flex;
+}
+.ls-icon select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.ls-icon:focus-within {
+  outline: 2px solid var(--accent);
+}
+.co-shell .ls-dialog .ls-density input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.co-shell .ls-dialog .ls-density {
+  justify-content: flex-start;
+}
+.co-shell .ls-root .ls-switch select {
+  border: none;
+  background: transparent;
+  padding: 6px 2px;
+  font-size: 13px;
+}
+.co-shell .ls-root .ls-star[aria-pressed="true"] {
+  color: var(--accent);
+}
+.co-list .ls-root details.ls-group {
+  border: 0;
+  margin: 3px 0;
+  padding: 0;
+}
+.co-list .ls-root details.ls-group summary {
+  padding-inline: 8px;
+  border-radius: 7px;
+}
+.co-list .ls-root details.ls-group summary:hover {
+  background: var(--hover);
+}
+
+.co-shell .ls-history summary {
+  padding: 0 8px 0 3px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ls-history .ls-total {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--muted);
+}
+.ls-history summary:hover {
+  background: var(--hover);
+  border-radius: 6px;
+}
+
+.ls-history-row {
+  display: flex;
+  align-items: center;
+  border-radius: 7px;
+}
+.ls-history-row:hover,
+.ls-history-row:focus-within {
+  background: var(--hover);
+}
+.co-shell .ls-history-row .co-item {
+  min-width: 0;
+  flex: 1;
+}
+.co-shell .ls-history-row .ls-quick {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  min-height: 32px;
+  padding: 0;
+  flex: none;
+  color: var(--accent);
+}
+
+/* Align library actions with the bookshelf switch and reserve the full
+   line for titles. Only virtual shortcuts are styled as shortcuts. */
+.co-shell[data-plugin="pages"] .ls-root:has(> .ls-star) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px;
+  align-items: center;
+}
+.co-shell[data-plugin="pages"] .ls-root > :not(.ls-switch, .ls-star) {
+  grid-column: 1 / -1;
+}
+.co-shell[data-plugin="pages"] .ls-switch { min-width: 0; }
+.co-shell[data-plugin="pages"] .ls-root > .ls-star {
+  padding: 5px;
+  justify-content: center;
+  width: 32px;
+  min-height: 32px;
+}
+.co-shell[data-plugin="pages"] .ls-root > .ls-star span {
+  position:absolute;
+  clip-path:inset(50%);
+  width:1px;
+  height:1px;
+  overflow:hidden;
+}
+.co-shell[data-plugin="pages"] .co-list :is(.co-label, .ls-group summary) {
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: .055em;
+  text-transform: uppercase;
+}
+.co-shell[data-plugin="pages"] .co-list > section {
+  margin-block: 10px;
+  padding-top: 5px;
+  border-top: 1px solid var(--mare-line);
+}
+.co-shell[data-plugin="pages"] .co-list .co-branch .co-item {
+  padding-inline: 5px;
+  gap: 6px;
+  font-size: 13px;
+}
+.co-shell[data-plugin="pages"] .co-branch .co-item[aria-current="page"] span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (hover:hover) and (pointer:fine) {
+  .co-shell[data-plugin="pages"] .co-branch:not(:hover,:focus-within) .co-nest {
+    width: 0;
+    padding: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+}
+@media (pointer:coarse) {
+  .co-shell[data-plugin="pages"] .ls-root :is(.ls-quick, .ls-star, .ls-switch button) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+
+.ls-shelf-heading,
+.co-shell .ls-shelf-heading .ls-toggle {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.ls-shelf-heading {
+  border-radius: 7px;
+  margin-top: 4px;
+}
+.ls-shelf-heading:is(:hover,:focus-within) {
+  background: var(--hover);
+}
+.co-shell .ls-shelf-heading .ls-toggle {
+  flex: 1;
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 4px 0 4px 7px;
+  color: var(--muted);
+  font-weight: 650;
+  font-size: 12px;
+}
+.ls-toggle span {
+  text-align: left;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ls-toggle svg {
+  flex: none;
+}
+.ls-toggle[aria-expanded="false"] svg:first-child {
+  transform: rotate(-90deg);
+}
+.co-shell .ls-shelf-heading .ls-edit-name {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 5px;
+}
+.co-shell .ls-shelf .ls-rename {
+  width: 100%;
+  box-sizing: border-box;
+  margin-block: 3px;
+}
+@media (hover:hover) and (pointer:fine) {
+  .ls-shelf-heading:not(:hover,:focus-within) .ls-edit-name {opacity:0}
+}
+@media (max-width:540px), (pointer:coarse) {
+  .co-shell .ls-shelf-heading :is(.ls-toggle,.ls-edit-name),
+  .co-shell .ls-root .ls-line button,
+  .ls-dialog .ls-icon {
+    min-height: 42px;
+    min-width: 38px;
+    box-sizing: border-box;
+  }
+  .ls-dialog .ls-line {gap: 2px}
+}
+
+.co-shell .co-list .ls-root .ls-shelf {
+  margin: 3px 0;
+  padding: 0;
+  border: 0;
+}
+.co-shell .ls-root .ls-shelf .co-item {
+  padding-inline-start: 26px;
+  text-align: left;
+}
+.co-shell .ls-root .ls-shelf .co-item span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ls-dialog .ls-section .ls-icon select {
+  cursor: pointer;
+}
+
+.ls-history-row:has(.ls-migrate) {
+  flex-wrap: wrap;
+}
+.co-shell .ls-history-row .ls-quick.ls-migrate {
+  order: 1;
+  display: flex;
+  justify-content: flex-start;
+  margin-inline-start: 24px;
+  width: calc(100% - 24px);
+  font-size: 12px;
+  gap: 6px;
+}
+
+.ls-cloud {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  padding-block: 4px 12px;
+}
+.ls-cloud span {
+  flex: 1 1 180px;
+}
+.co-shell .ls-dialog .ls-cloud button {
+  color: var(--accent);
+  background: var(--selected);
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 7px;
+}
+.co-shell .ls-root .ls-sync-warning {
+  font-size: 12px;
+  color: var(--mare-warning);
+  background: var(--mare-warning-bg);
+  border-radius: 6px;
+  padding: 6px;
+}
+
+.co-shell .ls-dialog[open] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 64px;
+}
+.co-shell .ls-dialog header {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  padding-block: 12px;
+  margin-block: -12px;
+  background: var(--surface);
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .co-shell .ls-dialog header button,
+  .co-shell .ls-switch button,
+  .co-shell .ls-dialog .ls-cloud button {
+    min-height: 42px;
+    min-width: 42px;
+  }
+}
+
+.ls-cloud:is([data-mode="failed"],[data-mode="pending"],[data-mode="conflict"]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--mare-ink);
+}
+.ls-cloud:is([data-mode="failed"],[data-mode="pending"],[data-mode="conflict"]) svg {
+  margin-top: 2px;
+}
+.ls-cloud:is([data-mode="failed"],[data-mode="pending"],[data-mode="conflict"]) button {
+  grid-column: 2;
+  justify-self: start;
+}
+.ls-section .ls-parent {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  margin-block: 6px;
+  color: var(--muted);
+}
+.ls-parent select { width: 100%; min-width: 0; }
+.co-shell .ls-section .ls-line strong {min-width:0}
+@media (max-width:540px) {
+  .co-shell .ls-dialog .ls-section > .ls-line:first-child {flex-wrap:wrap}
+  .co-shell .ls-dialog .ls-section > .ls-line:first-child strong {flex-basis:calc(100% - 44px)}
+}
+.co-shell .ls-shelf input.ls-create-child {
+  width: calc(100% - 16px);
+  margin-inline-start: 16px;
+}
+.ls-place-text { display: none; }
+@media (max-width:540px), (pointer:coarse) {
+  .co-shell .ls-shelf-heading .ls-edit-name { opacity: 1; }
+  .ls-section .ls-line .ls-place-text { display: inline; margin-inline-start: 4px; font-size: 12px; }
+  .co-shell .ls-section .ls-line button:has(.ls-place-text) {
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+  }
+}
+
+.co-shell .ls-shelf-heading .ls-toggle[draggable] {cursor:grab}
+.co-shell .ls-shelf-heading .ls-toggle[draggable]:active {cursor:grabbing}
+.co-shell .ls-shelf-heading:has(.ls-toggle[data-drop="inside"]) {
+  color:var(--accent);
+  background:var(--selected);
+  outline:1px solid var(--accent);
+}
+.ls-shelf-heading:has(.ls-toggle[data-drop="before"]) {box-shadow:inset 0 2px var(--accent)}
+.ls-shelf-heading:has(.ls-toggle[data-drop="after"]) {box-shadow:inset 0 -2px var(--accent)}
+.co-shell .ls-shelf-heading .ls-toggle {padding-inline-end:4px}
+.co-shell .ls-root .ls-favorite-name {display:grid; min-width:0; text-align:left;}
+.co-shell .ls-root .ls-favorite-name small {
+  display:block;
+  color:var(--muted);
+  font-size:11px;
+  font-weight:450;
+  line-height:1.4;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.co-shell .ls-section button[aria-pressed="true"] {color:var(--accent)}
+
+.co-shell .ls-new-section {
+  min-height: 34px;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.co-shell .ls-new-section:hover {
+  color: var(--accent);
+  background: var(--mare-subtle);
+}
+
+.ls-create-section {
+  margin-top: 8px;
+}
+
+.ls-create-section form {
+  display: grid;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.ls-create-section label,
+.ls-create-section small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ls-create-section small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ls-create-section input {
+  min-width: 0;
+  width: 100%;
+}
+
+.ls-create-section form > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}

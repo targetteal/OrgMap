@@ -12,6 +12,9 @@ export function resourceDestination(type: string, id: string, from?: string, boo
   const panel = resourcePanelDestination(type, id);
   if (!panel) return null;
   const paths: Record<string, string> = {
+    "knowledge-page": "/knowledge/",
+    "workspace-board": "/boards/",
+    "workspace-channel": "/channels/",
     circle: "/circles/",
     role: "/roles/",
     member: "/members/",

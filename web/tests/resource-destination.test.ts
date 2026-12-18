@@ -25,6 +25,9 @@ test("invitation notices open their organization tracking view and do not grant 
 
 test("search results open the canonical page of each resource type", () => {
   for (const [type, path] of [
+    ["workspace-board", `/boards/${id}`],
+    ["workspace-channel", `/channels/${id}`],
+    ["knowledge-page", `/knowledge/${id}`],
     ["circle", `/circles/${id}`],
     ["role", `/roles/${id}`],
     ["member", `/members/${id}`],
@@ -91,4 +94,17 @@ test("notification presentation accepts only app destinations and handles absent
  for(const invalid of ['https://elsewhere.test/roles/'+id,'//elsewhere.test/roles/'+id,'/\\elsewhere.test/roles/'+id,'javascript:alert(1)','/login','/platform/preferences\n'])assert.equal(safeNotificationDestination(invalid),null,invalid);
  assert.equal(notificationWorkspacePath('/platform/preferences?event=RoleAssigned',id),'/platform/preferences?event=RoleAssigned&organizationId='+id);
  assert.equal(notificationTime('invalid','es-ES'),null);assert.equal(notificationTime(undefined,'es-ES'),null);
+});
+
+test("plugin notices keep their workspace and label immediate delivery in the recipient locale", async () => {
+  const {safeNotificationDestination, notificationTime, notificationWorkspacePath} = await import("../src/features/platform/notification-presentation.ts");
+  for (const plugin of ["knowledge", "boards", "channels"]) {
+    const path = "/" + plugin + "/" + id;
+    assert.equal(safeNotificationDestination(notificationWorkspacePath(path, id)), path + "?organizationId=" + id);
+    assert.equal(safeNotificationDestination("/" + plugin + "-other/" + id), null);
+  }
+  for (const locale of ["pt-BR", "en-US", "ja-JP"]) {
+    const now = new Intl.RelativeTimeFormat(locale, {numeric: "auto"}).format(0, "second");
+    assert.equal(notificationTime(new Date(Date.now() - 41000).toISOString(), locale)?.relative, now);
+  }
 });

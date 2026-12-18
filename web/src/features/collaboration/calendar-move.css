@@ -1,0 +1,140 @@
+.co-shell dialog.collab-calendar-move {
+  box-sizing: border-box;
+  width: min(24rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--mare-ink);
+  box-shadow: 0 1rem 2.8rem color-mix(in srgb, var(--mare-ink) 24%, transparent);
+}
+
+.co-shell .collab-calendar-move form {
+  display: grid;
+  gap: 0.9rem;
+  padding: clamp(0.85rem, 4vw, 1.25rem);
+}
+
+.collab-calendar-move-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.collab-calendar-move-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.collab-calendar-move-head p {
+  margin: 0.15rem 0 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.collab-calendar-move-icon {
+  display: grid;
+  width: 2.4rem;
+  height: 2.4rem;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--selected);
+  color: var(--accent);
+}
+
+.collab-calendar-move form .collab-calendar-move-date {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 650;
+}
+
+.collab-calendar-move-date input {
+  width: 100%;
+  box-sizing: border-box;
+  font-weight: 400;
+}
+
+.collab-calendar-move-preview {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 0.65rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.collab-calendar-move-preview :is(strong, time) {
+  color: var(--mare-ink);
+  font-size: inherit;
+}
+
+.collab-calendar-move form .collab-calendar-move-error {
+  color: var(--mare-error, var(--mare-ink));
+}
+
+.collab-calendar-move-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.collab-calendar-move-actions button,
+.collab-calendar-move-close {
+  min-height: 2.25rem;
+  padding-inline: 0.55rem;
+  border-radius: 8px;
+}
+
+.collab-calendar-move-close {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.collab-calendar-move-actions .collab-calendar-move-remove {
+  margin-inline-end: auto;
+  color: var(--muted);
+}
+
+.co-shell .collab-collection dialog.collab-calendar-move {
+  margin: auto;
+  height: fit-content;
+}
+.co-shell
+  .collab-collection
+  .collab-calendar-move
+  .collab-calendar-move-head
+  h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.co-shell .collab-collection .collab-calendar-move :is(button, input) {
+  min-height: 40px;
+}
+.co-shell .collab-collection .collab-calendar-move button.co-primary {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: transparent;
+  font-weight: 650;
+}
+.co-shell .collab-collection .collab-calendar-move button.co-primary:hover {
+  background: var(--accent-hover);
+}
+@media (max-width: 400px) {
+  .collab-calendar-move-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .collab-calendar-move-actions .collab-calendar-move-remove {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+}

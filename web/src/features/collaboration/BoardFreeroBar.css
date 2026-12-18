@@ -1,0 +1,925 @@
+.board-freero-preview.bf-native > header {
+  background: var(--mare-neutral, #f3f8f8);
+  border: 0;
+  padding: 10px 14px;
+  gap: 12px;
+  font-family: Manrope, system-ui, sans-serif;
+  color: var(--mare-ink, #183237);
+}
+.bf-native > header > div:first-child:not(.bf-actions) {
+  min-width: 0;
+}
+.bf-native > header > div:first-child > strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+}
+.bf-native > header > div:first-child > p {
+  font-size: 12px;
+  color: var(--mare-muted, #50666a);
+}
+.bf-native > header > .bf-actions {
+  margin-right: auto;
+  gap: 1px;
+  flex-wrap: nowrap;
+}
+.bf-native .bf-topright,
+.bf-native .bf-social {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-shrink: 0;
+}
+.bf-native .bf-social,
+.bf-native .notification-dropdown,
+.bf-native .bf-share,
+.bf-native .bf-share-card {
+  background: var(--mare-surface, #fff);
+  border: 1px solid var(--mare-line, #d5e1e2);
+  box-shadow:
+    0 2px 5px #14353c0c,
+    0 5px 14px #14353c08;
+  border-radius: 13px;
+}
+.bf-native .bf-social {
+  gap: 2px;
+  padding: 2px 5px;
+}
+.bf-native .bf-me {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mare-selected-bg, #fce9df);
+  color: var(--mare-selected, #b54d35);
+  font-size: 13px;
+  font-weight: 700;
+  width: 32px;
+  height: 32px;
+  margin: 0 5px;
+}
+.bf-native .bf-topright :is(.bf-social, .bf-sharing) button,
+.bf-native .bf-topright .notification-bell {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  font:
+    600 14px Manrope,
+    system-ui,
+    sans-serif;
+  color: var(--mare-ink, #183237);
+}
+.bf-native .bf-topright .bf-sharing button.bf-share {
+  background: var(--mare-primary, #0b7077);
+  color: var(--mare-on-primary, #fff);
+  height: 46px;
+  padding: 0 18px;
+  border-color: transparent;
+}
+.bf-native .bf-topright .bf-sharing button.bf-share:hover {
+  background: var(--mare-primary-hover, #085a60);
+}
+.bf-native .bf-topright .notification-bell {
+  position: relative;
+  width: 44px;
+  height: 44px;
+}
+.bf-native .notification-panel {
+  right: -8px;
+  top: calc(100% + 8px);
+  background: var(--mare-surface, #fff);
+}
+.bf-native .notification-panel button {
+  width: auto;
+  height: auto;
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  gap: 6px;
+}
+.bf-native .bf-share-card {
+  position: absolute;
+  right: 12px;
+  top: calc(100% + 4px);
+  width: min(310px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+.bf-native .bf-share-card strong:not(:first-child) {
+  border-top: 1px solid var(--mare-line, #d5e1e2);
+  padding-top: 14px;
+  margin-top: 6px;
+}
+.bf-native .bf-share-card p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--mare-muted, #50666a);
+}
+.bf-native .bf-topright .bf-share-card button {
+  color: var(--mare-primary, #0b7077);
+  background: var(--mare-subtle, #e5f1f1);
+}
+.bf-native .bf-show strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bf-native > header.bf-show > .bf-actions {
+  margin: 0 0 0 auto;
+  gap: 6px;
+}
+.bf-native .bf-actions .bf-download {
+  position: relative;
+}
+.bf-native .bf-actions .bf-export {
+  right: auto;
+  left: 0;
+  top: calc(100% + 10px);
+  width: 255px;
+}
+@media (max-width: 1150px) {
+  .bf-native > header .bf-download > button span,
+  .bf-native > header button:has(.lucide-folder-open) {
+    font-size: 0;
+    gap: 0;
+  }
+  .bf-native .bf-topright .bf-social button span:not(.bf-countdown) {
+    display: none;
+  }
+}
+@media (max-width: 920px) {
+  .board-freero-preview.bf-native > header {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 7px 10px;
+  }
+  .bf-native > header > .bf-actions {
+    margin: 0 0 0 auto;
+  }
+  .bf-native .bf-topright {
+    margin-left: auto;
+  }
+  .bf-native .bf-topright .bf-social button span:not(.bf-countdown) {
+    display: inline;
+  }
+  .bf-native > header > div:first-child {
+    max-width: calc(100% - 280px);
+  }
+  .bf-native .bf-actions .bf-download {
+    position: static;
+  }
+  .bf-native .bf-actions .bf-export {
+    right: 10px;
+    left: auto;
+    top: 100%;
+  }
+}
+@media (max-width: 620px) {
+  .bf-native > header > div:first-child {
+    max-width: calc(100% - 234px);
+    flex: 1;
+  }
+  .bf-native > header > div:first-child > p {
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .board-freero-preview.bf-native > header > .bf-actions > button,
+  .board-freero-preview.bf-native .bf-actions .bf-download > button {
+    min-width: 36px;
+    padding: 0 6px;
+  }
+  .bf-native .bf-topright {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+  .bf-native .bf-topright .bf-social {
+    margin-right: auto;
+    gap: 0;
+    padding: 2px;
+  }
+  .bf-native .bf-topright .bf-social button span:not(.bf-countdown) {
+    display: none;
+  }
+  .bf-native .bf-topright .bf-social button {
+    min-width: 36px;
+    padding: 0 7px;
+    gap: 4px;
+  }
+  .bf-native .bf-topright .bf-sharing button.bf-share {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .bf-native .bf-topright .notification-panel {
+    position: fixed;
+    top: 122px;
+    left: 12px;
+    right: 12px;
+    max-height: calc(100dvh - 136px);
+  }
+  .bf-native > header.bf-show > .bf-actions {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 405px) {
+  .bf-native .bf-share span {
+    display: none;
+  }
+  .bf-native .bf-topright .bf-sharing button.bf-share {
+    width: 46px;
+  }
+}
+.bf-native .bf-emojis {
+  position: relative;
+}
+.bf-native .bf-emoji-picker {
+  position: absolute;
+  right: 50%;
+  transform: translateX(50%);
+  top: calc(100% + 12px);
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  padding: 10px;
+  background: var(--mare-surface, #fff);
+  border: 1px solid var(--mare-line, #d5e1e2);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px #14353c1f;
+}
+.bf-native .bf-emoji-picker strong {
+  grid-column: 1/-1;
+  padding: 4px 6px;
+  font-size: 13px;
+}
+.bf-native .bf-topright .bf-social .bf-emoji-picker button {
+  font-size: 22px;
+  padding: 0 6px;
+}
+@media (max-width: 620px) {
+  .bf-native .bf-emojis {
+    position: static;
+  }
+  .bf-native .bf-emoji-picker {
+    left: 8px;
+    right: auto;
+    transform: none;
+    top: calc(100% + 4px);
+  }
+}
+@media (max-width: 355px) {
+  .bf-native .bf-me {
+    display: none;
+  }
+  .bf-native > header > div:first-child {
+    max-width: calc(100% - 226px);
+  }
+}
+.bf-native .bf-topright .bf-social .bf-present-choice .bf-share-card button {
+  color: var(--mare-primary, #0b7077);
+  background: var(--mare-subtle, #e5f1f1);
+  width: 100%;
+}
+.bf-native
+  .bf-topright
+  .bf-social
+  .bf-present-choice
+  .bf-share-card
+  button:hover {
+  background: var(--mare-line, #d5e1e2);
+}
+.bf-native .bf-present-choice .bf-share-card {
+  max-height: calc(100dvh - 145px);
+  overflow: auto;
+}
+.bf-native .bf-present-choice button[aria-label="Acompanhar apresentação"] {
+  color: var(--mare-primary, #0b7077);
+  background: var(--mare-subtle, #e5f1f1);
+}
+.bf-native dialog.bf-positions[open] {
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(460px, calc(100vw - 24px));
+  max-height: 85dvh;
+  border: 1px solid var(--border, #dae6e5);
+  border-radius: 18px;
+  padding: 22px;
+  background: var(--surface, #fff);
+  color: var(--mare-ink, #16383a);
+  font:
+    14px/1.5 Manrope,
+    system-ui,
+    sans-serif;
+}
+.bf-positions::backdrop {
+  background: #0f29394d;
+}
+.bf-positions h2,
+.bf-positions small,
+.bf-positions footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.bf-positions h2 {
+  font-size: 18px;
+}
+.bf-positions p {
+  margin: 0;
+}
+.bf-position-list {
+  overflow: auto;
+  min-height: 0;
+}
+.bf-position-list label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 6px;
+  border-block-start: 1px solid var(--border, #dae6e5);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.bf-position-list input {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent, #086e69);
+}
+.bf-position-list small {
+  font-size: 13px;
+  color: var(--mare-muted, #476263);
+}
+.bf-positions [role="alert"] {
+  color: #993521;
+  background: transparent;
+  padding: 4px 0;
+}
+.bf-positions footer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.bf-native .bf-positions footer button {
+  width: auto;
+  padding: 0 12px;
+}
+.bf-native .bf-positions footer button:last-child {
+  background: var(--accent, #086e69);
+  color: white;
+}
+.bf-native .bf-positions footer button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.bf-native .bf-positions button.bf-adopt {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 8px;
+  background: var(--mare-subtle, #e5f1f1);
+  color: var(--accent, #086e69);
+}
+
+/* The board owns navigation, title and notifications. Keep the drawing
+   controls inside the workspace, including when the room list is open. */
+.co-board-stage > .bf-native[data-shell][open] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 20;
+  width: var(--bf-pane, 100%);
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  container-type: inline-size;
+  overflow: hidden;
+}
+.co-board-stage > .bf-native[data-shell] > header {
+  padding: 5px 14px;
+  background: var(--mare-surface);
+  border-bottom: 1px solid var(--mare-line);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bf-native[data-shell] > header > div:first-child > p {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.bf-native[data-shell] .bf-social,
+.bf-native[data-shell] .bf-share {
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+}
+.bf-native[data-shell] .bf-social {
+  gap: 2px;
+}
+.bf-native[data-shell] .bf-me {
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+}
+.bf-native[data-shell] .bf-topright .bf-sharing button.bf-share {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+}
+.bf-native[data-shell] .bf-topright .bf-social > button,
+.bf-native[data-shell] .bf-topright .bf-social > div > button,
+.bf-native[data-shell] > header > .bf-actions > button,
+.bf-native[data-shell] > header .bf-download > button {
+  font-family: inherit;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  font-size: 13px;
+  border: 0;
+  color: var(--mare-ink);
+  background: transparent;
+  padding: 0 9px;
+  border-radius: 8px;
+}
+.bf-native[data-shell]
+  > header
+  button:is(:hover, [aria-pressed="true"], [aria-expanded="true"]):not(
+    .bf-share
+  ) {
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+}
+.bf-native[data-shell] .bf-download {
+  border: 0;
+  box-shadow: none;
+}
+.bf-native[data-shell]
+  > header
+  .bf-actions
+  > button[aria-label="Sair do Freero"] {
+  margin-left: 4px;
+  color: var(--mare-muted);
+}
+@container (max-width:1080px) {
+  .bf-native[data-shell] > header .bf-download > button span,
+  .bf-native[data-shell]
+    .bf-topright
+    .bf-social
+    button
+    span:not(.bf-countdown) {
+    display: none;
+  }
+  .bf-native[data-shell]
+    > header
+    > .bf-actions
+    > button:has(.lucide-folder-open) {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@container (max-width:760px) {
+  .co-board-stage > .bf-native[data-shell] > header {
+    padding: 4px 8px;
+    gap: 3px;
+  }
+  .bf-native[data-shell] .bf-topright {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .bf-native[data-shell] > header > .bf-actions {
+    margin: 0 0 0 auto;
+  }
+  .bf-native[data-shell] .bf-topright .bf-sharing button.bf-share {
+    padding: 0 10px;
+  }
+  .bf-native[data-shell] > header > div:first-child {
+    flex: 1;
+    max-width: none;
+  }
+}
+.co-shell:fullscreen > .co-room:has(.bf-native[data-shell][open]) > .co-title {
+  position: relative;
+  inset: auto;
+  max-width: none;
+}
+.board-freero-preview.bf-native > header button.bf-file-toggle {
+  display: none;
+}
+@container (max-width: 760px) {
+  .board-freero-preview.bf-native > header[data-compact] button.bf-file-toggle {
+    display: inline-flex;
+    width: auto;
+    white-space: nowrap;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    height: 40px;
+    font-size: 12px;
+    color: var(--mare-primary-ink);
+    background: transparent;
+    border: 0;
+  }
+  .bf-native[data-shell] > header[data-compact] .bf-topright {
+    width: auto;
+    margin-left: auto;
+  }
+  .bf-native[data-shell] > header[data-compact] > .bf-actions {
+    order: 3;
+    margin: 0;
+  }
+  .bf-native[data-shell]
+    > header[data-compact]:not([data-expanded])
+    > .bf-actions
+    > :not(:last-child),
+  .bf-native[data-shell]
+    > header[data-compact]:not([data-expanded])
+    > div:first-child
+    > p {
+    display: none;
+  }
+  .bf-native[data-shell] > header[data-expanded][data-compact] > .bf-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .bf-native[data-shell]
+    > header[data-expanded]
+    .bf-file-toggle
+    .lucide-chevron-down {
+    transform: rotate(180deg);
+  }
+  .bf-native[data-shell] > header[data-compact] .bf-social .bf-me {
+    display: none;
+  }
+  .bf-native[data-shell] > header[data-compact] .bf-social button {
+    padding: 0 6px;
+    height: 40px;
+  }
+}
+.co-room[data-kind="board"]:has(.bf-native[data-shell][open])
+  > .co-title
+  > small[role="status"]::before {
+  content: "Original · ";
+}
+@container (max-width: 760px) {
+  .bf-native[data-shell]
+    > header[data-compact][data-expanded]
+    > div:first-child {
+    flex: 1 0 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bf-native[data-shell] > header[data-compact][data-expanded] .bf-topright {
+    display: none;
+  }
+}
+.bf-room-colors {
+  display: flex;
+  gap: 4px;
+  margin: -8px 0 12px 34px;
+}
+.bf-native .bf-room-colors button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #183237;
+}
+.bf-native .bf-room-colors button:hover {
+  background: var(--mare-subtle);
+}
+.bf-native .bf-room-colors button[aria-pressed="true"] {
+  border-color: var(--mare-primary-ink);
+}
+.bf-room-colors button span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+.bf-drop-route {
+  border: 1px solid var(--mare-line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.bf-drop-route > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+}
+.bf-drop-route > div + div {
+  border-top: 1px solid var(--mare-line);
+  background: var(--mare-neutral);
+  border-radius: 0 0 10px 10px;
+}
+.bf-drop-route svg {
+  flex: none;
+  color: var(--mare-primary-ink);
+}
+.bf-drop-route small {
+  font-size: 12px;
+  color: var(--mare-muted);
+}
+.bf-native .bf-page-drop footer button:first-child {
+  color: var(--mare-ink);
+  background: var(--mare-neutral);
+}
+
+.bf-native .bf-topright .bf-share-card {
+  max-height: calc(100dvh - 176px);
+  overflow-y: auto;
+}
+.bf-native .bf-topright .bf-share-card button.bf-team-start {
+  background: var(--mare-primary);
+  color: var(--mare-on-primary);
+  justify-content: center;
+  min-height: 44px;
+}
+
+.board-freero-preview.bf-native[open]:has(> .bf-sync-notice) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.bf-native .bf-sync-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 4px 14px;
+  color: var(--mare-ink);
+  background: var(--mare-subtle);
+  border-bottom: 1px solid var(--mare-line);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.board-freero-preview.bf-native .bf-sync-notice button {
+  flex: none;
+  width: auto;
+  min-width: max-content;
+  white-space: nowrap;
+  min-height: 40px;
+  padding-inline: 12px;
+  color: var(--mare-primary-ink);
+  background: var(--mare-surface);
+  border: 1px solid var(--mare-line);
+  border-radius: 8px;
+  font-weight: 600;
+}
+.bf-opening {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  background: var(--mare-surface);
+  z-index: 20;
+}
+dialog.bf-decision[open] {
+  height: fit-content;
+  overflow-y: auto;
+  box-sizing: border-box;
+  inset: 0;
+  margin: auto;
+  width: min(422px, calc(100vw - 28px));
+  max-height: 90dvh;
+  padding: 22px;
+  border: 1px solid var(--mare-line);
+  border-radius: 16px;
+  color: var(--mare-ink);
+  background: var(--mare-surface);
+  font: inherit;
+  box-shadow: 0 12px 48px #102b3326;
+}
+.bf-decision::backdrop {
+  background: #0f29394d;
+}
+.bf-decision > div,
+.bf-decision .bf-private-note,
+.bf-decision footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bf-decision svg {
+  flex: none;
+}
+.bf-decision > div {
+  font-size: 13px;
+  color: var(--mare-primary-ink);
+  font-weight: 600;
+}
+.bf-decision > div span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bf-decision h2 {
+  font-size: 20px;
+  line-height: 1.3;
+  margin: 16px 0 8px;
+}
+.bf-decision p {
+  margin: 0;
+  color: var(--mare-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.bf-decision .bf-private-note {
+  color: var(--mare-ink);
+  font-size: 13px;
+  margin: 14px 0;
+}
+.bf-decision footer {
+  margin-top: 20px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+dialog.bf-decision footer button,
+.bf-opening button {
+  min-height: 44px;
+  width: auto;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--mare-line);
+  background: var(--mare-surface);
+  color: var(--mare-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+dialog.bf-decision footer button:last-child {
+  background: var(--mare-primary);
+  color: var(--mare-on-primary);
+  border-color: transparent;
+}
+dialog.bf-decision footer button:hover {
+  background: var(--mare-subtle);
+}
+dialog.bf-decision footer button:last-child:hover {
+  background: var(--mare-primary-hover);
+}
+.bf-native .bf-share-actions strong {
+  overflow-wrap: anywhere;
+}
+.bf-native .bf-topright .bf-share-actions button:not(.bf-team-start) {
+  justify-content: flex-start;
+  background: transparent;
+  color: var(--mare-ink);
+  padding: 0 6px;
+  gap: 10px;
+}
+.bf-native
+  .bf-topright
+  .bf-share-actions
+  button:not(.bf-team-start):is(:hover, :focus-visible) {
+  background: var(--mare-subtle);
+}
+
+.bf-native[data-shell] .bf-actions .bf-download {
+  background: transparent;
+}
+.board-freero-preview.bf-native[data-shell]
+  .bf-actions
+  .bf-download
+  > button[aria-label] {
+  border: 0;
+  padding-inline: 8px;
+  border-radius: 8px;
+}
+.board-freero-preview.bf-native[data-shell]
+  .bf-actions
+  .bf-download
+  > button
+  + button {
+  border-left: 1px solid var(--mare-line);
+}
+@container (max-width: 760px) {
+  .board-freero-preview.bf-native[data-shell] > header .bf-actions > button,
+  .board-freero-preview.bf-native[data-shell]
+    .bf-actions
+    .bf-download
+    > button[aria-label] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .bf-native[data-shell] > header .bf-local-copies span {
+    display: none;
+  }
+  .bf-native[data-shell] > header[data-expanded] > .bf-actions {
+    gap: 2px;
+  }
+  .bf-native[data-shell] > header[data-expanded] > div:first-child {
+    border-bottom: 1px solid var(--mare-line);
+  }
+}
+
+.board-freero-preview.bf-native[data-shell] .bf-actions .bf-export {
+  color: var(--mare-ink);
+  background: var(--mare-surface);
+  border-color: var(--mare-line);
+  max-height: calc(100dvh - 222px);
+  overflow: auto;
+  gap: 4px;
+}
+.board-freero-preview.bf-native[data-shell] .bf-export small {
+  font-size: 12px;
+  color: var(--mare-muted);
+  border-top: 1px solid var(--mare-line);
+  padding-top: 10px;
+}
+.board-freero-preview.bf-native[data-shell] .bf-actions .bf-export button {
+  min-height: 44px;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--mare-ink);
+}
+.board-freero-preview.bf-native[data-shell] .bf-actions .bf-formats {
+  background: var(--mare-neutral);
+}
+.board-freero-preview.bf-native[data-shell]
+  .bf-actions
+  .bf-formats
+  button[aria-pressed="true"] {
+  color: var(--mare-primary-ink);
+  background: var(--mare-surface);
+}
+.bf-decision form label {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bf-decision form input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 10px;
+  background: var(--mare-surface);
+  color: var(--mare-ink);
+  border: 1px solid var(--mare-line);
+  border-radius: 8px;
+  font-size: 16px;
+}
+.bf-decision form button:disabled {
+  opacity: 0.55;
+}
+
+@media (max-width: 680px) {
+  .bf-native .bf-sync-notice:has(button + button) {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-block: 8px;
+  }
+  .bf-native .bf-sync-notice:has(button + button) > span {
+    flex-basis: 100%;
+  }
+}
+@container (max-width: 374px) {
+  .board-freero-preview.bf-native[data-shell]
+    > header[data-compact]:not([data-expanded])
+    button.bf-file-toggle {
+    font-size: 0;
+    gap: 0;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
+/* Existing workshop controls over the Freero drawing, without blocking its free camera. */
+.bf-native .bf-room-guide {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  min-height: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.bf-native .bf-room-guide :is(.mare-presenterinfo, .mare-presentation, .mare-handoff, dialog) {
+  pointer-events: auto;
+}
+.bf-native:has(> .bf-room-guide) > header {
+  visibility: hidden;
+}

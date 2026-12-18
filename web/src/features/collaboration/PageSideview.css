@@ -1,0 +1,41 @@
+.ci-workspace[data-page-sideview="true"] > .co-scroll {
+  flex: 1;
+}
+
+.co-page-sideview {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+  border-inline-start: 1px solid var(--border);
+}
+
+.co-page-sideview-size {
+  display: flex;
+  justify-content: center;
+  padding: .25rem .75rem;
+}
+
+.co-page-sideview-size input {
+  max-width: 8rem;
+}
+
+.co-page-sideview > .co-room {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+@media (max-width: 850px) {
+  .ci-workspace[data-page-sideview="true"] > .co-scroll,
+  .co-page-sideview-size {
+    display: none;
+  }
+
+  .co-page-sideview {
+    width: 100% !important;
+  }
+}

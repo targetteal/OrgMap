@@ -90,7 +90,7 @@ export function DefinitionList({ kind, items = [], locale = "pt-BR", badges }: {
   const t = words(locale);
   return <section className="definition-section">
     <h3>{t[kind]}</h3>
-    {items.length ? <ul>{items.map(item => <li key={item.id} className={badges?.[item.id]?.className}><RichTextView value={item.richText??item.text}/>{badges?.[item.id]?.label && <em className="proposal-diff-badge">{badges[item.id].label}</em>}</li>)}</ul> : <p className="muted">{t.empty}</p>}
+    {items.length ? <ul>{items.map(item => <li key={item.id} data-definition-id={item.id} className={badges?.[item.id]?.className}><RichTextView value={item.richText??item.text}/>{badges?.[item.id]?.label && <em className="proposal-diff-badge">{badges[item.id].label}</em>}</li>)}</ul> : <p className="muted">{t.empty}</p>}
   </section>;
 }
 

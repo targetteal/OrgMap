@@ -1,0 +1,119 @@
+.mare-board dialog.mare-branch {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 1px solid var(--board-line);
+  border-radius: 12px;
+  width: min(268px, calc(100vw - 20px));
+  height: auto;
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  padding: 0;
+  color: var(--board-ink);
+  background: var(--board-surface);
+  box-shadow:
+    0 12px 40px #0a222523,
+    0 2px 8px #0a222516;
+}
+.mare-board dialog.mare-branch::backdrop {
+  background: #112c340a;
+}
+.mare-branch > div {
+  padding: 6px;
+}
+.mare-branch header,
+.mare-branch p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--board-muted);
+  padding-left: 8px;
+}
+.mare-branch header strong {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--board-ink);
+}
+.co-shell .mare-branch button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  min-width: 32px;
+  min-height: 32px;
+}
+.co-shell .mare-branch .mare-branch-choice {
+  width: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+  padding-inline: 10px;
+  font-size: 14px;
+}
+.mare-branch-choice svg {
+  color: var(--board-accent);
+}
+.co-shell .mare-branch .mare-branch-choice:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
+  outline-offset: -2px;
+}
+.mare-branch form {
+  padding: 6px;
+}
+.mare-branch form input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--board-line);
+  font: inherit;
+}
+.co-shell .mare-branch button[type="submit"] {
+  width: 100%;
+  background: var(--board-accent);
+  color: var(--board-surface);
+  min-height: 38px;
+}
+.mare-branch-preview {
+  stroke: var(--board-accent);
+  stroke-dasharray: 6 5;
+  stroke-width: 2;
+  fill: none;
+  pointer-events: none;
+}
+.mare-board .mare-linkhint {
+  width: max-content;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.mare-board .mare-linkhint span {
+  padding-inline: 4px;
+}
+.co-shell .mare-board .mare-linkhint button {
+  white-space: nowrap;
+  padding: 6px 10px;
+}
+.co-shell .mare-board .mare-branch header button,
+.co-shell .mare-board .mare-branch .mare-branch-choice {
+  border: 0;
+  box-shadow: none;
+}
+@container (max-width:520px) {
+  .mare-board .mare-linkhint {
+    padding: 6px;
+    top: 56px;
+  }
+  .mare-board .mare-linkhint span {
+    width: 100%;
+    text-align: center;
+    font-size: 12px;
+  }
+  .co-shell .mare-board .mare-linkhint button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}

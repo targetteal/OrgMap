@@ -28,11 +28,12 @@ try {
       await worker.runJob(organizationId, memberId);
       await worker.runDelivery(organizationId, memberId);
       await worker.runGovernanceConsent?.(organizationId, memberId);
-    } else await dispatcher.runOnce();
+    } else await dispatcher.runOnce({ backgroundSource: !process.argv.includes("--once") });
     if (!process.argv.includes("--once"))
       await new Promise((resolve) => setTimeout(resolve, 1000));
   } while (!stopped && !process.argv.includes("--once"));
 } finally {
+  await dispatcher?.drainSource?.();
   await mod.closePlatformWorker?.();
   await registration?.release();
 }

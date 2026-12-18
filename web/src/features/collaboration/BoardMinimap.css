@@ -1,0 +1,82 @@
+.mare-board .mare-overview > button {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.mare-board .mare-overview > button[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+.mare-board .mare-minimap {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(246px, 57cqw, 46dvh);
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  border-radius: 12px;
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--board-ink) 12%, transparent);
+}
+.mare-minimap > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--board-ink);
+}
+.mare-minimap small {
+  color: var(--board-muted);
+  font-weight: 400;
+  font-size: 11px;
+}
+.mare-board .mare-boardzoom .mare-minimap button {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+  background: color-mix(in srgb, var(--board-muted) 8%, var(--board-surface));
+}
+.mare-minimap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.mare-minimap svg > rect:last-child {
+  cursor: grab;
+}
+.mare-minimap button:active svg > rect:last-child {
+  cursor: grabbing;
+}
+@container (max-width: 490px) {
+  .mare-minimap small {
+    display: none;
+  }
+}
+@container (max-width: 365px) {
+  .mare-board .mare-boardzoom > div {
+    gap: 0;
+  }
+  .mare-board .mare-overview > button {
+    padding-inline: 2px;
+  }
+  .mare-board .mare-boardzoom {
+    gap: 3px;
+  }
+}
+.mare-minimap .mare-map-position {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
