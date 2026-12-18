@@ -53,6 +53,7 @@ RUN install -d -o 1000 -g 1000 -m 0700 /var/lib/orgmap /backups
 COPY --chown=1000:1000 --from=app /usr/local/bin/node /usr/local/bin/node
 COPY --chown=1000:1000 --from=app /app /app
 COPY --chown=1000:1000 ops/docker/operator.ts ops/docker/
+COPY --chown=1000:1000 ops/docker/coolify-restore.sh ops/docker/
 USER 1000:1000
 ENTRYPOINT ["node", "--import", "tsx", "ops/docker/operator.ts"]
 CMD ["prepare"]

@@ -19,6 +19,27 @@ services:
       timeout: 3s
       retries: 30
 
+
+  restore:
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      target: operator
+      args:
+        NODE_IMAGE: node:24-bookworm-slim
+    entrypoint: ["sh", "/app/ops/docker/coolify-restore.sh"]
+    restart: "no"
+    environment:
+      ORGMAP_DB_PASSWORD: ${ORGMAP_DB_PASSWORD:?}
+      ORGMAP_RESTORE_NAME: ${ORGMAP_RESTORE_NAME:-}
+      ORGMAP_RESTORE_URL: ${ORGMAP_RESTORE_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - postgres-socket:/var/run/postgresql
+      - data:/var/lib/orgmap
+
   prepare:
     build:
       context: .
@@ -36,6 +57,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      restore:
+        condition: service_completed_successfully
     volumes:
       - postgres-socket:/var/run/postgresql
       - data:/var/lib/orgmap
