@@ -304,10 +304,14 @@ test("table preferences stay personal, versioned and bounded on authorized pages
     0,
   );
   const cascades = await owner.query(
-    "SELECT confdeltype FROM pg_constraint WHERE conrelid='collaboration_table_preferences'::regclass AND contype='f'",
+    "SELECT c.confdeltype, r.relname AS target FROM pg_constraint c JOIN pg_class r ON r.oid=c.confrelid WHERE c.conrelid='collaboration_table_preferences'::regclass AND c.contype='f'",
   );
   assert.equal(cascades.rows.length, 2);
-  assert.ok(cascades.rows.every((row) => row.confdeltype === "c"));
+  assert.ok(
+    cascades.rows.every((row) =>
+      row.target === "members" ? row.confdeltype === "a" : row.confdeltype === "c",
+    ),
+  );
   const lifecycle = (
     await owner.query(
       "SELECT pg_get_functiondef('public.work_teardown_batch(uuid,uuid,bigint,uuid,text,text,integer)'::regprocedure) AS source",

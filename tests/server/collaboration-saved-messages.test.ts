@@ -445,10 +445,14 @@ test("saved messages stay private, preserve timestamps, allow state-only changes
     /organization_id, member_id, state, updated_at DESC, room_id DESC, message_id DESC/,
   );
   const cascades = await owner.query(
-    "SELECT confdeltype FROM pg_constraint WHERE conrelid='collaboration_saved_messages'::regclass AND contype='f'",
+    "SELECT c.confdeltype, r.relname AS target FROM pg_constraint c JOIN pg_class r ON r.oid=c.confrelid WHERE c.conrelid='collaboration_saved_messages'::regclass AND c.contype='f'",
   );
   assert.equal(cascades.rows.length, 3);
-  assert.ok(cascades.rows.every((row) => row.confdeltype === "c"));
+  assert.ok(
+    cascades.rows.every((row) =>
+      row.target === "members" ? row.confdeltype === "a" : row.confdeltype === "c",
+    ),
+  );
   const lifecycle = (
     await owner.query(
       "SELECT pg_get_functiondef('public.work_teardown_batch(uuid,uuid,bigint,uuid,text,text,integer)'::regprocedure) AS source",
