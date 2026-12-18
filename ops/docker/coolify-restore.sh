@@ -24,6 +24,8 @@ find "$ROOT" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 for d in $(PGPASSWORD="$ORGMAP_DB_PASSWORD" psql -h /var/run/postgresql -U orgmap_migrator -d postgres -Atc "select datname from pg_database where not datistemplate and datname <> 'postgres'"); do
   PGPASSWORD="$ORGMAP_DB_PASSWORD" psql -h /var/run/postgresql -U orgmap_migrator -d postgres -Atc "drop database \"$d\" with (force)" >/dev/null
 done
+# configureIamMail refuses a pre-existing local role; drop it so restore can provision a fresh one.
+PGPASSWORD="$ORGMAP_DB_PASSWORD" psql -h /var/run/postgresql -U orgmap_migrator -d postgres -Atc "drop role if exists orgmap_iam_mail_local" >/dev/null
 
 rm -rf "/backups/$NAME"
 mkdir -p "/backups/$NAME"
