@@ -24,7 +24,7 @@ RUN git init /build/upstream \
   && git -C /build/upstream checkout FETCH_HEAD \
   && cd /build/upstream \
   && rustup target add wasm32-unknown-unknown
-RUN cd /build/upstream && pnpm install --frozen-lockfile --filter ./fluxer_app...
+RUN cd /build/upstream && pnpm install --frozen-lockfile
 RUN ORGMAP_FLUXER_RUNTIME_CONFIG=1 \
     ORGMAP_FLUXER_UPSTREAM=/build/upstream \
     node /build/orgmap/ops/fluxer/apply-local-fork.mjs
