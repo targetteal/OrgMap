@@ -142,7 +142,12 @@ services:
 
   fluxer-bootstrap:
     profiles: ["fluxer"]
-    image: ${ORGMAP_FLUXER_EDGE_IMAGE:-ghcr.io/targetteal/orgmap-fluxer-edge:latest}
+    build:
+      context: .
+      dockerfile: ops/fluxer/Dockerfile
+      target: proxy-only
+      args:
+        NODE_IMAGE: node:24-bookworm-slim
     user: "0:0"
     restart: "no"
     entrypoint: ["node", "/app/ops/fluxer/bootstrap.mjs"]
@@ -161,7 +166,12 @@ services:
 
   fluxer-edge:
     profiles: ["fluxer"]
-    image: ${ORGMAP_FLUXER_EDGE_IMAGE:-ghcr.io/targetteal/orgmap-fluxer-edge:latest}
+    build:
+      context: .
+      dockerfile: ops/fluxer/Dockerfile
+      target: runtime
+      args:
+        NODE_IMAGE: node:24-bookworm-slim
     restart: unless-stopped
     environment:
       PORT: "8080"
