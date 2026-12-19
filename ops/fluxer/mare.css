@@ -184,15 +184,23 @@
     --brand-tint: var(--om-subtle) !important;
     --brand-tint-hover: var(--om-subtle) !important;
     --brand-tint-border: var(--om-line) !important;
-    --background-primary: var(--om-surface) !important;
+    --background-primary: var(--om-surface, #ffffff) !important;
+    --background-floating: var(--om-surface, #ffffff) !important;
     --background-secondary: var(--om-neutral) !important;
-    --background-secondary-lighter: var(--om-surface) !important;
+    --background-secondary-lighter: var(--om-surface, #ffffff) !important;
     --background-secondary-alt: var(--om-neutral) !important;
     --composer-surface-color: var(--om-subtle) !important;
     --background-tertiary: var(--om-subtle) !important;
     --text-normal: var(--om-ink) !important;
     --text-muted: var(--om-muted) !important;
     --text-link: var(--om-primary-ink) !important;
+  }
+  :root[data-orgmap-shell][data-orgmap-theme]
+    :is(
+      [data-flx="guild.guild-header-popout.container"],
+      [role="menu"]
+    ) {
+    background-color: var(--om-surface, #ffffff) !important;
   }
   :root[data-orgmap-shell][data-orgmap-theme]
     :is(

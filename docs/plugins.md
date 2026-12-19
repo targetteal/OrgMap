@@ -42,26 +42,25 @@ Yjs persistido no PostgreSQL do OrgMap por
 externo nem container dedicado. Frames e histórico de versões são servidos pelo
 mesmo módulo de colaboração, com SSE para avisos de atualização.
 
-### Canais e Fluxer (experimental / local)
+### Canais e Fluxer (multi-organização em Docker/Coolify)
 
-> **Estado atual:** a integração Canais/Fluxer funciona em ambiente **local/experimental**
-> para uma organização vinculada manualmente (via `ops/fluxer/installation.md`,
-> proxy `ops/fluxer/qa-proxy.mjs`, fork visual `ops/fluxer/apply-local-fork.mjs`
-> e middleware `/orgmap-oidc` do servidor de desenvolvimento). Ela **ainda não
-> está habilitada em `compose.coolify.yaml`/produção**, pois aguarda a
-> implementação de provisionamento automático multi-organização (1 organização =
-> 1 comunidade Fluxer, identidade criada automaticamente pelo login do OrgMap)
-> e empacotamento do proxy/fork Maré no stack de produção.
+O plugin `chat` integra cada organização do OrgMap a um servidor dedicado no
+Fluxer (**1 organização = 1 guild**), com **1 identidade Fluxer isolada por
+membro `(organização, membro)`** e login 100% transparente via OIDC nativo do
+OrgMap (`/orgmap-oidc` e `/api/v1/fluxer-oidc/*`, RS256 + PKCE S256).
 
-O plugin `chat` fornece o catálogo de salas, permissões e políticas do OrgMap.
-Quando o adaptador local do Fluxer está configurado, a renderização das conversas
-acontece em um iframe Fluxer na origem configurada, enquanto o OrgMap continua
-sendo a autoridade de catálogo, vínculos e autorização (fail-closed), com emissor
-OIDC em `ops/fluxer/serve-issuer.ts` (RS256 + PKCE S256).
+No Coolify, ative o perfil `--profile fluxer` do `compose.coolify.yaml`:
+- `fluxer` sobe com `FLUXER_INSTANCE_SETUP_CONFIGURED=true`,
+  `FLUXER_SSO_ENFORCED=true` e `FLUXER_SSO_AUTO_PROVISION=true` (sem wizard de
+  setup nem Altcha);
+- `fluxer-bootstrap` provisiona automaticamente a conta de serviço e a Admin API
+  Key via socket Unix privado `/run/fluxer/operator.sock`;
+- `fluxer-edge` (`ghcr.io/targetteal/orgmap-fluxer-edge`) serve o cliente Maré
+  com origens configuradas em runtime (`/orgmap-runtime.js`) e `frame-ancestors`
+  restrito à origem pública do OrgMap.
 
-Sem configuração de Fluxer, o OrgMap opera normalmente com Base, Quadros e Lume;
-em produção, mantenha o plugin `chat` desativado até a entrega da integração
-multi-organização. Detalhes do fluxo experimental local estão em
+Veja as variáveis completas em [docs/coolify.md](coolify.md). O fluxo legado de
+desenvolvimento local com vínculo manual continua documentado em
 `ops/fluxer/installation.md`.
 
 ### Lume (opcional)

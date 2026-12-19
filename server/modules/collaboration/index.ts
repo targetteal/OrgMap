@@ -8,6 +8,11 @@ import { registerDrawing } from "./drawing.js";
 import { fluxerEvents } from "./fluxer-events.js";
 import { roomNotice } from "./room-notifications.js";
 import { prepareFluxerCatalog, type FluxerBridge } from "./fluxer-bridge.js";
+import type { FluxerAdminClient } from "./fluxer-admin-client.js";
+import {
+  ensureOrganizationGuild,
+  prepareMultiOrgFluxerCatalog,
+} from "./fluxer-provisioner.js";
 import { registerRecordPages } from "./record-pages.js";
 import { creation, registerChannelPolicy } from "./channel-policy.js";
 import { readArchivedMessages } from "./archived-messages.js";
@@ -213,7 +218,7 @@ export const drawingFileAdapters = {
 const pathRoomId = (request: FastifyRequest) =>
   id((request.params as { roomId: string }).roomId);
 
-export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: FluxerBridge, automationDelivery?: AutomationDeliveryPort & AutomationDestinationsPort): OrgMapModule => async (app, core) => {
+export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: FluxerBridge, automationDelivery?: AutomationDeliveryPort & AutomationDestinationsPort, fluxerAdmin?: FluxerAdminClient): OrgMapModule => async (app, core) => {
   const base = "/api/v1/organizations/:organizationId/collaboration";
   if (fluxer) await fluxerEvents(fluxer)(app,core);
 
@@ -375,6 +380,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
 
   app.get(base, async (request) => {
     let verify: Awaited<ReturnType<typeof prepareFluxerCatalog>>;
+    let verifyMultiOrg: Awaited<ReturnType<typeof prepareMultiOrgFluxerCatalog>>;
     const result = await core.tenant(request, scope("read"), async (ctx) => {
       const active = await enabled(ctx);
       const { rows } = await ctx.c.query<Room>(
@@ -400,6 +406,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
         }));
       const rooms = rows.filter((entry) => !entry.archived).map(roomView);
       if (fluxer && active.includes("chat")) verify = await prepareFluxerCatalog(ctx, rooms, fluxer);
+      else if (fluxerAdmin && active.includes("chat")) verifyMultiOrg = await prepareMultiOrgFluxerCatalog(ctx, fluxerAdmin);
       return {
         enabled: active,
         rooms,
@@ -420,11 +427,40 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
         if (current.data && current.meta.authorizationRevision === result.meta.authorizationRevision)
           Object.assign(result.data, checked, fluxer.origin ? { fluxerOrigin: fluxer.origin } : {});
       }
+    } else if (verifyMultiOrg && fluxerAdmin) {
+      const provisioned = await verifyMultiOrg();
+      if (provisioned) {
+        const refreshed = await core.tenant(request, scope("read"), async (ctx) => {
+          const active = await enabled(ctx);
+          if (!active.includes("chat")) return null;
+          const { rows } = await ctx.c.query<Room>(
+            `SELECT r.id,r.kind,r.page_locked,r.protection_revision,r.forum,r.sidebar_card,r.archived,r.created_at,r.page_edited_at,r.parent_id,r.circle_id,r.personal_owner_id IS NOT NULL AS personal,
+                    r.title
+               FROM collaboration_rooms r
+              WHERE r.organization_id=$1 AND r.kind=ANY($2::text[]) AND r.kind<>'dm' AND NOT r.archived
+              ORDER BY r.created_at,r.id`,
+            [
+              ctx.org.id,
+              Object.keys(kinds).filter((kind) => active.includes(kinds[kind as Kind])),
+            ],
+          );
+          return rows.map(roomView);
+        });
+        if (refreshed.data && refreshed.meta.authorizationRevision === result.meta.authorizationRevision) {
+          result.data.rooms = refreshed.data;
+          Object.assign(result.data, {
+            fluxerRoutes: provisioned.fluxerRoutes,
+            fluxerViewer: provisioned.fluxerViewer,
+            fluxerOrigin: provisioned.fluxerOrigin,
+          });
+        }
+      }
     }
     return result;
   });
 
   app.post(base + "/settings", async (request) => {
+    let provisionTarget: { organizationId: string; memberId: string; organizationName: string } | undefined;
     const result = await core.tenant(request, scope("write", true), async (ctx) => {
       const input = body(request, ["plugin", "active", "enabled"]);
       // A switch only sets its own bit. Use the current row on conflict, even
@@ -443,6 +479,9 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
            ) RETURNING enabled`,
           [ctx.org.id, plugin, active, modules],
         );
+        if (fluxerAdmin && rows[0].enabled.includes("chat")) {
+          provisionTarget = { organizationId: ctx.org.id, memberId: ctx.member.id, organizationName: ctx.org.name };
+        }
         return rows[0];
       }
       // Explicit replacement remains available to callers managing the full set.
@@ -461,8 +500,19 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
        ON CONFLICT (organization_id) DO UPDATE SET enabled=EXCLUDED.enabled`,
         [ctx.org.id, updated],
       );
+      if (fluxerAdmin && updated.includes("chat")) {
+        provisionTarget = { organizationId: ctx.org.id, memberId: ctx.member.id, organizationName: ctx.org.name };
+      }
       return { enabled: updated };
     });
+    if (provisionTarget && fluxerAdmin) {
+      await ensureOrganizationGuild(
+        provisionTarget.organizationId,
+        provisionTarget.memberId,
+        provisionTarget.organizationName,
+        fluxerAdmin,
+      ).catch(() => {});
+    }
     wake.plugins(request);
     return result;
   });

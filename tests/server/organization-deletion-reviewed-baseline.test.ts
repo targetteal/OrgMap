@@ -33,7 +33,7 @@ test('reviewed baseline installs and readiness enforces private login and schema
    try {
     const ready=async()=>{const c=await acceptance.connect();try{await c.query('BEGIN ISOLATION LEVEL READ COMMITTED');await c.query('SELECT pg_advisory_xact_lock(730184)');const result=(await c.query('SELECT orgmap_deletion_preflight_schema_ready() AS ok')).rows[0].ok;await c.query('COMMIT');return result;}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}};
     const baseline=(await source.query('SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton')).rows[0];
-    assert.deepEqual(baseline,{fingerprint:'32f8aca357513a0e20f9245b25dc0bf7df0aaf8663fa68e962bb6c34d72054f3',reviewed_snapshot_sha256:'7cabe56f39ede922d1f35b05365205ea948dd7c98d24d69d9bb101ff491a68bb'});
+    assert.deepEqual(baseline,{fingerprint:'b1a23317cc2195c2a29f5116e15fdf018faae4f0470be043a65b597d543c5d6a',reviewed_snapshot_sha256:'231c93031f7db0e4ac93abc1abc13edc5928a6b9c400ece6cbb2042835e43c8d'});
     const appUrl=new URL(u);appUrl.username='orgmap_app';appUrl.password='orgmap_app_local_only';
     const appPool=new pg.Pool({connectionString:appUrl.href});
     try{await assert.rejects(appPool.query('SELECT orgmap_deletion_preflight_schema_ready()'),/permission denied/);}finally{await appPool.end();}

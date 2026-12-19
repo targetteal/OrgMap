@@ -64,13 +64,35 @@ e os workers têm somente as credenciais de execução. O start normal da imagem
 Verifique `/api/ready`, a página inicial e a tela de registro. Para testar uma
 instalação nova, use volumes e credenciais exclusivos do ensaio.
 
-## Canais / Fluxer (ainda em modo local/experimental)
+## Canais / Fluxer Multi-Organização (`--profile fluxer`)
 
-O `compose.coolify.yaml` sobe o OrgMap completo com **Base de conhecimento**
-(incluindo rollups, automações e webhooks assinados), **Quadros (Freero)** e
-**Lume** (opcional). O plugin **Canais/Fluxer** ainda depende de provisionamento
-multi-organização automático, da rota `/orgmap-oidc` no servidor HTTP de
-produção e do empacotamento do proxy/fork visual Maré, por isso **não** está
-incluído neste Compose de produção. Mantenha o plugin `chat` desativado em
-produção até essa etapa ser concluída; o fluxo local/experimental está
-documentado em `ops/fluxer/installation.md` e [plugins.md](plugins.md).
+O `compose.coolify.yaml` inclui o perfil opcional `fluxer` para rodar Canais de
+forma totalmente integrada e multi-organização (1 organização do OrgMap = 1
+servidor no Fluxer, 1 identidade Fluxer isolada por vínculo `(organização, membro)`,
+SSO nativo no Fastify via `/orgmap-oidc` + `/api/v1/fluxer-oidc/*` e zero
+assistente de setup ou Altcha).
+
+Serviços adicionais com `--profile fluxer`:
+- `fluxer`: motor oficial `ghcr.io/fluxerapp/fluxer:2026.1213.174433` com
+  `FLUXER_INSTANCE_SETUP_CONFIGURED=true`, `FLUXER_SSO_ENFORCED=true`,
+  `FLUXER_SSO_AUTO_PROVISION=true` e socket privado `fluxer-socket:/run/fluxer`.
+- `fluxer-bootstrap`: inicializador one-shot idempotente que autentica no socket
+  de operador `/run/fluxer/operator.sock`, cria a conta de serviço `orgmap_system`,
+  gera a Admin API Key e grava `/var/lib/fluxer-orgmap/fluxer-service.json`.
+- `fluxer-edge`: imagem pré-compilada `ghcr.io/targetteal/orgmap-fluxer-edge`
+  (publicada via `.github/workflows/fluxer-edge.yml`) servindo o cliente Maré com
+  origens injetadas em runtime (`/orgmap-runtime.js`), `frame-ancestors` restrito
+  a `ORGMAP_PUBLIC_URL` e proxy HTTP/WebSocket na porta interna `8080`.
+
+No Coolify, aponte um segundo domínio HTTPS (ex.: `https://chat.orgmap.exemplo.org`)
+para `fluxer-edge:8080` e preencha no painel:
+
+| Variável | Uso |
+| --- | --- |
+| `ORGMAP_FLUXER_API_URL` | `http://fluxer:8080` (rede interna do Compose). |
+| `ORGMAP_FLUXER_PUBLIC_URL` | Origem HTTPS pública apontada para `fluxer-edge:8080` (ex.: `https://chat.orgmap.exemplo.org`). |
+| `ORGMAP_FLUXER_DOMAIN` | Hostname de `ORGMAP_FLUXER_PUBLIC_URL` (ex.: `chat.orgmap.exemplo.org`). |
+| `ORGMAP_FLUXER_OIDC_SECRET` | Segredo OIDC de 64 caracteres hexadecimais (gerado como `ORGMAP_DB_PASSWORD`). |
+| `ORGMAP_FLUXER_CLIENT_ID` | Opcional; padrão `orgmap-fluxer`. |
+| `ORGMAP_FLUXER_ISSUER` | Opcional; padrão `${ORGMAP_PUBLIC_URL}/api/v1/fluxer-oidc`. |
+| `ORGMAP_FLUXER_EDGE_IMAGE` | Opcional; padrão `ghcr.io/targetteal/orgmap-fluxer-edge:latest`. |

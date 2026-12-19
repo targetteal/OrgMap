@@ -69,9 +69,36 @@ export async function loadFluxerInstallation(path: string, org: string, client: 
   } catch { throw Error("FLUXER_INSTALLATION_INVALID"); }
 }
 
+import { join } from 'node:path';
+import { createFluxerAdminClient } from '../modules/collaboration/fluxer-admin-client.js';
+
+function loadMultiOrgFluxerOptions(env = process.env): Pick<IntegrationOptions, 'fluxerAdmin' | 'fluxerOidc'> {
+  const apiOrigin = env.ORGMAP_FLUXER_API_URL?.trim();
+  const publicOrigin = env.ORGMAP_FLUXER_PUBLIC_URL?.trim();
+  if (!apiOrigin || !publicOrigin) return {};
+  const dataDir = env.ORGMAP_DATA_DIR?.trim() || '.orgmap';
+  const credentialsFile = env.ORGMAP_FLUXER_CREDENTIALS_FILE?.trim() || join(dataDir, 'fluxer-service.json');
+  const shellOrigin = env.ORGMAP_PUBLIC_URL?.trim() || env.ALLOWED_ORIGINS?.split(',')[0]?.trim();
+  if (!shellOrigin) return {};
+  const fluxerAdmin = createFluxerAdminClient({
+    apiOrigin,
+    publicOrigin,
+    credentialsFile,
+  });
+  return {
+    fluxerAdmin,
+    fluxerOidc: {
+      publicOrigin: shellOrigin,
+      issuerUrl: env.ORGMAP_FLUXER_ISSUER?.trim() || undefined,
+      dataDir,
+    },
+  };
+}
+
 /** Operator-owned configuration shared by HTTP and background processes; no credentials in the repository. */
 export async function loadIntegrationOptions(path = process.env.ORGMAP_INTEGRATION_CONFIG): Promise<IntegrationOptions> {
-  if (!path) return {};
+  const multiOrgFluxer = loadMultiOrgFluxerOptions();
+  if (!path) return multiOrgFluxer;
   let document: unknown;
   let fluxer: IntegrationOptions["fluxer"];
   try {
@@ -95,7 +122,7 @@ export async function loadIntegrationOptions(path = process.env.ORGMAP_INTEGRATI
   const { webhookSecrets, localFluxer: _local, ...options } = document;
   return {
     ...options,
-    ...(fluxer?{fluxer}:{}),
+    ...(fluxer?{fluxer}:multiOrgFluxer),
     ...(webhookSecrets ? { webhooks: { secrets: webhookSecrets, ports: {} } } : {}),
   };
 }

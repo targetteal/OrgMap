@@ -1,7 +1,7 @@
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 
-const servicePath = /^\/?(?:api|public)(?:\/|$)/;
+const servicePath = /^\/?(?:api|public|orgmap-oidc)(?:\/|$)/;
 const assetPath = /^\/assets(?:\/|$)/;
 
 export async function registerWeb(app: FastifyInstance, root: string) {

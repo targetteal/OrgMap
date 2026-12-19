@@ -1,5 +1,9 @@
 import { assertManagedWriter } from "./managed-writer.js";
 import { lockOrganizationIfActive } from "./organization-lifecycle.js";
+import {
+  executeFluxerMemberRemoval,
+  recordFluxerMemberRemoval,
+} from "../modules/collaboration/fluxer-provisioner.js";
 import { accessPlan } from "./guest.js";
 import { createSessionRecord } from "./sessions.js";
 import { readiness } from "./readiness.js";
@@ -113,7 +117,12 @@ export async function buildApp(
       !["GET", "HEAD", "OPTIONS"].includes(r.method) &&
       !origins.includes(String(r.headers.origin))
     ) {
-      if (!core.isFederatedCallback(r) && !(await core.verifyBearerRequest(r)))
+      const pathOnly = r.url.split("?", 1)[0];
+      const isFluxerOidcToken =
+        r.method === "POST" &&
+        pathOnly === "/api/v1/fluxer-oidc/token" &&
+        r.headers.origin === undefined;
+      if (!isFluxerOidcToken && !core.isFederatedCallback(r) && !(await core.verifyBearerRequest(r)))
         fail(403, "ORIGIN_DENIED");
     }
   });
@@ -1042,11 +1051,27 @@ export async function buildApp(
             ? m.suspension_origin : nextStatus === "SUSPENDED" ? { type: "MANUAL" } : null],
         )
       ).rows[0];
+      let fluxerRemoval: { guildId: string; fluxerUserId: string; jobId: string } | null = null;
+      if (nextStatus !== "ACTIVE" && m.status === "ACTIVE") {
+        fluxerRemoval = await recordFluxerMemberRemoval(ctx.c, ctx.org.id, m.id);
+      }
       if (nextRole !== m.org_role)
         await changed(ctx, r, m.id, nextRole === "OWNER" ? "OrganizationMemberPromotedToOwner" : "OrganizationOwnerDemotedToMember");
       if (b.status !== undefined)
         await changed(ctx, r, m.id, "OrganizationMemberStatusChanged");
-      return { membership: camel(updated) };
+      return { membership: camel(updated), _fluxerRemoval: fluxerRemoval, _orgId: ctx.org.id, _actorId: ctx.member.id };
+    }).then(async (res) => {
+      const removal = (res.data as { _fluxerRemoval?: { guildId: string; fluxerUserId: string; jobId: string } | null })._fluxerRemoval;
+      const orgId = (res.data as { _orgId?: string })._orgId;
+      const actorId = (res.data as { _actorId?: string })._actorId;
+      delete (res.data as Record<string, unknown>)._fluxerRemoval;
+      delete (res.data as Record<string, unknown>)._orgId;
+      delete (res.data as Record<string, unknown>)._actorId;
+      const fluxerAdmin = (app as unknown as { fluxerAdmin?: import("../modules/collaboration/fluxer-admin-client.js").FluxerAdminClient }).fluxerAdmin;
+      if (removal && orgId && actorId && fluxerAdmin) {
+        await executeFluxerMemberRemoval(orgId, actorId, removal, fluxerAdmin);
+      }
+      return res;
     }),
   );
   app.post(base + "/members/:memberId/actions/change-type", (r) =>

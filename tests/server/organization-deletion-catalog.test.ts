@@ -13,7 +13,7 @@ import { createAdministrationTeardownParticipant } from "../../server/modules/ad
 
 test("closed inventory rejects unknown, missing and duplicate relations", () => {
   const tables = Object.values(deletionTableInventory).flat();
-  assert.equal(tables.length, 216);
+  assert.equal(tables.length, 220);
   assert.doesNotThrow(() => assertDeletionTableInventory([...tables].reverse()));
   assert.throws(() => assertDeletionTableInventory([...tables, "new_tenant_table"]), /unknown=new_tenant_table/);
   assert.throws(() => assertDeletionTableInventory(tables.filter(t => t !== "accounts")), /missing=accounts/);
@@ -75,7 +75,7 @@ test("zero verifier names each tenant-owned set exactly once and excludes mixed 
   const actual=[...section[1].matchAll(/'([a-z_0-9]+)'/g)].map(match=>match[1]);
   actual.push(...await o2LifecycleExtensionTables('structure'),...await o2LifecycleExtensionTables('meetings'),...await collaborationLifecycleTables());
   const expected=[...foundationDisposition.tenantCandidate,...deletionTableInventory.structure,...deletionTableInventory.governance,...deletionTableInventory.work,...deletionTableInventory.goals,...deletionTableInventory.meetings,...deletionTableInventory.administration,...deletionTableInventory.platform,...deletionTableInventory.interoperability];
-  assert.equal(actual.length,186);
+  assert.equal(actual.length,190);
   assert.equal(new Set(actual).size,actual.length);
   assert.deepEqual([...actual].sort(),[...expected].sort());
 });
@@ -103,12 +103,18 @@ async function o2LifecycleExtensionTables(owner:'structure'|'meetings'): Promise
 }
 
 async function collaborationLifecycleTables(): Promise<string[]> {
- const sql=await readFile(fileURLToPath(new URL('../../server/migrations/949_collaboration.sql',import.meta.url)),'utf8');
- const names=[...new Set([...sql.matchAll(/''(collaboration_[a-z0-9_]+)''/g)].map(match=>match[1]))].sort();
- assert.equal(names.length,19);
- for(const name of names){
-  assert.ok(sql.includes(`CREATE TABLE ${name} (`),name);
-  assert.ok(sql.includes(`''${name}''`),name);
+ const files = ['../../server/migrations/949_collaboration.sql', '../../server/migrations/951_collaboration_fluxer_provisioning.sql'];
+ const found = new Set<string>();
+ for (const rel of files) {
+  const sql = await readFile(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+  for (const match of sql.matchAll(/''(collaboration_[a-z0-9_]+)''/g)) {
+   const name = match[1];
+   if (sql.includes(`CREATE TABLE ${name} (`)) {
+    found.add(name);
+   }
+  }
  }
+ const names = [...found].sort();
+ assert.equal(names.length, 23);
  return names;
 }

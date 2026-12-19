@@ -1,0 +1,8 @@
+{
+  "scope": "951_collaboration_fluxer_provisioning.sql",
+  "sourceSha256": "f9a41470af9668f37eb33f6737b0ea4f0363b2264a23e886cb0463a7bf0b90d3",
+  "previousReviewedFingerprint": "32f8aca357513a0e20f9245b25dc0bf7df0aaf8663fa68e962bb6c34d72054f3",
+  "previousReviewedSnapshotSha256": "7cabe56f39ede922d1f35b05365205ea948dd7c98d24d69d9bb101ff491a68bb",
+  "measuredFingerprint": "b1a23317cc2195c2a29f5116e15fdf018faae4f0470be043a65b597d543c5d6a",
+  "review": "Two independent disposable PostgreSQL 18 databases produced the same fingerprint after the official migrator through 950 and the additive 951 multi-organization Fluxer provisioning schema. All four tables are strictly tenant-owned with forced RLS, foundation foreign keys omit ON DELETE CASCADE, and work_teardown_batch drains them before collaboration_rooms."
+}

@@ -100,6 +100,8 @@ function availableAdapter(core: ModuleRuntime, type: string, adapter: ResourceAc
 export interface IntegrationOptions {
   collaborationAgents?: AgentRegistrations;
   fluxer?: import('../modules/collaboration/fluxer-bridge.js').FluxerBridge;
+  fluxerAdmin?: import('../modules/collaboration/fluxer-admin-client.js').FluxerAdminClient;
+  fluxerOidc?: Omit<import('../modules/collaboration/fluxer-oidc.js').FluxerOidcOptions, 'client'>;
   externalBots?: BotRegistry;
   blobsDirectory?: string;
   smtp?: { port: number; host?: string };
@@ -486,7 +488,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
       createCollaborationModule(withExternalBots(
         agentDirectory(options.collaborationAgents ?? (() => [])),
         options.externalBots ?? (() => []),
-      ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport)),
+      ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin),
       createGoalsModule({ resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
       createMeetings(environment.meetings),
       interop,
@@ -494,6 +496,13 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
     ];
     for (const plugin of plugins) await plugin(app, core);
     await options.fluxer?.channelAdmission?.(app, core);
+    if (options.fluxerAdmin) {
+      (app as unknown as { fluxerAdmin?: typeof options.fluxerAdmin }).fluxerAdmin = options.fluxerAdmin;
+      if (options.fluxerOidc) {
+        const { registerFluxerOidc } = await import('../modules/collaboration/fluxer-oidc.js');
+        await registerFluxerOidc(app, { ...options.fluxerOidc, client: options.fluxerAdmin });
+      }
+    }
     environment.branding.register(app, core);
     createAssistantAdministration({ canManageSettings: ctx => canManage(ctx, 'settings.manage') }).register(app, core);
     registerAdministrationFeed(app, core, {

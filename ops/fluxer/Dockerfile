@@ -1,0 +1,45 @@
+ARG NODE_IMAGE=node:24-bookworm-slim
+ARG FLUXER_REPO=https://github.com/fluxerapp/fluxer.git
+ARG FLUXER_COMMIT=73f52a332d410bdb102bb266075560c2af54d987
+
+# Stage 1: Build the Maré-themed Fluxer web client with runtime-injected origins.
+FROM ${NODE_IMAGE} AS fork-builder
+ARG FLUXER_REPO
+ARG FLUXER_COMMIT
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 make g++ \
+  && rm -rf /var/lib/apt/lists/* \
+  && corepack enable
+WORKDIR /build
+COPY ops/fluxer /build/orgmap/ops/fluxer
+COPY web/public/landing/manrope.woff2 /build/orgmap/web/public/landing/manrope.woff2
+COPY package.json package-lock.json /build/orgmap/
+RUN cd /build/orgmap && npm ci --ignore-scripts --omit=dev --prefer-offline --no-audit --no-fund lucide-react || true
+RUN git init /build/upstream \
+  && git -C /build/upstream remote add origin "${FLUXER_REPO}" \
+  && git -C /build/upstream fetch --depth 1 origin "${FLUXER_COMMIT}" \
+  && git -C /build/upstream checkout FETCH_HEAD
+RUN cd /build/upstream && pnpm install --frozen-lockfile --filter @fluxer/app...
+RUN ORGMAP_FLUXER_RUNTIME_CONFIG=1 \
+    ORGMAP_FLUXER_UPSTREAM=/build/upstream \
+    node /build/orgmap/ops/fluxer/apply-local-fork.mjs
+RUN cd /build/upstream/fluxer_app \
+  && FLUXER_OFFLINE=1 node_modules/.bin/rspack build --mode production \
+  && node_modules/.bin/tsx scripts/build-sw.mjs
+
+# Stage 2 (proxy-only): Lightweight runtime without compiling upstream Fluxer.
+FROM ${NODE_IMAGE} AS proxy-only
+WORKDIR /app/ops/fluxer
+COPY ops/fluxer/edge-proxy.mjs ops/fluxer/sso-discovery.mjs ops/fluxer/attachment-refresh.mjs ops/fluxer/mare.css ./
+RUN groupadd -g 1000 orgmap || true && useradd -u 1000 -g 1000 -m orgmap 2>/dev/null || true
+USER 1000:1000
+EXPOSE 8080
+HEALTHCHECK --interval=5s --timeout=4s --retries=12 CMD node -e "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+ENTRYPOINT ["node", "/app/ops/fluxer/edge-proxy.mjs"]
+
+# Stage 3 (default): Full production orgmap-fluxer-edge with Maré-forked dist.
+FROM proxy-only AS runtime
+USER root
+COPY --from=fork-builder /build/upstream/fluxer_app/dist /app/fluxer-dist
+RUN chown -R 1000:1000 /app/fluxer-dist
+ENV ORGMAP_FLUXER_FORK_DIST=/app/fluxer-dist
+USER 1000:1000
