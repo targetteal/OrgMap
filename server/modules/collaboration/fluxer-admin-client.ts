@@ -1,0 +1,303 @@
+import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+
+export interface FluxerServiceCredentials {
+  serviceUserId: string;
+  adminApiKey: string;
+  sessionToken: string;
+  oidcClientId: string;
+  oidcClientSecret: string;
+}
+
+export interface FluxerAdminClientConfig {
+  apiOrigin: string;
+  publicOrigin: string;
+  credentials?: FluxerServiceCredentials;
+  credentialsFile?: string;
+  fetchImpl?: typeof fetch;
+}
+
+export interface ProvisionedGuild {
+  guildId: string;
+  defaultChannelId: string;
+}
+
+export interface FluxerAdminClient {
+  readonly publicOrigin: string;
+  readonly apiOrigin: string;
+  getCredentials(): Promise<FluxerServiceCredentials>;
+  getProviderId(): Promise<string>;
+  createGuild(name: string): Promise<ProvisionedGuild>;
+  deleteGuild(guildId: string): Promise<void>;
+  findUserIdBySubject(subject: string): Promise<string | null>;
+  ensureSsoUser(input: {
+    subject: string;
+    username: string;
+    displayName?: string;
+  }): Promise<string>;
+  forceAddMember(guildId: string, fluxerUserId: string): Promise<void>;
+  kickMember(guildId: string, fluxerUserId: string): Promise<void>;
+}
+
+const SNOWFLAKE = /^[1-9][0-9]{15,19}$/;
+
+function assertSnowflake(value: unknown, label: string): string {
+  if (typeof value !== "string" || !SNOWFLAKE.test(value)) {
+    throw new Error(`FLUXER_INVALID_${label}`);
+  }
+  return value;
+}
+
+function validateOrigin(raw: string, allowHttp: boolean, label: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`FLUXER_INVALID_${label}`);
+  }
+  if (url.origin !== raw || url.username || url.password) {
+    throw new Error(`FLUXER_INVALID_${label}`);
+  }
+  if (url.protocol !== "https:" && !(allowHttp && url.protocol === "http:")) {
+    throw new Error(`FLUXER_INVALID_${label}`);
+  }
+  return url.origin;
+}
+
+export function sanitizeFluxerUsername(displayName: string, memberId: string): string {
+  const ascii = displayName
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 18);
+  const suffix = createHash("sha256")
+    .update(memberId)
+    .digest("hex")
+    .slice(0, 8);
+  const base = ascii.length >= 2 ? ascii : "orgmap";
+  return `${base}_${suffix}`.slice(0, 32);
+}
+
+export function createFluxerAdminClient(config: FluxerAdminClientConfig): FluxerAdminClient {
+  const apiOrigin = validateOrigin(config.apiOrigin, true, "API_ORIGIN");
+  const publicOrigin = validateOrigin(config.publicOrigin, true, "PUBLIC_ORIGIN");
+  const doFetch = config.fetchImpl ?? fetch;
+  let cachedCreds: FluxerServiceCredentials | undefined = config.credentials;
+  let cachedProviderId: string | undefined;
+
+  async function getCredentials(): Promise<FluxerServiceCredentials> {
+    if (cachedCreds) return cachedCreds;
+    if (!config.credentialsFile) {
+      throw new Error("FLUXER_CREDENTIALS_MISSING");
+    }
+    const raw = JSON.parse(await readFile(config.credentialsFile, "utf8")) as Partial<FluxerServiceCredentials>;
+    if (
+      !raw ||
+      typeof raw.serviceUserId !== "string" ||
+      !SNOWFLAKE.test(raw.serviceUserId) ||
+      typeof raw.adminApiKey !== "string" ||
+      raw.adminApiKey.length < 16 ||
+      typeof raw.sessionToken !== "string" ||
+      raw.sessionToken.length < 16 ||
+      typeof raw.oidcClientId !== "string" ||
+      raw.oidcClientId.length < 3 ||
+      typeof raw.oidcClientSecret !== "string" ||
+      raw.oidcClientSecret.length < 32
+    ) {
+      throw new Error("FLUXER_CREDENTIALS_INVALID");
+    }
+    cachedCreds = raw as FluxerServiceCredentials;
+    return cachedCreds;
+  }
+
+  async function request(
+    path: string,
+    init: {
+      method?: string;
+      auth: "none" | "admin" | "session";
+      body?: unknown;
+      timeoutMs?: number;
+    },
+  ): Promise<Response> {
+    const headers: Record<string, string> = {};
+    if (init.body !== undefined) {
+      headers["content-type"] = "application/json";
+    }
+    if (init.auth === "admin") {
+      const creds = await getCredentials();
+      headers["authorization"] = `Admin ${creds.adminApiKey}`;
+    } else if (init.auth === "session") {
+      const creds = await getCredentials();
+      headers["authorization"] = creds.sessionToken;
+    }
+    return doFetch(apiOrigin + path, {
+      method: init.method ?? "GET",
+      headers,
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      redirect: "error",
+      signal: AbortSignal.timeout(init.timeoutMs ?? 10000),
+    });
+  }
+
+  async function getProviderId(): Promise<string> {
+    if (cachedProviderId) return cachedProviderId;
+    const res = await request("/.well-known/fluxer", { auth: "none" });
+    if (!res.ok) {
+      throw new Error(`FLUXER_WELL_KNOWN_FAILED:${res.status}`);
+    }
+    const doc = (await res.json()) as { sso?: { provider_trait?: unknown } };
+    const trait = doc?.sso?.provider_trait;
+    if (typeof trait !== "string" || !trait.startsWith("sso_provider:")) {
+      throw new Error("FLUXER_SSO_PROVIDER_ID_UNAVAILABLE");
+    }
+    const id = trait.slice("sso_provider:".length).trim();
+    if (!id) throw new Error("FLUXER_SSO_PROVIDER_ID_UNAVAILABLE");
+    cachedProviderId = id;
+    return id;
+  }
+
+  async function createGuild(name: string): Promise<ProvisionedGuild> {
+    const guildName = name.trim().slice(0, 100) || "OrgMap";
+    const createRes = await request("/api/v1/guilds", {
+      method: "POST",
+      auth: "session",
+      body: { name: guildName },
+    });
+    if (!createRes.ok) {
+      const detail = await createRes.text().catch(() => "");
+      throw new Error(`FLUXER_CREATE_GUILD_FAILED:${createRes.status}:${detail.slice(0, 200)}`);
+    }
+    const guild = (await createRes.json()) as { id?: unknown };
+    const guildId = assertSnowflake(guild.id, "GUILD_ID");
+
+    const channelsRes = await request(`/api/v1/guilds/${guildId}/channels`, {
+      auth: "session",
+    });
+    let defaultChannelId: string | undefined;
+    if (channelsRes.ok) {
+      const channels = (await channelsRes.json()) as Array<{ id?: unknown; type?: unknown }>;
+      if (Array.isArray(channels)) {
+        const textChannel = channels.find(
+          (ch) => (ch.type === 0 || ch.type === undefined) && typeof ch.id === "string" && SNOWFLAKE.test(ch.id),
+        );
+        if (textChannel && typeof textChannel.id === "string") {
+          defaultChannelId = textChannel.id;
+        }
+      }
+    }
+    if (!defaultChannelId) {
+      const makeChannel = await request(`/api/v1/guilds/${guildId}/channels`, {
+        method: "POST",
+        auth: "session",
+        body: { name: "geral", type: 0 },
+      });
+      if (!makeChannel.ok) {
+        const detail = await makeChannel.text().catch(() => "");
+        throw new Error(`FLUXER_CREATE_CHANNEL_FAILED:${makeChannel.status}:${detail.slice(0, 200)}`);
+      }
+      const created = (await makeChannel.json()) as { id?: unknown };
+      defaultChannelId = assertSnowflake(created.id, "CHANNEL_ID");
+    }
+    return { guildId, defaultChannelId };
+  }
+
+  async function deleteGuild(guildId: string): Promise<void> {
+    assertSnowflake(guildId, "GUILD_ID");
+    const res = await request(`/api/v1/guilds/${guildId}`, {
+      method: "DELETE",
+      auth: "session",
+    });
+    if (res.status === 204 || res.status === 200 || res.status === 404) return;
+    const detail = await res.text().catch(() => "");
+    throw new Error(`FLUXER_DELETE_GUILD_FAILED:${res.status}:${detail.slice(0, 200)}`);
+  }
+
+  async function findUserIdBySubject(subject: string): Promise<string | null> {
+    const providerId = await getProviderId();
+    const qs = new URLSearchParams({ provider_id: providerId, subject });
+    const res = await request(`/api/v1/admin/sso-identities?${qs.toString()}`, {
+      auth: "admin",
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`FLUXER_LOOKUP_SSO_FAILED:${res.status}:${detail.slice(0, 200)}`);
+    }
+    const body = (await res.json()) as { sso_identity?: { user_id?: unknown } | null };
+    const userId = body?.sso_identity?.user_id;
+    return typeof userId === "string" && SNOWFLAKE.test(userId) ? userId : null;
+  }
+
+  async function ensureSsoUser(input: {
+    subject: string;
+    username: string;
+    displayName?: string;
+  }): Promise<string> {
+    const existing = await findUserIdBySubject(input.subject);
+    if (existing) return existing;
+
+    const createRes = await request("/api/v1/admin/users", {
+      method: "POST",
+      auth: "admin",
+      body: { username: input.username, admin: false },
+    });
+    if (!createRes.ok) {
+      // Re-check in case of concurrent provisioning race
+      const raced = await findUserIdBySubject(input.subject).catch(() => null);
+      if (raced) return raced;
+      const detail = await createRes.text().catch(() => "");
+      throw new Error(`FLUXER_CREATE_USER_FAILED:${createRes.status}:${detail.slice(0, 200)}`);
+    }
+    const created = (await createRes.json()) as { user?: { id?: unknown } };
+    const userId = assertSnowflake(created?.user?.id, "USER_ID");
+
+    const bindRes = await request(`/api/v1/admin/users/${userId}/sso-identities`, {
+      method: "PUT",
+      auth: "admin",
+      body: { subject: input.subject },
+    });
+    if (!bindRes.ok) {
+      const detail = await bindRes.text().catch(() => "");
+      throw new Error(`FLUXER_BIND_SSO_FAILED:${bindRes.status}:${detail.slice(0, 200)}`);
+    }
+    return userId;
+  }
+
+  async function forceAddMember(guildId: string, fluxerUserId: string): Promise<void> {
+    assertSnowflake(guildId, "GUILD_ID");
+    assertSnowflake(fluxerUserId, "USER_ID");
+    const res = await request(`/api/v1/admin/guilds/${guildId}/members/${fluxerUserId}`, {
+      method: "PUT",
+      auth: "admin",
+    });
+    if (res.ok || res.status === 409) return;
+    const detail = await res.text().catch(() => "");
+    throw new Error(`FLUXER_ADD_MEMBER_FAILED:${res.status}:${detail.slice(0, 200)}`);
+  }
+
+  async function kickMember(guildId: string, fluxerUserId: string): Promise<void> {
+    assertSnowflake(guildId, "GUILD_ID");
+    assertSnowflake(fluxerUserId, "USER_ID");
+    const res = await request(`/api/v1/admin/guilds/${guildId}/members/${fluxerUserId}`, {
+      method: "DELETE",
+      auth: "admin",
+    });
+    if (res.status === 204 || res.status === 200 || res.status === 404) return;
+    const detail = await res.text().catch(() => "");
+    throw new Error(`FLUXER_KICK_MEMBER_FAILED:${res.status}:${detail.slice(0, 200)}`);
+  }
+
+  return {
+    publicOrigin,
+    apiOrigin,
+    getCredentials,
+    getProviderId,
+    createGuild,
+    deleteGuild,
+    findUserIdBySubject,
+    ensureSsoUser,
+    forceAddMember,
+    kickMember,
+  };
+}
