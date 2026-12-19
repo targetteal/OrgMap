@@ -217,11 +217,19 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
       const created = (await makeChannel.json()) as { id?: unknown };
       defaultChannelId = assertSnowflake(created.id, "CHANNEL_ID");
     } else {
-      await request(`/api/v1/channels/${defaultChannelId}`, {
-        method: "PATCH",
-        auth: "session",
-        body: { name: "geral" },
-      }).catch(() => {});
+      await Promise.all([
+        request(`/api/v1/channels/${defaultChannelId}`, {
+          method: "PATCH",
+          auth: "session",
+          body: { name: "geral" },
+        }).catch(() => {}),
+        request(`/api/v1/guilds/${guildId}/members/@me`, {
+          method: "PATCH",
+          auth: "session",
+          body: { nick: "OrgMap" },
+        }).catch(() => {}),
+      ]);
+      return { guildId, defaultChannelId };
     }
     await request(`/api/v1/guilds/${guildId}/members/@me`, {
       method: "PATCH",
@@ -330,6 +338,11 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
   }
 
   const managerRoleByGuild = new Map<string, string>();
+  const memberAccessCache = new Map<
+    string,
+    { displayName: string; canManageChannels: boolean; syncedAt: number }
+  >();
+  const MEMBER_SYNC_TTL_MS = 10 * 60 * 1000;
   const MANAGER_ROLE_NAME = "Gestão OrgMap";
   // MANAGE_CHANNELS (1<<4) | MANAGE_MESSAGES (1<<13) | MANAGE_ROLES (1<<28) | MANAGE_THREADS (1<<34)
   const MANAGER_PERMISSIONS = String((1n << 4n) | (1n << 13n) | (1n << 28n) | (1n << 34n));
@@ -371,20 +384,38 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
     assertSnowflake(input.guildId, "GUILD_ID");
     assertSnowflake(input.fluxerUserId, "USER_ID");
     const nick = input.displayName.trim().slice(0, 32);
-    if (nick) {
-      await request(`/api/v1/guilds/${input.guildId}/members/${input.fluxerUserId}`, {
-        method: "PATCH",
-        auth: "session",
-        body: { nick },
-      }).catch(() => {});
+    const cacheKey = `${input.guildId}:${input.fluxerUserId}`;
+    const prev = memberAccessCache.get(cacheKey);
+    const now = Date.now();
+    if (
+      prev &&
+      prev.displayName === nick &&
+      prev.canManageChannels === input.canManageChannels &&
+      now - prev.syncedAt < MEMBER_SYNC_TTL_MS
+    ) {
+      return;
     }
     const roleId = await ensureManagerRole(input.guildId);
-    if (roleId) {
-      await request(`/api/v1/guilds/${input.guildId}/members/${input.fluxerUserId}/roles/${roleId}`, {
-        method: input.canManageChannels ? "PUT" : "DELETE",
-        auth: "session",
-      }).catch(() => {});
-    }
+    await Promise.all([
+      nick
+        ? request(`/api/v1/guilds/${input.guildId}/members/${input.fluxerUserId}`, {
+            method: "PATCH",
+            auth: "session",
+            body: { nick },
+          }).catch(() => {})
+        : Promise.resolve(),
+      roleId
+        ? request(`/api/v1/guilds/${input.guildId}/members/${input.fluxerUserId}/roles/${roleId}`, {
+            method: input.canManageChannels ? "PUT" : "DELETE",
+            auth: "session",
+          }).catch(() => {})
+        : Promise.resolve(),
+    ]);
+    memberAccessCache.set(cacheKey, {
+      displayName: nick,
+      canManageChannels: input.canManageChannels,
+      syncedAt: now,
+    });
   }
 
   return {

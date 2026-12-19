@@ -142,6 +142,7 @@ export function Fluxer({
         ? "Copiar link do tópico"
         : "Copiar link do canal";
   const [menu, setMenu] = useState(false);
+  const [loginSlow, setLoginSlow] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const [directory, showDirectory] = useState(false);
   const [directoryCircle, setDirectoryCircle] = useState("");
@@ -595,6 +596,21 @@ export function Fluxer({
     !!choices && ((choices.general || !!choices.circles.length) || !!sessionStorage.getItem(pendingScope));
   const canOpenCreation = visible && showCreationTrigger;
 
+  useEffect(() => {
+    if (verification !== "login") {
+      setLoginSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLoginSlow(true), 10000);
+    return () => window.clearTimeout(timer);
+  }, [verification, attempt]);
+
+  const showBootOverlay =
+    active &&
+    status === "ready" &&
+    (access === "visible" || access === "checking") &&
+    (verification === "checking" || verification === "login");
+
   const navigation = (
     <nav className="fluxer-switcher" aria-label="Navegação das conversas">
       {documentActive ? (
@@ -928,15 +944,21 @@ export function Fluxer({
           }}
         />
       )}
-      {access === "visible" &&
-        status === "ready" &&
-        verification === "checking" && (
-          <div className="fluxer-status" role="status">
-            Confirmando sua conta…
+      {showBootOverlay && (
+        <div className="fluxer-boot-overlay" role="status" aria-live="polite">
+          <div className="fluxer-status">
+            <MessagesSquare size={26} aria-hidden />
+            <strong>Abrindo Canais…</strong>
+            {loginSlow && (
+              <button type="button" onClick={reconnect}>
+                <RefreshCw size={14} /> Reiniciar entrada
+              </button>
+            )}
           </div>
-        )}
+        </div>
+      )}
       {access !== "visible" &&
-        !(access === "checking" && verification === "login") && (
+        !(access === "checking" && (verification === "login" || verification === "checking")) && (
           <div className="fluxer-status fluxer-session" role="status">
             {access === "unavailable" ? (
               <WifiOff size={24} aria-hidden />
@@ -971,21 +993,6 @@ export function Fluxer({
                 Recarregar Canais
               </button>
             )}
-          </div>
-        )}
-      {/* Leaving a focused frame triggers account revalidation before click.
-          Keep recovery controls in place while conversation content is hidden. */}
-      {active &&
-        (access === "visible" || access === "checking") &&
-        verification === "login" && (
-          <div
-            className="fluxer-login-actions"
-            aria-label="Opções de entrada"
-            role="group"
-          >
-            <button onClick={reconnect}>
-              <RefreshCw size={14} /> Reiniciar entrada
-            </button>
           </div>
         )}
       {(verification === "mismatch" || verification === "unavailable") && (

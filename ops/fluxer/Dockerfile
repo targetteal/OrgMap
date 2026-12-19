@@ -12,12 +12,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
   && corepack enable
 ENV PATH="/root/.cargo/bin:${PATH}"
 WORKDIR /build
-COPY ops/fluxer /build/orgmap/ops/fluxer
-COPY web/public/landing/manrope.woff2 /build/orgmap/web/public/landing/manrope.woff2
-RUN mkdir -p /build/orgmap \
-  && cd /build/orgmap \
-  && npm init -y >/dev/null 2>&1 \
-  && npm install --no-audit --no-fund --ignore-scripts lucide-react
 RUN git init /build/upstream \
   && git -C /build/upstream remote add origin "${FLUXER_REPO}" \
   && git -C /build/upstream fetch --depth 1 origin "${FLUXER_COMMIT}" \
@@ -25,11 +19,19 @@ RUN git init /build/upstream \
   && cd /build/upstream \
   && rustup target add wasm32-unknown-unknown
 RUN cd /build/upstream && pnpm install --frozen-lockfile
+RUN cd /build/upstream/fluxer_app && pnpm codegen
+RUN mkdir -p /build/orgmap \
+  && cd /build/orgmap \
+  && npm init -y >/dev/null 2>&1 \
+  && npm install --no-audit --no-fund --ignore-scripts lucide-react@0.468.0
+COPY web/public/landing/manrope.woff2 /build/orgmap/web/public/landing/manrope.woff2
+COPY ops/fluxer/apply-local-fork.mjs ops/fluxer/embedded-client.ts ops/fluxer/mare.css ops/fluxer/local-origins.mjs ops/fluxer/governance-composer.mjs ops/fluxer/friend-identities.mjs /build/orgmap/ops/fluxer/
 RUN ORGMAP_FLUXER_RUNTIME_CONFIG=1 \
     ORGMAP_FLUXER_UPSTREAM=/build/upstream \
     node /build/orgmap/ops/fluxer/apply-local-fork.mjs
 RUN cd /build/upstream/fluxer_app \
-  && FLUXER_OFFLINE=1 pnpm build
+  && FLUXER_OFFLINE=1 node_modules/.bin/rspack build --mode production \
+  && node_modules/.bin/tsx scripts/build-sw.mjs
 
 # Stage 2 (proxy-only): Lightweight runtime without compiling upstream Fluxer.
 FROM ${NODE_IMAGE} AS proxy-only

@@ -276,7 +276,13 @@ const lineIcons = Object.fromEntries(
     "Bookmark",
     "AtSign",
     "Image",
-  ].map((name) => [name, lucide[name].render({}, null).props.iconNode]),
+  ].map((name) => {
+    const nodes = lucide[name]?.render?.({}, null)?.props?.iconNode;
+    if (!Array.isArray(nodes) || nodes.length === 0) {
+      throw Error("ORGMAP_ICONS_EXTRACTION_FAILED:" + name);
+    }
+    return [name, nodes];
+  }),
 );
 const license = readFileSync(
   new URL("../../node_modules/lucide-react/LICENSE", import.meta.url),

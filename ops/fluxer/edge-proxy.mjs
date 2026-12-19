@@ -22,6 +22,8 @@ const MIME_TYPES = {
   avif: "image/avif",
   onnx: "application/octet-stream",
   json: "application/json; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  gz: "application/gzip",
 };
 
 function requireOrigin(raw, name) {
@@ -124,7 +126,7 @@ export function createEdgeProxy(env = process.env) {
     }
 
     if (hasFork && (req.method === "GET" || req.method === "HEAD")) {
-      if (/^\/(assets\/[a-zA-Z0-9_.-]+|sw\.js|version\.json)$/.test(pathname)) {
+      if (/^\/(assets\/[a-zA-Z0-9_.-]+|sw\.js|version\.json|manifest\.json)$/.test(pathname)) {
         const ext = pathname.split(".").pop();
         const type = MIME_TYPES[ext];
         const file = resolve(forkDist, "." + pathname);
