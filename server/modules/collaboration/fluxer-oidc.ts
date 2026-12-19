@@ -468,10 +468,13 @@ export async function registerFluxerOidc(
         return reply.code(400).send({ error: "invalid_grant" });
       }
 
+      const syntheticEmail = `${record.preferredUsername}@orgmap.internal`;
       const idToken = await new SignJWT({
         nonce: record.nonce,
         preferred_username: record.preferredUsername,
         name: record.displayName,
+        email: syntheticEmail,
+        email_verified: true,
       })
         .setProtectedHeader({ alg: "RS256", kid, typ: "JWT" })
         .setIssuer(issuer)
@@ -515,6 +518,8 @@ export async function registerFluxerOidc(
         sub: record.subject,
         preferred_username: record.preferredUsername,
         name: record.displayName,
+        email: `${record.preferredUsername}@orgmap.internal`,
+        email_verified: true,
       };
     });
   });

@@ -86,6 +86,7 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
   const doFetch = config.fetchImpl ?? fetch;
   let cachedCreds: FluxerServiceCredentials | undefined = config.credentials;
   let cachedProviderId: string | undefined;
+  let cachedAccountIdentity: "username" | "email" | undefined;
 
   async function getCredentials(): Promise<FluxerServiceCredentials> {
     if (cachedCreds) return cachedCreds;
@@ -141,13 +142,18 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
     });
   }
 
-  async function getProviderId(): Promise<string> {
-    if (cachedProviderId) return cachedProviderId;
+  async function loadWellKnown(): Promise<{ providerId: string; accountIdentity: "username" | "email" }> {
+    if (cachedProviderId && cachedAccountIdentity) {
+      return { providerId: cachedProviderId, accountIdentity: cachedAccountIdentity };
+    }
     const res = await request("/.well-known/fluxer", { auth: "none" });
     if (!res.ok) {
       throw new Error(`FLUXER_WELL_KNOWN_FAILED:${res.status}`);
     }
-    const doc = (await res.json()) as { sso?: { provider_trait?: unknown } };
+    const doc = (await res.json()) as {
+      sso?: { provider_trait?: unknown };
+      features?: { account_identity?: unknown };
+    };
     const trait = doc?.sso?.provider_trait;
     if (typeof trait !== "string" || !trait.startsWith("sso_provider:")) {
       throw new Error("FLUXER_SSO_PROVIDER_ID_UNAVAILABLE");
@@ -155,7 +161,12 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
     const id = trait.slice("sso_provider:".length).trim();
     if (!id) throw new Error("FLUXER_SSO_PROVIDER_ID_UNAVAILABLE");
     cachedProviderId = id;
-    return id;
+    cachedAccountIdentity = doc?.features?.account_identity === "email" ? "email" : "username";
+    return { providerId: cachedProviderId, accountIdentity: cachedAccountIdentity };
+  }
+
+  async function getProviderId(): Promise<string> {
+    return (await loadWellKnown()).providerId;
   }
 
   async function createGuild(name: string): Promise<ProvisionedGuild> {
@@ -237,10 +248,16 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
     const existing = await findUserIdBySubject(input.subject);
     if (existing) return existing;
 
+    const { accountIdentity } = await loadWellKnown();
+    // POST /api/v1/admin/users requires the wildcard ACL held by the service account session.
     const createRes = await request("/api/v1/admin/users", {
       method: "POST",
-      auth: "admin",
-      body: { username: input.username, admin: false },
+      auth: "session",
+      body: {
+        username: input.username,
+        admin: false,
+        ...(accountIdentity === "email" ? { email: `${input.username}@orgmap.internal` } : {}),
+      },
     });
     if (!createRes.ok) {
       // Re-check in case of concurrent provisioning race
@@ -260,6 +277,13 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
     if (!bindRes.ok) {
       const detail = await bindRes.text().catch(() => "");
       throw new Error(`FLUXER_BIND_SSO_FAILED:${bindRes.status}:${detail.slice(0, 200)}`);
+    }
+    if (accountIdentity === "email") {
+      await request(`/api/v1/admin/users/${userId}/email-verification`, {
+        method: "PUT",
+        auth: "admin",
+        body: {},
+      }).catch(() => {});
     }
     return userId;
   }

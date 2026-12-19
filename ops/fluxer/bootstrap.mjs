@@ -79,8 +79,12 @@ async function waitForFluxerReady() {
     try {
       const wellKnown = await apiRequest("GET", "/.well-known/fluxer");
       if (wellKnown.status === 200) {
-        const op = await operatorRequest("GET", "/api/v1/admin/users?limit=1");
-        if (op.status === 200) return;
+        const op = await operatorRequest("GET", "/admin/guilds?limit=1");
+        if (op.status === 200) {
+          return {
+            accountIdentity: wellKnown.json?.features?.account_identity === "username" ? "username" : "email",
+          };
+        }
         lastErr = `operator socket HTTP ${op.status}`;
       } else {
         lastErr = `well-known HTTP ${wellKnown.status}`;
@@ -116,25 +120,27 @@ async function existingCredentialsValid() {
   return null;
 }
 
-async function ensureServiceUser() {
+async function ensureServiceUser(accountIdentity) {
   // Search existing users via operator socket
   const search = await operatorRequest(
     "GET",
-    `/api/v1/admin/users?query=${encodeURIComponent(SERVICE_USERNAME)}&limit=25`,
+    `/admin/users?query=${encodeURIComponent(SERVICE_USERNAME)}&limit=25`,
   );
   if (search.status === 200) {
     const list = search.json?.users ?? search.json?.items ?? (Array.isArray(search.json) ? search.json : []);
     const found = list.find((u) => u?.username === SERVICE_USERNAME && typeof u?.id === "string");
     if (found) {
       // Ensure wildcard admin ACL is present
-      await operatorRequest("PUT", `/api/v1/admin/users/${found.id}/acls`, { acls: ["*"] }).catch(() => {});
+      await operatorRequest("PUT", `/admin/users/${found.id}/acls`, { acls: ["*"] }).catch(() => {});
       return found.id;
     }
   }
-  const created = await operatorRequest("POST", "/api/v1/admin/users", {
+  const body = {
     username: SERVICE_USERNAME,
     admin: true,
-  });
+    ...(accountIdentity === "email" ? { email: `${SERVICE_USERNAME}@orgmap.internal` } : {}),
+  };
+  const created = await operatorRequest("POST", "/admin/users", body);
   if (created.status !== 200 || !created.json?.user?.id) {
     throw new Error(`Failed to create Fluxer service user: HTTP ${created.status} ${created.text.slice(0, 200)}`);
   }
@@ -142,12 +148,19 @@ async function ensureServiceUser() {
 }
 
 async function mintSessionToken(serviceUserId) {
-  const link = await operatorRequest("POST", `/api/v1/admin/users/${serviceUserId}/sign-in-link`);
-  if (link.status !== 200 || !link.json?.token) {
+  const link = await operatorRequest("POST", `/admin/users/${serviceUserId}/sign-in-link`);
+  let signInToken = link.json?.token;
+  if (!signInToken && typeof link.json?.url === "string") {
+    const hash = new URL(link.json.url).hash;
+    if (hash.startsWith("#sign_in_link=")) {
+      signInToken = decodeURIComponent(hash.slice("#sign_in_link=".length));
+    }
+  }
+  if (link.status !== 200 || !signInToken) {
     throw new Error(`Failed to mint sign-in link: HTTP ${link.status} ${link.text.slice(0, 200)}`);
   }
   const redeemed = await apiRequest("POST", "/api/v1/auth/sign-in-link", {
-    body: { token: link.json.token },
+    body: { token: signInToken },
   });
   if (redeemed.status !== 200 || !redeemed.json?.token) {
     throw new Error(`Failed to redeem sign-in link: HTTP ${redeemed.status} ${redeemed.text.slice(0, 200)}`);
@@ -161,7 +174,14 @@ async function mintAdminApiKey(sessionToken) {
     body: {
       name: `orgmap-provisioner-${Date.now()}`,
       service: true,
-      acls: ["*"],
+      acls: [
+        "guild:lookup",
+        "guild:force_add_member",
+        "guild:kick_member",
+        "guild:delete",
+        "user:lookup",
+        "user:update:email",
+      ],
     },
   });
   if (res.status !== 200 || !res.json?.key) {
@@ -179,13 +199,20 @@ async function writeCredentialsAtomic(creds) {
 }
 
 async function main() {
-  await waitForFluxerReady();
+  const { accountIdentity } = await waitForFluxerReady();
   const valid = await existingCredentialsValid();
   if (valid) {
     console.log(JSON.stringify({ status: "already_bootstrapped", serviceUserId: valid.serviceUserId }));
     return;
   }
-  const serviceUserId = await ensureServiceUser();
+  const serviceUserId = await ensureServiceUser(accountIdentity);
+  // Claim the service account so it is not treated as an unclaimed guest when creating guilds.
+  if (accountIdentity === "email") {
+    await operatorRequest("PUT", `/admin/users/${serviceUserId}/email-verification`, {}).catch(() => {});
+  }
+  await operatorRequest("PUT", `/admin/users/${serviceUserId}/sso-identities`, {
+    subject: `orgmap:system:${SERVICE_USERNAME}`,
+  }).catch(() => {});
   const sessionToken = await mintSessionToken(serviceUserId);
   const adminApiKey = await mintAdminApiKey(sessionToken);
   await writeCredentialsAtomic({

@@ -66,7 +66,11 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
       return send(200, [{ id: g.defaultChannelId, type: 0, name: "geral" }]);
     }
     if (url.pathname.startsWith("/api/v1/admin/")) {
-      if (auth !== `Admin ${adminKey}`) return send(401, { code: "UNAUTHORIZED" });
+      const okAuth =
+        req.method === "POST" && url.pathname === "/api/v1/admin/users"
+          ? auth === sessionToken || auth === `Admin ${adminKey}`
+          : auth === `Admin ${adminKey}`;
+      if (!okAuth) return send(401, { code: "UNAUTHORIZED" });
     }
     if (req.method === "GET" && url.pathname === "/api/v1/admin/sso-identities") {
       const sub = url.searchParams.get("subject") ?? "";
