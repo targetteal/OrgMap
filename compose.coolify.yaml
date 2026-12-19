@@ -142,9 +142,10 @@ services:
 
   fluxer-bootstrap:
     profiles: ["fluxer"]
-    image: ghcr.io/fluxerapp/fluxer:2026.1213.174433
+    image: ${ORGMAP_FLUXER_EDGE_IMAGE:-ghcr.io/targetteal/orgmap-fluxer-edge:latest}
+    user: "0:0"
     restart: "no"
-    entrypoint: ["/opt/fluxer/current/bin/node", "/opt/orgmap/bootstrap.mjs"]
+    entrypoint: ["node", "/app/ops/fluxer/bootstrap.mjs"]
     environment:
       FLUXER_OPERATOR_SOCKET: /run/fluxer/operator.sock
       ORGMAP_FLUXER_API_URL: http://fluxer:8080
@@ -155,7 +156,6 @@ services:
       fluxer:
         condition: service_healthy
     volumes:
-      - ./ops/fluxer/bootstrap.mjs:/opt/orgmap/bootstrap.mjs:ro
       - fluxer-socket:/run/fluxer
       - fluxer-secrets:/var/lib/fluxer-orgmap
 

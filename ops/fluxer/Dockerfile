@@ -3,7 +3,7 @@ ARG FLUXER_REPO=https://github.com/fluxerapp/fluxer.git
 ARG FLUXER_COMMIT=73f52a332d410bdb102bb266075560c2af54d987
 
 # Stage 1: Build the Maré-themed Fluxer web client with runtime-injected origins.
-FROM ${NODE_IMAGE} AS fork-builder
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS fork-builder
 ARG FLUXER_REPO
 ARG FLUXER_COMMIT
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 make g++ \
@@ -12,13 +12,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
 WORKDIR /build
 COPY ops/fluxer /build/orgmap/ops/fluxer
 COPY web/public/landing/manrope.woff2 /build/orgmap/web/public/landing/manrope.woff2
-COPY package.json package-lock.json /build/orgmap/
-RUN cd /build/orgmap && npm ci --ignore-scripts --omit=dev --prefer-offline --no-audit --no-fund lucide-react || true
+RUN mkdir -p /build/orgmap \
+  && cd /build/orgmap \
+  && npm init -y >/dev/null 2>&1 \
+  && npm install --no-audit --no-fund --ignore-scripts lucide-react
 RUN git init /build/upstream \
   && git -C /build/upstream remote add origin "${FLUXER_REPO}" \
   && git -C /build/upstream fetch --depth 1 origin "${FLUXER_COMMIT}" \
   && git -C /build/upstream checkout FETCH_HEAD
-RUN cd /build/upstream && pnpm install --frozen-lockfile --filter @fluxer/app...
+RUN cd /build/upstream && pnpm install --frozen-lockfile --filter ./fluxer_app...
 RUN ORGMAP_FLUXER_RUNTIME_CONFIG=1 \
     ORGMAP_FLUXER_UPSTREAM=/build/upstream \
     node /build/orgmap/ops/fluxer/apply-local-fork.mjs
@@ -29,7 +31,7 @@ RUN cd /build/upstream/fluxer_app \
 # Stage 2 (proxy-only): Lightweight runtime without compiling upstream Fluxer.
 FROM ${NODE_IMAGE} AS proxy-only
 WORKDIR /app/ops/fluxer
-COPY ops/fluxer/edge-proxy.mjs ops/fluxer/sso-discovery.mjs ops/fluxer/attachment-refresh.mjs ops/fluxer/mare.css ./
+COPY ops/fluxer/edge-proxy.mjs ops/fluxer/bootstrap.mjs ops/fluxer/sso-discovery.mjs ops/fluxer/attachment-refresh.mjs ops/fluxer/mare.css ./
 RUN groupadd -g 1000 orgmap || true && useradd -u 1000 -g 1000 -m orgmap 2>/dev/null || true
 USER 1000:1000
 EXPOSE 8080
