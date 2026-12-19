@@ -199,7 +199,7 @@ amend(
   `{window.parent !== window && ((Permission.getGuildPermissions(guild.id) ?? 0n) & Permissions.MANAGE_CHANNELS) !== 0n && (
  <button type="button" data-orgmap-create="" onClick={()=>{
     window.parent.postMessage({type:'orgmap:resume'},'http://qa.orgmap.localhost:5289');
-    ModalCommands.push(ModalCommands.modal(()=><ChannelCreateModal guildId={guild.id}/>));
+    window.parent.postMessage({type:'orgmap:open-space-modal',guildId:guild.id},'http://qa.orgmap.localhost:5289');
  }}>
    <AddSpaceIcon size={18} weight="bold" aria-hidden/>Adicionar espaço
  </button>

@@ -215,6 +215,87 @@ export function connectOrgMap() {
         }).finally(() => { activeCreation = ""; });
         return;
       }
+      if (e.data?.type === "orgmap:space-create") {
+        const { requestId, guildId, space } = e.data;
+        const id = /^[1-9]\d{15,19}$/;
+        const allowedTypes = new Set([0, 2, 5, 15, 16, 998]);
+        if (
+          activeCreation ||
+          typeof requestId !== "string" ||
+          !/^[a-f0-9-]{36}$/i.test(requestId) ||
+          !id.test(guildId) ||
+          window.name !== "orgmap-guild-" + guildId ||
+          !space ||
+          !allowedTypes.has(space.type) ||
+          typeof space.name !== "string"
+        )
+          return;
+        const name = space.name.trim().slice(0, 100);
+        if (!name) {
+          send("orgmap:space-result", { requestId, ok: false, error: "Informe um nome válido." });
+          return;
+        }
+        const body: Record<string, unknown> = { name, type: space.type };
+        if (space.type === 998) {
+          if (typeof space.url !== "string") {
+            send("orgmap:space-result", { requestId, ok: false, error: "Endereço inválido." });
+            return;
+          }
+          let validUrl = false;
+          try {
+            const parsed = new URL(space.url);
+            validUrl =
+              parsed.protocol === "https:" ||
+              (parsed.origin === shell &&
+                (/^\/channels\/[a-f0-9-]{36}$/i.test(parsed.pathname) ||
+                  /^\/boards\/[a-f0-9-]{36}$/i.test(parsed.pathname)));
+          } catch {
+            validUrl = false;
+          }
+          if (!validUrl) {
+            send("orgmap:space-result", { requestId, ok: false, error: "Endereço não permitido." });
+            return;
+          }
+          body.url = space.url;
+        } else if (space.isPrivate === true) {
+          body.permission_overwrites = [{ id: guildId, type: 0, allow: "0", deny: "1024" }];
+        }
+        activeCreation = requestId;
+        void import("@app/features/platform/transport/RestTransport")
+          .then(async ({ http }) => {
+            const response = await http.post("/guilds/" + guildId + "/channels", {
+              body,
+              mode: "strict",
+              retries: 0,
+              timeoutMs: 9000,
+            });
+            const created = response.body as { id?: unknown } | undefined;
+            const channelId = typeof created?.id === "string" && id.test(created.id) ? created.id : undefined;
+            if (response.ok && channelId && space.type !== 998 && space.type !== 2) {
+              const target = "/channels/" + guildId + "/" + channelId;
+              history.pushState(null, "", target);
+              window.dispatchEvent(new PopStateEvent("popstate"));
+              requestAnimationFrame(rightState);
+            }
+            send("orgmap:space-result", {
+              requestId,
+              ok: !!response.ok,
+              channelId,
+              error: response.ok ? undefined : "Não foi possível criar o espaço.",
+            });
+          })
+          .catch(() => {
+            send("orgmap:space-result", {
+              requestId,
+              ok: false,
+              error: "Não foi possível criar o espaço.",
+            });
+          })
+          .finally(() => {
+            activeCreation = "";
+          });
+        return;
+      }
       if (e.data?.type === "orgmap:restore-editor") {
         if (
           document.hidden ||

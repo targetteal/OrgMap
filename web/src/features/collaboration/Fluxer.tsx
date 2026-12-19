@@ -5,6 +5,7 @@ import { channelLocations } from "./channelReturn";
 import { conversationLink, fluxerAnchor, visibleConversationLink } from "./FluxerRoutes";
 import { createPortal, flushSync } from "react-dom";
 import { FluxerPicker } from "./FluxerPicker";
+import { FluxerSpaceModal, type SpaceCreateRequest } from "./FluxerSpaceModal";
 import { FluxerDirectory } from "./FluxerDirectory";
 import { FluxerGovernanceDraft } from "./FluxerGovernanceDraft";
 import { FluxerChannelComposer, type ChannelCreationChoices } from "./FluxerChannelComposer";
@@ -82,6 +83,12 @@ export function Fluxer({
   configuredOrigin?: string;
 }) {
   const [pick, choose] = useState("");
+  const [spaceGuild, setSpaceGuild] = useState("");
+  const pendingSpace = useRef<{
+    requestId: string;
+    resolve: (result: { ok: boolean; error?: string }) => void;
+    timer: number;
+  } | null>(null);
   const [direct, setDirect] = useState(false);
   const [right, setRight] = useState<{
     kind: "thread" | "activity" | "members" | "none";
@@ -427,6 +434,25 @@ export function Fluxer({
         /^[a-f0-9-]{36}$/i.test(data.request)
       )
         choose(data.request);
+      if (
+        data?.type === "orgmap:open-space-modal" &&
+        typeof data.guildId === "string" &&
+        data.guildId === destination?.split("/")[2]
+      )
+        setSpaceGuild(data.guildId);
+      if (
+        data?.type === "orgmap:space-result" &&
+        pendingSpace.current &&
+        data.requestId === pendingSpace.current.requestId
+      ) {
+        const pending = pendingSpace.current;
+        pendingSpace.current = null;
+        window.clearTimeout(pending.timer);
+        pending.resolve({
+          ok: data.ok === true,
+          error: typeof data.error === "string" ? data.error : undefined,
+        });
+      }
       if (data?.type === "orgmap:ready") {
         update();
         theme();
@@ -526,6 +552,7 @@ export function Fluxer({
   useEffect(() => {
     if (!visible && !rechecking) {
       setMenu(false);
+      setSpaceGuild("");
       showDirectory(false);
       showGovernanceDraft(undefined);
     }
@@ -836,6 +863,50 @@ export function Fluxer({
               onResume(link);
             }
           }} />
+      )}
+      {visible && spaceGuild && url && (
+        <FluxerSpaceModal
+          rooms={resources}
+          onClose={() => {
+            if (pendingSpace.current) {
+              window.clearTimeout(pendingSpace.current.timer);
+              pendingSpace.current = null;
+            }
+            flushSync(() => setSpaceGuild(""));
+            frame.current?.focus();
+          }}
+          onCreate={(space: SpaceCreateRequest) =>
+            new Promise((resolve) => {
+              const requestId = crypto.randomUUID();
+              const timer = window.setTimeout(() => {
+                if (pendingSpace.current?.requestId === requestId) {
+                  pendingSpace.current = null;
+                  resolve({ ok: false, error: "Tempo esgotado ao criar espaço." });
+                }
+              }, 10000);
+              pendingSpace.current = {
+                requestId,
+                timer,
+                resolve: (result) => {
+                  resolve(result);
+                  if (result.ok) {
+                    flushSync(() => setSpaceGuild(""));
+                    frame.current?.focus();
+                    context.notify(
+                      space.type === 998 && space.url?.startsWith(window.location.origin)
+                        ? "Atalho adicionado aos Canais."
+                        : "Espaço criado.",
+                    );
+                  }
+                },
+              };
+              frame.current?.contentWindow?.postMessage(
+                { type: "orgmap:space-create", requestId, guildId: spaceGuild, space },
+                new URL(url).origin,
+              );
+            })
+          }
+        />
       )}
       {visible && pick && url && (
         <FluxerPicker
