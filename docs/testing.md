@@ -50,8 +50,6 @@ O teste de guarda de sessão do fork é ignorado quando o checkout do Fluxer nã
 ```sh
 ORGMAP_DB_PASSWORD=test ORGMAP_PUBLIC_URL=https://orgmap.example.com \
   docker compose -f compose.coolify.yaml config --quiet
-ORGMAP_DB_PASSWORD=test ORGMAP_PUBLIC_URL=https://orgmap.example.com \
-  docker compose -f compose.coolify.yaml --profile fluxer config --quiet
 ```
 
 Para validar as imagens de produção do Coolify localmente:

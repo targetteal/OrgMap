@@ -84,7 +84,7 @@ Sem a chave, os workers processam e-mail em uma caixa de teste privada no contê
 | Pacotes de backup | Volume `backups`, acessado pelo serviço de operação. Mantenha também cópias fora do host. |
 | Certificados do Caddy | Volumes `caddy-data` e `caddy-config` ao usar a configuração HTTPS. |
 
-Os plugins de colaboração (Base, Quadros e Canais) são ativados por organização em `/plugins` e não exigem containers adicionais. O Lume é opcional: defina `ORGMAP_LUME_API_KEY` (e, se necessário, `ORGMAP_LUME_BASE_URL`, `ORGMAP_LUME_MODEL`, `ORGMAP_LUME_ORGANIZATIONS`) no `.env` para habilitá-lo. A integração opcional com Fluxer é descrita no [guia do Coolify](coolify.md#perfil-fluxer-opcional); veja também [plugins.md](plugins.md).
+Os plugins de colaboração **Base** e **Quadros** são ativados por organização em `/plugins` e não exigem containers adicionais. O **Lume** é opcional: defina `ORGMAP_LUME_API_KEY` (e, se necessário, `ORGMAP_LUME_BASE_URL`, `ORGMAP_LUME_MODEL`, `ORGMAP_LUME_ORGANIZATIONS`) no `.env` para habilitá-lo. O plugin **Canais/Fluxer** permanece em modo local/experimental até a integração multi-organização; veja [plugins.md](plugins.md) e [coolify.md](coolify.md).
 
 Use `docker compose ps`, `docker compose logs --tail=100 app web postgres` e `/api/ready` para diagnosticar inicialização. A aplicação usa as roles restritas que o serviço `setup` provisiona. Se uma instalação ou migração for interrompida, preserve os volumes e os logs para diagnóstico.
 

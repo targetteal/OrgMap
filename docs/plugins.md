@@ -42,37 +42,26 @@ Yjs persistido no PostgreSQL do OrgMap por
 externo nem container dedicado. Frames e histórico de versões são servidos pelo
 mesmo módulo de colaboração, com SSE para avisos de atualização.
 
-### Canais e Fluxer (opcional)
+### Canais e Fluxer (experimental / local)
+
+> **Estado atual:** a integração Canais/Fluxer funciona em ambiente **local/experimental**
+> para uma organização vinculada manualmente (via `ops/fluxer/installation.md`,
+> proxy `ops/fluxer/qa-proxy.mjs`, fork visual `ops/fluxer/apply-local-fork.mjs`
+> e middleware `/orgmap-oidc` do servidor de desenvolvimento). Ela **ainda não
+> está habilitada em `compose.coolify.yaml`/produção**, pois aguarda a
+> implementação de provisionamento automático multi-organização (1 organização =
+> 1 comunidade Fluxer, identidade criada automaticamente pelo login do OrgMap)
+> e empacotamento do proxy/fork Maré no stack de produção.
 
 O plugin `chat` fornece o catálogo de salas, permissões e políticas do OrgMap.
-Quando um adaptador Fluxer está configurado, a renderização das conversas pode
-acontecer em um iframe Fluxer na origem pública configurada, enquanto o OrgMap
-continua sendo a autoridade de catálogo, vínculos e autorização (fail-closed).
+Quando o adaptador local do Fluxer está configurado, a renderização das conversas
+acontece em um iframe Fluxer na origem configurada, enquanto o OrgMap continua
+sendo a autoridade de catálogo, vínculos e autorização (fail-closed), com emissor
+OIDC em `ops/fluxer/serve-issuer.ts` (RS256 + PKCE S256).
 
-O SSO é transparente via OIDC: o emissor (`ops/fluxer/serve-issuer.ts`) expõe
-descoberta, `/authorize`, `/token`, `/jwks` e `/userinfo`, valida a sessão do
-OrgMap e emite tokens RS256 com PKCE S256. O Fluxer é iniciado com
-`FLUXER_SSO_ENABLED=true` e o emissor como issuer; a identidade é provisionada
-por `username`.
-
-Variáveis relevantes (todas opcionais; sem configuração o OrgMap funciona sem
-Fluxer):
-
-| Variável | Uso |
-| --- | --- |
-| `ORGMAP_FLUXER_ACTIVE_CONFIG` | Caminho do JSON privado (`0600`) com `localFluxer` (organização, comunidade, canais e destinatários). Em Docker/Coolify, se ausente, o runtime usa `/var/lib/orgmap/fluxer.json` quando existir. |
-| `ORGMAP_FLUXER_ORG` | UUID da organização vinculada. |
-| `VITE_FLUXER_URL` | Origem pública HTTPS do cliente Fluxer. |
-| `ORGMAP_FLUXER_ALLOW_INTERNAL_API=1` | Permite que o emissor e a ponte usem uma URL interna de rede Docker (por exemplo `http://app:3001` e `http://fluxer:8080`) sem HTTPS. |
-| `ORGMAP_FLUXER_ISSUER` | Origem pública HTTPS do emissor OIDC. |
-| `ORGMAP_FLUXER_ISSUER_HOST` / `ORGMAP_FLUXER_ISSUER_PORT` | Interface de escuta (padrão `127.0.0.1`; use `0.0.0.0` em contêiner) e porta do emissor (padrão: porta da URL pública). |
-| `ORGMAP_FLUXER_TLS_DIR` | Diretório privado com `server.key`, `server.crt` e `client-secret` (modo `0600`). |
-| `ORGMAP_FLUXER_CLIENT_ID` | Identificador do cliente OIDC registrado no Fluxer. |
-| `ORGMAP_FLUXER_DOMAIN` | Domínio público do Fluxer usado no perfil `fluxer` do Coolify. |
-
-No Coolify, suba o OrgMap com o perfil `fluxer` do `compose.coolify.yaml`
-(serviços `fluxer-issuer` e `fluxer` em rede interna, sem porta publicada no
-host). Veja [docs/coolify.md](coolify.md) e os roteiros de QA e operação em
+Sem configuração de Fluxer, o OrgMap opera normalmente com Base, Quadros e Lume;
+em produção, mantenha o plugin `chat` desativado até a entrega da integração
+multi-organização. Detalhes do fluxo experimental local estão em
 `ops/fluxer/installation.md`.
 
 ### Lume (opcional)
