@@ -9,6 +9,7 @@ import {pool,transaction} from '../../server/src/db.js';
 import {startSmtpSink} from '../../server/src/smtp.js';
 import {createOrgMapIntegration,createPlatformWorker} from '../../server/integration/index.js';
 import {defaultPolicy} from '../../server/modules/governance/domain.js';
+process.env.ORGMAP_PUBLIC_URL='http://localhost:5173'; delete process.env.BREVO_API_KEY;
 const directory=await mkdtemp(join(tmpdir(),'orgmap-async-notification-'));
 const smtp=await startSmtpSink({port:0,directory:join(directory,'mail')});const options={smtp:{port:(smtp.address() as {port:number}).port},blobsDirectory:join(directory,'blobs')};
 const app=await buildApp([createOrgMapIntegration(options)],{migrationMaxPrefix:999});
@@ -26,9 +27,10 @@ async function deliveryStates(organizationId:string,recipientId:string,resourceI
 test('asynchronous consent uses actual deadline, fresh snapshots, decision and publication',async()=>{
  const a=await user(),b=await user();const A=data(await call('POST','/organizations',{name:'Async A'},a),201),B=data(await call('POST','/organizations',{name:'Async B'},b),201);const path='/organizations/'+A.organization.id;
  const root=data(await call('GET',path+'/bootstrap',undefined,a)).rootCircleId;const member=data(await call('POST',path+'/members',{accountId:b.id},a),201).membership;
- const association=data(await call('POST',path+'/circles/'+root+'/memberships',{memberId:member.id},a)).membership;
  const platform=path+'/platform';const preference=data(await call('GET',platform+'/preferences',undefined,b));
- data(await call('POST',platform+'/preferences',{event:'structure.Master',channel:'EMAIL',enabled:false},b,preference.version));
+ const circlePreference=data(await call('POST',platform+'/preferences',{event:'circles.Master',channel:'EMAIL',enabled:false},b,preference.version));
+ data(await call('POST',platform+'/preferences',{event:'structure.Master',channel:'EMAIL',enabled:false},b,circlePreference.version));
+ const association=data(await call('POST',path+'/circles/'+root+'/memberships',{memberId:member.id},a)).membership;
  const worker=await createPlatformWorker(options);
  const cfg={...defaultPolicy,method:'CONSENT_WINDOW',reviewDurationHours:8/3600,responseRequirement:'ALL',allowAbstain:false,allowRevote:false,workflowSteps:['DECIDE']};
  const policy=data(await call('POST',path+'/governance/policies',{circleId:root,configuration:cfg},a));

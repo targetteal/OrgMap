@@ -67,3 +67,25 @@ test('credential challenges identify only the affected tenant and never recurse 
  assert.equal(credentialBlockedOrganization('/organizations/org-a/roles',404,'RESOURCE_NOT_FOUND'),null);
  assert.equal(credentialBlockedOrganization('/organizations/org-a/roles',401,'UNAUTHENTICATED'),null);
 });
+
+test("a denied collection requests a membership check only in the affected organization", async () => {
+  const original = globalThis.fetch;
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const events = new EventTarget();
+  const scopes: string[] = [];
+  events.addEventListener("orgmap:verify-membership", event => scopes.push((event as CustomEvent).detail.organizationId));
+  Object.defineProperty(globalThis, "window", { configurable: true, value: events });
+  try {
+    globalThis.fetch = async () => Response.json({error: {code: "RESOURCE_NOT_FOUND"}}, {status: 404});
+    for (const path of ["collaboration", "collaboration/plugins", "platform/notifications?limit=10",
+      "collaboration/rooms/old", "platform/notifications/old/read", "bootstrap"]) {
+      await assert.rejects(request("/organizations/team-a/" + path), RequestError);
+    }
+    await assert.rejects(request("/organizations/team-b/collaboration", {signal: AbortSignal.abort()}), RequestError);
+    assert.deepEqual(scopes, ["team-a", "team-a", "team-a"]);
+  } finally {
+    globalThis.fetch = original;
+    if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});

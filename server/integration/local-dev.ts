@@ -1,5 +1,6 @@
 /** Persistent local development supervisor. Never deletes the database or storage. */
 import pg from 'pg';
+import { localFluxerHost } from './fluxer-local.js';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomBytes } from 'node:crypto';
@@ -38,6 +39,7 @@ if(!['orgmap.localhost','core.orgmap.localhost','qa.orgmap.localhost'].includes(
 // A distinct host keeps the core acceptance cookie separate from an existing
 // user session on orgmap.localhost, even when the two sites use different ports.
 const origin = `http://${hostname}:${webPort}`;
+const fluxerHost = await localFluxerHost(origin, process.env);
 const migrationSource = 'postgres://orgmap_migrator:orgmap_local_only@127.0.0.1:55433/orgmap';
 const runtimeSource = 'postgres://orgmap_app:orgmap_app_local_only@127.0.0.1:55433/orgmap';
 const migration = new URL(migrationSource), runtime = new URL(runtimeSource);
@@ -229,13 +231,21 @@ try {
   manifest.integrationConfiguration = configuration;
   const env: NodeJS.ProcessEnv = { ...baseEnv, ORGMAP_INTEGRATION_CONFIG: configuration, SMTP_PORT: String(smtpPort), PLATFORM_DISPATCH_DATABASE_URL: dispatchUrl, IAM_MAIL_ENV_FILE: iamFile };
   delete env.IAM_MAIL_DISPATCH_DATABASE_URL;
+  if (fluxerHost) env.ORGMAP_FLUXER_ACTIVE_CONFIG = fluxerHost.privateFile;
+  else delete env.ORGMAP_FLUXER_ACTIVE_CONFIG;
   const viteConfiguration = resolve(directory, 'vite.config.mjs');
-  await startupStage(() => writeFile(viteConfiguration, 'export default ' + JSON.stringify({
-    root: resolve('web'), server: { host: '127.0.0.1', port: webPort, strictPort: true, proxy: {
+  await startupStage(() => writeFile(viteConfiguration, (fluxerHost?.vite ?? 'export default ') + JSON.stringify({
+    root: resolve('web'),
+    // Independent Vite instances must not replace each other's optimized
+    // editor chunks. ProseMirror plugin keys depend on a single module graph.
+    cacheDir: resolve('web/node_modules', '.vite-local-' + webPort),
+    resolve: { dedupe: ['yjs', 'prosemirror-state', 'prosemirror-view', 'prosemirror-model', '@tiptap/core'] },
+    optimizeDeps: { entries: ['src/main.tsx'] },
+    server: { host: '127.0.0.1', port: webPort, strictPort: true, proxy: {
       '/api': { target: `http://127.0.0.1:${apiPort}`, ws: true, changeOrigin: false },
       '^/public(?:/|$)': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false },
     } },
-  }) + ';\n', { mode: 0o600 }));
+  }) + (fluxerHost ? '};\n' : ';\n'), { mode: 0o600 }));
   const api = child('api', ['--import', 'tsx', 'server/src/main.ts'], {...env,ORGMAP_LIFECYCLE_ACCEPTANCE_DATABASE_URL:acceptanceUrl.href});
   await startupStage(() => ready(`http://127.0.0.1:${apiPort}/api/ready`));
   const dispatcher = child('dispatcher', ['--import', 'tsx', 'server/modules/platform/worker-cli.ts', 'server/modules/platform/composition.ts'], env);

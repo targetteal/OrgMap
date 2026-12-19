@@ -1,0 +1,83 @@
+.co-shell dialog.sp-create {
+  padding: 22px;
+  width: min(410px, calc(100vw - 32px));
+  box-sizing: border-box;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--mare-ink);
+}
+.sp-create::backdrop {
+  background: rgba(18, 38, 44, 0.28);
+}
+.sp-create :is(h2, p, footer) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.sp-create svg {
+  flex: none;
+  color: var(--accent);
+}
+.co-shell .sp-create h2 {
+  font-size: 20px;
+  line-height: 1.4;
+}
+.sp-create p {
+  color: var(--muted);
+  margin: 6px 0 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sp-create label {
+  font-size: 13px;
+  font-weight: 600;
+  display: grid;
+  gap: 6px;
+}
+.co-shell .sp-create input {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  font-size: 16px;
+}
+.sp-create footer {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+.co-shell .sp-create button[type="submit"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  padding: 9px 14px;
+  border-radius: 8px;
+}
+.co-shell dialog.sp-create[open] {
+  margin: auto;
+  height: fit-content;
+  min-height: 0;
+  max-height: 90dvh;
+  inset: 0;
+}
+.co-shell .sp-create form {
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+}
+.co-shell .sp-create form label {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  align-items: start;
+}
+.co-shell .sp-create form :is(p, h2, footer) {
+  margin: 0;
+  padding: 0;
+}
+.co-shell .sp-create form footer {
+  display: flex;
+  justify-content: flex-end;
+  border: none;
+}

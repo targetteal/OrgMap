@@ -1,0 +1,203 @@
+.lf-host {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--surface);
+  container-type: inline-size;
+}
+.lf-view nav,
+.lf-view nav span,
+.lf-heading,
+.lf-context,
+.lf-actions,
+.lf-view button,
+.lf-view form {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lf-view nav {
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
+.lf-view nav span {
+  min-width: 0;
+}
+.lf-view nav strong {
+  color: var(--mare-ink);
+  overflow-wrap: anywhere;
+}
+.co-shell .lf-view button,
+.co-shell .lf-missing button {
+  min-width: 0;
+  padding: 7px 10px;
+  text-align: left;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.lf-body,
+.lf-missing {
+  margin: clamp(26px, 6cqw, 72px) auto;
+  width: min(780px, 90%);
+}
+.lf-heading {
+  gap: 12px;
+}
+.lf-heading > svg,
+.lf-view button[aria-pressed="true"],
+.lf-view .lf-list button:hover > svg {
+  color: var(--accent);
+}
+.lf-view h1 {
+  margin: 0;
+  font-size: clamp(26px, 4cqw, 36px);
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.lf-view .lf-context,
+.lf-view small,
+.lf-view p,
+.lf-missing p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.lf-actions,
+.lf-view form {
+  flex-wrap: wrap;
+  margin: 22px 0 14px;
+}
+.co-shell .lf-actions button {
+  border: 1px solid var(--border);
+}
+.co-shell .lf-actions button:first-child,
+.co-shell .lf-view form button:not([type="button"]),
+.co-shell .lf-missing button {
+  background: var(--selected);
+  color: var(--accent);
+  font-weight: 650;
+}
+.lf-view form {
+  padding: 12px;
+  margin-top: 8px;
+  border-radius: 10px;
+  background: var(--surface-muted);
+}
+.lf-view form input,
+.lf-view form select {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.lf-view form input {
+  flex-grow: 2;
+}
+.lf-list {
+  margin-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.co-shell .lf-list button {
+  width: 100%;
+  min-height: 54px;
+  gap: 12px;
+  font-size: 15px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.lf-list button span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lf-list button svg {
+  color: var(--muted);
+}
+.lf-list p {
+  padding-block: 24px;
+}
+@container (max-width:520px) {
+  .lf-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .co-shell .lf-actions button,
+  .lf-view form button {
+    min-height: 44px;
+    padding: 6px 8px;
+  }
+  .lf-view nav {
+    padding-inline: 8px;
+  }
+  .lf-view form input {
+    flex-basis: 100%;
+  }
+  .lf-context {
+    flex-wrap: wrap;
+  }
+}
+.co-shell .ls-shelf-heading .ls-open-folder {
+  display: grid;
+  place-items: center;
+  min-height: 31px;
+  padding: 4px;
+  min-width: 24px;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.co-shell .ls-shelf-heading .ls-open-folder[aria-current="page"] {
+  color: var(--accent);
+  background: var(--selected);
+}
+.co-shell .ls-shelf-heading:has(.ls-open-folder) {
+  gap: 2px;
+}
+@media (max-width: 540px), (pointer: coarse) {
+  .co-shell .ls-shelf-heading .ls-open-folder {
+    min-width: 38px;
+    min-height: 42px;
+  }
+}
+
+.co-shell .lf-view form {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 8px;
+}
+.co-shell .lf-view form :is(select, input, button) {
+  width: auto;
+  min-width: 0;
+}
+.co-shell .lf-view form button {
+  flex: none;
+  min-height: 40px;
+}
+.co-shell .lf-view form input {
+  flex: 2 1 210px;
+}
+.co-shell .lf-view form select {
+  flex: 1 1 135px;
+}
+.lf-missing {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 20px 0;
+}
+.lf-missing p,
+.lf-missing h2 {
+  margin: 0;
+}
+@container (max-width:520px) {
+  .co-shell .lf-view form input {
+    flex-basis: 100%;
+  }
+  .co-shell .lf-view form button {
+    min-height: 44px;
+  }
+}

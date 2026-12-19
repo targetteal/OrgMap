@@ -1,0 +1,165 @@
+.pp-panel {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+  container-type: inline-size;
+}
+.pp-bar,
+.pp-value,
+.pp-settings,
+.co-shell .pp-panel button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.co-shell .pp-panel button {
+  padding: 5px 7px;
+  border-radius: 7px;
+  min-height: 34px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pp-bar button:first-child {
+  margin-left: -7px;
+}
+.pp-bar button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.pp-bar button span {
+  background: var(--surface-muted);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.co-shell .pp-panel button:is([aria-pressed="true"], :hover) {
+  background: var(--selected);
+  color: var(--accent);
+}
+.pp-row {
+  display: grid;
+  grid-template-columns: minmax(86px, 28%) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  margin: 4px 0;
+}
+.pp-row label {
+  overflow-wrap: anywhere;
+}
+.co-shell .pp-panel :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  color: var(--mare-ink);
+  font-size: 14px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  text-overflow: ellipsis;
+}
+.co-shell .pp-value :is(input, select):not(:focus, :hover) {
+  background: var(--surface-muted);
+  border-color: transparent;
+}
+.pp-settings {
+  grid-column: 2;
+  flex-wrap: wrap;
+}
+.co-shell .pp-settings select {
+  width: auto;
+  flex: 1;
+}
+.co-shell .pp-panel form.pp-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.co-shell .pp-add button {
+  background: var(--selected);
+  color: var(--accent);
+}
+@container (max-width:460px) {
+  .co-shell .pp-panel form.pp-add {
+    grid-template-columns: 1fr auto;
+  }
+  .pp-add input {
+    grid-column: 1/-1;
+  }
+  .pp-settings {
+    grid-column: 1/-1;
+  }
+}
+.pp-templates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block: 6px;
+}
+.co-shell .pp-templates button {
+  background: var(--surface-muted);
+  color: var(--mare-ink);
+}
+@container (max-width: 430px) {
+  .pp-templates span {
+    width: 100%;
+  }
+}
+
+.pp-name {
+  min-width: 0;
+}
+.co-shell .pp-name button {
+  font-size: 12px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.pp-check {
+  order: -1;
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--mare-ink);
+}
+.co-shell .pp-settings button:disabled {
+  opacity: 0.5;
+}
+
+.pp-restore {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--selected);
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--mare-ink);
+}
+.pp-restore span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.co-shell .pp-restore button {
+  color: var(--accent);
+}
+
+.pp-text {
+  width: 100%;
+  min-width: 0;
+}
+.pp-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 0;
+}
+.pp-conflict span {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.co-shell .pp-conflict button {
+  color: var(--accent);
+  background: var(--selected);
+}

@@ -338,3 +338,56 @@ test('a scoped empty catalogue stays compact and leads to the scopes that have r
   assert.equal(container.querySelector('.gov-scope-empty'),null);assert.match(container.querySelector('.tension-catalogue-list')!.textContent!,/Shared tension/);
  }finally{await act(async()=>root.unmount());}
 });
+
+test('applied proposal compares recorded revisions with rich marks, links origin meeting, and never reconstructs a baseline from the map', async()=>{
+ const meetingId=crypto.randomUUID(),tensionId=crypto.randomUUID(),entityId=crypto.randomUUID(),itemId=crypto.randomUUID();
+ const revision=(number:number,text:string)=>({number,payload:{changes:[{kind:'UPDATE',name:'Design',entityId,baseVersion:1,responsibilities:[{id:itemId,text,richText:{format:'orgmap-richtext',version:1,doc:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text,marks:[{type:'bold'}]}]}]}}}]}]}});
+ const detail={proposal:{id:proposal,title:'Link da campanha',circleId:'circle',version:5,revision:2,state:'DECIDED',kind:'GOVERNANCE',verdict:'ADOPT',applyState:'APPLIED',originMeeting:{meetingId,title:'Adaptar Comunicação',startAt:'2026-12-17T12:00:00Z',state:'ENDED',revision:2}},originTension:{id:tensionId,title:'Dois arquivos finais'},revisions:[revision(1,'Compartilhar a peça.'),revision(2,'Indicar a peça na tarefa.')],rounds:[],ballots:[],objections:[],commits:[],nominations:[]};
+ const c=base('/structure/proposals/'+proposal,async (path:string)=>({data:path.endsWith('/proposals/'+proposal)?detail:{items:[],page:{nextCursor:null}}}));
+ let location='';Object.assign(c,{navigate:(p:string)=>{location=p}});
+ Object.assign(c.structure,{roles:[{id:entityId,responsibilities:[{id:itemId,text:'Acordo alterado depois.'}]}]});
+ const root=createRoot(container);
+ try{
+  await act(async()=>root.render(<LocalizationProvider preferences={{locale:'pt-BR'}}><Component context={c}/></LocalizationProvider>));
+  const journey=container.querySelector('.gov-journey')!;
+  assert.match(journey.textContent!,/Dois arquivos finais/);
+  assert.match(journey.textContent!,/Adotada · Aplicada/);
+  const comparison=container.querySelector('.gov-comparison')!;
+  assert.equal(comparison.querySelector('.gov-comparison-current .orgmap-rich-view strong')?.textContent,'Compartilhar a peça.');
+  assert.equal(comparison.querySelector('.gov-comparison-proposed .orgmap-rich-view strong')?.textContent,'Indicar a peça na tarefa.');
+  assert.doesNotMatch(comparison.textContent!,/Acordo alterado depois|Em vigor/);
+  assert.match(comparison.textContent!,/Revisão 1/);
+  await act(async()=>journey.querySelector<HTMLButtonElement>('.gov-meeting-link')!.click());
+  assert(location.startsWith('/meetings/'+meetingId+'?step=agenda'));
+ }finally{await act(async()=>root.unmount());}
+});
+
+test('locked O2 manual policy omits the asynchronous override from the native composer',async()=>{
+ const c=base('/structure/proposals',async (path:string)=>({data:path.endsWith('/effective')?{configuration:{method:'MANUAL_FACILITATED',decisionProcess:'HOLACRACY_O2'},allowOverride:false}:{items:[],page:{nextCursor:null}}}));
+ const root=createRoot(container);
+ try{
+  await act(async()=>root.render(<LocalizationProvider preferences={{locale:'pt-BR'}}><Component context={c}/></LocalizationProvider>));
+  await act(async()=>button('Adicionar proposta').click());
+  const panel=container.querySelector('.proposal-conduction')!;
+  assert(!panel.querySelector('[role=switch]'));
+  assert.doesNotMatch(panel.textContent!,/assíncron/i);
+  assert.match(panel.textContent!,/processo obrigatório/);
+ }finally{await act(async()=>root.unmount());}
+});
+
+test('author can schedule a saved O2 draft later without taking the asynchronous route',async()=>{
+ const detail={proposal:{id:proposal,title:'Levar ao círculo',version:2,revision:1,state:'DRAFT',kind:'GOVERNANCE',circleId:'circle',authorId:'member',canEdit:true,meetingConsentRequired:true,allowOverride:false,policy:{method:'MANUAL_FACILITATED',decisionProcess:'HOLACRACY_O2'}},originTension:{id:'tension',circleId:'circle',version:1,title:'Prazo perdido'},revisions:[{number:1,payload:{changes:[]}}],rounds:[],ballots:[],objections:[],nominations:[],commits:[],history:[]};
+ const sent:string[]=[];
+ const c=base('/structure/proposals/'+proposal,async(path:string,options:any)=>{
+  if(options?.method==='POST') sent.push(path);
+  return{data:path.endsWith('/origin')?{origin:null}:path.endsWith('/proposals/'+proposal)?detail:{items:[],page:{nextCursor:null}}};
+ });
+ const root=createRoot(container);
+ try{
+  await act(async()=>root.render(<LocalizationProvider preferences={{locale:'pt-BR'}}><Component context={c}/></LocalizationProvider>));
+  await act(async()=>button('Agendar proposta').click());
+  assert.ok(container.querySelector('dialog form select'));
+  assert.equal(container.querySelector('dialog form [role="switch"]'),null);
+  assert.deepEqual(sent,[]);
+ }finally{await act(async()=>root.unmount());}
+});

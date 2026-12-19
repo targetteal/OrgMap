@@ -4,7 +4,7 @@ Para rodar a distribuição em contêineres, siga o [guia Docker](docker.md). Es
 
 ## Desenvolvimento local
 
-Use Node.js 22.12+, npm e Docker Compose v2. Na raiz:
+Use Node.js 22.13+, npm e Docker Compose v2. Na raiz:
 
 ```sh
 npm ci
@@ -35,7 +35,7 @@ O fluxo manual usa `compose.yaml`, `server/src/main.ts` e a composição em `ser
 | `MIGRATION_DATABASE_URL` | Conexão do operador para aplicar migrations. |
 | `PORT` | Porta da API; o processo HTTP manual usa 3001 por padrão. |
 | `ALLOWED_ORIGINS` | Origens web aceitas pelo servidor. |
-| `ORGMAP_PUBLIC_URL` | Origem pública canônica dos links de convite e notificações, por exemplo `https://orgmap.work`. Sem ela, o envio usa a primeira origem de `ALLOWED_ORIGINS`. Informe somente a origem, sem caminho, consulta ou fragmento; HTTPS é obrigatório fora de localhost. O worker de e-mail precisa receber essa configuração. |
+| `ORGMAP_PUBLIC_URL` | Origem pública canônica dos links de convite e notificações, por exemplo `https://orgmap.example.org`. Sem ela, o envio usa a primeira origem de `ALLOWED_ORIGINS`. Informe somente a origem, sem caminho, consulta ou fragmento; HTTPS é obrigatório fora de localhost. O worker de e-mail precisa receber essa configuração. |
 | `ORGMAP_INTEGRATION_CONFIG` | Caminho do JSON privado de configuração da composição. |
 | `PLATFORM_BLOBS_DIRECTORY` | Diretório dos blobs, quando explicitamente definido pelo operador. |
 | `PLATFORM_DISPATCH_DATABASE_URL` | Credencial restrita de descoberta dos jobs do dispatcher. |
@@ -54,6 +54,12 @@ O JSON de integração deve ficar fora do Git, ter permissões **0600** e conter
 SMTP, OIDC, SAML, deliveries e webhooks são opcionais e precisam de configuração operacional própria. O código da composição em `server/integration/` documenta as chaves e o processamento dos workers. A API e os workers devem usar a mesma configuração e o vínculo correto de host, banco e armazenamento. Consulte [backup e recuperação](docker.md#backup-e-atualização) antes de migrar ou restaurar uma instalação existente.
 
 Nenhum segredo é carregado automaticamente de `.env` pelo fluxo manual; configure o ambiente do processo ou seu supervisor. O launcher `dev:local` gera sua própria configuração.
+
+## Plugins e integrações opcionais
+
+Os plugins de colaboração (`chat`, `pages`, `boards`) são ativados por organização em `/plugins` e não exigem variáveis de ambiente. Para configuração operacional da Base (chave de webhooks), Quadros/Freero, Canais/Fluxer e Lume, consulte [plugins.md](plugins.md). O roteiro local do Fluxer, incluindo emissor OIDC e fork, está em `ops/fluxer/installation.md`.
+
+Em desenvolvimento, defina `ORGMAP_LUME_API_KEY` (e opcionalmente `ORGMAP_LUME_BASE_URL`, `ORGMAP_LUME_MODEL`, `ORGMAP_LUME_ORGANIZATIONS`) apenas no ambiente do processo; sem a chave, o servidor e o healthcheck funcionam normalmente e `/api/v1/lume/status` responde desabilitado. Não versione chaves nem arquivos privados de integração.
 
 ## Convites e acompanhamento
 

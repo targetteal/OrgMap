@@ -1,0 +1,371 @@
+.cc-calendar {
+  --cc-line: color-mix(in srgb, var(--mare-ink) 12%, transparent);
+  --cc-soft: color-mix(in srgb, var(--mare-ink) 3%, var(--surface));
+  font-size: 13px;
+  line-height: 1.35;
+}
+.cc-calendar
+  :is(.cc-head, .cc-scale, .cc-nav, .cc-item, .cc-feedback, .cc-agenda header) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.co-shell
+  .collab-collection
+  .cc-calendar
+  :is(.cc-head, .cc-grid, .cc-item, .cc-feedback, .cc-agenda header)
+  button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  font-size: 13px;
+  color: var(--mare-ink);
+  background: transparent;
+  border: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.cc-calendar .cc-head {
+  margin: 0 0 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cc-head strong {
+  margin-right: auto;
+  font-size: 17px;
+  letter-spacing: -0.35px;
+  line-height: 1.4;
+}
+.cc-head strong::first-letter {
+  text-transform: uppercase;
+}
+.cc-head .cc-scale {
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--cc-soft);
+  gap: 2px;
+}
+.co-shell .collab-collection .cc-head .cc-scale button[aria-pressed="true"] {
+  box-shadow: 0 1px 4px var(--cc-line);
+  background: var(--surface);
+  font-weight: 600;
+}
+.cc-head .cc-nav {
+  gap: 1px;
+}
+.cc-grid {
+  border: 1px solid var(--cc-line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.cc-week,
+.cc-labels {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.cc-labels {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  text-align: center;
+  padding: 8px 0;
+  background: var(--cc-soft);
+}
+.cc-week {
+  border-top: 1px solid var(--cc-line);
+}
+.cc-cell {
+  border-inline-end: 1px solid var(--cc-line);
+}
+.cc-cell:nth-child(7) {
+  border: none;
+}
+.cc-cell:not([data-calendar-day]) {
+  background: var(--cc-soft);
+}
+.cc-cell[data-preview] {
+  background: var(--mare-subtle);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.co-shell .collab-collection .cc-grid .cc-cell .cc-add {
+  width: 100%;
+  justify-content: space-between;
+  padding: 3px 7px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cc-add span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+.cc-cell[data-current] .cc-add span {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 650;
+}
+.cc-add svg {
+  opacity: 0;
+}
+.cc-cell:hover .cc-add svg,
+.cc-add:focus-visible svg {
+  opacity: 1;
+}
+.cc-segment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 1px 4px 2px;
+  background: color-mix(in srgb, var(--cv-color) 11%, var(--surface));
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--cv-color) 18%, transparent);
+}
+.cc-segment[data-before] {
+  margin-left: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.cc-segment[data-after] {
+  margin-right: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.co-shell .collab-collection .cc-grid .cc-segment .cc-bar,
+.co-shell .collab-collection .cc-item .cc-open {
+  flex: 1;
+  justify-content: flex-start;
+  min-height: 0;
+  height: 100%;
+  font-weight: 550;
+  font-size: 12px;
+  cursor: grab;
+  user-select: none;
+}
+.cc-segment .cc-bar span,
+.cc-open span,
+.cc-feedback span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.cc-calendar i {
+  display: block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--cv-color);
+  border-radius: 50%;
+}
+.co-shell .collab-collection .cc-grid .cc-segment .cc-pick {
+  position: absolute;
+  right: 5px;
+  height: 24px;
+  min-height: 24px;
+  padding: 3px 5px;
+  color: var(--muted);
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+}
+.co-shell
+  .collab-collection
+  .cc-grid
+  .cc-segment:is(:hover, :focus-within)
+  .cc-pick {
+  opacity: 1;
+  pointer-events: auto;
+}
+.cc-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+  border-radius: 4px;
+}
+.cc-edge:hover {
+  background: var(--cv-color);
+}
+.cc-start {
+  left: 0;
+}
+.cc-end {
+  right: 0;
+}
+.cc-calendar[data-dragging] .cc-grid {
+  cursor: grabbing;
+  user-select: none;
+}
+.cc-calendar[data-dragging] .cc-segment {
+  pointer-events: none;
+}
+.cc-calendar .cc-feedback,
+.cc-hint {
+  background: var(--mare-subtle);
+  color: var(--mare-ink);
+  border-radius: 7px;
+  margin-block: 8px;
+  padding: 6px 10px;
+  justify-content: space-between;
+  min-height: 34px;
+}
+.cc-hint {
+  position: sticky;
+  bottom: 10px;
+  box-shadow: 0 2px 8px var(--cc-line);
+  width: fit-content;
+  margin: auto;
+  z-index: 2;
+}
+.cc-calendar summary {
+  font-weight: 600;
+  padding: 14px 3px 8px;
+  cursor: pointer;
+}
+.cc-calendar .cc-item {
+  min-width: 0;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--cc-line);
+}
+.co-shell .collab-collection .cc-calendar .cc-item .cc-open {
+  font-size: 13px;
+  min-height: 32px;
+  gap: 8px;
+}
+.co-shell .collab-collection .cc-calendar .cc-item .cc-show {
+  font-size: 12px;
+  color: var(--muted);
+}
+.co-shell
+  .collab-collection
+  .cc-calendar
+  :is(.cc-grid, .cc-head, .cc-item, .cc-feedback)
+  button:hover:not(:disabled) {
+  background: var(--mare-subtle);
+  color: var(--accent);
+}
+.cc-calendar .cc-agenda,
+.co-shell .collab-collection .cc-calendar .cc-grid .cc-dot-day {
+  display: none;
+}
+.cc-calendar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@container (max-width:680px) {
+  .cc-week {
+    grid-template-rows: 46px !important;
+  }
+  .cc-week .cc-segment,
+  .co-shell .collab-collection .cc-calendar .cc-grid .cc-add {
+    display: none;
+  }
+  .co-shell .collab-collection .cc-calendar .cc-grid .cc-dot-day {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+  }
+  .cc-dot-day span {
+    height: 5px;
+    display: flex;
+    gap: 2px;
+  }
+  .cc-dot-day i {
+    width: 4px;
+    height: 4px;
+  }
+  .co-shell
+    .collab-collection
+    .cc-calendar
+    .cc-grid
+    .cc-dot-day[aria-current="date"] {
+    color: var(--accent);
+    font-weight: 750;
+    text-decoration: underline;
+  }
+  .co-shell
+    .collab-collection
+    .cc-calendar
+    .cc-grid
+    .cc-dot-day[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .cc-dot-day[aria-pressed="true"] i {
+    background: currentColor;
+  }
+  .cc-calendar .cc-agenda {
+    display: block;
+    margin-top: 14px;
+  }
+  .cc-calendar .cc-agenda header {
+    justify-content: space-between;
+  }
+  .cc-agenda p {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .cc-head strong {
+    flex-basis: 100%;
+  }
+  .cc-calendar .cc-head {
+    gap: 5px;
+    justify-content: space-between;
+  }
+  .co-shell
+    .collab-collection
+    .cc-calendar
+    :is(.cc-head, .cc-item, .cc-agenda header)
+    button {
+    min-height: 40px;
+    padding-inline: 6px;
+  }
+  .co-shell .collab-collection .cc-calendar .cc-item .cc-open {
+    height: auto;
+    min-height: 40px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .cc-open span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .cc-calendar .cc-item {
+    gap: 1px;
+  }
+  .cc-calendar .cc-agenda .cc-item .cc-show {
+    display: none;
+  }
+}
+@media (hover: none) {
+  .cc-edge {
+    display: none;
+  }
+  .co-shell .collab-collection .cc-grid .cc-segment .cc-pick {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@container (max-width:680px) {
+  .co-shell .collab-collection .cc-calendar .cc-agenda .cc-item .cc-show {
+    display: none;
+  }
+  .co-shell
+    .collab-collection
+    .cc-calendar
+    .cc-grid
+    button.cc-dot-day[aria-pressed="true"]:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+}

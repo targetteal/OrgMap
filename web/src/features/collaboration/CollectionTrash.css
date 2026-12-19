@@ -1,0 +1,145 @@
+.collab-collection-top .collection-trash-toggle {
+  flex: none;
+  white-space: nowrap;
+}
+
+.co-shell .collab-collection .collection-trash-detail,
+.co-shell .collab-page .collab-collection .collection-trash-toggle {
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 9px;
+  color: var(--muted);
+}
+
+.co-shell
+  .collab-page
+  .collab-collection
+  .collection-trash-toggle[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--mare-ink);
+}
+
+.collection-trash-panel,
+.collection-trash-notice {
+  box-sizing: border-box;
+  flex: 1 0 100%;
+  min-width: 0;
+  margin-block-start: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  font-size: 13px;
+  color: var(--mare-ink);
+  overflow-wrap: anywhere;
+}
+
+.collection-trash-notice:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.collection-trash-notice > span {
+  flex: 1 1 100px;
+}
+
+.collection-trash-notice button,
+.collection-trash-panel button {
+  min-height: 36px;
+  padding-inline: 8px;
+}
+
+.collection-trash-panel > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.collab-page .collection-trash-panel h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.collab-page .collection-trash-panel p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.collab-page .collection-trash-panel p + p {
+  margin-top: 12px;
+}
+
+.collab-page .collection-trash-panel ul {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collection-trash-panel li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  border-top: 1px solid var(--border);
+  padding-block: 8px;
+}
+
+.collection-trash-panel li:last-child {
+  padding-bottom: 0;
+}
+
+.collection-trash-panel li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.co-shell dialog.collection-trash-confirm {
+  box-sizing: border-box;
+  width: min(400px, calc(100% - 24px));
+  height: fit-content;
+  margin: auto;
+  max-height: calc(100dvh - 24px);
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+
+.co-shell dialog.collection-trash-confirm h3 {
+  margin-block: 0 8px;
+  font-size: 18px;
+}
+
+.co-shell dialog.collection-trash-confirm p {
+  margin-block: 0 16px;
+}
+
+.collection-trash-confirm footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.co-shell .collab-page .collection-trash-confirm footer button {
+  min-height: 40px;
+  padding-inline: 10px;
+}
+
+.co-shell .collab-page .collection-trash-confirm .co-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.co-shell .collab-page .collection-trash-confirm .co-primary:hover {
+  background: var(--accent-hover);
+}
+
+.co-shell .collab-page .collection-trash-confirm .collection-trash-danger {
+  border-color: var(--mare-error);
+  color: var(--mare-error);
+}

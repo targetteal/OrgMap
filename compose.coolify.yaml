@@ -1,0 +1,112 @@
+services:
+  postgres:
+    image: postgres:18
+    command: ["postgres", "-c", "listen_addresses="]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: orgmap_migrator
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${ORGMAP_DB_PASSWORD:?}
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256 --auth-host=scram-sha-256
+    volumes:
+      - postgres:/var/lib/postgresql
+      - postgres-socket:/var/run/postgresql
+    networks:
+      - database
+    healthcheck:
+      test: ["CMD-SHELL", "test \"$$(cat /proc/1/comm)\" = postgres && pg_isready -q -h /var/run/postgresql -U orgmap_migrator -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+
+  restore:
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      target: operator
+      args:
+        NODE_IMAGE: node:24-bookworm-slim
+    entrypoint: ["sh", "/app/ops/docker/coolify-restore.sh"]
+    restart: "no"
+    environment:
+      ORGMAP_DB_PASSWORD: ${ORGMAP_DB_PASSWORD:?}
+      ORGMAP_RESTORE_NAME: ${ORGMAP_RESTORE_NAME:-}
+      ORGMAP_RESTORE_URL: ${ORGMAP_RESTORE_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - postgres-socket:/var/run/postgresql
+      - data:/var/lib/orgmap
+
+  prepare:
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      target: coolify
+      args:
+        NODE_IMAGE: node:24-bookworm-slim
+    entrypoint: ["node", "--import", "tsx", "ops/docker/operator.ts", "prepare"]
+    restart: "no"
+    environment:
+      ORGMAP_PUBLIC_URL: ${ORGMAP_PUBLIC_URL:?}
+      ORGMAP_MAIL_FROM: ${ORGMAP_MAIL_FROM:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      ORGMAP_DB_PASSWORD: ${ORGMAP_DB_PASSWORD:?}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      restore:
+        condition: service_completed_successfully
+    volumes:
+      - postgres-socket:/var/run/postgresql
+      - data:/var/lib/orgmap
+
+  app:
+    build:
+      context: .
+      dockerfile: ops/docker/Dockerfile
+      target: coolify
+      args:
+        NODE_IMAGE: node:24-bookworm-slim
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      PORT: "3001"
+      ORGMAP_HTTP_HOST: "0.0.0.0"
+      ORGMAP_PUBLIC_URL: ${ORGMAP_PUBLIC_URL:?}
+      ORGMAP_MAIL_FROM: ${ORGMAP_MAIL_FROM:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      ORGMAP_MFA_KEY_FILE: /var/lib/orgmap/mfa.key
+      ORGMAP_DATA_DIR: /var/lib/orgmap
+      ORGMAP_LUME_API_KEY: ${ORGMAP_LUME_API_KEY:-}
+      ORGMAP_LUME_BASE_URL: ${ORGMAP_LUME_BASE_URL:-}
+      ORGMAP_LUME_MODEL: ${ORGMAP_LUME_MODEL:-}
+      ORGMAP_LUME_ORGANIZATIONS: ${ORGMAP_LUME_ORGANIZATIONS:-*}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      prepare:
+        condition: service_completed_successfully
+    volumes:
+      - postgres-socket:/var/run/postgresql
+      - data:/var/lib/orgmap
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 30s
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  postgres:
+  postgres-socket:
+  data:

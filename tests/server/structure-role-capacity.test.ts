@@ -246,6 +246,10 @@ test("real current RoleCapacity: exact role, multiple origins, PG clock, revoke/
       /ACTION_DENIED/,
     );
     await c.c.query(
+      "UPDATE members SET org_role='OWNER' WHERE organization_id=$1 AND id=$2",
+      [c.org.id, mb.id],
+    );
+    await c.c.query(
       "UPDATE members SET status='SUSPENDED' WHERE organization_id=$1 AND id=$2",
       [c.org.id, c.member.id],
     );

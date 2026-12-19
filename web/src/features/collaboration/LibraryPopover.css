@@ -1,0 +1,202 @@
+.library-popover {
+  position: fixed;
+  inset: auto;
+  left: clamp(
+    8px,
+    var(--library-popover-left),
+    100vw - min(256px, 100vw - 16px) - 8px
+  );
+  width: min(256px, calc(100vw - 16px));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--mare-ink);
+  box-shadow: 0 12px 34px var(--mare-shadow);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.library-popover-heading {
+  padding: 7px 8px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.co-shell .library-popover-option {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  gap: 8px;
+  padding: 6px 8px;
+  justify-content: flex-start;
+  text-align: start;
+  font-size: 13px;
+  border-radius: 7px;
+}
+
+.co-shell
+  .library-popover-option:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--accent);
+}
+
+.library-popover-option span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.library-popover-option svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.library-popover-option kbd {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.library-popover-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.library-popover-group > p {
+  margin: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.co-shell .library-icon-button {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  color: var(--muted);
+  border-radius: 7px;
+  position: relative;
+}
+
+.co-shell
+  .library-icon-button:is(
+    :hover,
+    :focus-visible,
+    [aria-expanded="true"],
+    [data-active]
+  ) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+}
+
+.library-icon-button i {
+  position: absolute;
+  height: 5px;
+  width: 5px;
+  inset: 4px 4px auto auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.library-filter-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 3px 6px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.library-filter-search:focus-within {
+  border-color: var(--accent);
+}
+
+.co-shell .library-popover .library-filter-search input {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  font-size: 13px;
+}
+
+.library-title-tools,
+.library-page-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.library-page-row {
+  flex: 1;
+  gap: 2px;
+}
+
+.library-page-row > .co-item {
+  min-width: 0;
+  flex: 1;
+}
+
+.library-filter-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 2px 0 8px;
+  margin: 0 0 7px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.library-filter-chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .library-page-actions:not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+
+  .library-page-row:is(:hover, :focus-within) .library-page-actions {
+    opacity: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .co-shell .library-icon-button,
+  .co-shell .library-popover-option {
+    min-height: 40px;
+  }
+
+  .co-shell .library-icon-button {
+    width: 40px;
+  }
+}
+
+.co-shell .library-popover .library-filter-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}

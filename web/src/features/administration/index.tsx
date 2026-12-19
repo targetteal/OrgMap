@@ -1002,6 +1002,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
               </Field>
             ))}
             </details>
+            {c.bootstrap.membership.orgRole==="OWNER"&&<button type="button" onClick={()=>c.navigate("/plugins")}>Gerenciar plugins de canais, conhecimento e quadros</button>}
             <details className="admin-settings-progressive mare-disclosure"><summary>Módulos e notificações</summary>
             <h3>Módulos</h3>
             {Object.entries(settings.settings.modules).map(([key, val]) => (

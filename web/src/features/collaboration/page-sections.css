@@ -1,0 +1,104 @@
+.co-callout,
+.co-fold-block {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 0;
+  position: relative;
+}
+.co-callout {
+  --tone: var(--accent);
+  background: color-mix(in srgb, var(--tone) 9%, var(--surface));
+  border-radius: 9px;
+  padding: 16px;
+}
+.co-callout[data-tone="idea"] {
+  --tone: #ab7b10;
+}
+.co-callout[data-tone="warning"] {
+  --tone: #c14f38;
+}
+.co-callout > label {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 26px;
+  height: 26px;
+  color: var(--tone);
+}
+.co-callout > label:focus-within {
+  outline: 2px solid var(--accent);
+  border-radius: 5px;
+}
+.co-callout select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.co-section-body {
+  flex: 1;
+  min-width: 0;
+}
+.co-section-body > [data-node-view-content-react] > *:first-child,
+.co-section-body > p:first-child {
+  margin-top: 0;
+}
+.co-section-body > [data-node-view-content-react] > *:last-child,
+.co-section-body > p:last-child {
+  margin-bottom: 0;
+}
+.co-fold-block[data-expanded="false"]
+  .co-section-body
+  > [data-node-view-content-react]
+  > :not(:first-child) {
+  display: none;
+}
+.co-fold-block[data-expanded="true"] > button svg {
+  transform: rotate(90deg);
+}
+.co-fold-block
+  .co-section-body
+  > [data-node-view-content-react]
+  > p:first-child {
+  font-weight: 650;
+}
+.co-shell .co-fold-block > button {
+  background: transparent;
+  border: 0;
+  min-height: 28px;
+  width: 28px;
+  display: grid;
+  place-content: center;
+  padding: 0;
+}
+.co-page-outline {
+  display: grid;
+  gap: 2px;
+  margin: 20px 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--border);
+}
+.co-page-outline > strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.co-shell .co-page-outline > button {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 14px;
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 4px;
+}
+.co-shell .co-page-outline > button:hover {
+  background: var(--hover);
+}

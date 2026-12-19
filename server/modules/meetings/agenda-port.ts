@@ -1,3 +1,4 @@
+import { withO2Membership } from "./o2-membership.js";
 import type { FastifyRequest } from "fastify";
 import type { Ctx, ModuleRuntime } from "../../src/runtime.js";
 import { fail, Failure, id, text, uuid } from "../../src/core.js";
@@ -23,6 +24,10 @@ export type TensionAgendaInput = {
 };
 export interface MeetingAgendaCommandPort {
   /** Resolve a proposal's agenda source only through a currently readable meeting. */
+  proposalMeeting?(ctx:Ctx,proposalId:string):Promise<{
+    meetingId:string;agendaId:string|null;circleId:string;title:string;
+    startAt:string;state:string;version:number;revision:number|null;reportId:string|null;
+  }|null>;
   proposalSourceTension?(ctx: Ctx, proposalId: string): Promise<string|null>;
   proposalPlacements?(ctx: Ctx, proposalIds: string[]): Promise<{proposalId:string;meetingId:string;agendaId:string;circleId:string;title:string;startAt:string;state:string;version:number}[]>;
   /** Call from the source command authorize hook, before idempotent replay. */
@@ -44,6 +49,7 @@ export function createMeetingAgendaCommandPort(
   core: ModuleRuntime,
   ports: MeetingPorts,
 ): MeetingAgendaCommandPort {
+  const readPolicy=withO2Membership(core,ports.readPolicy);
   async function target(ctx: Ctx, meetingId: string, sourceCircleId?: string) {
     await core.assertResourceAvailable(ctx, "meeting");
     await agendaActor(ctx);
@@ -64,6 +70,28 @@ export function createMeetingAgendaCommandPort(
     return legacy;
   }
   return {
+    async proposalMeeting(ctx,proposalId) {
+      if(ctx.member.member_type==="GUEST")return null;
+      try {
+        await core.assertResourceAvailable(ctx,"meeting");
+        const rows=(await ctx.c.query(
+          `SELECT a.meeting_id,a.agenda_id,p.revision
+           FROM meeting_actions a
+           LEFT JOIN meeting_o2_processes p ON p.organization_id=a.organization_id
+             AND p.meeting_id=a.meeting_id AND p.proposal_id=a.target_id
+           WHERE a.organization_id=$1 AND a.target_kind='PROPOSAL' AND a.target_id=$2
+           ORDER BY a.id`,[ctx.org.id,id(proposalId)])).rows;
+        for(const row of rows){
+          try {
+            const {m,report}=await access(ctx,row.meeting_id,"read",readPolicy);
+            return {meetingId:m.id,agendaId:row.agenda_id,circleId:m.circle_id,title:m.title,
+              startAt:new Date(m.start_at).toISOString(),state:m.state,version:m.version,
+              revision:row.revision,reportId:report?.id??null};
+          } catch(e) {if(e instanceof Failure&&[403,404].includes(e.status))continue;throw e;}
+        }
+      } catch(e) {if(e instanceof Failure&&[403,404].includes(e.status))return null;throw e;}
+      return null;
+    },
     async proposalSourceTension(ctx, proposalId) {
       if(ctx.member.member_type==='GUEST')return null;
       try {
@@ -72,7 +100,7 @@ export function createMeetingAgendaCommandPort(
           JOIN meeting_agenda agenda ON agenda.organization_id=a.organization_id AND agenda.id=a.agenda_id AND agenda.meeting_id=a.meeting_id
           WHERE a.organization_id=$1 AND a.target_kind='PROPOSAL' AND a.target_id=$2 AND agenda.source_id IS NOT NULL ORDER BY a.id`,[ctx.org.id,id(proposalId)])).rows;
         for(const row of rows){
-          try {await access(ctx,row.meeting_id,'read',ports.readPolicy);return row.source_id;}
+          try {await access(ctx,row.meeting_id,'read',readPolicy);return row.source_id;}
           catch(error){if(error instanceof Failure && [403,404].includes(error.status))continue;throw error;}
         }
         return null;
@@ -83,14 +111,21 @@ export function createMeetingAgendaCommandPort(
       const ids=[...new Set(proposalIds.map(id))];
       if (!ids.length) return [];
       await core.assertResourceAvailable(ctx, "meeting");
-      const rows=(await ctx.c.query(`SELECT a.id AS agenda_id,a.source_id,o.id AS meeting_id,o.circle_id,o.title,o.start_at,o.state,o.version
-        FROM meeting_agenda a JOIN meeting_agenda_items i ON i.organization_id=a.organization_id AND i.id=a.agenda_item_id
+      const rows=(await ctx.c.query(`WITH placed AS (
+          SELECT a.id AS agenda_id,a.source_id
+          FROM meeting_agenda a JOIN meeting_agenda_items i ON i.organization_id=a.organization_id AND i.id=a.agenda_item_id
+          WHERE a.organization_id=$1 AND a.source_id=ANY($2::uuid[]) AND i.source_kind='PROPOSAL'
+          UNION
+          SELECT agenda_id,target_id FROM meeting_actions
+          WHERE organization_id=$1 AND target_kind='PROPOSAL' AND target_id=ANY($2::uuid[]) AND agenda_id IS NOT NULL
+        )
+        SELECT a.id AS agenda_id,p.source_id,o.id AS meeting_id,o.circle_id,o.title,o.start_at,o.state,o.version
+        FROM placed p JOIN meeting_agenda a ON a.organization_id=$1 AND a.id=p.agenda_id
         JOIN meeting_occurrences o ON o.organization_id=a.organization_id AND o.id=a.meeting_id
-        WHERE a.organization_id=$1 AND a.source_id=ANY($2::uuid[]) AND i.source_kind='PROPOSAL'
-          AND a.is_active AND a.status NOT IN ('TRANSFERRED','WITHDRAWN') AND o.state IN ('SCHEDULED','RUNNING') ORDER BY o.start_at,o.id,a.id`,[ctx.org.id,ids])).rows;
+        WHERE a.is_active AND a.status NOT IN ('TRANSFERRED','WITHDRAWN') AND o.state IN ('SCHEDULED','RUNNING') ORDER BY o.start_at,o.id,a.id`,[ctx.org.id,ids])).rows;
       const visible=[];
       for(const row of rows){
-        try {await access(ctx,row.meeting_id,"read",ports.readPolicy)}
+        try {await access(ctx,row.meeting_id,"read",readPolicy)}
         catch(error:any){if([403,404].includes(error.statusCode??error.status))continue;throw error}
         visible.push({proposalId:row.source_id,meetingId:row.meeting_id,agendaId:row.agenda_id,circleId:row.circle_id,title:row.title,startAt:new Date(row.start_at).toISOString(),state:row.state,version:row.version});
       }

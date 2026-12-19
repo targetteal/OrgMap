@@ -1,0 +1,435 @@
+.co-shell .collab-collection .ci-record-panel .ci-title {
+  display: block;
+  box-sizing: border-box;
+  margin: 20px 5% 10px;
+  width: 90%;
+  border: 0;
+  background: transparent;
+  resize: none;
+  padding: 4px 0;
+  field-sizing: content;
+  min-height: 1.5em;
+  max-height: 7em;
+  font: inherit;
+  line-height: 1.22;
+  font-size: clamp(21px, 3vw, 27px);
+  font-weight: 680;
+  letter-spacing: -0.035em;
+  color: var(--mare-ink);
+  overflow-wrap: anywhere;
+  box-shadow: none;
+  outline: none;
+}
+.co-shell .collab-collection .ci-record-panel .ci-title:focus-visible {
+  box-shadow: 0 1px var(--accent);
+  border-radius: 0;
+}
+.ci-record-panel .ci-fields,
+.ci-record-panel .cr-links {
+  margin: 10px 5% 18px;
+}
+.ci-line {
+  display: grid;
+  grid-template-columns: minmax(88px, 30%) minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  font-size: 14px;
+}
+.ci-line > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.ci-line > span:first-child svg {
+  flex: none;
+}
+.ci-fields summary {
+  list-style: none;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.ci-fields summary::-webkit-details-marker {
+  display: none;
+}
+.ci-fields summary:hover,
+.ci-fields summary:focus-visible {
+  background: var(--hover);
+}
+.ci-fields summary span + span {
+  padding: 6px 8px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ci-fields details[open] > summary span + span {
+  color: var(--accent);
+}
+.ci-fields details > label,
+.ci-fields .cv-period {
+  padding: 6px 0;
+}
+.co-shell .ci-record-panel .ci-line select {
+  width: auto;
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 16px;
+  font-weight: 500;
+  font-size: 13px;
+  min-height: 32px;
+}
+.ci-line [data-stage="todo"] select {
+  background: var(--surface-muted);
+}
+.ci-line [data-stage="doing"] select {
+  background: color-mix(in srgb, #f0ab36 18%, var(--surface));
+}
+.ci-line [data-stage="done"] select {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.co-shell .collab-collection .ci-line input[type="checkbox"] {
+  width: 18px;
+  accent-color: var(--accent);
+}
+.co-shell .collab-collection .ci-line input:not([type="checkbox"]) {
+  border-color: transparent;
+  background: transparent;
+}
+.co-shell .collab-collection .ci-line input:is(:hover, :focus) {
+  border-color: var(--border);
+}
+.co-shell .collab-collection .ci-record-panel > footer {
+  padding: 10px 5%;
+  border-top: 1px solid var(--border);
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .ci-line {
+    grid-template-columns: 100px minmax(0, 1fr);
+  }
+  .ci-line:has(.cr-cell) {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    margin-block: 6px;
+  }
+  .ci-fields .cv-period {
+    flex-wrap: wrap;
+  }
+}
+
+.ci-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.ci-workspace > .co-scroll {
+  min-width: 0;
+}
+.ci-workspace > .ci-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  width: var(--record-width);
+  overflow: visible;
+  flex: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+.ci-workspace > .ci-host[hidden],
+.ci-workspace > .ci-host:has(~ .ci-host:not([hidden])) {
+  display: none;
+}
+.ci-workspace > .ci-host[data-layout="split"] {
+  border-inline-start: 1px solid var(--border);
+}
+.ci-workspace > .ci-host:is([data-layout="full"], [data-layout="narrow"]) {
+  width: 100%;
+  flex: 1;
+}
+.ci-workspace:has(> .ci-host:is([data-layout="full"], [data-layout="narrow"]):nth-last-child(1 of .ci-host:not([hidden]))) > :is(.co-scroll, .co-page-sideview, .rv-dock) {
+  display: none;
+}
+.ci-workspace:has(> .ci-host[data-layout="split"]:nth-last-child(1 of .ci-host:not([hidden]))) > :is(.co-page-sideview, .rv-dock) {
+  display: none;
+}
+.co-shell .ci-workspace:has(> .ci-host[data-layout="split"]) > .co-scroll
+  .collab-page:not([data-record-editor]) {
+  padding-inline: clamp(18px, 3vw, 42px);
+}
+.ci-record-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  background: var(--surface);
+}
+.co-shell .collab-collection .ci-record-panel > header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 16px;
+  margin: 0;
+  color: var(--muted);
+}
+.ci-record-panel > header > svg {
+  flex: none;
+  margin-inline-end: 4px;
+}
+.ci-record-panel > header strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+}
+.co-shell .collab-collection .ci-record-panel > header button {
+  width: 32px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.co-shell .collab-collection .ci-record-panel > header button:hover:not(:disabled) {
+  background: var(--selected);
+  color: var(--accent);
+}
+.ci-browse {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.ci-browse button:disabled {
+  opacity: 0.35;
+}
+.ci-host[data-layout="narrow"] .ci-record-panel > header {
+  padding: 4px 4px 4px 10px;
+  gap: 2px;
+}
+.co-shell .ci-host[data-layout="narrow"] .ci-record-panel > header button {
+  width: 44px;
+  min-height: 44px;
+}
+@media (max-width: 520px) {
+  .ci-record-panel > header > svg,
+  .ci-browse > span {
+    display: none;
+  }
+}
+.co-shell
+  .collab-collection
+  :is(article, button)[data-collection-row][aria-current="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.co-shell .collab-collection tr[aria-current="true"] td {
+  background: var(--selected);
+}
+.co-shell .collab-collection tr[aria-current="true"] td:first-child {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.ci-record-panel > .ci-content {
+  box-sizing: border-box;
+  width: 100%;
+  margin-inline: auto;
+  padding: 1px clamp(18px, 6%, 52px) 24px;
+  flex: 1;
+}
+
+.co-shell .ci-record-panel > .ci-content > .ci-title {
+  margin: 24px 0 12px;
+  width: 100%;
+  font-size: clamp(25px, 4vw, 34px);
+  line-height: 1.2;
+}
+
+.ci-record-panel > .ci-content > :is(.ci-fields, .cr-links) {
+  margin-inline: 0;
+}
+
+.ci-record-body {
+  position: relative;
+  margin-top: 24px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.ci-record-status {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ci-record-body > .ci-record-saving {
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  inset-inline-start: 0;
+  margin: 0;
+  line-height: 38px;
+  pointer-events: none;
+}
+
+.ci-record-body > .collab-page[data-record-editor] {
+  width: 100%;
+  padding: 0;
+  container-type: inline-size;
+}
+
+.collab-page[data-record-editor] > .co-doc-top {
+  min-height: 38px;
+  margin-bottom: 8px;
+}
+
+.collab-page[data-record-editor] > .collab-page-content > .tiptap {
+  min-height: 9rem;
+  padding-bottom: 12px;
+}
+
+.collab-page[data-record-editor]
+  > .collab-page-content
+  > .tiptap
+  > p:only-child:has(> br.ProseMirror-trailingBreak) {
+  position: relative;
+}
+
+.collab-page[data-record-editor]
+  > .collab-page-content
+  > .tiptap
+  > p:only-child:has(> br.ProseMirror-trailingBreak)::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  font-size: 0.9375rem;
+  color: var(--muted);
+  content: "Escreva aqui ou digite / para inserir blocos";
+  pointer-events: none;
+}
+
+.ci-record-panel .ci-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 6px;
+}
+.ci-disclosure::-webkit-details-marker {
+  display: none;
+}
+.ci-disclosure > span {
+  padding-inline: 6px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  font-variant-numeric: tabular-nums;
+}
+details[open] > .ci-disclosure > svg {
+  transform: rotate(90deg);
+}
+.ci-record-panel .ci-disclosure:is(:hover, :focus-visible) {
+  color: var(--accent);
+  background: var(--hover);
+}
+.ci-record-panel .ci-fields {
+  margin-bottom: 0;
+}
+.ci-record-panel .cr-links {
+  margin-block: 0;
+}
+.ci-record-body {
+  margin-top: 12px;
+}
+.ci-more {
+  margin-top: 4px;
+}
+.ci-host > .ci-divider {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -6px;
+  width: 12px;
+  z-index: 25;
+  cursor: col-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.ci-divider::before {
+  content: "";
+  width: 4px;
+  height: 44px;
+  border-radius: 4px;
+  background: var(--border);
+}
+.ci-divider:is(:hover, :focus-visible, :active)::before {
+  background: var(--accent);
+}
+.ci-record-panel[data-full] > :is(.ci-content, footer) {
+  width: min(100%, 900px);
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+.ci-record-panel[data-full] > .ci-content {
+  padding-block: clamp(12px, 3vw, 44px);
+}
+.co-shell .ci-record-panel[data-full] > .ci-content > .ci-title {
+  font-size: clamp(26px, 4vw, 40px);
+  line-height: 1.18;
+}
+.ci-record-panel .cv-origin {
+  font-weight: 450;
+}
+
+.co-shell dialog.ci-protect {
+  width: min(440px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 22px;
+  color: var(--mare-ink);
+  background: var(--surface);
+}
+.ci-protect h3 {
+  margin: 0 0 8px;
+}
+.ci-protect p {
+  margin: 0 0 16px;
+}
+.ci-protect footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ci-protect footer > button {
+  min-height: 40px;
+}

@@ -1590,12 +1590,17 @@ test("suspension and type conflicts never reactivate or promote; Guest plans and
     }),
   );
   assert.deepEqual(await counts(A.org), before);
-  await scoped(A.org, (c) =>
-    c.query(
+  const secondOwner = await user();
+  await scoped(A.org, async (c) => {
+    await c.query(
+      "INSERT INTO members(organization_id,id,account_id,org_role) VALUES($1,$2,$3,'OWNER')",
+      [A.org, randomUUID(), secondOwner.id],
+    );
+    await c.query(
       "UPDATE members SET org_role='MEMBER' WHERE organization_id=$1 AND id=$2",
       [A.org, A.ownerMember],
-    ),
-  );
+    );
+  });
   failure(
     await call("POST", "/invitations/accept", { token }, target, {
       "idempotency-key": replay,

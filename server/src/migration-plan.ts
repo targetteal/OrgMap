@@ -11,8 +11,11 @@ export const tenantCommandAttestation = "942_tenant_command_reviewed_baseline.sq
 export const invitationLifecycleAttestation = "944_invitation_lifecycle_reviewed_baseline.sql";
 export const notificationContextAttestation = "946_notification_context_reviewed_baseline.sql";
 export const ownershipAttestation = "948_organization_ownership_reviewed_baseline.sql";
+export const collaborationAttestation = "950_collaboration_reviewed_baseline.sql";
 const ownershipDigest = "9d14d6f8b4a7e3e053ffd0764033807b88736b128c0ca0b21625a45b07d46019";
 const ownershipMigration = "947_organization_ownership.sql";
+const collaborationDigest = "7cabe56f39ede922d1f35b05365205ea948dd7c98d24d69d9bb101ff491a68bb";
+const collaborationMigration = "949_collaboration.sql";
 const notificationContextDigest = "f0945012aefce28d53349c5167b0c3bb33da19efba9197f09a1b71fe28586b3b";
 const invitationLifecycleDigest = "58bdec00a6f1d0c7d14dfeba763ce932e3da112af0e21788c32857661890b4ef";
 const integratedDigest = "bda8c73b1ad3cd8b824c643ab5b8d5709719bc291a216c7ed92a77fcc3a3ec31";
@@ -43,6 +46,7 @@ export type MigrationPlan = {
   invitationLifecycleReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   ownershipReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   notificationContextReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  collaborationReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
 };
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -93,6 +97,8 @@ export async function loadMigrationPlan(selection: MigrationSelection, directory
     throw Error("MIGRATION_NOTIFICATION_CONTEXT_REQUIRES_946");
   if (selected.includes(integratedAttestation) && selected.includes(ownershipMigration) && !selected.includes(ownershipAttestation))
     throw Error("MIGRATION_OWNERSHIP_REQUIRES_948");
+  if (selected.includes(integratedAttestation) && selected.includes(collaborationMigration) && !selected.includes(collaborationAttestation))
+    throw Error("MIGRATION_COLLABORATION_REQUIRES_950");
   let ordered = selected;
   if (selected.includes(receiptAttestation)) {
     for (const name of selected) {
@@ -190,12 +196,24 @@ export async function loadMigrationPlan(selection: MigrationSelection, directory
       !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("OWNERSHIP_REVIEW_SOURCE_MISMATCH");
     ownershipReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
   }
-  return { sources, historical, deferred, selected: ordered.map(name => sources.get(name)!), review, mareReview, workReview, tenantCommandReview, invitationLifecycleReview, notificationContextReview, ownershipReview };
+  let collaborationReview: MigrationPlan["collaborationReview"];
+  if (sources.has(collaborationAttestation)) {
+    const source = await readFile(new URL("reviewed/collaboration-950.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== collaborationDigest) throw Error("COLLABORATION_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!ownershipReview || reviewed.scope !== collaborationMigration ||
+      reviewed.sourceSha256 !== sources.get(collaborationMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== ownershipReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== ownershipReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("COLLABORATION_REVIEW_SOURCE_MISMATCH");
+    collaborationReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  return { sources, historical, deferred, selected: ordered.map(name => sources.get(name)!), review, mareReview, workReview, tenantCommandReview, invitationLifecycleReview, notificationContextReview, ownershipReview, collaborationReview };
 }
 
 /** Replay may select an older prefix; authority follows the latest applied pin. */
 function appliedReview(plan: MigrationPlan, applied: ReadonlyMap<string, string | null>) {
-  return applied.has(ownershipAttestation) ? plan.ownershipReview : applied.has(notificationContextAttestation) ? plan.notificationContextReview : applied.has(invitationLifecycleAttestation) ? plan.invitationLifecycleReview : applied.has(tenantCommandAttestation) ? plan.tenantCommandReview : applied.has(workAttestation) ? plan.workReview : applied.has(mareAttestation) ? plan.mareReview : plan.review;
+  return applied.has(collaborationAttestation) ? plan.collaborationReview : applied.has(ownershipAttestation) ? plan.ownershipReview : applied.has(notificationContextAttestation) ? plan.notificationContextReview : applied.has(invitationLifecycleAttestation) ? plan.invitationLifecycleReview : applied.has(tenantCommandAttestation) ? plan.tenantCommandReview : applied.has(workAttestation) ? plan.workReview : applied.has(mareAttestation) ? plan.mareReview : plan.review;
 }
 
 /** Only the recorded 930 attestation can be superseded. It remains absent from
@@ -234,6 +252,8 @@ export async function classifyMigrationUpgrade(
   if ([...applied.keys()].some(name => !plan.sources.has(name))) throw Error("MIGRATION_LEDGER_NOT_RECOGNIZED");
   if (applied.has(integratedAttestation) && applied.has(ownershipMigration) && !applied.has(ownershipAttestation)) throw Error("MIGRATION_OWNERSHIP_LEDGER_INCOMPLETE");
   if (applied.has(ownershipAttestation) && (!plan.ownershipReview || [notificationContextAttestation, ownershipMigration, ownershipAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_OWNERSHIP_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(collaborationMigration) && !applied.has(collaborationAttestation)) throw Error("MIGRATION_COLLABORATION_LEDGER_INCOMPLETE");
+  if (applied.has(collaborationAttestation) && (!plan.collaborationReview || [ownershipAttestation, collaborationMigration, collaborationAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_COLLABORATION_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && [...applied.keys()].some(name => /^943_/.test(name)) && !applied.has(invitationLifecycleAttestation)) throw Error("MIGRATION_INVITATION_LIFECYCLE_LEDGER_INCOMPLETE");
   if (applied.has(invitationLifecycleAttestation) && (!plan.invitationLifecycleReview || [tenantCommandAttestation, "943_invitation_lifecycle.sql", invitationLifecycleAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_INVITATION_LIFECYCLE_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && [...applied.keys()].some(name => /^945_/.test(name)) && !applied.has(notificationContextAttestation)) throw Error("MIGRATION_NOTIFICATION_CONTEXT_LEDGER_INCOMPLETE");
@@ -247,7 +267,7 @@ export async function classifyMigrationUpgrade(
   if (applied.has(integratedAttestation) && plan.selected.some(item => item.name === integratedAttestation)) {
     const actual = (await c.query("SELECT orgmap_deletion_schema_fingerprint_internal() AS fingerprint")).rows[0]?.fingerprint;
     const review = appliedReview(plan, applied);
-    const checkpoint = applied.has(ownershipAttestation) ? 948 : applied.has(notificationContextAttestation) ? 946 : applied.has(invitationLifecycleAttestation) ? 944 : applied.has(tenantCommandAttestation) ? 942 : applied.has(workAttestation) ? 940 : applied.has(mareAttestation) ? 938 : 934;
+    const checkpoint = applied.has(collaborationAttestation) ? 950 : applied.has(ownershipAttestation) ? 948 : applied.has(notificationContextAttestation) ? 946 : applied.has(invitationLifecycleAttestation) ? 944 : applied.has(tenantCommandAttestation) ? 942 : applied.has(workAttestation) ? 940 : applied.has(mareAttestation) ? 938 : 934;
     if ([...plan.sources.values()].some(item => Number(item.name.slice(0,3)) <= checkpoint && item.name !== receiptAttestation && applied.get(item.name) !== item.checksum)) throw Error("MIGRATION_REVIEWED_LEDGER_INCOMPLETE");
     if (!review || actual !== review.schemaFingerprint) throw Error("MIGRATION_REVIEWED_SCHEMA_MISMATCH");
     const baseline = (await c.query("SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton")).rows[0];

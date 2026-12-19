@@ -1,0 +1,1588 @@
+.mare-board {
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+  height: 100%;
+  color: #183237;
+  background: #f3f8f8;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid #d5e1e2;
+}
+.mare-board button,
+.mare-board select {
+  font: inherit;
+  color: inherit;
+}
+.mare-board button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  border: 1px solid #d5e1e2;
+  border-radius: 10px;
+  background: white;
+  min-height: 34px;
+  padding: 6px 10px;
+}
+.mare-board button:hover:not(:disabled) {
+  background: #e5f1f1;
+  border-color: #6a969b;
+}
+.mare-board button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mare-board :focus-visible {
+  outline: 2px solid #0b7077;
+  outline-offset: 2px;
+}
+.mare-boardbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  background: white;
+  border-bottom: 1px solid #d5e1e2;
+}
+.mare-boardheading,
+.mare-boardactions,
+.mare-boardzoom,
+.mare-boardzoom > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mare-boardheading {
+  gap: 10px;
+}
+.mare-boardheading strong,
+.mare-boardheading small {
+  display: block;
+}
+.mare-boardheading small,
+.mare-boardzoom {
+  color: #50666a;
+  font-size: 12px;
+}
+.mare-boardmark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #e5f1f1;
+  color: #0b7077;
+}
+.mare-boardactions > button:first-child {
+  background: #0b7077;
+  color: white;
+  border-color: #0b7077;
+}
+.mare-boardactions > select {
+  height: 34px;
+  max-width: 190px;
+  border: 1px solid #d5e1e2;
+  background: white;
+  border-radius: 10px;
+  padding: 0 8px;
+}
+.mare-boardviewport {
+  position: relative;
+  overflow: auto;
+  flex: 1;
+  min-height: 300px;
+  overscroll-behavior: contain;
+  touch-action: none;
+  background-color: #f3f8f8;
+  background-image: radial-gradient(#b0d2d4 1px, transparent 1px);
+  background-size: 20px 20px;
+  cursor: grab;
+}
+.mare-boardplane {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.mare-boardlines {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.mare-line {
+  stroke: #6a969b;
+  stroke-width: 2;
+  fill: none;
+}
+.mare-line.active {
+  stroke: #b54d35;
+  stroke-width: 3;
+}
+.mare-linehit {
+  stroke: transparent;
+  stroke-width: 16;
+  fill: none;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.mare-boardcard {
+  position: absolute;
+  box-sizing: border-box;
+  width: 240px;
+  height: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid #b0c9c9;
+  border-radius: 14px;
+  box-shadow: 0 3px 9px #18323718;
+  background: #fff5cf;
+  cursor: default;
+}
+.mare-boardcard.rose {
+  background: #fce6e9;
+  border-color: #e4bdc5;
+}
+.mare-boardcard.mint {
+  background: #dff2e7;
+  border-color: #a8cfba;
+}
+.mare-boardcard.sky {
+  background: #e1effa;
+  border-color: #b0cce3;
+}
+.mare-boardcard.selected {
+  outline: 2px solid #0b7077;
+  outline-offset: 2px;
+  z-index: 2;
+}
+.mare-cardtop {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #50666a;
+  font-size: 11px;
+  font-weight: 650;
+}
+.mare-cardtop span {
+  flex: 1;
+}
+.mare-cardtop button {
+  background: transparent;
+  border: 0;
+  min-height: 25px;
+  padding: 3px;
+  border-radius: 6px;
+}
+.mare-cardtop .mare-drag {
+  cursor: grab;
+  touch-action: none;
+}
+.mare-boardcard textarea {
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #183237;
+  background: transparent;
+  border: 0;
+  resize: none;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.mare-boardcard textarea::placeholder {
+  color: #50666a;
+}
+.mare-boardcard .mare-pagelink {
+  background: #ffffff80;
+  border: 1px solid #ffffffb0;
+  justify-content: flex-start;
+  text-align: left;
+  flex: 1;
+  min-height: 0;
+}
+.mare-pagelink span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mare-cardcolors {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.mare-cardcolors button {
+  width: 17px;
+  height: 17px;
+  min-height: 17px;
+  padding: 0;
+  border: 1px solid #50666a66;
+  border-radius: 50%;
+}
+.mare-cardcolors .lemon {
+  background: #f0cb62;
+}
+.mare-cardcolors .rose {
+  background: #e6a7b5;
+}
+.mare-cardcolors .mint {
+  background: #8dc5a5;
+}
+.mare-cardcolors .sky {
+  background: #92bddf;
+}
+.mare-boardzoom {
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: white;
+  border-top: 1px solid #d5e1e2;
+}
+.mare-boardzoom button {
+  padding: 5px;
+  min-width: 32px;
+  min-height: 30px;
+}
+.mare-boardzoom output {
+  min-width: 40px;
+  text-align: center;
+}
+.mare-boardhint {
+  padding: 7px 14px;
+  background: #e5f1f1;
+  color: #183237;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .mare-boardbar {
+    padding: 10px;
+  }
+  .mare-boardactions {
+    gap: 4px;
+  }
+  .mare-boardzoom > span {
+    display: none;
+  }
+  .mare-boardzoom {
+    justify-content: flex-end;
+  }
+}
+/* Match the organization theme and outrank the shell form-control rules. */
+.mare-board {
+  --board-surface: var(--surface, #fff);
+  --board-ink: var(--mare-ink, #183237);
+  --board-line: var(--border, #d5e1e2);
+  --board-muted: var(--muted, #50666a);
+  --board-accent: var(--accent, #0b7077);
+  --board-neutral: var(--mare-neutral, #f3f8f8);
+  background: var(--board-neutral);
+  color: var(--board-ink);
+  border-color: var(--board-line);
+}
+.mare-board .mare-boardbar,
+.mare-board .mare-boardzoom {
+  background: var(--board-surface);
+  border-color: var(--board-line);
+}
+.mare-board .mare-boardviewport {
+  background-color: var(--board-neutral);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--board-muted) 32%, transparent) 1px,
+    transparent 1px
+  );
+}
+.mare-board .mare-boardheading small,
+.mare-board .mare-boardzoom,
+.mare-board .mare-cardtop {
+  color: var(--board-muted);
+}
+.mare-board .mare-boardmark,
+.mare-board .mare-boardhint {
+  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
+  color: var(--board-ink);
+}
+.mare-board .mare-boardmark {
+  color: var(--board-accent);
+}
+.co-shell .mare-board button,
+.co-shell .mare-board select,
+.mare-board button,
+.mare-board select {
+  border: 1px solid var(--board-line);
+  background: var(--board-surface);
+  color: var(--board-ink);
+  font-size: 13px;
+  min-height: 34px;
+}
+.co-shell .mare-board .mare-boardactions > button:first-child,
+.mare-board .mare-boardactions > button:first-child {
+  background: var(--board-accent);
+  color: var(--accent-foreground, #fff);
+  border-color: var(--board-accent);
+}
+.co-shell .mare-board .mare-cardtop button,
+.mare-board .mare-cardtop button {
+  border: 0;
+  background: transparent;
+  min-height: 28px;
+  padding: 4px;
+}
+.co-shell .mare-board .mare-boardcard textarea,
+.mare-board .mare-boardcard textarea {
+  background: transparent;
+  color: var(--board-ink);
+  border: 0;
+  padding: 3px 0;
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 1.4;
+  max-width: 100%;
+}
+.mare-board .mare-boardcard {
+  color: var(--board-ink);
+  background: color-mix(in srgb, #e6b935 20%, var(--board-surface));
+  border-color: color-mix(in srgb, #c49920 42%, var(--board-line));
+}
+.mare-board .mare-boardcard.rose {
+  background: color-mix(in srgb, #dc7389 18%, var(--board-surface));
+}
+.mare-board .mare-boardcard.mint {
+  background: color-mix(in srgb, #56ad7c 18%, var(--board-surface));
+}
+.mare-board .mare-boardcard.sky {
+  background: color-mix(in srgb, #5c9fd4 18%, var(--board-surface));
+}
+.mare-board .mare-boardcard.selected,
+.mare-board :focus-visible {
+  outline-color: var(--board-accent);
+}
+.co-shell .mare-board .mare-cardcolors button,
+.mare-board .mare-cardcolors button {
+  width: 23px;
+  height: 23px;
+  min-height: 23px;
+  padding: 0;
+  border: 1px solid #50666a66;
+}
+.co-shell .mare-board .mare-cardcolors .lemon,
+.mare-board .mare-cardcolors .lemon {
+  background: #f0cb62;
+}
+.co-shell .mare-board .mare-cardcolors .rose,
+.mare-board .mare-cardcolors .rose {
+  background: #e6a7b5;
+}
+.co-shell .mare-board .mare-cardcolors .mint,
+.mare-board .mare-cardcolors .mint {
+  background: #8dc5a5;
+}
+.co-shell .mare-board .mare-cardcolors .sky,
+.mare-board .mare-cardcolors .sky {
+  background: #92bddf;
+}
+.mare-board .mare-line {
+  stroke: var(--board-muted);
+}
+.mare-board .mare-line.active {
+  stroke: var(--board-accent);
+}
+@media (max-width: 600px) {
+  .mare-board .mare-cardtop button {
+    min-height: 30px;
+  }
+  .mare-board .mare-boardactions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .mare-board .mare-boardactions select {
+    flex: 1;
+    min-width: 110px;
+  }
+  .mare-board .mare-boardzoom button {
+    min-width: 38px;
+    min-height: 38px;
+  }
+}
+.mare-workshopbar,
+.mare-toolgroup,
+.mare-timer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mare-workshopbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  background: var(--board-surface);
+  border-bottom: 1px solid var(--board-line);
+}
+.mare-toolgroup {
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--board-neutral);
+}
+.co-shell .mare-board .mare-toolgroup button,
+.mare-board .mare-toolgroup button {
+  width: 36px;
+  height: 36px;
+  padding: 5px;
+  border: 0;
+  background: transparent;
+}
+.co-shell .mare-board .mare-toolgroup button[aria-pressed="true"],
+.mare-board .mare-toolgroup button[aria-pressed="true"] {
+  background: var(--board-accent);
+  color: var(--accent-foreground, #fff);
+}
+.mare-timer {
+  color: var(--board-muted);
+  font-size: 13px;
+}
+.mare-timer output {
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--board-ink);
+}
+.mare-board .mare-shape {
+  pointer-events: visiblePainted;
+  cursor: move;
+  color: var(--board-ink);
+}
+.mare-board .mare-shape:focus-visible {
+  outline: 2px solid var(--board-accent);
+}
+.mare-drawlayer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  touch-action: none;
+  cursor: crosshair;
+}
+.mare-drawlayer.hand {
+  cursor: grab;
+}
+.mare-boardcard .mare-vote,
+.co-shell .mare-board .mare-boardcard .mare-vote {
+  position: absolute;
+  bottom: 7px;
+  right: 8px;
+  min-height: 23px;
+  height: 23px;
+  padding: 2px 6px;
+  border: 1px solid var(--board-line);
+  border-radius: 7px;
+  background: var(--board-surface);
+  font-size: 11px;
+  gap: 4px;
+}
+.mare-board .mare-vote[aria-pressed="true"] {
+  color: var(--board-accent);
+  border-color: var(--board-accent);
+}
+.mare-board.presenting .mare-shape {
+  pointer-events: none;
+  cursor: default;
+}
+.mare-board.presenting .mare-boardcard textarea {
+  outline: none;
+}
+@media (max-width: 600px) {
+  .mare-workshopbar {
+    padding: 8px;
+  }
+  .mare-toolgroup {
+    width: 100%;
+    justify-content: space-around;
+  }
+  .mare-timer {
+    width: 100%;
+  }
+  .mare-board .mare-toolgroup button {
+    width: 40px;
+    height: 40px;
+  }
+}
+.mare-board .mare-options {
+  display: none;
+}
+.mare-board {
+  flex: 1;
+  min-height: 0;
+  container-type: inline-size;
+}
+.mare-board .mare-boardviewport {
+  min-height: 150px;
+}
+@container (max-width:740px) {
+  .mare-board .mare-boardheading {
+    display: none;
+  }
+  .mare-board .mare-boardbar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .mare-board .mare-boardactions {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .mare-board
+    .mare-boardbar:not(.expanded)
+    .mare-boardactions
+    > :not(:first-child):not([aria-label="Desfazer"]):not(
+      [aria-label="Refazer"]
+    ) {
+    display: none;
+  }
+  .mare-board .mare-options {
+    display: flex;
+    font-size: 12px;
+    order: 2;
+  }
+  .mare-board .mare-options[aria-expanded="true"] {
+    background: var(--mare-subtle);
+  }
+  .mare-board:not(.presenting) .mare-workshopbar:not(.expanded) .mare-timer {
+    display: none;
+  }
+  .mare-board .mare-workshopbar {
+    padding: 4px 8px;
+  }
+  .mare-board.presenting
+    .mare-boardbar
+    .mare-boardactions
+    > button[title="Modo apresentação"] {
+    display: flex;
+  }
+  .mare-board .mare-boardactions button {
+    min-height: 40px;
+  }
+}
+.mare-board .mare-starter {
+  position: absolute;
+  top: clamp(12px, 12%, 120px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(350px, 92%);
+  padding: 10px;
+  border: 1px solid var(--board-line);
+  background: var(--board-surface);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--mare-ink) 10%, transparent);
+  border-radius: 14px;
+  cursor: default;
+  touch-action: pan-y;
+  max-height: 85%;
+  overflow: auto;
+}
+.mare-starter header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 10px;
+  font-size: 14px;
+}
+.mare-board .mare-starter button {
+  background: transparent;
+  border: 0;
+}
+.mare-board .mare-starter > button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 12px;
+  gap: 16px;
+}
+.mare-starter small {
+  display: block;
+  margin-top: 3px;
+}
+.mare-starter i {
+  display: inline-block;
+  height: 23px;
+  width: 17px;
+  transform: rotate(-12deg);
+  background: #a2ddc3;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px #1333;
+}
+.mare-starter i + i {
+  background: #edb7ba;
+  margin-left: -4px;
+  transform: rotate(1deg);
+}
+.mare-starter i:last-child {
+  background: #a8cbe9;
+  transform: rotate(13deg);
+}
+
+.mare-selectionbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  background: var(--board-surface);
+  border-bottom: 1px solid var(--board-line);
+  font-size: 12px;
+}
+.mare-selectionbar > span {
+  color: var(--board-muted);
+  margin-right: 6px;
+}
+.mare-board .mare-selectionbar button {
+  min-height: 36px;
+  font-size: 12px;
+}
+@container (max-width: 740px) {
+  .mare-selectionbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    flex-shrink: 0;
+  }
+  .mare-selectionbar > * {
+    flex-shrink: 0;
+  }
+}
+.mare-board {
+  position: relative;
+}
+.mare-board .mare-selectionbar {
+  position: absolute;
+  bottom: 55px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: 96%;
+  width: max-content;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--mare-ink) 14%, transparent);
+  border-radius: 12px;
+  border: 1px solid var(--board-line);
+  padding: 5px 8px;
+  gap: 4px;
+}
+.mare-board .mare-selectionbar button {
+  min-width: 34px;
+  padding: 5px;
+  border: 0;
+  background: transparent;
+}
+.mare-board .mare-selectionbar button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.mare-board .mare-selectionbar button[hidden] {
+  display: none;
+}
+
+.mare-selectionrect {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 12%, transparent);
+  z-index: 4;
+}
+
+/* Canvas is the surface; controls float above it rather than consume rows. */
+.mare-board {
+  --board-safe-x: 64px;
+  --board-safe-y: 88px;
+  border: 0;
+  border-radius: 0;
+  isolation: isolate;
+}
+.mare-board .mare-boardviewport {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  background-color: var(--board-surface);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--board-muted) 18%, transparent) 0.7px,
+    transparent 0.7px
+  );
+  background-size: 24px 24px;
+  scroll-padding: var(--board-safe-y) var(--board-safe-x);
+}
+.mare-board .mare-boardbar,
+.mare-board .mare-workshopbar,
+.mare-board .mare-boardzoom {
+  position: absolute;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  z-index: 8;
+  width: auto;
+}
+.mare-board .mare-boardbar {
+  left: 16px;
+  top: 14px;
+  display: block;
+}
+.mare-board .mare-options {
+  display: inline-flex;
+  min-height: 40px;
+  border: 1px solid var(--board-line);
+  background: var(--board-surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--board-ink) 5%, transparent);
+}
+.mare-board .mare-workshopbar {
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 210px);
+}
+.mare-board .mare-toolgroup {
+  width: auto;
+  display: flex;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--board-line);
+  border-radius: 12px;
+  background: var(--board-surface);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--board-ink) 7%, transparent);
+  overflow-x: auto;
+}
+.mare-board .mare-toolgroup button {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+}
+.mare-board .mare-workshopoptions {
+  position: absolute;
+  top: 48px;
+  left: 0;
+  width: min(300px, calc(100cqw - 32px));
+  padding: 14px;
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  border-radius: 14px;
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--board-ink) 12%, transparent);
+}
+.mare-board .mare-workshopoptions .mare-boardactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mare-board .mare-workshopoptions .mare-boardactions > :not(dialog) {
+  display: inline-flex;
+}
+.mare-board .mare-workshopoptions .mare-boardactions select {
+  width: 100%;
+  max-width: none;
+}
+.mare-board .mare-workshopoptions .mare-boardactions button {
+  background: var(--board-neutral);
+  color: var(--board-ink);
+  border-color: var(--board-line);
+}
+.mare-board .mare-workshopoptions .mare-timer {
+  display: flex;
+  flex-wrap: wrap;
+  width: auto;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--board-line);
+}
+.mare-board .mare-boardzoom {
+  bottom: 14px;
+  left: 16px;
+  display: flex;
+  gap: 10px;
+}
+.mare-board .mare-boardzoom > div,
+.mare-board .mare-boardhelp {
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  border-radius: 10px;
+  padding: 3px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--board-ink) 5%, transparent);
+}
+.mare-board .mare-boardzoom button {
+  border: 0;
+  min-height: 34px;
+}
+.mare-board .mare-boardhelp {
+  order: 3;
+}
+.mare-boardhelp summary {
+  padding: 8px 11px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 650;
+}
+.mare-boardhelp p {
+  position: absolute;
+  bottom: 48px;
+  left: 0;
+  width: min(330px, calc(100cqw - 32px));
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--board-line);
+  border-radius: 12px;
+  background: var(--board-surface);
+  line-height: 1.6;
+}
+.mare-board .mare-boardhint {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  border: 1px solid var(--board-line);
+  border-radius: 10px;
+  z-index: 10;
+}
+.mare-board .mare-boardcard {
+  border-radius: 4px;
+  padding: 14px;
+  gap: 0;
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--board-ink) 9%, transparent);
+}
+.mare-board .mare-cardtop {
+  position: absolute;
+  left: 4px;
+  top: -33px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms;
+}
+.mare-board .mare-cardtop button {
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+}
+.mare-board .mare-boardcard:hover .mare-cardtop,
+.mare-board .mare-boardcard:focus-within .mare-cardtop,
+.mare-board .mare-boardcard.selected .mare-cardtop {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mare-board .mare-boardcard .mare-vote {
+  opacity: 0;
+  pointer-events: none;
+}
+.mare-board .mare-boardcard:hover .mare-vote,
+.mare-board .mare-boardcard:focus-within .mare-vote,
+.mare-board .mare-boardcard.selected .mare-vote,
+.mare-board .mare-boardcard .mare-vote.has-votes {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mare-board .mare-cardcolors {
+  padding: 0 5px;
+  border-left: 1px solid var(--board-line);
+}
+.mare-board .mare-selectionbar {
+  bottom: 66px;
+  z-index: 8;
+}
+.mare-board.presenting .mare-workshopbar {
+  display: none;
+}
+@container (max-width: 740px) {
+  .mare-board .mare-boardviewport {
+    --board-safe-x: 24px;
+    --board-safe-y: 104px;
+  }
+  .mare-board .mare-boardbar {
+    left: 8px;
+    top: 10px;
+    padding: 0;
+  }
+  .mare-board .mare-workshopbar {
+    left: auto;
+    right: 8px;
+    top: 10px;
+    transform: none;
+    max-width: calc(100% - 100px);
+  }
+  .mare-board .mare-toolgroup {
+    justify-content: flex-start;
+    gap: 1px;
+  }
+  .mare-board .mare-toolgroup button {
+    width: 34px;
+    height: 40px;
+  }
+  .mare-board .mare-boardzoom {
+    left: 8px;
+    bottom: 10px;
+    gap: 5px;
+  }
+  .mare-board .mare-boardzoom > div {
+    display: flex;
+  }
+  .mare-board .mare-selectionbar {
+    bottom: 64px;
+    max-width: calc(100% - 16px);
+  }
+}
+@media (pointer: coarse) {
+  .mare-board .mare-cardtop .mare-drag {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .mare-board .mare-cardtop {
+    top: -44px;
+  }
+  .mare-board .mare-toolgroup button,
+  .mare-board .mare-selectionbar button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Miro-inspired canvas: creation on the left, facilitation at the top right. */
+.mare-board .mare-boardviewport {
+  --board-safe-x: 96px;
+  --board-safe-y: 88px;
+  background-color: color-mix(
+    in srgb,
+    var(--board-muted) 4%,
+    var(--board-surface)
+  );
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--board-muted) 25%, transparent) 0.75px,
+    transparent 0.75px
+  );
+}
+.mare-board .mare-boardbar {
+  left: auto;
+  right: 16px;
+  top: 14px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.mare-board .mare-boardbar > button {
+  min-height: 40px;
+  background: var(--board-surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--board-ink) 5%, transparent);
+}
+.mare-board .mare-boardbar > button[aria-pressed="true"] {
+  color: var(--board-accent);
+  border-color: var(--board-accent);
+}
+.mare-board .mare-workshopoptions {
+  left: auto;
+  right: 0;
+}
+.mare-board .mare-workshopbar {
+  left: 14px;
+  right: auto;
+  top: clamp(78px, 18%, 140px);
+  transform: none;
+  max-width: 54px;
+  bottom: 112px;
+  max-height: none;
+  pointer-events: none;
+  align-items: flex-start;
+}
+.mare-board .mare-toolgroup {
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px;
+  max-height: 100%;
+  min-height: 0;
+  pointer-events: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-radius: 10px;
+}
+.mare-board .mare-toolgroup button {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+}
+.mare-board .mare-toolgroup button:first-child {
+  border-bottom: 1px solid var(--board-line);
+  border-radius: 6px;
+}
+.mare-board > .mare-boardhistory {
+  position: absolute;
+  z-index: 8;
+  left: 14px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--board-line);
+  border-radius: 10px;
+  background: var(--board-surface);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--board-ink) 5%, transparent);
+}
+.mare-board > .mare-boardhistory button {
+  width: 40px;
+  min-height: 36px;
+  border: 0;
+}
+.mare-board .mare-boardzoom {
+  left: auto;
+  right: 16px;
+  bottom: 16px;
+}
+.mare-boardhelp p {
+  left: auto;
+  right: 0;
+}
+.mare-board .mare-selectionbar {
+  max-width: calc(100% - 112px);
+  transition: none;
+}
+.mare-board .mare-boardcard.sticky-note {
+  --paper: #ffed91;
+  border: 1px solid color-mix(in srgb, var(--paper) 82%, #766434);
+  border-radius: 2px;
+  padding: 18px;
+  background: linear-gradient(
+    178deg,
+    color-mix(in srgb, var(--paper) 92%, white),
+    var(--paper)
+  );
+  box-shadow:
+    0 2px 3px #12202512,
+    1px 6px 10px -5px #12202538;
+  color: #263331;
+}
+.mare-board .mare-boardcard.sticky-note.rose {
+  --paper: #ffcbd6;
+}
+.mare-board .mare-boardcard.sticky-note.mint {
+  --paper: #c9eaa9;
+}
+.mare-board .mare-boardcard.sticky-note.sky {
+  --paper: #bddbfa;
+}
+.co-shell .mare-board .mare-boardcard.sticky-note textarea,
+.mare-board .mare-boardcard.sticky-note textarea {
+  color: #263331;
+  font-size: 16px;
+  line-height: 1.48;
+  letter-spacing: -0.1px;
+  padding: 0;
+}
+.mare-board .mare-boardcard.sticky-note textarea::placeholder {
+  color: #5c6655;
+}
+.mare-board .mare-boardcard.sticky-note.selected {
+  box-shadow:
+    0 2px 4px #12202514,
+    1px 9px 16px -6px #12202540;
+}
+@container (max-width: 740px) {
+  .mare-board .mare-boardviewport {
+    --board-safe-x: 80px;
+    --board-safe-y: 88px;
+  }
+  .mare-board .mare-boardbar {
+    left: auto;
+    right: 8px;
+    top: 8px;
+  }
+  .mare-board .mare-boardbar > button {
+    min-height: 40px;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  .mare-board .mare-workshopbar {
+    left: 8px;
+    right: auto;
+    top: 68px;
+    max-width: 52px;
+    bottom: 106px;
+  }
+  .mare-board .mare-toolgroup {
+    flex-direction: column;
+    max-height: 100%;
+  }
+  .mare-board .mare-toolgroup button {
+    width: 40px;
+    height: 40px;
+  }
+  .mare-board .mare-boardzoom {
+    left: auto;
+    right: 8px;
+    bottom: 10px;
+  }
+  .mare-board > .mare-boardhistory {
+    left: 8px;
+    bottom: 10px;
+  }
+  .mare-board .mare-selectionbar {
+    max-width: calc(100% - 100px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mare-board .mare-cardtop {
+    transition: none;
+  }
+}
+
+/* Document previews stay typographic, derived from the authorized page. */
+.mare-board .mare-boardcard.page-card {
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  border-radius: 7px;
+  padding: 0;
+  box-shadow:
+    0 2px 4px color-mix(in srgb, var(--board-ink) 6%, transparent),
+    0 8px 18px -12px color-mix(in srgb, var(--board-ink) 20%, transparent);
+}
+.co-shell .mare-board .page-card .mare-pagelink,
+.mare-board .page-card .mare-pagelink {
+  display: block;
+  padding: 15px 17px 18px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.mare-board .mare-pagepreview {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.mare-board .mare-pagepreview-kind {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+  color: var(--board-muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+}
+.mare-board .mare-pagepreview-kind > svg:last-child {
+  margin-left: auto;
+}
+.mare-board .mare-pagepreview-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.25px;
+  margin-bottom: 7px;
+  color: var(--board-ink);
+}
+.mare-board .mare-pagepreview-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-line;
+  font-family: Georgia, serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--board-ink);
+}
+.mare-board .mare-pagepreview-excerpt.is-status {
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--board-muted);
+}
+
+.mare-frame {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--board-muted) 35%, transparent);
+  background: color-mix(in srgb, var(--board-surface) 45%, transparent);
+  border-radius: 4px;
+}
+.mare-board .mare-frame .mare-frametitle {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  max-width: 100%;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  border: 0;
+  background: var(--board-surface);
+  color: var(--board-ink);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+.mare-frametitle small {
+  color: var(--board-muted);
+  font-weight: 400;
+  margin-left: 5px;
+}
+.mare-frameactions {
+  flex-shrink: 0;
+}
+.mare-frameactions summary {
+  cursor: pointer;
+  border-radius: 7px;
+  padding: 9px 6px;
+  list-style: none;
+}
+.mare-frameactions summary:hover {
+  background: var(--board-neutral);
+}
+.mare-frameactions form {
+  display: flex;
+  flex-direction: column;
+  width: 200px;
+  gap: 8px;
+  padding: 6px;
+}
+.mare-frameactions label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.co-shell .mare-board .mare-frameactions input,
+.mare-board .mare-frameactions input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px;
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  color: var(--board-ink);
+  border-radius: 6px;
+}
+.mare-frameactions [role="alert"] {
+  font-size: 12px;
+  max-width: 190px;
+  white-space: normal;
+}
+
+.mare-board .mare-framedialog {
+  width: min(380px, calc(100vw - 32px));
+  max-width: none;
+  box-sizing: border-box;
+  padding: 22px;
+  background: var(--board-surface);
+  color: var(--board-ink);
+  border: 1px solid var(--board-line);
+  border-radius: 14px;
+  box-shadow: 0 20px 70px #0003;
+}
+.mare-framedialog::backdrop {
+  background: #132c3240;
+}
+.co-shell .mare-board .mare-framedialog .mare-frameform,
+.mare-board .mare-framedialog .mare-frameform {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  padding: 0;
+}
+.mare-framedialog .mare-frameform label {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+}
+.co-shell .mare-board .mare-framedialog input,
+.mare-board .mare-framedialog input {
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--board-line);
+  border-radius: 8px;
+  background: var(--board-surface);
+  color: var(--board-ink);
+}
+.mare-framedialog .mare-frameform-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.mare-framedialog [role="alert"] {
+  font-size: 13px;
+  white-space: normal;
+}
+.mare-cursors {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+.mare-cursors > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  transform-origin: top left;
+  transition: transform 245ms linear;
+  filter: drop-shadow(0 1px 2px #0002);
+}
+.mare-cursors > div[data-idle] span {
+  opacity: 0;
+}
+.mare-cursors > div[data-idle] svg {
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mare-cursors :is(span, svg) {
+    transition: opacity 150ms;
+  }
+}
+.mare-cursors span {
+  margin: 18px 0 0 -6px;
+  border-radius: 3px 9px 9px;
+  padding: 4px 9px;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 160px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mare-cursors > div {
+    transition: none;
+  }
+}
+@container (max-width:740px) {
+  .mare-board .mare-selectionbar {
+    left: 50% !important;
+    bottom: 106px;
+    max-width: calc(100% - 20px);
+    max-height: 36%;
+    overflow-y: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 6px;
+    gap: 3px;
+  }
+  .mare-board .mare-selectionbar > span[role="status"] {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .mare-board .mare-selectionbar .mare-cardcolors {
+    gap: 3px;
+    padding: 0;
+  }
+  .mare-board .mare-selectionbar .mare-cardcolors button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+}
+
+.mare-board .mare-presentation {
+  position: absolute;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  border-radius: 11px;
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--board-ink) 8%, transparent);
+}
+.mare-board .mare-presentation button {
+  flex-shrink: 0;
+  border: 0;
+  min-height: 38px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.mare-board .mare-presentation select {
+  flex: 1;
+  min-width: 0;
+  max-width: 250px;
+  border: 0;
+  background: var(--board-surface);
+  padding: 6px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.mare-board .mare-presentation button[aria-pressed="true"] {
+  color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 8%, var(--board-surface));
+}
+.mare-board.presenting .mare-boardviewport {
+  --board-safe-y: 132px;
+}
+@container (max-width: 740px) {
+  .mare-board .mare-presentation {
+    top: 60px;
+    max-width: calc(100% - 16px);
+    width: calc(100% - 16px);
+    gap: 2px;
+  }
+  .mare-board .mare-presentation button {
+    padding: 5px;
+  }
+  .mare-board .mare-presentation select {
+    width: 80px;
+    font-size: 12px;
+  }
+}
+
+.mare-board .mare-frame-spotlight {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px solid var(--board-accent);
+  border-radius: 5px;
+  background: transparent;
+  box-shadow:
+    0 0 42px 100vmax color-mix(in srgb, var(--board-ink) 16%, transparent),
+    0 0 24px color-mix(in srgb, var(--board-accent) 16%, transparent);
+}
+.mare-board .mare-presentation-count {
+  color: var(--board-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 0 3px;
+}
+@container (max-width: 480px) {
+  .mare-board .mare-presentation-count {
+    display: none;
+  }
+}
+
+.mare-board .mare-notes-page {
+  width: min(460px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px);
+  white-space: normal;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.mare-notes-page p {margin: 4px 0 0; color: var(--board-muted);}
+.mare-notes-page ol {
+  padding: 0 0 0 24px;
+  margin: 0;
+  max-height: 32dvh;
+  overflow: auto;
+}
+.mare-notes-page li {white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px;}
+.mare-notes-page li::marker {color: var(--board-accent);}
+.mare-board .mare-notes-page button[type="submit"] {
+  background: var(--board-accent);
+  color: var(--board-surface);
+}
+
+.mare-board [data-map-view] .mare-frame .mare-frametitle {
+  font-size: 22px;
+  min-height: 36px;
+}
+.mare-board [data-map-view] .mare-pagepreview > svg {
+  color: var(--board-muted);
+  margin-bottom: 6px;
+  display: block;
+}
+.mare-board [data-map-view] .mare-pagepreview-title {
+  font-size: 25px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  margin: 0;
+}
+.co-shell .mare-board .mare-boardcard .mare-vote {
+  min-height: 25px;
+  font-variant-numeric: tabular-nums;
+}
+.mare-boardcard .mare-vote span {
+  font-size: 11px;
+  font-weight: 500;
+}
+.mare-board .mare-boardcard .mare-vote[aria-pressed="true"] {
+  background: var(--board-accent);
+  color: var(--board-surface);
+}
+
+.mare-board .mare-workshopoptions .mare-timer {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+.mare-timer-title {
+  grid-column: span 2;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--board-ink);
+  font-weight: 600;
+}
+.mare-board .mare-timer output {
+  justify-self: end;
+  font-size: 20px;
+}
+.mare-board .mare-workshopoptions .mare-timer :is(select, button) {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 4px;
+}
+.mare-board .mare-timer select {
+  grid-column: span 2;
+}
+.mare-board .mare-workshopoptions .mare-timer button.mare-timer-toggle {
+  color: var(--board-surface);
+  background: var(--board-accent);
+  border-color: transparent;
+}
+
+/* Keep the full voting area clear even before hover or keyboard focus.
+   The card and connector geometry remain 240 × 150 at every zoom. */
+.co-shell .mare-board .page-card:has(> .mare-vote) .mare-pagelink {
+  padding: 8px 16px 36px;
+}
+.mare-board .page-card:has(> .mare-vote) .mare-pagepreview-kind {
+  line-height: 14px;
+  margin-bottom: 4px;
+}
+.mare-board .page-card:has(> .mare-vote) .mare-pagepreview-title {
+  line-height: 1.125;
+  margin-bottom: 4px;
+}
+.mare-board .page-card:has(> .mare-vote) .mare-pagepreview-excerpt {
+  line-height: 16px;
+}
+.mare-board .page-card:has(> .mare-vote) .mare-preview-tasks {
+  gap: 0;
+}
+.mare-board .page-card:has(> .mare-vote) .mare-preview-rows > span {
+  line-height: 15px;
+  padding-block: 0;
+}
+.co-shell .mare-board .mare-boardcard.page-card > .mare-vote {
+  bottom: 4px;
+}
+
+/* Keep legacy data and layout available to the Freero adapter, outside the editor surface. */
+.mare-board[data-freero-only] {
+  visibility: hidden;
+}

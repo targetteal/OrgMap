@@ -1,0 +1,162 @@
+.mare-connectors,
+.mare-connector-preview {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+}
+.mare-connector-preview {
+  inset: 0;
+  fill: none;
+  stroke: var(--board-accent);
+  stroke-width: 2;
+}
+.mare-board .mare-connectors button[data-side] {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  min-width: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  transform: translate(-50%, -50%);
+}
+.mare-connectors [data-side]::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--board-accent);
+  border: 2px solid var(--board-surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--board-accent) 35%, transparent);
+}
+.mare-connectors [data-side]:is(:hover, :active)::before {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--board-accent) 18%, transparent);
+}
+.mare-connectors [data-side="direita"] {
+  left: calc(100% + 10px);
+  top: 50%;
+}
+.mare-connectors [data-side="esquerda"] {
+  left: -10px;
+  top: 50%;
+}
+.mare-connectors [data-side="acima"] {
+  left: 50%;
+  top: -10px;
+}
+.mare-connectors [data-side="abaixo"] {
+  left: 50%;
+  top: calc(100% + 10px);
+}
+@media (hover: hover) {
+  .mare-boardplane:not(
+      :has(
+        .mare-boardcard.selected:hover,
+        .mare-connectors:hover,
+        .mare-connectors[data-dragging]
+      )
+    )
+    .mare-connectors:not([data-shape])
+    [data-side]::before {
+    opacity: 0;
+  }
+}
+.mare-board .mare-boardcard.selected textarea:focus:not(:focus-visible),
+.mare-board
+  .mare-boardcard.selected:has(~ .mare-connectors[data-dragging])
+  textarea:focus {
+  outline: none;
+}
+
+.mare-board .mare-connectors[data-shape] button[data-side]::before {
+  opacity: 1;
+  width: 10px;
+  height: 10px;
+  background: var(--board-surface);
+  border: 2px solid var(--board-accent);
+}
+.mare-board .mare-connectors[data-shape] button[data-side]:hover::before {
+  background: var(--board-accent);
+}
+.mare-board .mare-shape[data-link-target] {
+  cursor: crosshair;
+}
+.mare-board .mare-shape[data-link-target] > g {
+  stroke: var(--board-accent);
+  stroke-dasharray: 5 3;
+}
+.mare-board .mare-shape[data-link-target]:is(:hover, :focus) > g {
+  stroke-width: 4;
+  stroke-dasharray: none;
+}
+.co-shell .mare-board .bs-panel button.bs-link {
+  font-weight: 600;
+  color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
+  padding-inline: 8px;
+}
+.mare-board:has(.mare-connector-preview) .bs-panel {
+  visibility: hidden;
+}
+@container (max-width:370px) {
+  .mare-board .bs-link svg {
+    display: none;
+  }
+}
+
+.mare-board .mare-shape[data-link-source] {
+  cursor: default;
+}
+.mare-board .mare-connectors[data-shape] button[data-side] {
+  width: 30px;
+  height: 30px;
+}
+.mare-board .mare-boardcard[data-link-target]:focus-visible {
+  outline: 3px solid var(--board-accent);
+  outline-offset: 4px;
+}
+.mare-board .mare-linkhint[data-shape-source] {
+  max-width: calc(100% - 16px);
+  top: 8px;
+  flex-wrap: nowrap;
+}
+.mare-board .mare-linkhint[data-shape-source] span {
+  width: auto;
+}
+.mare-board:has(.mare-linkhint[data-shape-source]) .mare-boardbar {
+  visibility: hidden;
+}
+
+.mare-board [data-resize-corner] {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  touch-action: none;
+}
+.mare-board [data-resize-corner]::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--board-surface);
+  border: 2px solid var(--board-accent);
+}
+.mare-board [data-resize-corner]:is(:hover, :active)::before {
+  background: var(--board-accent);
+}
+@media (pointer: coarse) {
+  .mare-board [data-resize-corner] {
+    width: 44px;
+    height: 44px;
+  }
+}

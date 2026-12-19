@@ -1,0 +1,207 @@
+.co-shell .co-list:has(.ls-results) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 6px;
+}
+.co-shell .co-list:has(.ls-results) > select {
+  order: 1;
+  flex-shrink: 0;
+}
+.co-shell .ls-input {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--mare-ink) 5%, transparent);
+  border-radius: 7px;
+  padding: 0 6px 0 10px;
+  color: var(--muted);
+}
+.co-shell .ls-input:focus-within {
+  background: var(--surface);
+  outline: 1.5px solid var(--accent);
+}
+.co-shell .co-list .ls-input input {
+  flex: 1;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  height: 35px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--mare-ink);
+}
+.co-shell .co-list .ls-input button {
+  display: grid;
+  place-items: center;
+  min-height: 30px;
+  width: 28px;
+  padding: 0;
+}
+.co-shell .co-list .ls-results {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 8px;
+}
+.ls-status,
+.ls-results p {
+  font-size: 12px;
+  padding: 6px 8px 10px;
+  color: var(--muted);
+}
+.ls-results [role="listbox"] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.co-shell .ls-results button[role="option"] {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 5px 7px;
+  width: 100%;
+  text-align: left;
+  border-radius: 8px;
+  padding: 11px 9px;
+  white-space: normal;
+  color: var(--mare-ink);
+}
+.ls-results strong {
+  font-weight: 650;
+  font-size: 14px;
+  grid-column: 2;
+}
+.ls-results small,
+.ls-results span {
+  grid-column: 2/-1;
+}
+.ls-results small {
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.ls-results span,
+.ls-results strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.ls-results span {
+  font-size: 13px;
+}
+.ls-results mark {
+  background: color-mix(in srgb, #ffdc60 50%, var(--surface));
+  border-radius: 3px;
+  color: inherit;
+}
+.co-shell .ls-results button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.co-shell .ls-results button[role="option"]:hover {
+  background: var(--hover);
+}
+@media (max-width: 980px) {
+  .co-shell.co-active .co-list:has(.ls-results) {
+    display: none;
+  }
+  .co-shell .co-list .ls-input input {
+    height: 44px;
+    font-size: 16px;
+  }
+  .co-shell .co-list .ls-input button {
+    min-height: 40px;
+    width: 40px;
+  }
+}
+.ls-preview header,
+.ls-preview header > span,
+.ls-preview li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ls-preview header {
+  justify-content: space-between;
+  margin-bottom: 42px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.ls-preview header > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ls-preview header > span button {
+  padding: 3px 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ls-preview .co-primary {
+  flex: none;
+}
+.co-shell .ls-preview p,
+.ls-preview blockquote,
+.ls-preview ul {
+  font-size: 16px;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+  margin: 24px 0 0;
+}
+.ls-preview blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 9px 20px;
+  background: var(--surface-muted);
+}
+.ls-preview p span {
+  display: block;
+  margin-bottom: 8px;
+}
+.ls-preview mark {
+  background: color-mix(in srgb, #ffdc60 54%, var(--surface));
+  color: inherit;
+  border-radius: 3px;
+}
+.ls-preview ul {
+  padding: 0;
+}
+.ls-preview li {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.co-shell .ls-meta {
+  display: none;
+}
+@media (max-width: 620px) {
+  .co-shell > .co-room[data-kind="page"] > .co-title > small {
+    display: none;
+  }
+  .co-shell > .co-room[data-kind="page"] > .co-title > h2 {
+    display: block;
+    line-height: 20px;
+  }
+  .co-shell > .co-room[data-kind="page"] > .co-title .ls-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0;
+    line-height: 17px;
+  }
+  .ls-meta span + span::before {
+    content: "·";
+    margin-right: 5px;
+  }
+
+}

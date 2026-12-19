@@ -1,5 +1,7 @@
 # Rodar o OrgMap com Docker
 
+Para o ensaio no Coolify, veja o [Compose e a preparação do banco](coolify.md).
+
 Você precisa de Docker com Compose v2 e de um terminal. Para hospedar com HTTPS público, use um servidor Linux com domínio apontado para ele. Para trabalhar no código com recarga, siga o [guia de contribuição](../CONTRIBUTING.md).
 
 ## Testar em localhost
@@ -77,8 +79,12 @@ Sem a chave, os workers processam e-mail em uma caixa de teste privada no contê
 | --- | --- |
 | Banco PostgreSQL | Volume `postgres`. A conexão usa um socket Unix privado do projeto. |
 | Arquivos, credenciais de runtime e autoridade de encerramento de organizações | Volume `data`. A API e os workers compartilham a mesma instalação. |
+| Chave de cifragem de webhooks da Base | `ORGMAP_DATA_DIR/base-webhooks.key` (`/var/lib/orgmap/base-webhooks.key`), modo `0600`, no volume `data`. Guarde-a junto ao backup. |
+| Dados opcionais do Lume | `/var/lib/orgmap/lume`, no mesmo volume `data`. |
 | Pacotes de backup | Volume `backups`, acessado pelo serviço de operação. Mantenha também cópias fora do host. |
 | Certificados do Caddy | Volumes `caddy-data` e `caddy-config` ao usar a configuração HTTPS. |
+
+Os plugins de colaboração **Base** e **Quadros** são ativados por organização em `/plugins` e não exigem containers adicionais. O **Lume** é opcional: defina `ORGMAP_LUME_API_KEY` (e, se necessário, `ORGMAP_LUME_BASE_URL`, `ORGMAP_LUME_MODEL`, `ORGMAP_LUME_ORGANIZATIONS`) no `.env` para habilitá-lo. O plugin **Canais/Fluxer** permanece em modo local/experimental até a integração multi-organização; veja [plugins.md](plugins.md) e [coolify.md](coolify.md).
 
 Use `docker compose ps`, `docker compose logs --tail=100 app web postgres` e `/api/ready` para diagnosticar inicialização. A aplicação usa as roles restritas que o serviço `setup` provisiona. Se uma instalação ou migração for interrompida, preserve os volumes e os logs para diagnóstico.
 

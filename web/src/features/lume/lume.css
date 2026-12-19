@@ -1,0 +1,662 @@
+.lu-root {
+  --lu-tint: color-mix(in srgb, var(--mare-primary) 9%, var(--mare-surface));
+  --lu-shadow: 0 10px 32px #17383c1c, 0 2px 6px #17383c0a;
+  position: fixed;
+  right: 68px;
+  bottom: 18px;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+  font:
+    550 14px/1.48 Manrope,
+    system-ui,
+    sans-serif;
+  color: var(--mare-ink);
+  max-width: calc(100vw - 24px);
+}
+.lu-root * {
+  box-sizing: border-box;
+}
+.lu-root > * {
+  pointer-events: auto;
+}
+.lu-root button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  min-height: 0;
+  color: inherit;
+  background: transparent;
+  padding: 7px;
+  line-height: 1.35;
+  font: inherit;
+  border: none;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.lu-root button:hover,
+.lu-root button[aria-pressed="true"] {
+  background: var(--lu-tint);
+  color: var(--mare-primary-ink);
+}
+.lu-root button:focus-visible,
+.lu-root textarea:focus-visible {
+  outline: 2px solid var(--mare-primary-ink);
+  outline-offset: 2px;
+}
+.lu-root button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.lu-root svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.lu-root small {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--mare-primary-ink);
+}
+.lu-root p {
+  margin: 5px 0 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  color: inherit;
+}
+.lu-tray,
+.lu-panel,
+.lu-bubble,
+.lu-root .lu-back {
+  border: 1px solid var(--mare-line);
+  background: var(--mare-surface);
+  box-shadow: var(--lu-shadow);
+}
+.lu-root .lu-tray {
+  display: flex;
+  padding: 3px;
+  gap: 1px;
+  border-radius: 28px;
+  align-items: center;
+  justify-content: space-between;
+  width: 140px;
+  flex-shrink: 0;
+  transition: opacity 0.2s;
+}
+.lu-tray button {
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  position: relative;
+}
+.lu-tray button[aria-checked="true"],
+.lu-input .lu-row button,
+.lu-draft button {
+  background: var(--mare-primary);
+  color: var(--mare-on-primary);
+}
+.lu-tray button[aria-pressed="true"]:nth-child(2):after,
+.lu-live .lu-avatar:after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #088870;
+  box-shadow: 0 0 0 2px white;
+}
+.lu-root .lu-avatar {
+  background: none;
+  padding: 0;
+  width: 56px;
+  height: 56px;
+  margin-right: 42px;
+  filter: drop-shadow(0 3px 4px #143a3d1e);
+  position: relative;
+  transition: transform 0.2s;
+}
+.lu-root .lu-avatar:hover {
+  background: none;
+  transform: translateY(-3px);
+}
+.lu-avatar img,
+.lu-orbit img {
+  width: 100%;
+  height: auto;
+}
+.lu-control .lu-avatar:before {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  left: 1px;
+  width: 14px;
+  height: 14px;
+  background: var(--mare-primary-ink);
+  clip-path: polygon(0 0, 100% 45%, 58% 56%, 43% 100%);
+}
+.lu-root.lu-avatar.lu-bare:not(:has(:focus-visible)):not(:hover) .lu-tray {
+  opacity: 0;
+  pointer-events: none;
+}
+.lu-panel {
+  height: min(470px, calc(100dvh - 148px));
+  width: min(362px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px;
+  min-height: 0;
+}
+.lu-wide .lu-panel {
+  height: calc(100dvh - 92px);
+  width: min(520px, calc(100vw - 24px));
+}
+.lu-head,
+.lu-row,
+.lu-path,
+.lu-links,
+.lu-callbuttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lu-head {
+  padding: 10px 12px 8px 18px;
+  flex: none;
+}
+.lu-head b {
+  font-size: 17px;
+}
+.lu-head small {
+  margin-right: auto;
+}
+.lu-path {
+  background: var(--lu-tint);
+  padding: 7px 18px;
+  font-size: 12px;
+  min-height: 32px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--mare-primary-ink);
+}
+.lu-log {
+  overflow-y: auto;
+  flex: 1 1 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 16px;
+}
+.lu-empty b {
+  font-size: 18px;
+  letter-spacing: -0.04em;
+}
+.lu-empty p {
+  margin-bottom: 16px;
+}
+.lu-empty button,
+.lu-links button,
+.lu-root .lu-back {
+  font-weight: 650;
+  font-size: 12px;
+  color: var(--mare-primary-ink);
+  border: 1px solid var(--mare-line);
+  padding: 7px 10px;
+  margin: 0 4px 6px 0;
+}
+.lu-turn {
+  margin-bottom: 17px;
+}
+.lu-turn .lu-ask {
+  background: var(--lu-tint);
+  padding: 9px 13px;
+  border-radius: 15px 15px 4px 15px;
+  margin: 0 0 13px auto;
+  width: fit-content;
+  max-width: 92%;
+}
+.lu-links {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.lu-links button svg {
+  width: 14px;
+}
+.lu-input {
+  margin: 0 12px 12px;
+  flex: none;
+  padding: 9px;
+  border: 1px solid var(--mare-line);
+  border-radius: 14px;
+}
+.lu-input:focus-within {
+  border-color: var(--mare-primary);
+}
+.lu-input textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  line-height: 1.45;
+  color: inherit;
+  background: transparent;
+  resize: none;
+  min-height: 0;
+  height: 46px;
+  padding: 2px;
+  border: 0;
+  box-shadow: none;
+}
+.lu-input textarea:focus-visible {
+  outline: none;
+}
+.lu-row {
+  justify-content: space-between;
+}
+.lu-row small {
+  padding-left: 4px;
+  font-size: 11px;
+}
+.lu-input .lu-row button {
+  border-radius: 50%;
+}
+.lu-root .lu-input .lu-row button:disabled {
+  background: var(--lu-tint);
+  color: var(--mare-primary-ink);
+}
+.lu-draft {
+  background: var(--lu-tint);
+  border-radius: 14px;
+  padding: 14px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+.lu-draft b {
+  display: block;
+  margin-top: 5px;
+}
+.lu-bubble {
+  position: relative;
+  padding: 9px 12px 12px;
+  width: min(260px, calc(100vw - 28px));
+  border-radius: 18px;
+  margin-bottom: 7px;
+}
+.lu-bubble:after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  right: 62px;
+  width: 13px;
+  height: 13px;
+  background: var(--mare-surface);
+  transform: rotate(45deg);
+  border: solid var(--mare-line);
+  border-width: 0 1px 1px 0;
+}
+.lu-bubble > button {
+  display: block;
+  text-align: left;
+  padding: 3px;
+  max-height: 126px;
+  overflow: auto;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.lu-root .lu-notice {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #143b40;
+  color: white;
+  padding: 10px 16px;
+  max-width: 90vw;
+  width: max-content;
+  pointer-events: none;
+  box-shadow: var(--lu-shadow);
+  border-radius: 17px;
+  font-size: 13px;
+  z-index: 2;
+}
+.lu-call {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  padding: 24px 16px;
+  background: radial-gradient(
+    ellipse at 50% 36%,
+    #fbfffa 4%,
+    #ddf4ed 55%,
+    #bde2dd
+  );
+}
+.lu-call .lu-row {
+  width: min(100%, 520px);
+}
+.lu-call strong {
+  font-size: 26px;
+}
+.lu-orbit {
+  margin: auto;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #ffffff80;
+  border-radius: 50%;
+  width: min(45vw, 24dvh);
+  aspect-ratio: 1;
+  box-shadow:
+    0 0 0 22px #ffffff59,
+    0 0 0 44px #ffffff36;
+  animation: lume-breathe 3s ease-in-out infinite;
+}
+.lu-orbit img {
+  width: 74%;
+}
+.lu-captions {
+  font-size: clamp(16px, 2.7vh, 22px);
+  max-width: 490px;
+  min-height: 3em;
+  max-height: 21dvh;
+  overflow: auto;
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.lu-callbuttons {
+  gap: 26px;
+}
+.lu-callbuttons button {
+  background: white;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+.lu-callbuttons button:last-child {
+  background: #b6412d;
+  color: white;
+}
+.lu-callbuttons svg {
+  width: 22px;
+  height: 22px;
+}
+.lume-pointed {
+  background: var(--lu-hi, #e1f6ed);
+  border-radius: 7px;
+  outline: 2px solid var(--mare-primary-ink);
+  outline-offset: 4px;
+  scroll-margin: 80px;
+}
+@keyframes lume-breathe {
+  50% {
+    transform: scale(1.04);
+  }
+}
+@media (min-width: 990px) {
+  .lu-drawer:not(.lu-call) {
+    right: min(calc(var(--lu-distance, 440px) + 68px), calc(100vw - 392px));
+  }
+  .lu-drawer.lu-wide {
+    right: min(calc(var(--lu-distance, 440px) + 18px), calc(100vw - 548px));
+  }
+}
+@media (max-width: 760px) {
+  .lu-root {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    right: 12px;
+  }
+  .lu-root .lu-tray {
+    width: 158px;
+  }
+  .lu-tray button {
+    width: 37px;
+    height: 36px;
+  }
+  .lu-root .lu-avatar {
+    margin-right: 51px;
+  }
+  .lu-bubble:after {
+    right: 72px;
+  }
+  .lu-input textarea {
+    font-size: 16px;
+  }
+  .lu-wide .lu-panel {
+    height: calc(100dvh - 80px);
+  }
+}
+@media (max-height: 560px) {
+  .lu-mini .lu-avatar {
+    display: none;
+  }
+  .lu-mini .lu-panel {
+    height: calc(100dvh - 80px);
+  }
+  .lu-call {
+    gap: 6px;
+    padding: 8px;
+  }
+  .lu-orbit {
+    width: 68px;
+  }
+  .lu-input textarea {
+    height: 34px;
+  }
+  .lu-call strong {
+    font-size: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lu-root * {
+    animation: none;
+    transition: none;
+  }
+}
+.lu-history .lu-row {
+  border-top: 1px solid var(--mare-line);
+  padding-block: 6px;
+}
+.lu-history .lu-row button:first-child {
+  flex: 1;
+  align-items: flex-start;
+  flex-direction: column;
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.lu-history .lu-new,
+.lu-stage button {
+  font-weight: 700;
+  color: var(--mare-primary-ink);
+  background: var(--lu-tint);
+}
+.lu-history p {
+  font-size: 13px;
+  margin: 14px 5px;
+}
+.lu-links button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.lu-stage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  margin: 0 0 12px;
+}
+.lu-head button {
+  padding: 6px;
+}
+@media (min-width: 1150px) {
+  body:has(.lu-mini) .o2-panel {
+    margin-right: 380px;
+  }
+  body:has(.lu-root.lu-mini) .orgmap-dialog[open]:has(> .lu-mini) {
+    margin-left: max(12px, calc((100vw - 1450px) / 2));
+    max-width: calc(100vw - 414px);
+  }
+  .orgmap-dialog > .lu-root,
+  .o2-panel ~ .lu-root,
+  body:has(.o2-panel) .lu-root {
+    right: 16px;
+  }
+}
+.lu-root .lu-log .lu-turn .lu-links button {
+  text-wrap: pretty;
+}
+
+.lu-references summary {
+  cursor: pointer;
+  color: var(--lu-ink, currentColor);
+  font-size: 13px;
+  font-weight: 600;
+  padding-block: 5px;
+}
+.lu-references[open] {
+  margin-bottom: 8px;
+}
+.lu-root button.lu-path {
+  background: var(--lu-tint);
+  color: var(--mare-primary-ink);
+  padding: 6px 18px;
+  min-height: 32px;
+  flex: none;
+  border-radius: 0;
+  justify-content: flex-start;
+  font-size: 12px;
+}
+.lu-root button.lu-path:focus-visible {
+  outline-offset: -3px;
+}
+.lu-path span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  flex: 1;
+}
+.lu-context {
+  overflow-wrap: anywhere;
+}
+.lu-context strong {
+  font-size: 16px;
+}
+.lu-context section {
+  border-top: 1px solid var(--mare-line);
+  padding: 12px 0;
+}
+.lu-context section p {
+  margin-bottom: 4px;
+}
+.lu-context small {
+  display: block;
+}
+.lu-root .lu-context button {
+  color: var(--mare-primary-ink);
+  background: var(--lu-tint);
+  font-weight: 600;
+  margin-top: 5px;
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.lu-context label {
+  display: block;
+  font-weight: 600;
+  margin-block: 12px 5px;
+}
+.lu-context textarea,
+.lu-context select {
+  display: block;
+  margin-top: 5px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--mare-ink);
+  background: var(--mare-surface);
+  padding: 8px;
+  border: 1px solid var(--mare-line);
+  border-radius: 8px;
+  width: 100%;
+  resize: vertical;
+}
+.lu-context form p {
+  font-size: 13px;
+}
+.lu-root .lu-context .lu-save {
+  background: var(--mare-primary);
+  color: var(--mare-on-primary, white);
+  margin-right: 6px;
+}
+@media (max-width: 760px) {
+  .lu-context textarea,
+  .lu-context select {
+    font-size: 16px;
+  }
+}
+.lu-head .lu-audience {
+  margin-right: auto;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--lu-tint);
+  padding: 5px 8px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+.lu-root .lu-turn .lu-save {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 6px;
+  padding: 3px;
+}
+.lu-root .lu-save svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 400px) {
+  .lu-head {
+    gap: 2px;
+    padding-inline: 9px;
+  }
+  .lu-head button {
+    padding: 4px;
+  }
+}
+.lu-root .lu-privacy {
+  height: auto;
+  padding: 20px;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lu-privacy p {
+  margin: 0 0 6px;
+}
+.lu-root .lu-privacy button {
+  padding: 9px 12px;
+  font-weight: 600;
+}
+.lu-root .lu-privacy button:first-of-type {
+  background: var(--lu-tint);
+}
+.lu-root .lu-call .lu-audience,
+.lu-root .lu-bubble .lu-audience {
+  font-size: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 2px;
+}

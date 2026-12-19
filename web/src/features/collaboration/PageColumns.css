@@ -1,0 +1,138 @@
+.page-grid {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding-block: 6px;
+  margin-block: 8px;
+}
+.pc-inner {
+  position: relative;
+  min-width: var(--pc-min);
+}
+.pc-content > [data-node-view-content-react],
+.pc-content > [data-node-view-content],
+.pc-content > div:has(> [data-page-column]) {
+  display: grid;
+  grid-template-columns: var(--pc-widths);
+  align-items: stretch;
+}
+.pc-inner [data-page-column] {
+  padding: 6px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  min-height: 52px;
+}
+.pc-inner [data-page-column]:focus-within {
+  background: color-mix(in srgb, var(--accent) 3%, transparent);
+  border-radius: 8px;
+}
+.pc-inner
+  [data-page-column]
+  > p:first-child:last-child:has(> br:only-child)::before {
+  content: "Escreva aqui";
+  pointer-events: none;
+  color: var(--muted);
+  opacity: 0.8;
+}
+.pc-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 16px;
+  margin-left: -8px;
+  cursor: col-resize;
+  touch-action: none;
+  display: grid;
+  justify-content: center;
+  padding-block: 2px;
+}
+.pc-divider::before {
+  content: "";
+  width: 1px;
+  background: var(--border);
+}
+.pc-divider:is(:focus-visible, :hover, :active)::before {
+  width: 3px;
+  background: var(--accent);
+  border-radius: 3px;
+}
+.pc-tools {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  width: fit-content;
+  margin-inline-start: 4px;
+  color: var(--muted);
+}
+.pc-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 32px;
+  height: 30px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 12px;
+}
+.pc-tools button:disabled {
+  opacity: 0.36;
+}
+.pc-tools button:enabled:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+.pc-drag {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.pc-drag:active {
+  cursor: grabbing;
+}
+.pc-drop {
+  position: absolute;
+  inset-block: 0;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+@media (pointer: coarse) {
+  .pc-tools,
+  .pc-tools button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+.pc-tools .pg-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.page-grid { container-type: inline-size; }
+.page-grid > .pc-layout { display: none; }
+@container (max-width: 540px) {
+  .page-grid > .pc-layout {
+    display: flex;
+    min-height: 40px;
+    align-items: center;
+    color: var(--accent);
+  }
+  .page-grid:not([data-parallel]) > .pc-inner {
+    --pc-widths: 100% !important;
+    min-width: 0;
+  }
+  .page-grid:not([data-parallel]) .pc-divider,
+  .page-grid:not([data-parallel]) .pc-drag { display: none; }
+  .page-grid:not([data-parallel]) [data-page-column] + [data-page-column] {
+    border-top: 1px solid var(--border);
+  }
+}

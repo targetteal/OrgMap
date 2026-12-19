@@ -1,0 +1,147 @@
+.co-shell .mare-trail .rp-compare,
+.co-shell .rp-switch {
+  font-weight: 500;
+  color: var(--accent);
+  min-width: 0;
+  overflow: hidden;
+}
+.co-shell .rp-switch {
+  display: none;
+}
+.co-shell .co-board-stage .co-board-reader[data-pair] {
+  position: absolute;
+  box-sizing: border-box;
+  background: var(--surface);
+}
+.co-board-stage[data-inspecting] > .co-board-reader[data-pair] {
+  visibility: hidden;
+  pointer-events: none;
+}
+@container (min-width:851px) {
+  .co-shell .co-board-stage > .co-board-reader[data-pair] {
+    inset: 62px auto 64px auto;
+    width: calc(var(--rp-total) / 2 - 7px + var(--rp-offset));
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 9px 30px color-mix(in srgb, var(--mare-ink) 12%, transparent);
+    --br-display: none;
+  }
+  .co-shell .co-board-stage > .co-board-reader[data-pair="first"] {
+    left: calc(50% - var(--rp-total) / 2);
+  }
+  .co-shell .co-board-stage > .co-board-reader[data-pair="second"] {
+    right: calc(50% - var(--rp-total) / 2);
+    width: calc(var(--rp-total) / 2 - 7px - var(--rp-offset));
+  }
+  .co-shell .co-board-stage > .co-board-reader[data-pair]:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  }
+}
+@container (max-width:850px) {
+  .co-board-stage > .co-board-reader[data-pair][data-behind] {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .co-board-stage > .co-board-reader[data-pair] {
+    --rp-switch: flex;
+  }
+}
+.co-shell .co-board-reader[data-pair] .rp-switch {
+  display: var(--rp-switch, none);
+  margin: 6px 12px 0;
+  gap: 8px;
+  justify-content: flex-start;
+  text-align: left;
+  flex-shrink: 0;
+  background: var(--hover);
+}
+.co-shell .co-board-reader[data-pair] .rp-switch span {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@container (max-width:490px) {
+  .co-shell .mare-trail .rp-compare span {
+    display: none;
+  }
+}
+.co-board-stage .rp-divider {
+  display: none;
+}
+@container (min-width:851px) {
+  .co-board-stage > .rp-divider {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    top: 65px;
+    bottom: 67px;
+    width: 14px;
+    left: calc(50% + var(--rp-offset) - 7px);
+    z-index: 26;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .rp-divider::before {
+    content: "";
+    width: 4px;
+    height: 42px;
+    border-radius: 5px;
+    background: var(--muted);
+    opacity: 0.48;
+  }
+  .rp-divider:is(:focus-visible, :hover)::before {
+    background: var(--accent);
+    opacity: 1;
+  }
+}
+.co-shell
+  .co-board-reader[data-pair]
+  .mare-trail:not(:has(.mare-trail-back, .mare-trail-count)) {
+  display: none;
+}
+.co-shell .co-board-reader .rp-warning {
+  margin: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.co-shell .co-board-reader .collab-page-tools {
+  box-sizing: border-box;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.co-shell .co-board-reader .collab-page-tools > * {
+  flex: none;
+  white-space: nowrap;
+}
+.co-shell .co-board-reader .collab-page-commandbar {
+  grid-template-columns: minmax(0, 1fr);
+}
+.co-board-stage[data-folded] > .co-board-reader[data-pair],
+.co-board-stage:is([data-folded], [data-inspecting]) > .rp-divider {
+  visibility: hidden;
+  pointer-events: none;
+}
+.co-shell .co-room > .co-title .rp-toggle {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  font-size: 13px;
+  font-weight: 550;
+  padding: 5px 10px;
+  gap: 6px;
+  white-space: nowrap;
+  flex: none;
+}
+.co-shell .co-room > .co-title .rp-toggle:hover {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+}
+@media (max-width: 800px) {
+  .co-shell .co-room > .co-title .rp-toggle span {
+    display: none;
+  }
+  .co-shell .co-room > .co-title .rp-toggle {
+    padding-inline: 7px;
+  }
+}

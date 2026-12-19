@@ -1,0 +1,69 @@
+.co-shell .co-draft-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  border-bottom: 1px solid var(--border);
+  padding: 10px 16px;
+  color: var(--mare-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.co-draft-notice > svg {
+  color: var(--accent);
+  flex: none;
+}
+.co-draft-notice > div:first-of-type {
+  display: grid;
+  flex: 1 1 240px;
+}
+.co-draft-notice span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.co-draft-notice > div:last-child {
+  display: flex;
+  gap: 6px;
+  margin-inline-start: auto;
+  align-items: center;
+}
+.co-shell .co-draft-notice button {
+  min-height: 36px;
+  padding: 8px 12px;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 13px;
+}
+.co-shell .cr-warning {
+  background: var(--surface);
+  flex-shrink: 0;
+}
+.co-shell dialog.cr-modal {
+  margin: auto;
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 20px;
+  line-height: 1.5;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cr-modal h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.cr-modal ul {
+  max-height: 30vh;
+  overflow: auto;
+  background: var(--surface-muted);
+  border-radius: 8px;
+  padding: 10px 12px 10px 30px;
+}
+.cr-modal footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}

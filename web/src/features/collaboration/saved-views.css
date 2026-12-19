@@ -1,0 +1,27 @@
+.collab-saved-views,
+.collab-saved-views-edit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.collab-saved-views > select {
+  max-width: min(12rem, 100%);
+  text-overflow: ellipsis;
+}
+
+.collab-saved-views > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.collab-saved-views-edit {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowUpRight, Bell, Check, CheckCheck, CircleCheck, FileText, MessageCircle, RefreshCw, Settings2, X } from "lucide-react";
+import { ArrowUpRight, Bell, Check, CheckCheck, CircleCheck, FileText, Hash, PanelsTopLeft, MessageCircle, RefreshCw, Settings2, X } from "lucide-react";
 import type { FeatureContext } from "./feature-contract";
 import { useLocalization } from "./localization";
 import { platformTranslator, resourceLabel, notificationEventLabel } from "./features/platform/messages";
@@ -9,6 +9,17 @@ import { notificationLocale, notificationTime, notificationWorkspacePath, safeNo
 import "./notification-dropdown.css";
 
 type Notification = NotificationItem & {event:string};
+function eventIcon(item: Notification) {
+  switch (item.event) {
+    case "ChannelMessagePosted": return Hash;
+    case "DirectMessagePosted": return MessageCircle;
+    case "BoardUpdated": return PanelsTopLeft;
+    case "KnowledgePageUpdated": return FileText;
+    case "ProposalDecided":
+    case "InvitationAccepted": return CircleCheck;
+    default: return item.event.includes("Comment") ? MessageCircle : item.resourceType === "proposal" ? FileText : Bell;
+  }
+}
 function destination(c:FeatureContext,item:Notification) {
   return safeNotificationDestination(item.presentation?.destination) ?? notificationWorkspacePath(resourceDestination(c.bootstrap,item.resourceType,item.resourceId),c.organizationId);
 }
@@ -27,7 +38,7 @@ export function NotificationDropdown({context:c}:{context:FeatureContext}) {
   useEffect(()=>{
     const abort=new AbortController();
     setState(previous=>({scope,items:previous.scope===scope?previous.items:[],locale:previous.scope===scope?previous.locale:undefined,loading:true,error:false}));
-    c.api<{items:Notification[];locale?:string}>(endpoint,{signal:abort.signal}).then(({data})=>{if(!abort.signal.aborted&&scopeRef.current===scope)setState({scope,items:data.items,locale:data.locale,loading:false,error:false});}).catch(()=>{if(!abort.signal.aborted&&scopeRef.current===scope)setState(previous=>({scope,items:previous.scope===scope?previous.items:[],locale:previous.scope===scope?previous.locale:undefined,loading:false,error:true}));});
+    c.api<{items:Notification[];locale?:string}>(endpoint,{signal:abort.signal}).then(({data})=>{if(!abort.signal.aborted&&scopeRef.current===scope)setState({scope,items:data.items,locale:data.locale,loading:false,error:false});}).catch((error)=>{if(!abort.signal.aborted&&scopeRef.current===scope)setState(previous=>({scope,items:error?.code==="NETWORK_ERROR"&&previous.scope===scope?previous.items:[],locale:previous.scope===scope?previous.locale:undefined,loading:false,error:true}));});
     return()=>abort.abort();
   },[endpoint,scope,c.api,revision]);
   useEffect(()=>{
@@ -70,8 +81,8 @@ export function NotificationDropdown({context:c}:{context:FeatureContext}) {
       <div className="notification-filters" aria-label={n("filter")}><button type="button" aria-pressed={!unreadOnly} onClick={()=>setUnreadOnly(false)}>{n("all")}</button><button type="button" aria-pressed={unreadOnly} onClick={()=>setUnreadOnly(true)}>{n("unread")}{unread>0&&<span>{unread}</span>}</button><button type="button" className="notification-refresh" aria-label={n("refresh")} disabled={current.loading} onClick={()=>setRevision(value=>value+1)}><RefreshCw size={15}/></button></div>
       <div className="notification-list" aria-busy={current.loading}>
         {current.error&&<div className="notification-error" role="alert"><p>{t("notificationFailed")}</p><button type="button" onClick={()=>setRevision(value=>value+1)}>{n("retry")}</button></div>}
-        {current.loading&&!current.items.length&&!current.error?<p className="notification-loading" role="status">{n("loading")}</p>:!items.length&&!current.error?<div className="notification-empty"><span><CheckCheck size={25}/></span><h3>{unreadOnly?n("allRead"):n("noneHere")}</h3><p>{unreadOnly?n("allReadDescription"):n("noneHereDescription")}</p></div>:items.map(item=>{const Icon=(item.event==="ProposalDecided"||item.event==="InvitationAccepted")?CircleCheck:item.event.includes("Comment")?MessageCircle:item.resourceType==="proposal"?FileText:Bell;const time=notificationTime(item.presentation?.occurredAt??item.availableAt,notificationLocale(item.presentation?.locale,locale));return <article key={item.id} className={item.readAt?"notification-item":"notification-item is-unread"}>
-          <button type="button" className="notification-open" onClick={()=>{void markRead(item);setOpen(false);c.navigate(destination(c,item));}}><span className="notification-event-icon"><Icon size={18}/></span><span className="notification-copy"><span className="notification-event">{eventLabel(item)}</span><strong>{item.presentation?.resourceTitle||item.resourceTitle||resourceLabel(item.resourceType,t)}</strong>{item.presentation?.summary&&<span className="notification-summary">{item.presentation.summary}</span>}{item.presentation?.actorName&&<span className="notification-actor">{t("notificationBy",{name:item.presentation.actorName})}</span>}{item.presentation?.details?.slice(0,2).map((detail,index)=><span className="notification-detail" key={index}>{detail.label}: {detail.value}</span>)}{time&&<time dateTime={time.value} title={time.absolute}>{time.relative}</time>}</span></button>
+        {current.loading&&!current.items.length&&!current.error?<p className="notification-loading" role="status">{n("loading")}</p>:!items.length&&!current.error?<div className="notification-empty"><span><CheckCheck size={25}/></span><h3>{unreadOnly?n("allRead"):n("noneHere")}</h3><p>{unreadOnly?n("allReadDescription"):n("noneHereDescription")}</p></div>:items.map(item=>{const Icon=eventIcon(item);const time=notificationTime(item.presentation?.occurredAt??item.availableAt,notificationLocale(item.presentation?.locale,locale));return <article key={item.id} className={item.readAt?"notification-item":"notification-item is-unread"}>
+          <button type="button" className="notification-open" onClick={()=>{void markRead(item);setOpen(false);c.navigate(destination(c,item));}}><span className="notification-event-icon"><Icon size={18}/></span><span className="notification-copy"><span className="notification-event">{eventLabel(item)}</span><strong>{item.presentation?.resourceTitle||item.resourceTitle||resourceLabel(item.resourceType,t)}</strong>{item.presentation?.summary&&<span className="notification-summary">{item.presentation.summary}</span>}{item.presentation?.details?.slice(0,2).map((detail,index)=><span className="notification-detail" key={index}>{detail.label}: {detail.value}</span>)}{(item.presentation?.actorName||time)&&<span className="notification-meta">{item.presentation?.actorName&&<span className="notification-actor">{t("notificationBy",{name:item.presentation.actorName})}</span>}{time&&<time dateTime={time.value} title={time.absolute}>{time.relative}</time>}</span>}</span></button>
           {!item.readAt&&<button type="button" className="notification-read" title={n("markRead")} aria-label={n("markReadItem",{title:item.presentation?.resourceTitle||item.resourceTitle||eventLabel(item)})} disabled={pending===item.id} onClick={()=>void markRead(item)}><span className="notification-unread-dot"/><Check size={15}/></button>}
         </article>;})}
       </div>

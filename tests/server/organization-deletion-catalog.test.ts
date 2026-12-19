@@ -13,7 +13,7 @@ import { createAdministrationTeardownParticipant } from "../../server/modules/ad
 
 test("closed inventory rejects unknown, missing and duplicate relations", () => {
   const tables = Object.values(deletionTableInventory).flat();
-  assert.equal(tables.length, 197);
+  assert.equal(tables.length, 216);
   assert.doesNotThrow(() => assertDeletionTableInventory([...tables].reverse()));
   assert.throws(() => assertDeletionTableInventory([...tables, "new_tenant_table"]), /unknown=new_tenant_table/);
   assert.throws(() => assertDeletionTableInventory(tables.filter(t => t !== "accounts")), /missing=accounts/);
@@ -73,9 +73,9 @@ test("zero verifier names each tenant-owned set exactly once and excludes mixed 
   const section=sql.match(/owned constant text\[\]:=ARRAY\[([\s\S]*?)\];/);
   assert.ok(section);
   const actual=[...section[1].matchAll(/'([a-z_0-9]+)'/g)].map(match=>match[1]);
-  actual.push(...await o2LifecycleExtensionTables('structure'),...await o2LifecycleExtensionTables('meetings'));
+  actual.push(...await o2LifecycleExtensionTables('structure'),...await o2LifecycleExtensionTables('meetings'),...await collaborationLifecycleTables());
   const expected=[...foundationDisposition.tenantCandidate,...deletionTableInventory.structure,...deletionTableInventory.governance,...deletionTableInventory.work,...deletionTableInventory.goals,...deletionTableInventory.meetings,...deletionTableInventory.administration,...deletionTableInventory.platform,...deletionTableInventory.interoperability];
-  assert.equal(actual.length,167);
+  assert.equal(actual.length,186);
   assert.equal(new Set(actual).size,actual.length);
   assert.deepEqual([...actual].sort(),[...expected].sort());
 });
@@ -89,6 +89,7 @@ test('private owner absence scanner covers each fixed owner exactly', async () =
   assert.ok(Object.hasOwn(expected,owner));
   const actual=[...body.matchAll(/'([a-z_0-9]+)'/g)].map(m=>m[1]);
   if(owner==='structure'||owner==='meetings') actual.push(...await o2LifecycleExtensionTables(owner));
+  if(owner==='work') actual.push(...await collaborationLifecycleTables());
   assert.deepEqual(actual.slice().sort(),[...expected[owner as keyof typeof expected]].sort(),owner);
  }
 });
@@ -99,4 +100,15 @@ async function o2LifecycleExtensionTables(owner:'structure'|'meetings'): Promise
  const addition=sql.match(new RegExp(owner+"_addition constant text := '([^\\n]+)';"));
  assert.ok(addition);
  return [...addition[1].matchAll(/''([a-z_0-9]+)''/g)].map(match=>match[1]);
+}
+
+async function collaborationLifecycleTables(): Promise<string[]> {
+ const sql=await readFile(fileURLToPath(new URL('../../server/migrations/949_collaboration.sql',import.meta.url)),'utf8');
+ const names=[...new Set([...sql.matchAll(/''(collaboration_[a-z0-9_]+)''/g)].map(match=>match[1]))].sort();
+ assert.equal(names.length,19);
+ for(const name of names){
+  assert.ok(sql.includes(`CREATE TABLE ${name} (`),name);
+  assert.ok(sql.includes(`''${name}''`),name);
+ }
+ return names;
 }

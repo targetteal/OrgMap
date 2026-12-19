@@ -4,8 +4,9 @@ import { assertManagedWriter } from "../../src/managed-writer.js";
 import { authorizeOrganizationEffect, recordOrganizationEffectOutcome } from "../../src/organization-effects.js";
 import type { Ctx } from "../../src/runtime.js";
 import { event, fail, uuid } from "../../src/core.js";
-import { signWebhook } from "./webhook.js";
-import type { DeliveryConfigurations, DeliveryResponseDispositionPort } from "./delivery.js";
+import { openBaseWebhook } from "./base-webhook-secrets.js";
+import { sendBaseWebhook, webhookHeaders } from "./base-webhook-transport.js";
+import type { BaseAutomationPresentationPort, DeliveryConfigurations, DeliveryResponseDispositionPort } from "./delivery.js";
 export interface DeliverySchedulingPort {
   schedule(ctx: Ctx, options?: { availableAt: Date }): Promise<void>;
 }
@@ -22,6 +23,8 @@ export class InteroperabilityDeliveryWorker {
       configuration: DeliveryConfigurations;
       scheduling?: DeliverySchedulingPort;
       responseDisposition?: DeliveryResponseDispositionPort;
+      managedTransport?: typeof sendBaseWebhook;
+      presentBaseAutomation?: BaseAutomationPresentationPort;
     },
   ) {}
   async runDelivery(organizationId: string, memberId: string) {
@@ -38,7 +41,7 @@ export class InteroperabilityDeliveryWorker {
         );
         const row = (
           await ctx.c.query(
-            "SELECT d.* FROM interop_deliveries d JOIN interop_connections c ON c.organization_id=d.organization_id AND c.id=d.connection_id WHERE d.organization_id=$1 AND d.owner_member_id=$2 AND c.state<>'REVOKED' AND d.attempts<5 AND d.available_at<=clock_timestamp() AND (d.state IN ('PENDING','FAILED') OR (d.state='SENDING' AND d.lease_until<clock_timestamp())) ORDER BY d.available_at,d.id FOR UPDATE OF d SKIP LOCKED LIMIT 1",
+            "SELECT d.*,c.base_webhook_masked_url,c.base_webhook_credentials FROM interop_deliveries d JOIN interop_connections c ON c.organization_id=d.organization_id AND c.id=d.connection_id WHERE d.organization_id=$1 AND d.owner_member_id=$2 AND c.state<>'REVOKED' AND d.attempts<5 AND d.available_at<=clock_timestamp() AND (d.state IN ('PENDING','FAILED') OR (d.state='SENDING' AND d.lease_until<clock_timestamp())) ORDER BY d.available_at,d.id FOR UPDATE OF d SKIP LOCKED LIMIT 1",
             [organizationId, memberId],
           )
         ).rows[0];
@@ -49,9 +52,17 @@ export class InteroperabilityDeliveryWorker {
           await ctx.c.query("UPDATE interop_deliveries SET state='OUTCOME_UNKNOWN',lease_token=NULL,lease_until=NULL,last_error='EFFECT_OUTCOME_UNRESOLVED',version=version+1 WHERE organization_id=$1 AND id=$2", [organizationId,row.id]);
           return null;
         }
-        const configuration =
-          this.options.configuration[organizationId + ":" + row.connection_id];
-        if (!configuration || !configuration.secret) {
+        const managed = row.base_webhook_masked_url !== null;
+        const baseAutomation = row.event_id.startsWith("base.automation:");
+        const configuration = managed
+          ? baseAutomation && row.base_webhook_credentials
+            ? await openBaseWebhook(organizationId, row.connection_id, row.base_webhook_credentials)
+                .then(credentials => ({ ...credentials, baseAutomations: true, allowLocalHttp: false }))
+                .catch(() => undefined)
+            : undefined
+          : { ...this.options.configuration[organizationId + ":" + row.connection_id], headers: undefined };
+        if (!configuration || !configuration.secret ||
+          (baseAutomation && !configuration.baseAutomations)) {
           const scheduled = await ctx.c.query(
             "UPDATE interop_deliveries SET state='FAILED',last_error='EXTERNAL_CONFIGURATION_REQUIRED',available_at=now()+interval '1 hour',version=version+1 WHERE organization_id=$1 AND id=$2 RETURNING available_at",
             [organizationId, row.id],
@@ -88,50 +99,54 @@ export class InteroperabilityDeliveryWorker {
           token,
           attempt: row.attempts + 1,
           configuration,
+          managed,
         };
       },
     );
     if (!claim) return false;
     // A second current guard immediately before I/O catches queued revocations and suspension.
-    const authorization = await this.options.withContext(
+    const { authorization, payload } = await this.options.withContext(
       organizationId, memberId, async (ctx) => {
         if (ctx.member.org_role !== "OWNER") fail(403, "ACTION_DENIED");
-        return authorizeOrganizationEffect(ctx.c, {
+        const authorization = await authorizeOrganizationEffect(ctx.c, {
           organizationId, owner:"INTEROP", effectKey:"delivery:" + claim.id, sourceLeaseToken:claim.token,
           validateSourceLease: async (c, token) => !!(await c.query(
             `SELECT 1 FROM interop_deliveries d JOIN interop_connections n ON n.organization_id=d.organization_id AND n.id=d.connection_id
              WHERE d.organization_id=$1 AND d.id=$2 AND d.lease_token=$3 AND d.lease_until>clock_timestamp() AND d.state='SENDING' AND n.state<>'REVOKED' FOR UPDATE OF d`,
             [organizationId,claim.id,token])).rowCount,
         });
+        const payload = this.options.presentBaseAutomation && claim.eventId.startsWith("base.automation:")
+          ? await this.options.presentBaseAutomation(ctx, claim)
+          : claim.payload;
+        return { authorization, payload };
       },
     );
-    const bytes = Buffer.from(JSON.stringify(claim.payload)),
-      timestamp = Math.floor(Date.now() / 1000);
+    const bytes = Buffer.from(JSON.stringify(payload));
     let delivered = false,
       disposition: "CONFIRMED" | "NOT_SENT" | "REJECTED" | "OUTCOME_UNKNOWN" = "OUTCOME_UNKNOWN",
       lastError: string | null = null;
     try {
-      const response = await fetch(claim.configuration.endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/vnd.orgmap.webhook+json",
-          "X-OrgMap-Event-Id": claim.eventId,
-          "X-OrgMap-Timestamp": String(timestamp),
-          "X-OrgMap-Signature": signWebhook(
-            claim.configuration.secret,
-            claim.eventId,
-            timestamp,
-            bytes,
-          ),
-        },
-        body: bytes,
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-      });
-      delivered = response.ok;
-      disposition = delivered ? "CONFIRMED" : this.options.responseDisposition?.({organizationId, connectionId:claim.connectionId, status:response.status}) === "REJECTED" ? "REJECTED" : "OUTCOME_UNKNOWN";
-      lastError = delivered ? null : "REMOTE_HTTP_" + response.status;
-      await response.body?.cancel();
+      if (claim.managed) {
+        const { endpoint, secret } = claim.configuration;
+        const response = await (this.options.managedTransport ?? sendBaseWebhook)(endpoint, secret, claim.eventId, bytes,
+          claim.configuration.headers);
+        delivered = response.ok;
+        disposition = delivered ? "CONFIRMED" : response.notSent ? "NOT_SENT" : "OUTCOME_UNKNOWN";
+        lastError = delivered ? null : response.status !== null ? "REMOTE_HTTP_" + response.status :
+          response.error === "destination_blocked" ? "DESTINATION_BLOCKED" : "REMOTE_DELIVERY_FAILED";
+      } else {
+        const response = await fetch(claim.configuration.endpoint, {
+          method: "POST",
+          headers: webhookHeaders(claim.configuration.secret, claim.eventId, bytes),
+          body: bytes,
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        });
+        delivered = response.ok;
+        disposition = delivered ? "CONFIRMED" : this.options.responseDisposition?.({organizationId, connectionId:claim.connectionId, status:response.status}) === "REJECTED" ? "REJECTED" : "OUTCOME_UNKNOWN";
+        lastError = delivered ? null : "REMOTE_HTTP_" + response.status;
+        await response.body?.cancel();
+      }
     } catch (error) {
       const code = (error as any)?.cause?.code;
       disposition = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(code) ? "NOT_SENT" : "OUTCOME_UNKNOWN";

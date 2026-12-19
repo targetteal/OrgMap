@@ -1,0 +1,345 @@
+.co-shell .mare-board .bv-start {
+  width: 100%;
+  margin-top: 12px;
+  justify-content: flex-start;
+  border: 0;
+  border-top: 1px solid var(--board-line);
+  border-radius: 0;
+  padding: 12px 2px 2px;
+  font-weight: 550;
+}
+.bv-start span,
+.bv-panel header span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--board-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.mare-board .mare-workshopoptions:has(.bv-panel) {
+  width: min(340px, calc(100cqw - 24px));
+  padding: 10px;
+}
+.mare-board .mare-workshopoptions:has(.bv-panel) > :not(.bv-panel) {
+  display: none;
+}
+.bv-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(610px, var(--bv-height, calc(100dvh - 222px)));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.bv-panel > :not(ol) {
+  flex-shrink: 0;
+}
+.bv-panel header {
+  position: sticky;
+  top: 0;
+  background: var(--board-surface);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-right: 6px;
+  font-size: 15px;
+}
+.co-shell .mare-board .bv-panel button:not(dialog *, :where(.wr-root *)) {
+  border: 0;
+  border-radius: 7px;
+  padding: 6px;
+  min-height: 34px;
+  height: auto;
+  background: transparent;
+}
+.co-shell
+  .mare-board
+  .bv-panel
+  button:hover:not(:disabled, :where(.wr-root *)) {
+  background: var(--board-neutral);
+  color: var(--board-accent);
+}
+.bv-panel .bv-switch {
+  display: flex;
+  background: var(--board-neutral);
+  padding: 3px;
+  border-radius: 9px;
+  gap: 3px;
+}
+.co-shell .mare-board .bv-switch button {
+  flex: 1;
+  font-size: 13px;
+  color: var(--board-muted);
+}
+.co-shell .mare-board .bv-switch button[aria-pressed="true"] {
+  color: var(--board-ink);
+  background: var(--board-surface);
+  box-shadow: 0 1px 3px #0002;
+  font-weight: 600;
+}
+.co-shell .mare-board .bv-panel > select {
+  width: 100%;
+  max-width: none;
+  border: 1px solid var(--board-line);
+  border-radius: 7px;
+  font-size: 13px;
+  padding: 6px 9px;
+  min-height: 34px;
+}
+.bv-panel > ol {
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 116px;
+}
+.bv-panel > ol > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+}
+.bv-panel > ol > li + li {
+  border-top: 1px solid var(--board-line);
+}
+.co-shell .mare-board .bv-locate {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 6px 9px;
+  align-items: start;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: normal;
+}
+.bv-locate span {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bv-locate > i {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #0001;
+  background: #ffed90;
+}
+.bv-locate > i[data-color="rose"] {
+  background: #ffc4d5;
+}
+.bv-locate > i[data-color="sky"] {
+  background: #bcdbfb;
+}
+.bv-locate > i[data-color="mint"] {
+  background: #c9e8a6;
+}
+.bv-locate b {
+  grid-column: 2;
+  background: var(--board-neutral);
+  height: 5px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.bv-locate b i {
+  display: block;
+  height: 100%;
+  background: var(--board-accent);
+  border-radius: 3px;
+}
+.bv-panel > ol > li strong {
+  width: 30px;
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.co-shell .mare-board .bv-panel .bv-pick {
+  border: 1px solid var(--board-line);
+  min-width: 48px;
+  min-height: 40px;
+  gap: 5px;
+  font-size: 13px;
+}
+.co-shell .mare-board .bv-panel .bv-pick[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--board-accent) 10%, var(--board-surface));
+  color: var(--board-accent);
+  border-color: currentColor;
+}
+.bv-panel > small {
+  font-size: 12px;
+  color: var(--board-muted);
+  text-align: center;
+  padding: 3px 0;
+}
+.bv-panel button:focus-visible {
+  outline-offset: -2px;
+}
+
+.mare-board .mare-boardbar:has(.mare-workshopoptions) {
+  z-index: 15;
+}
+@container (max-width:540px) {
+  .mare-board:has(.mare-workshopoptions)
+    :is(.mare-workshopbar, .mare-selectionbar, .mare-boardzoom) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .co-shell .mare-board .bv-panel header button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .co-shell .mare-board .bv-panel .bv-pick {
+    min-height: 44px;
+  }
+  .co-shell .mare-board .bv-panel .bv-switch button {
+    min-height: 38px;
+  }
+  .bv-panel {
+    gap: 6px;
+  }
+}
+
+.co-shell .mare-board .bv-panel button.bv-record:not(dialog *) {
+  color: var(--board-accent);
+  border: 1px solid var(--board-line);
+  font-size: 13px;
+  min-height: 38px;
+  flex: none;
+}
+.co-shell .mare-board .bv-panel dialog button[type="submit"] {
+  background: var(--board-accent);
+  color: var(--board-surface);
+}
+.co-shell .mare-board .bv-panel button.bv-rounds:not(dialog *) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--board-neutral);
+  color: var(--board-accent);
+}
+.bv-rounds svg:last-child {
+  margin-left: auto;
+}
+.mare-board .mare-workshopoptions:has(.wr-root) {
+  width: min(376px, calc(100cqw - 24px));
+}
+
+/* Keep the rules next to the ballot, before its first actionable choice. */
+.bv-mode-note {
+  padding: 3px 6px;
+}
+.bv-mode-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--mare-primary-ink, var(--board-accent));
+  font-size: 13px;
+  font-weight: 650;
+}
+.bv-mode-note p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.co-shell .mare-board .bv-panel button.bv-rounds {
+  text-align: left;
+  white-space: normal;
+  padding: 11px;
+  border: 1px solid var(--board-line);
+  background: var(--board-neutral);
+  color: var(--mare-primary-ink, var(--board-accent));
+  border-radius: 10px;
+}
+.bv-rounds > svg {
+  flex: none;
+}
+.bv-rounds > span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.bv-rounds strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+.bv-rounds small {
+  color: var(--board-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.co-shell .mare-board .bv-panel .bv-area {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  color: var(--board-muted);
+}
+.co-shell .mare-board .bv-area select {
+  width: 100%;
+  max-width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--board-line);
+  border-radius: 10px;
+  padding: 7px 9px;
+  color: var(--board-ink);
+  background: var(--board-surface);
+  font: inherit;
+}
+.bv-feedback:empty {
+  display: none;
+}
+.bv-feedback {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.bv-feedback svg {
+  flex: none;
+  margin-top: 2px;
+}
+.bv-feedback[role="alert"] {
+  color: var(--mare-error);
+}
+.co-shell .mare-board .bv-panel button:focus-visible,
+.co-shell .mare-board .bv-panel select:focus-visible {
+  outline: 2px solid var(--mare-primary-ink, var(--board-accent));
+  outline-offset: -2px;
+}
+@container (max-width: 540px) {
+  .co-shell .mare-board .bv-panel header button,
+  .co-shell .mare-board .bv-panel .bv-switch button,
+  .co-shell .mare-board .bv-area select {
+    min-height: 44px;
+  }
+}
+.co-shell .mare-board .bv-panel header button.bv-public {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 5px;
+  color: var(--board-accent);
+  font-size: 12px;
+  font-weight: 550;
+  padding-inline: 8px;
+  border: 1px solid var(--board-line);
+}
+.bv-check {
+  padding: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--board-muted);
+}
+.bv-check button {
+  width: 100%;
+  color: var(--board-accent);
+  margin-top: 6px;
+}

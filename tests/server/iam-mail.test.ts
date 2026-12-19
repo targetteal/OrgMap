@@ -158,10 +158,21 @@ else
             // This daemon test owns a synthetic invitation; admission policy is
             // exercised separately by the real invitation integration suite.
             const result = await c.query(
-              "SELECT email FROM invitations WHERE organization_id=$1 AND id=$2 AND status='PENDING' AND expires_at>clock_timestamp()",
+              "SELECT email,first_name,last_name,personal_message,expires_at FROM invitations WHERE organization_id=$1 AND id=$2 AND status='PENDING' AND expires_at>clock_timestamp()",
               [organizationId, delivery.invitation_id],
             );
-            return result.rows[0] ?? null;
+            const row = result.rows[0];
+            if (!row) return null;
+            return {
+              email: row.email,
+              firstName: row.first_name,
+              lastName: row.last_name,
+              personalMessage: row.personal_message,
+              organizationName: "Mail org",
+              locale: "pt-BR",
+              inviterName: "Fixture",
+              expiresAt: new Date(row.expires_at).toISOString(),
+            };
           }),
         enrollment: async () => {
           throw Error("unexpected");
@@ -216,8 +227,8 @@ else
         [org, invite, randomUUID()],
       );
       await admin.query(
-        "INSERT INTO invitation_delivery(organization_id,id,invitation_id,token) VALUES($1,$2,$3,'invite-token')",
-        [org, delivery, invite],
+        "INSERT INTO invitation_delivery(organization_id,id,invitation_id,token) VALUES($1,$2,$3,$4)",
+        [org, delivery, invite, "a".repeat(64)],
       );
       await daemon.tick();
       assert.equal(

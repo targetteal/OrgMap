@@ -39,4 +39,26 @@ Nunca aponte essas variáveis para dados de uma instalação em uso. Os runners 
 
 Para alteração visual, confira a interface renderizada nos tamanhos pertinentes. Para contratos, migrações ou autorização, rode as fixtures de servidor relacionadas. Não substitua a inspeção visual por um teste de presença de classes CSS.
 
+Os testes de infraestrutura Fluxer ficam em `ops/fluxer/*.test.mjs` e usam diretórios temporários e fixtures sintéticas:
+
+```sh
+node --import tsx --test ops/fluxer/*.test.mjs
+```
+
+O teste de guarda de sessão do fork é ignorado quando o checkout do Fluxer não está presente. Para validar o Compose do Coolify sem subir serviços:
+
+```sh
+ORGMAP_DB_PASSWORD=test ORGMAP_PUBLIC_URL=https://orgmap.example.com \
+  docker compose -f compose.coolify.yaml config --quiet
+```
+
+Para validar as imagens de produção do Coolify localmente:
+
+```sh
+docker build -f ops/docker/Dockerfile --target coolify \
+  --build-arg NODE_IMAGE=node:24-bookworm-slim -t orgmap-coolify:test .
+docker build -f ops/docker/Dockerfile --target operator \
+  --build-arg NODE_IMAGE=node:24-bookworm-slim -t orgmap-operator:test .
+```
+
 Guarde logs e capturas locais em `.orgmap/qa/`.

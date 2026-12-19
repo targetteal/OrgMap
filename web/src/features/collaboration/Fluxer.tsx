@@ -1,0 +1,990 @@
+import { useFluxerSession } from "./FluxerSession";
+import { FluxerBots } from "./FluxerBots";
+import type { FeatureContext } from "../../feature-contract";
+import { channelLocations } from "./channelReturn";
+import { conversationLink, fluxerAnchor, visibleConversationLink } from "./FluxerRoutes";
+import { createPortal, flushSync } from "react-dom";
+import { FluxerPicker } from "./FluxerPicker";
+import { FluxerDirectory } from "./FluxerDirectory";
+import { FluxerGovernanceDraft } from "./FluxerGovernanceDraft";
+import { FluxerChannelComposer, type ChannelCreationChoices } from "./FluxerChannelComposer";
+import type { Catalog, Room } from "./model";
+import { useEffect, useState, useRef } from "react";
+import {
+  Bot,
+  LockKeyhole,
+  WifiOff,
+  Link2,
+  PanelRightClose,
+  PanelRightOpen,
+  Mail,
+  Hash,
+  Ellipsis,
+  ChevronLeft,
+  MessagesSquare,
+  RefreshCw,
+  ListFilter,
+  Waypoints,
+  Plus,
+} from "lucide-react";
+import "./Fluxer.css";
+
+import { resolveFluxerOrigin } from "./FluxerOrigin";
+
+function localUrl(configuredOrigin?: string) {
+  return resolveFluxerOrigin(
+    window.location.origin,
+    import.meta.env.DEV,
+    import.meta.env.VITE_FLUXER_SHELL,
+    import.meta.env.VITE_FLUXER_URL,
+    configuredOrigin ??
+      (!import.meta.env.DEV ? import.meta.env.VITE_FLUXER_URL : undefined),
+  );
+}
+
+export function fluxerAvailable(configuredOrigin?: string) {
+  return !!localUrl(configuredOrigin);
+}
+
+export function Fluxer({
+  viewer,
+  context,
+  channels,
+  routes,
+  active,
+  onPolicy,
+  onPage,
+  resources,
+  onBoard,
+  onLayout,
+  onResume,
+  onVerifiedCatalog,
+  documentActive,
+  initialRoute,
+  route,
+  configuredOrigin,
+}: {
+  viewer: string;
+  context: FeatureContext;
+  channels: Room[];
+  routes: Record<string, string>;
+  active: boolean;
+  initialRoute?: string;
+  route?: string;
+  onPolicy?: () => void;
+  onPage: (id: string) => void;
+  resources: Room[];
+  onBoard: (id: string) => void;
+  onLayout: (left: number) => void;
+  onResume: (path?: string) => void;
+  onVerifiedCatalog: (catalog: Catalog) => void;
+  documentActive: boolean;
+  configuredOrigin?: string;
+}) {
+  const [pick, choose] = useState("");
+  const [direct, setDirect] = useState(false);
+  const [right, setRight] = useState<{
+    kind: "thread" | "activity" | "members" | "none";
+    open: boolean;
+  }>({ kind: "none", open: false });
+  const [nativePath, setNativePath] = useState("");
+  const [openThread, setOpenThread] = useState<{
+    id: unknown;
+    parent: unknown;
+  }>();
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "manual">(
+    "idle",
+  );
+  const copyRequest = useRef(0);
+  const liveLink =
+    !direct &&
+    visibleConversationLink(
+      routes,
+      nativePath,
+      openThread?.id,
+      openThread?.parent,
+    );
+  const sharePath = !documentActive && liveLink;
+  const governanceLink = sharePath && context.bootstrap.membership.memberType === "MEMBER" &&
+    /^\/channels\/[0-9a-f-]{36}\?fluxerMessage=[1-9][0-9]{15,19}$/.test(sharePath) ? sharePath : undefined;
+  const [governanceDraft, showGovernanceDraft] = useState<{
+    link: string;
+    preferred?: "tensions" | "proposals";
+  }>();
+  const originCircle = channels.find((room) => "/channels/" + room.id === governanceDraft?.link.split("?")[0])?.circleId;
+  const [bots, openBots] = useState("");
+  const channel =
+    sharePath &&
+    !sharePath.includes("fluxerThread=") &&
+    context.bootstrap.membership.memberType === "MEMBER"
+      ? channels.find(
+          (r) =>
+            r.kind === "channel" &&
+            !r.forum &&
+            !r.personal &&
+            "/channels/" + encodeURIComponent(r.id) === sharePath.split("?")[0],
+        )
+      : undefined;
+  useEffect(() => {
+    if (!active || bots !== channel?.id) openBots("");
+  }, [active, bots, channel?.id]);
+  const copyLabel =
+    sharePath && sharePath.includes("fluxerMessage=")
+      ? "Copiar link da mensagem"
+      : sharePath && sharePath.includes("fluxerThread=")
+        ? "Copiar link do tópico"
+        : "Copiar link do canal";
+  const [menu, setMenu] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const [directory, showDirectory] = useState(false);
+  const [directoryCircle, setDirectoryCircle] = useState("");
+  function closeDirectory() {
+    showDirectory(false);
+    requestAnimationFrame(() => menuTrigger.current?.focus({ preventScroll: true }));
+  }
+  const tools = document.getElementById("orgmap-page-tools");
+  useEffect(() => {
+    copyRequest.current++;
+    setCopyStatus("idle");
+    if (!menu) return;
+    const close = () => setMenu(false);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        close();
+        menuTrigger.current?.focus();
+      }
+    };
+    const outside = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        !menuTrigger.current?.parentElement?.contains(event.target)
+      )
+        close();
+    };
+    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      window.removeEventListener("blur", close);
+    };
+  }, [menu]);
+  const [started, start] = useState(active);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const { access, verifyAgain, restore } = useFluxerSession(
+    context,
+    started,
+    routes,
+    viewer,
+    frame,
+    onVerifiedCatalog,
+  );
+  const previousViewer = useRef<string | undefined>(undefined);
+  const [verification, setVerification] = useState<
+    "checking" | "login" | "confirmed" | "mismatch" | "unavailable"
+  >("checking");
+  const visible =
+    active && access === "visible" && verification === "confirmed";
+  useEffect(() => {
+    if (!active || documentActive) return;
+    if (
+      access === "denied" ||
+      access === "changed" ||
+      verification === "mismatch"
+    ) {
+      channelLocations.get(context)?.(undefined);
+      return;
+    }
+    if (!visible || (!nativePath && !direct)) return;
+    channelLocations.get(context)?.(sharePath || undefined);
+  }, [
+    context,
+    active,
+    access,
+    verification,
+    visible,
+    documentActive,
+    nativePath,
+    direct,
+    sharePath,
+  ]);
+  const [attempt, retry] = useState(0);
+  const [status, setStatus] = useState<"checking" | "offline" | "ready" | "unconfigured">(
+    "checking",
+  );
+  const url = localUrl(configuredOrigin);
+  function reconnect() {
+    setMenu(false);
+    setVerification("checking");
+    setStatus("checking");
+    setNativePath("");
+    setOpenThread(undefined);
+    choose("");
+    verifyAgain();
+    retry((n) => n + 1);
+  }
+  useEffect(() => {
+    if (!restore.current || access === "checking") return;
+    restore.current = false;
+    if (
+      !visible ||
+      !url ||
+      documentActive ||
+      document.hidden ||
+      !frame.current ||
+      (document.activeElement !== document.body &&
+        document.activeElement !== frame.current)
+    )
+      return;
+    frame.current.contentWindow?.postMessage(
+      { type: "orgmap:restore-editor" },
+      new URL(url).origin,
+    );
+  }, [visible, access, documentActive, restore, url]);
+  // Change the cached identity once per mount. Never render a mismatched
+  // account, and do not loop if the provider returns the wrong identity.
+  const switched = useRef(false);
+  const restoreChannel = useRef(false);
+  useEffect(() => {
+    if (verification !== "mismatch" || access !== "visible" || !active ||
+        !url || switched.current || !previousViewer.current || !frame.current?.contentWindow) return;
+    switched.current = true;
+    restoreChannel.current = true;
+    setNativePath("");
+    setDirect(false);
+    setVerification("checking");
+    frame.current.contentWindow.postMessage({
+      type: "orgmap:switch-account",
+      previous: previousViewer.current,
+    }, url);
+  }, [verification, access, active, url]);
+  const [destination, navigate] = useState(route ?? initialRoute);
+  const guild = destination?.split("/")[2];
+  useEffect(() => {
+    if (!url || status !== "ready") return;
+    const origin = new URL(url).origin;
+    const receive = (event: MessageEvent) => {
+      if (
+        !frame.current ||
+        event.source !== frame.current.contentWindow ||
+        event.origin !== origin ||
+        event.data?.type !== "orgmap:viewer"
+      )
+        return;
+      const { value } = event.data;
+      if (value === "login" || value === "checking" || value === "unavailable")
+        setVerification(value);
+      else if (typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) {
+        previousViewer.current = value === viewer ? undefined : value;
+        setVerification(value === viewer ? "confirmed" : "mismatch");
+      }
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, [viewer, url, status]);
+  useEffect(() => {
+    if (verification !== "checking" || status !== "ready") return;
+    const timer = window.setTimeout(
+      () => setVerification("unavailable"),
+      12000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [viewer, verification, status]);
+  // The embedded conversation stays mounted behind a page or board. Restore
+  // its canonical URL without reloading the frame and losing an unsent draft.
+  const resumedLink = useRef<string | undefined>(undefined);
+  const [resumePending, setResumePending] = useState(false);
+  function resumeConversation() {
+    if (access === "checking") {
+      setResumePending(true);
+      return;
+    }
+    const link = visible && liveLink ? liveLink : undefined;
+    resumedLink.current = link;
+    onResume(link);
+  }
+  useEffect(() => {
+    if (!resumePending || access === "checking") return;
+    setResumePending(false);
+    if (documentActive && visible) resumeConversation();
+  }, [resumePending, access, documentActive, visible]);
+  useEffect(() => {
+    const resumed = resumedLink.current;
+    resumedLink.current = undefined;
+    if (active && route) {
+      if (resumed && conversationLink(routes, route) === resumed) return;
+      setDirect(false);
+      navigate(route);
+    }
+  }, [route, active]);
+  useEffect(() => {
+    if (!url || !active || !nativePath) return;
+    const roomPath = conversationLink(routes, nativePath)?.split("?")[0];
+    frame.current?.contentWindow?.postMessage(
+      { type: "orgmap:room", nativePath, roomPath },
+      new URL(url).origin,
+    );
+  }, [active, nativePath, routes, url]);
+  useEffect(() => {
+    if (!restoreChannel.current || !visible || !url || !destination) return;
+    if (!direct && !nativePath) return;
+    restoreChannel.current = false;
+    if (direct) frame.current?.contentWindow?.postMessage(
+      { type: "orgmap:switch", direct: false, fallback: destination }, url,
+    );
+  }, [visible, direct, nativePath, destination, url]);
+  function switchSection(next: boolean) {
+    if (url && next !== direct)
+      frame.current?.contentWindow?.postMessage(
+        { type: "orgmap:switch", direct: next, fallback: destination },
+        new URL(url).origin,
+      );
+  }
+  useEffect(() => {
+    if (!active || !url || status !== "ready") return;
+    const theme = () => {
+      const node = frame.current;
+      if (!node) return;
+      const css = getComputedStyle(node);
+      const colors = Object.fromEntries(
+        [
+          "primary",
+          "on-primary",
+          "primary-ink",
+          "primary-hover",
+          "surface",
+          "neutral",
+          "subtle",
+          "line",
+          "ink",
+          "muted",
+        ].map((name) => [name, css.getPropertyValue("--mare-" + name).trim()]),
+      );
+      node.contentWindow?.postMessage(
+        {
+          type: "orgmap:theme",
+          mode:
+            document.documentElement.dataset.accountTheme === "dark"
+              ? "dark"
+              : "light",
+          colors,
+        },
+        new URL(url).origin,
+      );
+    };
+    const observer = new MutationObserver(theme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-account-theme", "data-org-theme"],
+    });
+    const host = frame.current?.closest("[data-org-theme],.app-shell");
+    if (host)
+      observer.observe(host, {
+        attributes: true,
+        attributeFilter: ["style", "data-org-theme", "class"],
+      });
+    theme();
+    const update = () =>
+      frame.current?.contentWindow?.postMessage(
+        { type: "orgmap:document", active: documentActive },
+        new URL(url).origin,
+      );
+    update();
+    function receive(event: MessageEvent) {
+      if (
+        !frame.current ||
+        event.source !== frame.current.contentWindow ||
+        event.origin !== new URL(url!).origin
+      )
+        return;
+      const data = event.data;
+      if (data?.type === "orgmap:location" && typeof data.path === "string") {
+        setNativePath(data.path);
+        setOpenThread({ id: data.threadId, parent: data.parentPath });
+        copyRequest.current++;
+        setCopyStatus("idle");
+      }
+      // The client reports its route once, often before login verification.
+      // Keep it private until the viewer is confirmed. Gate every action.
+      if (data?.type === "orgmap:section" && typeof data.direct === "boolean")
+        setDirect(data.direct);
+      if (!visible) return;
+      if (data?.type === "orgmap:governance-draft" && !documentActive &&
+          (data.kind === "tensions" || data.kind === "proposals")) {
+        const link = typeof data.href === "string" ? data.href : undefined;
+        if (link && /^\/channels\/[0-9a-f-]{36}\?fluxerMessage=[1-9][0-9]{15,19}$/.test(link) &&
+          fluxerAnchor(link, routes)) showGovernanceDraft({link,preferred:data.kind});
+        else context.notify("Responda à mensagem que você quer usar como origem.");
+      }
+      if (
+        data?.type === "orgmap:pick" &&
+        data.guildId === destination?.split("/")[2] &&
+        typeof data.request === "string" &&
+        /^[a-f0-9-]{36}$/i.test(data.request)
+      )
+        choose(data.request);
+      if (data?.type === "orgmap:ready") {
+        update();
+        theme();
+      }
+      if (
+        data?.type === "orgmap:right" &&
+        ["thread", "activity", "members", "none"].includes(data.kind) &&
+        typeof data.open === "boolean"
+      ) {
+        setRight({ kind: data.kind, open: data.open });
+      }
+      if (
+        data?.type === "orgmap:layout" &&
+        Number.isInteger(data.left) &&
+        data.left >= 0 &&
+        data.left <= 640
+      )
+        onLayout(data.left);
+      if (data?.type === "orgmap:resume" && documentActive) onResume();
+      if (
+        data?.type === "orgmap:open-board" &&
+        typeof data.boardId === "string" &&
+        /^[a-f0-9-]{36}$/i.test(data.boardId)
+      )
+        onBoard(data.boardId);
+      if (
+        data?.type === "orgmap:open-channel-page" &&
+        typeof data.pageId === "string" &&
+        /^[a-f0-9-]{36}$/i.test(data.pageId)
+      )
+        onPage(data.pageId);
+    }
+    window.addEventListener("message", receive);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("message", receive);
+    };
+  }, [
+    active,
+    visible,
+    url,
+    status,
+    onPage,
+    onBoard,
+    onLayout,
+    onResume,
+    documentActive,
+    routes,
+    context.notify,
+    destination,
+  ]);
+  useEffect(() => {
+    if (active) start(true);
+  }, [active]);
+  useEffect(() => {
+    if (!started || !url) return;
+    const controller = new AbortController();
+    let live = true;
+    setMenu(false);
+    setNativePath("");
+    setOpenThread(undefined);
+    setDirect(false);
+    setRight({ kind: "none", open: false });
+    openBots("");
+    setStatus("checking");
+    const timer = window.setTimeout(() => controller.abort(), 6000);
+    fetch(new URL("/orgmap-ready", url), {
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    })
+      .then((r) => {
+        if (live) setStatus(r.status === 204 ? "ready" : r.status === 409 ? "unconfigured" : "offline");
+      })
+      .catch(() => {
+        if (live) setStatus("offline");
+      })
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      live = false;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [started, url, attempt]);
+  // Moving focus out of the frame can revalidate the session between
+  // pointerdown and click. Keep static controls mounted, but never expose
+  // conversation links or dispatch commands until verification succeeds.
+  const rechecking =
+    active && access === "checking" && verification === "confirmed";
+  const [pendingTab, setPendingTab] = useState<boolean>();
+  useEffect(() => {
+    if (rechecking || pendingTab === undefined) return;
+    if (visible && !documentActive) switchSection(pendingTab);
+    setPendingTab(undefined);
+  }, [rechecking, pendingTab, visible, documentActive]);
+  useEffect(() => {
+    if (!visible && !rechecking) {
+      setMenu(false);
+      showDirectory(false);
+      showGovernanceDraft(undefined);
+    }
+  }, [visible, rechecking]);
+  const creationScope = [context.organizationId, context.bootstrap.membership.id,
+    context.bootstrap.authorizationRevision, viewer].join(":");
+  const pendingScope = ["orgmap-fluxer-creation",context.organizationId,
+    context.bootstrap.membership.id,viewer].join(":");
+  const [creationChoices, setCreationChoices] = useState<{
+    scope: string; value: ChannelCreationChoices;
+  }>();
+  const [openCreation, setOpenCreation] = useState("");
+  const newChannelTrigger = useRef<HTMLButtonElement>(null);
+  const choices = creationChoices?.scope === creationScope ? creationChoices.value : undefined;
+  useEffect(() => {
+    if (documentActive || direct || access === "denied" || access === "changed" ||
+        verification === "login" || verification === "mismatch" || verification === "unavailable") {
+      setOpenCreation("");
+      return;
+    }
+    if (!visible) return;
+    const controller = new AbortController();
+    void context.api<ChannelCreationChoices>(
+      "/organizations/" + context.organizationId + "/collaboration/fluxer-channel-creation",
+      { signal: controller.signal },
+    ).then(({ data }) => {
+      if (!controller.signal.aborted) setCreationChoices({scope:creationScope,value:data});
+    }).catch(() => {
+      if (!controller.signal.aborted) setCreationChoices(undefined);
+    });
+    return () => controller.abort();
+  }, [access, verification, visible, documentActive, direct, creationScope, context.api, context.organizationId]);
+  function closeCreation() {
+    setOpenCreation("");
+    requestAnimationFrame(() => newChannelTrigger.current?.focus());
+  }
+  // Keep the trigger mounted through the focus check, like the conversation
+  // tabs. An activation during that check only records the current scope.
+  const showCreationTrigger = (visible || rechecking) && !documentActive && !direct &&
+    !!choices && ((choices.general || !!choices.circles.length) || !!sessionStorage.getItem(pendingScope));
+  const canOpenCreation = visible && showCreationTrigger;
+
+  const navigation = (
+    <nav className="fluxer-switcher" aria-label="Navegação das conversas">
+      {documentActive ? (
+        <button
+          className="fluxer-tab"
+          aria-label="Voltar à conversa"
+          onClick={resumeConversation}
+        >
+          <ChevronLeft size={17} />
+          <span>
+            Voltar<span className="fluxer-return-detail"> à conversa</span>
+          </span>
+        </button>
+      ) : (
+        <>
+          <button
+            className="fluxer-tab"
+            aria-pressed={!direct}
+            onClick={() =>
+              visible ? switchSection(false) : setPendingTab(false)
+            }
+          >
+            <Hash size={16} />
+            <span>Canais</span>
+          </button>
+          <button
+            className="fluxer-tab"
+            aria-pressed={direct}
+            onClick={() =>
+              visible ? switchSection(true) : setPendingTab(true)
+            }
+          >
+            <Mail size={16} />
+            <span>Diretas</span>
+          </button>
+        </>
+      )}
+      <div
+        className="fluxer-actions"
+        style={
+          !visible && documentActive ? { visibility: "hidden" } : undefined
+        }
+      >
+        {showCreationTrigger && (
+          <button ref={newChannelTrigger} className="fluxer-new-channel" title="Novo canal"
+            aria-label="Novo canal" onClick={() => setOpenCreation(creationScope)}>
+            <Plus size={17} />
+          </button>
+        )}
+        {!documentActive && right.kind !== "none" && url && (
+          <button
+            style={!visible ? { visibility: "hidden" } : undefined}
+            title={
+              right.open ? "Recolher painel direito" : "Mostrar painel direito"
+            }
+            aria-label={
+              (right.open ? "Recolher" : "Mostrar") +
+              (right.kind === "thread"
+                ? " painel do tópico"
+                : right.kind === "activity"
+                  ? " atividade recente"
+                  : " lista de membros")
+            }
+            aria-expanded={right.open}
+            onClick={() =>
+              frame.current?.contentWindow?.postMessage(
+                { type: "orgmap:toggle-right" },
+                new URL(url).origin,
+              )
+            }
+          >
+            {right.open ? (
+              <PanelRightClose size={18} />
+            ) : (
+              <PanelRightOpen size={18} />
+            )}
+          </button>
+        )}
+        <button
+          ref={menuTrigger}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            flushSync(() => setMenu(true));
+            const items =
+              menuTrigger.current?.parentElement?.querySelectorAll<HTMLButtonElement>(
+                ".fluxer-options button",
+              );
+            if (items)
+              items[event.key === "ArrowUp" ? items.length - 1 : 0]?.focus();
+          }}
+          aria-label="Mais opções de Canais"
+          aria-expanded={visible && menu}
+          onClick={() => setMenu(!menu)}
+        >
+          <Ellipsis size={18} />
+        </button>
+        {visible && menu && (
+          <div
+            className="fluxer-options"
+            role="group"
+            aria-label="Opções de Canais"
+            onKeyDown={(event) => {
+              if (event.target instanceof HTMLTextAreaElement) return;
+              if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key))
+                return;
+              event.preventDefault();
+              const items = Array.from(
+                event.currentTarget.querySelectorAll("button"),
+              );
+              const step = event.key === "ArrowDown" ? 1 : -1;
+              const current = items.indexOf(
+                document.activeElement as HTMLButtonElement,
+              );
+              items[
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? items.length - 1
+                    : (current + step + items.length) % items.length
+              ]?.focus();
+            }}
+          >
+            {sharePath && (
+              <button
+                onClick={async () => {
+                  const request = ++copyRequest.current;
+                  try {
+                    await navigator.clipboard.writeText(
+                      new URL(sharePath, window.location.origin).href,
+                    );
+                    if (request === copyRequest.current)
+                      setCopyStatus("copied");
+                  } catch {
+                    if (request === copyRequest.current)
+                      setCopyStatus("manual");
+                  }
+                }}
+              >
+                <Link2 size={15} />
+                <span aria-live="polite">
+                  {copyStatus === "copied"
+                    ? "Link copiado"
+                    : copyStatus === "manual"
+                      ? "Tentar copiar novamente"
+                      : copyLabel}
+                </span>
+              </button>
+            )}
+            {channel && (
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  openBots(channel.id);
+                }}
+              >
+                <Bot size={15} />
+                Bots do OrgMap
+              </button>
+            )}
+            {sharePath && copyStatus === "manual" && (
+              <label className="fluxer-copy-manual">
+                Copie o link selecionado
+                <textarea
+                  rows={5}
+                  spellCheck={false}
+                  readOnly
+                  autoFocus
+                  value={new URL(sharePath, window.location.origin).href}
+                  onFocus={(e) => e.target.select()}
+                  onClick={(e) => {
+                    const field = e.currentTarget;
+                    if (field.selectionStart === field.selectionEnd)
+                      field.select();
+                  }}
+                />
+              </label>
+            )}
+            {governanceLink && (
+              <button onClick={() => {
+                setMenu(false);
+                showGovernanceDraft({link:governanceLink});
+              }}>
+                <Waypoints size={15} />
+                Preparar na governança
+              </button>
+            )}
+            {!documentActive && (
+              <button onClick={() => {
+                setMenu(false);
+                showDirectory(true);
+              }}>
+                <ListFilter size={15} />
+                Explorar canais
+              </button>
+            )}
+            <button onClick={reconnect}>
+              <RefreshCw size={15} />
+              Recarregar conversas
+            </button>
+            {onPolicy && (
+              <button onClick={() => { setMenu(false); onPolicy(); }}>
+                Permissões de criação de canais
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </nav>
+  );
+  return (
+    <section
+      className="fluxer-panel"
+      data-expanded="true"
+      data-resource-blocked={
+        documentActive && access !== "visible" ? true : undefined
+      }
+      hidden={!active}
+      aria-label="Conversas da organização"
+    >
+      {((active && documentActive) ||
+        ((visible || rechecking) &&
+          status === "ready" &&
+          (nativePath || direct))) &&
+        (tools ? createPortal(navigation, tools) : navigation)}
+      {visible && channel && bots === channel.id && (
+        <FluxerBots
+          key={bots}
+          c={context}
+          room={channel}
+          close={() => {
+            openBots("");
+            requestAnimationFrame(() =>
+              menuTrigger.current?.focus({ preventScroll: true }),
+            );
+          }}
+        />
+      )}
+      {choices && openCreation === creationScope && url && guild && frame.current && (
+        <FluxerChannelComposer key={creationScope} context={context} choices={choices}
+          frame={frame.current} origin={new URL(url).origin} guild={guild} scopeKey={pendingScope}
+          suspended={!canOpenCreation}
+          onClose={closeCreation}
+          onConfirmed={() => {
+            closeCreation();
+            verifyAgain();
+            context.notify("Canal criado.");
+          }}
+        />
+      )}
+      {visible && !documentActive && governanceDraft && fluxerAnchor(governanceDraft.link, routes) && (
+        <FluxerGovernanceDraft key={governanceDraft.link} context={context} link={governanceDraft.link}
+          preferred={governanceDraft.preferred} defaultCircle={originCircle}
+          close={() => {
+            showGovernanceDraft(undefined);
+            requestAnimationFrame(() => menuTrigger.current?.focus({ preventScroll: true }));
+          }} />
+      )}
+      {visible && !documentActive && directory && (
+        <FluxerDirectory context={context} viewer={viewer} routes={routes}
+          filter={directoryCircle} onFilter={setDirectoryCircle} close={closeDirectory}
+          open={(path) => {
+            const link = conversationLink(routes, path);
+            if (link) {
+              closeDirectory();
+              onResume(link);
+            }
+          }} />
+      )}
+      {visible && pick && url && (
+        <FluxerPicker
+          rooms={resources}
+          onPick={(room) => {
+            // Return keyboard ownership before the embedded modal renders the choice.
+            flushSync(() => choose(""));
+            frame.current?.focus();
+            frame.current?.contentWindow?.postMessage(
+              {
+                type: "orgmap:resource",
+                request: pick,
+                id: room?.id,
+                kind: room?.kind,
+                title: room?.title,
+              },
+              new URL(url).origin,
+            );
+          }}
+        />
+      )}
+      {access === "visible" &&
+        status === "ready" &&
+        verification === "checking" && (
+          <div className="fluxer-status" role="status">
+            Confirmando sua conta…
+          </div>
+        )}
+      {access !== "visible" &&
+        !(access === "checking" && verification === "login") && (
+          <div className="fluxer-status fluxer-session" role="status">
+            {access === "unavailable" ? (
+              <WifiOff size={24} aria-hidden />
+            ) : (
+              access !== "checking" && <LockKeyhole size={24} aria-hidden />
+            )}
+            <strong>
+              {access === "checking"
+                ? "Verificando acesso…"
+                : access === "changed"
+                  ? "Sua sessão mudou"
+                  : access === "denied"
+                    ? "O acesso aos canais mudou"
+                    : "Não foi possível confirmar seu acesso"}
+            </strong>
+            {access === "denied" && (
+              <p>
+                Recarregue para ver as conversas disponíveis para sua conta.
+              </p>
+            )}
+            {access === "unavailable" && (
+              <p>
+                Confira sua conexão. O conteúdo fica oculto até confirmarmos seu
+                acesso.
+              </p>
+            )}
+            {access === "unavailable" && (
+              <button onClick={verifyAgain}>Tentar novamente</button>
+            )}
+            {(access === "changed" || access === "denied") && (
+              <button onClick={() => window.location.reload()}>
+                Recarregar Canais
+              </button>
+            )}
+          </div>
+        )}
+      {/* Leaving a focused frame triggers account revalidation before click.
+          Keep recovery controls in place while conversation content is hidden. */}
+      {active &&
+        (access === "visible" || access === "checking") &&
+        verification === "login" && (
+          <div
+            className="fluxer-login-actions"
+            aria-label="Opções de entrada"
+            role="group"
+          >
+            <button onClick={reconnect}>
+              <RefreshCw size={14} /> Reiniciar entrada
+            </button>
+          </div>
+        )}
+      {(verification === "mismatch" || verification === "unavailable") && (
+        <div className="fluxer-status fluxer-session" role="alert">
+          <LockKeyhole size={24} aria-hidden />
+          <strong>
+            {verification === "mismatch"
+              ? "Há outra conta conectada"
+              : "Não foi possível verificar a conta"}
+          </strong>
+          <p>
+            As conversas continuam ocultas. Confirme a conta usada para entrar
+            no OrgMap.
+          </p>
+          {verification === "mismatch" && url && access === "visible" ? (
+            <button onClick={() => {
+              const target = frame.current?.contentWindow;
+              if (!target || !previousViewer.current) return reconnect();
+              setVerification("checking");
+              target.postMessage({
+                type: "orgmap:switch-account",
+                previous: previousViewer.current,
+              }, url);
+            }}>Usar minha conta do OrgMap</button>
+          ) : <button onClick={reconnect}>Tentar entrar novamente</button>}
+        </div>
+      )}
+      {verification !== "unavailable" && access !== "changed" &&
+        access !== "denied" &&
+        status === "ready" &&
+        url ? (
+        <iframe
+          hidden={access !== "visible" || (verification !== "confirmed" && verification !== "login")}
+          data-orgmap-sso={active && access === "visible" ? "ready" : undefined}
+          name={"orgmap-guild-" + guild}
+          ref={frame}
+          key={attempt}
+          title="Conversas da organização"
+          referrerPolicy="no-referrer"
+          allow={import.meta.env.VITE_FLUXER_VOICE === "1" ? "microphone 'src'" : undefined}
+          src={
+            destination &&
+            /^\/channels\/\d{16,20}\/\d{16,20}(?:\/threads\/[1-9]\d{15,19})?(?:\/[1-9]\d{15,19})?$/.test(
+              destination,
+            )
+              ? new URL(destination, url).href
+              : url
+          }
+        />
+      ) : (
+        verification !== "unavailable" && access === "visible" && (
+          <div className="fluxer-status" role="status">
+            <MessagesSquare size={30} aria-hidden />
+            <strong>
+              {!url
+                ? "Endereço local inválido"
+                : status === "checking"
+                  ? "Abrindo conversas…"
+                  : "Conversas indisponíveis"}
+            </strong>
+            {status === "unconfigured" && (
+              <p>O login pelo OrgMap ainda não está configurado no Fluxer. Peça a quem administra a instalação para conferir o acesso único.</p>
+            )}
+            {(status === "offline" || status === "unconfigured") && (
+              <>
+                <button onClick={reconnect}>Tentar novamente</button>
+              </>
+            )}
+          </div>
+        )
+      )}
+    </section>
+  );
+}

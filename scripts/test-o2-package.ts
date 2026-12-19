@@ -37,8 +37,9 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => {
 async function run(args: string[], capture?: string) {
   if (interrupted) throw Error("O2_PACKAGE_TEST_INTERRUPTED");
   const env: NodeJS.ProcessEnv = { ...process.env, MIGRATION_DATABASE_URL: migration.href,
-    DATABASE_URL: runtime.href, MIGRATION_MAX_PREFIX: "899", O2_PACKAGE_TEST_DATABASE: database };
+    DATABASE_URL: runtime.href, O2_PACKAGE_TEST_DATABASE: database };
   delete env.MIGRATION_SCOPE;
+  delete env.MIGRATION_MAX_PREFIX;
   let output = "";
   await new Promise<void>((resolve, reject) => {
     child = spawn(process.execPath, ["--import", "tsx", ...args], {
@@ -67,7 +68,7 @@ try {
     if (created) await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
     await writeFile(resolvePath(evidence, "backend-cleanup.json"), JSON.stringify({
       database, removed: created, mainDatabaseTouched: false, workersStarted: false,
-      externalInvitationsSent: false, migrationMaxPrefix: 899,
+      externalInvitationsSent: false, migrationScope: "all",
     }, null, 2));
   } finally { await admin.end(); }
 }

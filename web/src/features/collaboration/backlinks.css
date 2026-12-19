@@ -1,0 +1,41 @@
+.co-shell .co-backlinks {
+  inset: 68px 16px auto auto;
+  width: min(350px, calc(100vw - 32px));
+  margin: 0;
+  padding: 8px;
+  max-height: 70dvh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  box-shadow: 0 6px 30px #162b3524;
+  background: var(--surface);
+  color: var(--mare-ink);
+}
+.co-backlinks > header,
+.co-shell .co-backlinks .co-backlink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  gap: 12px;
+  font-size: 14px;
+  text-align: left;
+}
+.co-shell .co-backlinks .co-backlink span {
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.co-shell .co-backlinks .co-backlink small {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.co-backlinks p {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 14px;
+  white-space: normal;
+}

@@ -13,11 +13,19 @@ RUN npm ci --no-audit --no-fund
 FROM dependencies AS runtime-dependencies
 RUN npm prune --omit=dev --no-audit --no-fund
 
-FROM dependencies AS frontend
+FROM dependencies AS frontend-source
 COPY server server/
 COPY packages packages/
 COPY web web/
+
+FROM frontend-source AS frontend
 RUN npm run build --workspace web
+
+FROM frontend-source AS coolify-frontend
+COPY tsconfig.json ./
+COPY scripts scripts/
+COPY ops/docker ops/docker/
+RUN npm run build
 
 FROM ${NODE_IMAGE} AS app
 WORKDIR /app
@@ -29,9 +37,16 @@ COPY --chown=node:node packages packages/
 COPY --chown=node:node scripts/iam-mail.ts scripts/
 COPY --chown=node:node ops/vps/supervisor.mjs ops/vps/
 COPY --chown=node:node ops/docker/runtime.ts ops/docker/
+COPY --chown=node:node ops/fluxer ops/fluxer/
 USER node
-ENV NODE_ENV=production
+ENV NODE_ENV=production ORGMAP_DATA_DIR=/var/lib/orgmap
 ENTRYPOINT ["node", "--import", "tsx", "ops/docker/runtime.ts"]
+
+FROM app AS coolify
+COPY --chown=node:node --from=coolify-frontend /app/web/dist web/dist/
+COPY --chown=node:node ops/docker/operator.ts ops/docker/
+ENV ORGMAP_WEB_DIRECTORY=/app/web/dist
+EXPOSE 3001
 
 FROM ${POSTGRES_IMAGE} AS operator
 WORKDIR /app
@@ -39,6 +54,7 @@ RUN install -d -o 1000 -g 1000 -m 0700 /var/lib/orgmap /backups
 COPY --chown=1000:1000 --from=app /usr/local/bin/node /usr/local/bin/node
 COPY --chown=1000:1000 --from=app /app /app
 COPY --chown=1000:1000 ops/docker/operator.ts ops/docker/
+COPY --chown=1000:1000 ops/docker/coolify-restore.sh ops/docker/
 USER 1000:1000
 ENTRYPOINT ["node", "--import", "tsx", "ops/docker/operator.ts"]
 CMD ["prepare"]

@@ -32,7 +32,7 @@ const port = (name: string, fallback: number) => {
 const apiPort = port('api-port', 3320), webPort = port('web-port', 5200);
 if (apiPort === webPort) throw Error('DISTINCT_PORTS_REQUIRED');
 const suffix = randomBytes(8).toString('hex');
-let database = '';
+let database = ''; 
 const role = `orgmap_platform_dispatcher_local_${suffix}`;
 const iamRole = `orgmap_iam_mail_local_${suffix}`;
 const acceptanceRole = `orgmap_lifecycle_acceptance_local_${suffix}`;

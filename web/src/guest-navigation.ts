@@ -13,6 +13,8 @@ export function guestRouteAvailable(bootstrap:Bootstrap|null,path:string):boolea
  if(p.startsWith('/account'))return true;
  if(p==='/members')return url.searchParams.get('view')!=='hierarchy';
  if(/^\/members\/[^/]+$/.test(p))return !['metrics','checklists','projects','goals'].includes(url.searchParams.get('tab')??'');
+ const responseForm=/^\/knowledge\/form\/([a-f\d-]{36})\/([a-f\d-]{36})$/i.exec(p);
+ if(responseForm)return bootstrap?.sharedResources?.some(r=>r.context==='collaboration-form'&&r.kind==='form'&&r.id===responseForm[2])===true;
  if(p==='/structure')return !url.searchParams.has('savedView');
  if(/^\/(circles|roles)\/[^/]+$/.test(p))return guestModuleAvailable(bootstrap,'structure');
  if(p==='/structure/directory')return guestModuleAvailable(bootstrap,'structure')&&!url.searchParams.has('viewId');

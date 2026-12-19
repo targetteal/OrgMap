@@ -1,0 +1,677 @@
+.board-freero-preview[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 0;
+  width: min(1160px, 96vw);
+  height: 90dvh;
+  max-width: 100vw;
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface, #fff);
+  color: var(--mare-ink, #183237);
+}
+.board-freero-preview::backdrop {
+  background: rgb(8 33 39 / 45%);
+}
+.board-freero-preview header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid #dce6e7;
+}
+.board-freero-preview header p {
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+.board-freero-preview button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.board-freero-preview button:hover {
+  background: #e2eeee;
+}
+.board-freero-preview iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.board-freero-preview > p {
+  align-self: center;
+  text-align: center;
+  padding: 20px;
+}
+@media (max-width: 640px) {
+  .board-freero-preview[open] {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}
+.board-freero-preview .bf-stage {
+  position: relative;
+  overflow: hidden;
+}
+.bf-pages {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.bf-slot {
+  position: absolute;
+  transform-origin: top left;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: var(--mare-ink, #183237);
+  box-shadow:
+    inset 0 0 0 1px #bcd3d1,
+    0 3px 7px #163a3912;
+  font-size: 15px;
+}
+.board-freero-preview .bf-slot :is(button, a) {
+  width: 100%;
+  height: 100%;
+  align-content: start;
+  text-align: left;
+  place-items: start;
+  gap: 8px;
+  padding: 16px;
+  pointer-events: auto;
+  overflow: hidden;
+}
+.bf-slot :is(button, a) > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent, #0b7077);
+  font-size: 13px;
+  font-weight: 600;
+  width: 100%;
+}
+.bf-slot :is(button, a) svg + svg {
+  margin-left: auto;
+}
+.bf-slot strong,
+.bf-slot small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  line-height: 1.25;
+}
+.bf-slot small {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.bf-slot :is(button, a):focus-visible {
+  outline: 3px solid var(--accent, #0b7077);
+  outline-offset: 2px;
+}
+.bf-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.board-freero-preview .bf-actions button {
+  width: auto;
+  min-width: 44px;
+  white-space: nowrap;
+  padding: 0 12px;
+  font: 600 14px system-ui;
+  color: var(--accent, #0b7077);
+}
+.board-freero-preview .bf-actions button:last-child:not([aria-label]) {
+  color: white;
+  background: var(--accent, #0b7077);
+}
+.board-freero-preview[data-editing] .bf-slot :is(button, a) {
+  pointer-events: none;
+}
+.board-freero-preview header [role="alert"] {
+  color: #a33324;
+}
+@media (max-width: 640px) {
+  .board-freero-preview header {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 12px;
+  }
+  .bf-actions {
+    margin-left: auto;
+  }
+}
+.board-freero-preview.bf-native[open] {
+  width: 100vw;
+  height: 100dvh;
+  border-radius: 0;
+}
+.board-freero-preview.bf-native .bf-actions button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+.board-freero-preview.bf-native .bf-actions button:nth-last-child(2) {
+  background: #e1f3f0;
+}
+.board-freero-preview.bf-native header {
+  padding: 6px 14px;
+}
+.board-freero-preview .bf-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+@media (max-width: 460px) {
+  .board-freero-preview .bf-actions button {
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+}
+
+.bf-native .bf-slot a {
+  box-sizing: border-box;
+  display: grid;
+  border-radius: 10px;
+  text-decoration: none;
+  color: inherit;
+  background: var(--surface, #fff);
+  border: 1px solid #bcd3d1;
+}
+.bf-native .bf-slot a:hover {
+  border-color: var(--accent, #0b7077);
+  background: #f1fbf9;
+}
+.bf-native .bf-live[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px #88c7c2;
+  background: #e1f3f0;
+}
+@media (max-width: 430px) {
+  .board-freero-preview.bf-native .bf-actions {
+    gap: 2px;
+  }
+  .board-freero-preview.bf-native header {
+    padding-inline: 8px;
+  }
+}
+
+.bf-native .bf-slot .bf-enlarge > span {
+  font-size: 23px;
+}
+.bf-native .bf-enlarge strong {
+  font-size: 29px;
+}
+.bf-recover {
+  align-self: center;
+  justify-self: center;
+  box-sizing: border-box;
+  width: min(100%, 510px);
+  padding: clamp(16px, 4vw, 28px);
+  max-height: 100%;
+  overflow: auto;
+}
+.bf-recover h2 {
+  font-size: 21px;
+  line-height: 1.3;
+  margin: 0;
+}
+.bf-recover > p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1.45;
+  color: var(--mare-muted);
+  font-size: 14px;
+  margin: 10px 0 22px;
+}
+.bf-recover svg {
+  flex: none;
+  color: var(--mare-primary-ink);
+}
+.bf-recover > p svg {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.bf-recover ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  border-block: 1px solid var(--mare-line);
+}
+.bf-recover li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 5px;
+}
+.bf-recover li + li {
+  border-top: 1px solid var(--mare-line);
+}
+.bf-recover li button:first-child,
+.bf-recover > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-width: 0;
+  height: auto;
+  min-height: 44px;
+  width: auto;
+  padding: 9px 8px;
+  color: var(--mare-primary-ink);
+  font-weight: 600;
+}
+.bf-recover li button:first-child {
+  flex: 1;
+}
+.bf-recover li button:last-child {
+  flex: 0 0 44px;
+}
+.bf-recover li button:last-child svg {
+  color: var(--mare-muted);
+}
+.bf-recover li button span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.bf-recover strong {
+  color: var(--mare-ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.bf-recover small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mare-muted);
+  white-space: normal;
+}
+.bf-recover b {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+.bf-recover button:focus-visible {
+  outline: 2px solid var(--mare-primary);
+}
+.bf-countdown {
+  font-variant-numeric: tabular-nums;
+}
+.mare-board dialog.bf-workshop {
+  margin: 68px 14px auto auto;
+  width: min(360px, calc(100vw - 28px));
+  box-sizing: border-box;
+  max-height: calc(100dvh - 86px);
+  color: var(--board-ink);
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 10px 40px #12333429;
+}
+.bf-workshop::backdrop {
+  background: #102c3026;
+}
+.bf-workshop-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bf-workshop > p {
+  color: var(--board-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 6px 0;
+}
+.mare-board dialog.bf-workshop > .mare-workshopoptions {
+  position: static;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.bf-workshop .mare-timer {
+  justify-content: space-between;
+}
+.bf-workshop .mare-timer select {
+  border: 1px solid var(--board-line);
+  background: var(--board-surface);
+  border-radius: 8px;
+  min-height: 38px;
+}
+.bf-workshop .mare-timer button {
+  font-weight: 600;
+  color: var(--board-accent);
+}
+/* The board's compact button rules otherwise shrink voting targets to 34px. */
+.mare-board dialog.bf-workshop .wr-root button,
+.mare-board dialog.bf-workshop .bf-workshop-title button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.mare-board dialog.bf-workshop .wr-root button.wr-item-link {
+  min-width: 0;
+  padding: 6px;
+  border-color: transparent;
+  text-align: left;
+  justify-content: flex-start;
+}
+.mare-board dialog.bf-workshop .wr-root button.wr-choice {
+  min-width: 96px;
+}
+.mare-board dialog.bf-workshop .wr-root .wr-privacy,
+.mare-board dialog.bf-workshop .wr-root .wr-deadline-help {
+  margin-top: 10px;
+}
+.bf-workshop:has(.bv-panel) > p {
+  display: none;
+}
+.bf-workshop .bv-panel {
+  max-height: calc(100dvh - 165px);
+}
+@media (max-width: 640px) {
+  .bf-native .bf-label {
+    display: none;
+  }
+  .mare-board dialog.bf-workshop {
+    margin: auto auto 12px;
+    max-height: calc(100dvh - 24px);
+  }
+  .bf-native .bf-actions button:has(svg.lucide-folder-open) {
+    font-size: 0;
+    gap: 0;
+  }
+}
+.mare-board dialog.bf-workshop[open] {
+  height: fit-content;
+}
+.mare-board dialog.bf-workshop .bv-locate:disabled {
+  opacity: 1;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+.mare-board .mare-boardbar > button.bf-launch {
+  color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 8%, var(--board-surface));
+  border-color: color-mix(in srgb, var(--board-accent) 28%, var(--board-line));
+  font-weight: 600;
+  min-width: 44px;
+}
+@container (max-width: 365px) {
+  .mare-board .mare-boardbar > button.bf-launch span {
+    display: none;
+  }
+}
+.bf-link-page {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--board-line);
+  padding-top: 12px;
+}
+.bf-link-page span {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+}
+.bf-link-page small {
+  color: var(--board-muted);
+  font-size: 12px;
+}
+.bf-link-page button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.bf-room-peers {
+  margin: 8px 0;
+  color: var(--board-accent);
+  font-size: 13px;
+}
+.bf-room-peers summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.bf-room-peers svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.bf-room-peers ul {
+  margin: 0;
+  max-height: 112px;
+  overflow: auto;
+  padding: 0 0 0 24px;
+  color: var(--board-ink);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.bf-workshop:has(.bv-panel) > .bf-room-peers {
+  display: none;
+}
+.board-freero-preview.bf-native > dialog.mare-notes-page[open],
+.mare-board .bf-workshop dialog.mare-notes-page[open] {
+  inset: 0;
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 24px));
+  overflow: auto;
+}
+.board-freero-preview.bf-native > dialog.mare-notes-page button {
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 14px;
+}
+.board-freero-preview.bf-native > dialog.mare-notes-page button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.board-freero-preview.bf-native > dialog.mare-notes-page button[type="submit"] {
+  background: var(--primary, #086e69);
+  color: var(--on-primary, white);
+}
+@media (max-width: 480px) {
+  .bf-native > .mare-notes-page .mare-frameform-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}
+.bf-download {
+  display: flex;
+  align-items: center;
+  background: #e1f3f0;
+  border-radius: 10px;
+}
+.board-freero-preview .bf-actions .bf-download > button[aria-label] {
+  padding: 0;
+  min-width: 36px;
+  border-left: 1px solid #bfdfd9;
+  border-radius: 0 10px 10px 0;
+}
+.bf-native .bf-export {
+  position: absolute;
+  right: 12px;
+  top: calc(100% + 6px);
+  width: min(260px, calc(100% - 24px));
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface, #fff);
+  border: 1px solid #cedfdf;
+  box-shadow: 0 8px 30px #14353c24;
+  display: grid;
+  gap: 2px;
+}
+.bf-export small,
+.bf-export strong {
+  padding: 6px 10px;
+  line-height: 1.45;
+}
+.bf-export small {
+  color: #486467;
+  white-space: normal;
+}
+.board-freero-preview.bf-native .bf-actions .bf-export button {
+  justify-content: flex-start;
+  background: none;
+  color: var(--accent, #0b7077);
+}
+.board-freero-preview.bf-native .bf-actions .bf-export button:hover {
+  background: #e1f3f0;
+}
+@media (max-width: 460px) {
+  .bf-download > button span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+.bf-formats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--board-neutral, #edf3f3);
+}
+.board-freero-preview.bf-native .bf-actions .bf-formats button {
+  justify-content: center;
+  height: 36px;
+}
+.board-freero-preview.bf-native
+  .bf-actions
+  .bf-formats
+  button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 4px #18323724;
+}
+
+.bf-native .bf-slot button.bf-move-page,
+.bf-native .bf-slot button.bf-lock-page,
+.bf-native .bf-slot button.bf-copy-page,
+.bf-native .bf-slot a.bf-page-tab {
+  position: absolute;
+  inset: 5px 5px auto auto;
+  align-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  color: var(--accent, #0b7077);
+}
+.co-board-stage > .board-freero-preview.bf-native[data-pane][open] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: var(--bf-pane);
+  height: 100%;
+  z-index: 20;
+  container-type: inline-size;
+}
+.bf-native[data-pane] > header {
+  flex-wrap: wrap;
+}
+@container (max-width:850px) {
+  .co-board-stage > .board-freero-preview.bf-native[data-pane][open] {
+    display: none;
+  }
+}
+
+.bf-native .bf-slot button.bf-copy-page {
+  right: 42px;
+}
+.bf-native .bf-slot :is(button.bf-copy-page, a.bf-page-tab):hover {
+  background: var(--mare-subtle, #e5f1f1);
+}
+
+.bf-native .bf-slot button.bf-lock-page {
+  right: 79px;
+}
+.bf-native .bf-slot button.bf-move-page {
+  left: 3px;
+  right: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.bf-native .bf-slot button.bf-move-page:active {
+  cursor: grabbing;
+}
+.bf-native .bf-slot:has(.bf-move-page) > button:first-child > span:first-child {
+  padding-left: 24px;
+}
+.bf-native
+  .bf-slot:has(.bf-move-page)
+  > button:first-child
+  > span:first-child
+  svg {
+  display: none;
+}
+.bf-native .bf-slot:has(.bf-move-page:active) {
+  z-index: 1;
+  box-shadow: 0 6px 18px #18323735;
+}
+
+/* Keep drag handles and active locks discoverable even on a dense canvas.
+   Touch devices have no hover step and need the entire action row. */
+@media (hover: hover) and (pointer: fine) {
+  .bf-native
+    .bf-slot:not(:hover, :focus-within)
+    :is(.bf-copy-page, .bf-page-tab),
+  .bf-native
+    .bf-slot:has(.bf-move-page):not(:hover, :focus-within)
+    .bf-lock-page {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.bf-slot :is(button, a):has(> .bf-task-summary) {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px 16px 8px;
+  gap: 5px;
+}
+.bf-slot :is(button, a):has(> .bf-task-summary) strong {
+  -webkit-line-clamp: 1;
+}
+.bf-slot :is(button, a) > span.bf-task-summary {
+  --board-accent: var(--mare-primary, #0b7077);
+  --board-muted: var(--mare-muted, #526a6d);
+  --board-line: var(--mare-line, #dce6e7);
+  --board-ink: var(--mare-ink, #183237);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-weight: 400;
+}
+.bf-task-summary .bf-task-total {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.bf-task-total .mare-task-meter {
+  flex: 1;
+}
+.bf-task-summary .mare-preview-tasks {
+  gap: 1px;
+}

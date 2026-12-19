@@ -746,6 +746,12 @@ test("organization member avatar uses current same-org directory visibility and 
     ),
   ).membership;
   const path = `/organizations/${a.id}/members/${target.id}/avatar`;
+  const directory = async (actor: User) =>
+    data(await call("GET", `/organizations/${a.id}/members`, undefined, actor)).items;
+  const members = await directory(owner);
+  assert.equal(members.find((m: any) => m.id === target.id).hasAvatar, true);
+  assert.equal(members.find((m: any) => m.id === viewer.id).hasAvatar, false);
+  assert.ok((await directory(guest)).every((m: any) => !("hasAvatar" in m)));
   assert.equal((await call("GET", path, undefined, owner)).statusCode, 200);
   assert.equal((await call("GET", path, undefined, guest)).statusCode, 404);
   assert.equal((await call("GET", path, undefined, outsider)).statusCode, 404);
@@ -794,6 +800,7 @@ test("organization member avatar uses current same-org directory visibility and 
     );
   });
   assert.equal((await call("GET", path, undefined, owner)).statusCode, 404);
+  assert.equal((await directory(owner)).find((m: any) => m.id === target.id).hasAvatar, false);
 });
 
 test(

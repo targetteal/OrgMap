@@ -1,0 +1,18 @@
+.ct-review-pages {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.ct-row-label {
+  overflow-wrap: anywhere;
+}
+.ct-csv { display:grid; gap:8px; min-width:0; border:1px solid var(--border); border-radius:8px; margin-bottom:12px; }
+.ct-csv label { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); align-items:center; gap:6px; }
+.ct-csv :is(input,select) { max-width:100%; min-width:0; }

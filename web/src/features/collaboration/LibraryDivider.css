@@ -1,0 +1,28 @@
+.library-divider {
+  display: none;
+}
+@media (min-width: 981px) {
+  .co-shell[data-plugin="pages"]:not(:has(.co-room[data-wide="true"])) {
+    position: relative;
+    --library-track: var(--library-size, clamp(200px, 19vw, 270px));
+    grid-template-columns: var(--library-track) minmax(0, 1fr);
+  }
+  .co-shell[data-plugin="pages"]:not(:has(.co-room[data-wide="true"]))
+    > .library-divider {
+    display: block;
+    position: absolute;
+    inset-block: 0;
+    left: var(--library-track);
+    width: 10px;
+    transform: translateX(-50%);
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 2;
+  }
+  .library-divider:is(:hover, :active, :focus-visible)::before {
+    content: "";
+    position: absolute;
+    inset: 0 4px;
+    background: var(--accent);
+  }
+}

@@ -1,3 +1,5 @@
+import { baseDeliveries } from '../modules/interoperability/base-deliveries.js';
+import { presentBaseAutomation } from '../modules/collaboration/automation-payload.js';
 import { resolve } from 'node:path';
 import { createGovernanceModelModule, createGovernanceModelPort } from '../modules/o2/plugin.js';
 import type { Ctx, ModuleRuntime, OrgMapModule } from '../src/runtime.js';
@@ -24,6 +26,12 @@ import { createGovernanceMeetingItems } from '../modules/governance/meeting-item
 import { createGovernanceTraceReader } from '../modules/governance/trace.js';
 import { createWorkModule, createWorkResourceAdapters, createWorkGuestAccessAdapter, createWorkLegacyCommentSource, createWorkTraceReader, type WorkOptions } from '../modules/work/index.js';
 import { createWorkApplicationPorts } from '../modules/work/application.js';
+import { fluxerConsumer, fluxerDeliveryResource } from "./fluxer-delivery.js";
+import { roomSearchAdapters } from '../modules/collaboration/room-search.js';
+import { lookupRoom } from '../modules/collaboration/room-notifications.js';
+import { createCollaborationModule, drawingFileAdapters } from '../modules/collaboration/index.js';
+import { withExternalBots, type BotRegistry } from './external-agents.js';
+import { agentDirectory, type AgentRegistrations } from './collaboration-agents.js';
 import {createWorkActivityPort} from './work-activity.js';
 import { createWorkMeetingOutcomePort } from '../modules/work/meeting-outcomes.js';
 import { createGoalsMeetingOutcomePort } from '../modules/goals/meeting-outcomes.js';
@@ -90,12 +98,16 @@ function availableAdapter(core: ModuleRuntime, type: string, adapter: ResourceAc
 
 /** Configuration is supplied by the host, never inferred from research credentials. */
 export interface IntegrationOptions {
+  collaborationAgents?: AgentRegistrations;
+  fluxer?: import('../modules/collaboration/fluxer-bridge.js').FluxerBridge;
+  externalBots?: BotRegistry;
   blobsDirectory?: string;
   smtp?: { port: number; host?: string };
   oidc?: Parameters<typeof createInteroperability>[0];
   webhooks?: Parameters<typeof createInteroperability>[1];
   saml?: Parameters<typeof createInteroperability>[2];
   deliveries?: Parameters<typeof createInteroperability>[3];
+  baseWebhookTransport?: Parameters<typeof baseDeliveries>[2];
   enrollment?: Parameters<typeof createInteroperability>[5];
   createFromTension?: GovernancePorts['createFromTension'];
   linkedMeetingItems?: MeetingPorts['linkedItems'];
@@ -333,6 +345,13 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     ...createMeetingResourceAdapters(meetingReadPolicy),
     'agenda-item': createAgendaItemResourceAdapter(meetings, assertMeetings),
     'meeting-export': createMeetingExportResourceAdapter({ ...meetings.exports, readPolicy: meetingReadPolicy, assertAvailable: assertMeetings }),
+    ...roomSearchAdapters,
+    ...drawingFileAdapters,
+    'fluxer-channel': fluxerDeliveryResource(options.fluxer),
+    'collaboration-room': {
+      authorize: async (ctx,id,action) => (action==='read'||action==='follow') && !!await lookupRoom(ctx,id),
+      lookup: lookupRoom,
+    } satisfies ResourceAccessPort,
     member: memberResourceAdapter(),
     'public-page': publicPageResourceAdapter(),
   };
@@ -379,6 +398,8 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
   });
   const deliveryResourceOwners = new Map([
     ...guestResourceOwners,
+    ['collaboration-room', {context:'collaboration',kind:'room'}],
+    ['fluxer-channel', {context:'collaboration',kind:'fluxer-binding'}],
     ['member', { context: 'administration', kind: 'member' }],
     ['public-page', { context: 'administration', kind: 'public-page' }],
     ['invitation', { context: 'foundation', kind: 'invitation' }],
@@ -420,9 +441,11 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     withContext: (organizationId, memberId, fn) => core.withWorkerContext(organizationId, memberId, fn),
     configuration: options.deliveries ?? {},
     scheduling: deliveryScheduling,
+    managedTransport: options.baseWebhookTransport,
+    presentBaseAutomation,
   });
 
-  return { structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
+  return { fluxer: fluxerConsumer(core,options.fluxer), structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
 }
 
 /** Pass as the single composition plugin to buildApp([createOrgMapIntegration(...)], {migrationMaxPrefix:999}). */
@@ -444,6 +467,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
       options.deliveries ?? {},
       environment.deliveryScheduling,
       options.enrollment ?? {},
+      presentBaseAutomation,
     );
     const plugins = [
       createGovernanceModelModule(),
@@ -459,12 +483,17 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
       }),
       createGovernanceModule(environment.governance),
       createWorkModule(environment.workOptions),
+      createCollaborationModule(withExternalBots(
+        agentDirectory(options.collaborationAgents ?? (() => [])),
+        options.externalBots ?? (() => []),
+      ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport)),
       createGoalsModule({ resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
       createMeetings(environment.meetings),
       interop,
       createPlatform({ registry: environment.registry, blobs: environment.blobs, comments: environment.comments, uploads: environment.uploads, reportPackages: environment.reportPackages }),
     ];
     for (const plugin of plugins) await plugin(app, core);
+    await options.fluxer?.channelAdmission?.(app, core);
     environment.branding.register(app, core);
     createAssistantAdministration({ canManageSettings: ctx => canManage(ctx, 'settings.manage') }).register(app, core);
     registerAdministrationFeed(app, core, {
@@ -479,7 +508,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
 /** Standalone worker CLI entry; no browser identity, debug headers or bypass role. */
 export async function createPlatformWorker(options: IntegrationOptions = {}) {
   const environment = createIntegrationEnvironment(createRuntime(), options);
-  return Object.assign(environment.worker,{runGovernanceConsent:environment.governanceConsentWorker.runDelivery});
+  return Object.assign(environment.worker,{runGovernanceConsent:environment.governanceConsentWorker.runDelivery,runFluxerChannel:environment.fluxer.runFluxerChannel});
 }
 
 /** The discovery credential has no resource access; each worker reacquires current IAM/tenant policy. */
@@ -492,7 +521,7 @@ export function createIntegratedDispatcher(scopes: PendingScopeDispatchPort, opt
   }, {
     name: 'governance-consent',
     runDelivery: (organizationId, memberId) => environment.governanceConsentWorker.runDelivery(organizationId, memberId),
-  }]);
+  }], options.fluxer ? environment.fluxer.poll : undefined);
 }
 
 /** Only for the standalone worker process, never an HTTP handler. */

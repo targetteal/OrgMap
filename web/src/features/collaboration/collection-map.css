@@ -1,0 +1,65 @@
+.cm-bar,
+.cm-index {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+.cm-bar small {
+  margin-right: auto;
+}
+.co-shell .cm-bar select {
+  width: auto;
+  max-width: 55%;
+  font-size: 13px;
+}
+.cm-atlas {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 2;
+  border-radius: 9px;
+  background-color: color-mix(in srgb, var(--mare-info) 7%, var(--surface));
+  touch-action: none;
+  cursor: grab;
+}
+.cm-atlas[data-placing="true"] {
+  cursor: crosshair;
+}
+.cm-world {
+  position: absolute;
+  mask: url(/collection-land.svg) center/100% 100% no-repeat;
+  background: color-mix(in srgb, var(--accent) 25%, var(--surface));
+  pointer-events: none;
+}
+.co-shell .collab-page .cm-atlas button.cm-pin,
+.cm-index b {
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+  font-weight: 700;
+  padding: 0;
+}
+.co-shell .collab-page .cm-atlas button.cm-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 7px #0003;
+  border: 2px solid var(--surface);
+}
+.co-shell .collab-page .cm-index button {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  min-height: 38px;
+}
+.cm-index small {
+  margin-left: auto;
+}

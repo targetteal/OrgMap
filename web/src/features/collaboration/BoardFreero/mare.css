@@ -1,0 +1,256 @@
+/* Only interface tokens and the default canvas. Explicit document colors stay intact. */
+:root,
+.fr-board {
+  --fr-font: Manrope, system-ui, sans-serif;
+  --fr-primary: var(--om-primary-ink, #0b7077);
+  --fr-primary-hover: var(--om-primary-hover, #085a60);
+  --fr-primary-soft: var(--om-subtle, #e5f1f1);
+  --fr-primary-press: var(--fr-primary-hover);
+  --fr-accent: var(--fr-primary);
+  --fr-accent-soft: var(--fr-primary-soft);
+  --fr-select: var(--fr-primary);
+  --fr-select-fill: color-mix(in srgb, var(--fr-primary) 10%, transparent);
+  --fr-snap: var(--om-selection, #b54d35);
+  --fr-focus-color: var(--fr-primary);
+  --fr-ink: var(--om-ink, #183237);
+  --fr-ink-2: var(--om-muted, #50666a);
+  --fr-ink-3: var(--fr-ink-2);
+  --fr-line: var(--om-line, #d5e1e2);
+  --fr-line-strong: var(--om-map-stroke, #6a969b);
+  --fr-surface: var(--om-surface, #fff);
+  --fr-surface-2: var(--om-neutral, #f3f8f8);
+  --fr-surface-3: var(--fr-primary-soft);
+  --fr-canvas: var(--fr-surface-2);
+  --fr-hover: var(--fr-primary-soft);
+  --fr-press: var(--fr-primary-soft);
+  --fr-inverse: var(--fr-ink);
+  --fr-radius: 8px;
+  --fr-radius-lg: 11px;
+  --fr-shadow: 0 0 0 1px var(--fr-line), 0 3px 9px #163a3910;
+  --fr-shadow-lg: 0 0 0 1px var(--fr-line), 0 10px 28px #163a391c;
+}
+.fr-viewport[style*="rgb(243, 242, 248)"] {
+  background-color: color-mix(
+    in srgb,
+    var(--fr-canvas) 65%,
+    var(--fr-surface)
+  ) !important;
+}
+.fr-grid {
+  opacity: 0.58;
+}
+.fr-toolbar__group {
+  padding: 5px;
+}
+.fr-toolbar__group button:hover {
+  color: var(--fr-primary);
+}
+.fr-toolbar__group button[aria-pressed="true"] {
+  background: var(--fr-primary-soft);
+  color: var(--fr-primary);
+}
+.fr-toolbar:has(.fr-tool-options) {
+  z-index: 2;
+}
+.fr-tool-options:has(.om-shapes) {
+  width: min(300px, calc(100vw - 96px));
+  padding: 12px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.fr-board[data-fr-layout^="phone"] .fr-tool-options:has(.om-shapes) {
+  width: auto;
+  max-height: calc(100dvh - 88px);
+}
+.om-shape-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--fr-ink);
+  margin: 0 4px 6px;
+}
+.om-shape-heading span {
+  color: var(--fr-ink-2);
+  font-size: 12px;
+}
+.om-shapes [role="radiogroup"] > div + div {
+  border-top: 1px solid var(--fr-line);
+  padding-top: 10px;
+  margin-top: 8px;
+}
+.om-shape-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+}
+.om-shape-grid button {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--fr-ink);
+  border-radius: 8px;
+}
+.om-shape-grid button:hover {
+  background: var(--fr-surface-2);
+}
+.om-shape-grid button[aria-checked="true"] {
+  background: var(--fr-primary-soft);
+  color: var(--fr-primary);
+  box-shadow: inset 0 0 0 1px var(--fr-line-strong);
+}
+.om-shapes button:focus-visible {
+  outline: 2px solid var(--fr-primary);
+  outline-offset: -2px;
+}
+.om-shapes .fr-shape-options__more {
+  width: 100%;
+  min-height: 44px;
+  color: var(--fr-primary);
+  font-weight: 650;
+  margin-top: 8px;
+}
+@media (max-width: 330px) {
+  .om-shape-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.om-shape-current {
+  display: none;
+}
+.fr-board[data-fr-layout^="phone"]
+  .fr-tool-options:has(.om-shapes[data-compact="true"]) {
+  padding: 4px;
+}
+.fr-board[data-fr-layout^="phone"]
+  .om-shapes[data-compact="true"]
+  > :not(.om-shape-current) {
+  display: none;
+}
+.fr-board[data-fr-layout^="phone"] .om-shape-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--fr-primary-soft);
+  color: var(--fr-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.om-shape-current span {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+}
+.fr-shape-lib__tile:focus-visible {
+  outline: 2px solid var(--fr-primary);
+  outline-offset: -2px;
+  background: var(--fr-primary-soft);
+}
+.om-lines {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--fr-line);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+.om-lines button {
+  display: grid;
+  gap: 4px;
+  place-items: center;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--fr-ink);
+  background: transparent;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.om-lines button:hover,
+.om-lines button:focus-visible {
+  background: var(--fr-primary-soft);
+  color: var(--fr-primary);
+}
+html[data-history] :is(.fr-chrome, [data-fr-chrome]) {
+  display: none !important;
+}
+.om-view-trail {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+@media (max-width: 480px) {
+  .om-view-trail button {
+    width: 44px;
+    height: 44px;
+  }
+  .fr-bottomright__row:has(.om-view-trail) {
+    max-width: calc(100vw - 16px);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+@media (min-width: 380px) and (max-width: 480px) {
+  .fr-bottomright__row:has(.om-view-trail) {
+    gap: 4px;
+  }
+  .fr-bottomright__row:has(.om-view-trail) .fr-slot-row {
+    gap: 0;
+    padding-inline: 2px;
+  }
+}
+.om-note-selection {
+  position: absolute;
+  display: flex;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  pointer-events: auto;
+  padding: 3px;
+  align-items: center;
+  gap: 4px;
+  font: 600 13px/1.3 var(--fr-font);
+  color: var(--fr-ink);
+}
+.om-note-selection span {
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+.om-note-selection button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  min-width: 44px;
+  padding-inline: 10px;
+  font: inherit;
+  color: var(--fr-primary);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.om-note-selection button:hover {
+  background: var(--fr-primary-soft);
+}
+.om-note-selection[data-active] button:first-of-type {
+  background: var(--fr-primary);
+  color: white;
+}
+@media (min-width: 701px) and (pointer: fine) {
+  .om-note-selection:not([data-active]) {
+    display: none;
+  }
+}

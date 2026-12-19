@@ -122,6 +122,7 @@ export class PlatformDispatcher {
     private scopes: PendingScopeDispatchPort,
     private worker: PlatformWorker,
     private participants: readonly ScopeWorkParticipant[] = [],
+    private pollSource?: () => Promise<void>,
   ) {
     if (
       new Set(participants.map((p) => p.name)).size !== participants.length ||
@@ -129,8 +130,25 @@ export class PlatformDispatcher {
     )
       throw Error("Invalid or duplicate work participant");
   }
-  async runOnce() {
+  private sourceInFlight?: Promise<void>;
+
+  /** Finish the in-flight transaction before releasing the writer or its pool. */
+  async drainSource() {
+    await this.sourceInFlight;
+  }
+
+  async runOnce(options: { backgroundSource?: boolean } = {}) {
     await transaction(assertManagedWriter);
+    // A continuous dispatcher must keep claiming native jobs even if the source
+    // takes multiple ticks. A one-shot caller still waits for its own input.
+    if (this.pollSource && !this.sourceInFlight) {
+      const poll = this.pollSource;
+      this.sourceInFlight = Promise.resolve()
+        .then(poll)
+        .catch(() => { console.warn("Platform source poll failed; cursor retained"); })
+        .finally(() => { this.sourceInFlight = undefined; });
+    }
+    if (!options.backgroundSource) await this.drainSource();
     const scope = await this.scopes.claim(this.participants.map((p) => p.name));
     if (!scope) return false;
     let failed = false;

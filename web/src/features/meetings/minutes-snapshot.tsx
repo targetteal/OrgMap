@@ -1,3 +1,4 @@
+import { ProcessHistory } from "./process-history";
 import { toPlainText } from "../../../../packages/content";
 import { CheckSquare, FileText, Users } from "lucide-react";
 import type { FeatureContext } from "../../feature-contract";
@@ -29,8 +30,22 @@ export function MinutesSnapshot({ snapshot, context }: { snapshot: any; context:
       {(snapshot.actions ?? []).filter((action: any) => action.agendaId === item.id).map((action: any) => <div className="mare-meeting-minutes-action" key={action.id}><CheckSquare size={16} /><span>{action.title}<small>{action.assigneeId ? person(action.assigneeId) : t("Registrada no módulo")}</small></span></div>)}
     </article>) : <p className="muted">{t("Nenhum item na agenda.")}</p>}</section>
     {(snapshot.actions ?? []).filter((action: any) => !action.agendaId).map((action: any) => <div className="mare-meeting-minutes-action" key={action.id}><CheckSquare size={16} /><span>{action.title}<small>{action.assigneeId ? person(action.assigneeId) : t("Registrada no módulo")}</small></span></div>)}
-    {(snapshot.o2?.decisions ?? []).map((decision: any) => <section key={decision.id}><h3>{decision.title}</h3><p>{t(decision.applyState === "APPLIED" ? "Alteração efetivada na estrutura" : decision.verdict === "ADOPT" ? "Decisão aprovada · efetivação pendente" : "Proposta sem aprovação registrada")}</p>
-      {(decision.changes ?? []).map((change: any, index: number) => <p key={index}>{change.name ?? change.entityId ?? change.kind}</p>)}
+    {(snapshot.o2?.decisions ?? []).map((decision: any) => <section key={decision.id}>
+      {decision.revision>1 && <small>{t("Título da proposta")}</small>}
+      <h3>{decision.title}</h3><p>{t(decision.applyState === "APPLIED" ? "Alteração efetivada na estrutura" : decision.verdict === "ADOPT" ? "Decisão aprovada · efetivação pendente" : "Proposta sem aprovação registrada")}</p>
+      {decision.revision && <strong>{t("Revisão")} {decision.revision}</strong>}
+      {(decision.changes ?? []).map((change: any, index: number) => <div key={change.entityId ?? index}>
+        <h4>{change.name ?? change.kind}</h4>
+        {change.purpose && <RichTextView value={change.purposeRich ?? change.purpose}/>}
+        {["responsibilities","artifacts"].map(field => Array.isArray(change[field]) && change[field].length>0 ?
+          <div key={field}>
+            <small>{t(field==="responsibilities"?"Responsabilidades":"Artefatos")}</small>
+            <ul>{change[field].map((part:any,i:number)=><li key={part.id ?? i}>
+              <RichTextView value={part.richText ?? part.text ?? part}/>
+            </li>)}</ul>
+          </div> : null)}
+      </div>)}
+      <ProcessHistory process={snapshot.o2.processes?.find((row:any)=>row.proposalId===decision.id)} person={person}/>
       {(decision.restrictions ?? (decision.restriction ? [decision.restriction] : [])).map((restriction:any,index:number) => <div key={restriction.documentId ?? index}>
         {restriction.title && <h4>{restriction.title}</h4>}
         {restriction.richContent ? <RichTextView value={restriction.richContent} /> : restriction.content && <p className="mare-meeting-preserve">{restriction.content}</p>}

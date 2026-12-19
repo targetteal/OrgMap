@@ -64,7 +64,7 @@ export async function enqueueNotification(
 ) {
   if (!registry.get(input.ref.type)) fail(404, "RESOURCE_NOT_FOUND");
   const recipients=new Map<string,{memberId:string;nominal:boolean;followRefs:ResourceRef[]}>();
-  for(const recipient of input.recipients){const prior=recipients.get(recipient.memberId);recipients.set(recipient.memberId,{...recipient,nominal:recipient.nominal||prior?.nominal===true,followRefs:prior?.followRefs??[input.ref]});}
+  for(const recipient of input.recipients){const prior=recipients.get(recipient.memberId);recipients.set(recipient.memberId,{...recipient,nominal:recipient.nominal||prior?.nominal===true,followRefs:prior?.followRefs??[input.recipientFollowRef ?? input.ref]});}
   const followedRefs=[...(input.followers?[input.ref]:[]),...(input.followersOf??[])];
   for(const followedRef of followedRefs){
     if(!registry.get(followedRef.type))fail(404,'RESOURCE_NOT_FOUND');

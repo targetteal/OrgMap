@@ -1,0 +1,53 @@
+.ps-transfer {
+  width: min(500px, 90vw);
+  max-height: 85dvh;
+  overflow: auto;
+  color: var(--text);
+  background: var(--surface);
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.ps-transfer::backdrop {
+  background: rgb(0 20 25 / 0.32);
+}
+.ps-transfer h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.ps-transfer p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.ps-transfer div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ps-transfer label {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding: 16px 0;
+  margin-top: 18px;
+}
+.ps-transfer button {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--accent);
+  background: var(--surface);
+  cursor: pointer;
+}
+.ps-transfer button:hover {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+}
+.ps-transfer pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 25vh;
+  overflow: auto;
+}
+.ps-transfer input {
+  min-width: 0;
+}

@@ -1,0 +1,19 @@
+.lib-rename {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+.co-shell .lib-rename input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  min-height: 32px;
+}
+.lib-rename small {
+  color: var(--mare-error);
+  overflow-wrap: anywhere;
+}

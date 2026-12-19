@@ -2,7 +2,7 @@ import type { OrganizationTeardownParticipant } from "../../src/organization-lif
 
 /** Database grants and 510 verify authority; creation of this object does not. */
 export function createWorkTeardownParticipant(): OrganizationTeardownParticipant {
-  const ownedSets = ["work_assignments","work_dependencies","work_checklist","work_comments","work_links","work_role_assignments","work_task_observations","work_subtask_groups","work_tasks","work_access","work_layouts","work_created_projects","work_circle_provisioning","work_project_import_items","work_sections","work_projects","work_settings","work_templates","work_export_selections"] as const;
+  const ownedSets = ["work_assignments","work_dependencies","work_checklist","work_comments","work_links","work_role_assignments","work_task_observations","work_subtask_groups","work_tasks","work_access","work_layouts","work_created_projects","work_circle_provisioning","work_project_import_items","work_sections","work_projects","work_settings","work_templates","work_export_selections","collaboration_messages","collaboration_rooms","collaboration_settings","collaboration_reactions","collaboration_agent_jobs","collaboration_message_reads","collaboration_table_preferences","collaboration_saved_messages","collaboration_bot_installations","collaboration_channel_bots","collaboration_workshop_choices","collaboration_workshop_rounds","collaboration_record_pages","collaboration_fluxer_checkpoints","collaboration_library_layouts","collaboration_fluxer_channel_links","collaboration_fluxer_channel_intents","collaboration_automation_rules","collaboration_automation_runs"] as const;
   return {
     contextId: "work", version: 1,
     describe: () => ({ ownedSets, after: [] }),

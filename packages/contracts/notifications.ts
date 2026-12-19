@@ -6,7 +6,8 @@ export type NotificationEvent =
   | "CircleAssigned" | "CircleUnassigned"
   | "CommentAdded" | "StructureCommentAdded" | "GoalCommentAdded" | "ProjectCommentAdded" | "MeetingCommentAdded"
   | "GoalAssigned" | "KRAssigned" | "GoalUpdated"
-  | "TaskAssigned" | "ProjectUpdated" | "MeetingScheduled" | "ReportPublished";
+  | "TaskAssigned" | "ProjectUpdated" | "MeetingScheduled" | "ReportPublished"
+  | "KnowledgePageUpdated" | "BoardUpdated" | "ChannelMessagePosted" | "DirectMessagePosted";
 
 export type NotificationDetailKey =
   | "person" | "role" | "circle" | "scope" | "previousScope"
@@ -14,6 +15,7 @@ export type NotificationDetailKey =
   | "assignee" | "dueAt" | "location" | "occurrences" | "project" | "application";
 
 export type NotificationContext = {
+  fluxerMessage?: string;
   resourceTitle?: string;
   excerpt?: string;
   details?: { key: NotificationDetailKey; value: string }[];
@@ -26,6 +28,8 @@ export type NotificationIntent = {
   recipients: { memberId: string; nominal: boolean }[];
   /** Platform expands current opt-in followers; domains never read platform tables. */
   followers?: boolean;
+  /** Opt-in source for explicit recipients only. Never expands the audience. */
+  recipientFollowRef?: { type: string; id: string };
   /** Related resources whose opt-in also covers this event, e.g. a meeting's report. */
   followersOf?: { type: string; id: string }[];
   context?: NotificationContext;

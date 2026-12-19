@@ -1,0 +1,182 @@
+.mare-trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 18px 0;
+}
+.co-shell .mare-trail button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.4;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 8px;
+  color: var(--mare-ink);
+  border-radius: 6px;
+  text-align: left;
+}
+.mare-trail button svg {
+  flex: none;
+  color: var(--accent);
+}
+.mare-trail button span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.co-shell .mare-trail .mare-trail-back {
+  flex: 1 1 110px;
+}
+.co-shell .mare-trail .mare-trail-count {
+  margin-left: auto;
+}
+.mare-trail-count[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.co-shell .mare-trail button:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.mare-trail-list {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-height: min(28vh, 240px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.co-shell .mare-trail-list button {
+  width: 100%;
+  min-height: 36px;
+}
+.mare-trail-list svg:first-child {
+  opacity: 0.7;
+  margin-right: 4px;
+}
+.co-shell .mare-trail .mare-trail-back {
+  color: var(--accent);
+}
+.mare-board .mare-boardcard[data-related] {
+  outline: 2px dashed var(--board-accent);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--board-accent) 10%, transparent);
+}
+.mare-board
+  .mare-boardcard[data-in-reader]:not(:hover):not(:focus-within)
+  .mare-cardtop {
+  opacity: 0;
+  pointer-events: none;
+}
+@container (max-width:380px) {
+  .mare-trail {
+    margin: 6px 10px 0;
+    gap: 2px;
+  }
+  .co-shell .mare-trail button {
+    font-size: 12px;
+    min-height: 38px;
+  }
+  .co-shell .mare-trail .mare-trail-back {
+    flex-basis: 74px;
+  }
+}
+.mare-trail-list button span small {
+  display: block;
+  color: var(--mare-ink);
+  opacity: 0.75;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mare-trail-list button span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.mare-trail-list button:focus-visible span {
+  -webkit-line-clamp: unset;
+}
+.mare-inspection {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--board-surface);
+  box-shadow: 0 2px 10px #102a3220;
+  border: 1px solid var(--board-line);
+  border-radius: 9px;
+  color: var(--board-ink);
+  font-size: 12px;
+}
+.co-shell .mare-inspection button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 13px;
+  font-weight: 600;
+  color: var(--board-accent);
+}
+.mare-inspection span {
+  padding-right: 10px;
+}
+.mare-board .mare-boardcard[data-inspected] {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 4px;
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--board-accent) 12%, transparent);
+}
+@container (max-width:850px) {
+  .co-board-stage[data-inspecting] > .co-board-reader {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+@container (max-width:540px) {
+  .mare-board[data-inspecting] .mare-boardbar {
+    display: none;
+  }
+  .mare-inspection {
+    left: 8px;
+    top: 8px;
+  }
+}
+.mare-board.presenting .mare-inspection {
+  top: auto;
+  bottom: 68px;
+}
+.mare-trail-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mare-trail-row > button:first-child {
+  flex: 1;
+}
+.co-shell .mare-trail-row .mare-trail-compare {
+  width: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--accent);
+  gap: 5px;
+  font-weight: 600;
+}
+.mare-trail-compare svg:first-child {
+  opacity: 1;
+  margin: 0;
+}
+@media (pointer: coarse) {
+  .co-shell .mare-trail-row button {
+    min-height: 44px;
+  }
+}

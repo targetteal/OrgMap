@@ -1,0 +1,366 @@
+.mare-board .mare-toolgroup .bt-rule {
+  height: 1px;
+  width: 72%;
+  margin: 2px auto;
+  flex: none;
+  background: var(--board-line);
+}
+.mare-board .mare-toolgroup button:first-child {
+  border: 0;
+}
+.co-shell .mare-board .mare-toolgroup > button[aria-pressed="true"] {
+  color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 13%, var(--board-surface));
+}
+.bt-hint {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: white;
+  background: #1c3035;
+  padding: 7px 10px;
+  border-radius: 6px;
+  box-shadow: 0 3px 9px #13262d22;
+  font: 500 13px/1.4 system-ui;
+  max-width: calc(100vw - 106px);
+}
+.bt-hint kbd {
+  font: inherit;
+  color: #c9dadd;
+  padding: 0 4px;
+  border: 1px solid #ffffff42;
+  border-radius: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bt-hint {
+    animation: bt-in 90ms 250ms both;
+  }
+  @keyframes bt-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+.mare-board .mare-selectionbar .bt-colors {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding-inline: 5px;
+  margin-inline: 1px;
+  border-inline: 1px solid var(--board-line);
+}
+.co-shell .mare-board .mare-selectionbar .bt-colors button {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 34px;
+  padding: 0;
+  background: transparent;
+}
+.bt-colors button span {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  color: #163337;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #26363623;
+}
+.bt-colors .lemon {
+  background: #ffed91;
+}
+.bt-colors .rose {
+  background: #ffcbd6;
+}
+.bt-colors .mint {
+  background: #c9eaa9;
+}
+.bt-colors .sky {
+  background: #bddbfa;
+}
+.bt-colors button:is([aria-pressed="true"], :hover) span {
+  outline: 1.5px solid var(--board-accent);
+  outline-offset: 2px;
+}
+.mare-board .mare-selectionbar .bt-single {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  clip-path: inset(50%);
+}
+.mare-board .mare-selectionbar .bt-page {
+  font-weight: 550;
+  gap: 6px;
+  white-space: nowrap;
+}
+.mare-board .mare-selectionbar .bt-remove:hover:not(:disabled) {
+  color: #ae3141;
+  background: #ffebee;
+}
+@container (max-width:740px) {
+  .co-shell .mare-board .mare-selectionbar .bt-colors button {
+    min-width: 35px;
+    min-height: 38px;
+  }
+  .mare-board .mare-selectionbar .bt-colors {
+    border: 0;
+    padding: 0;
+  }
+  .bt-page span {
+    display: none;
+  }
+}
+.co-shell
+  .mare-board
+  .mare-boardcard.sticky-note.selected[data-pointer-focus]
+  textarea:focus {
+  outline: none;
+}
+@container (max-width:740px) {
+  .mare-board .mare-selectionbar[data-single] .bt-colors {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: center;
+    gap: 7px;
+    border-top: 1px solid var(--board-line);
+    padding-top: 2px;
+  }
+  .co-shell .mare-board .mare-selectionbar[data-single] > button {
+    min-width: 39px;
+    min-height: 39px;
+    padding: 5px;
+  }
+  .mare-board .mare-selectionbar[data-single]:has(.bt-colors) {
+    width: min(282px, 100% - 20px);
+  }
+}
+.mare-board .mare-boardcard .mare-cardtop {
+  left: auto;
+  right: 5px;
+}
+.co-shell .mare-board .mare-workshopbar .bt-toggle {
+  display: none;
+}
+@container (max-width:540px) {
+  .co-shell .mare-board .mare-workshopbar .bt-toggle {
+    position: absolute;
+    top: -60px;
+    left: 0;
+    pointer-events: auto;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 40px;
+    color: var(--board-ink);
+    background: var(--board-surface);
+    border: 1px solid var(--board-line);
+    border-radius: 9px;
+    box-shadow: 0 2px 8px #1029320d;
+  }
+  .mare-board
+    .mare-workshopbar
+    .bt-toggle[aria-expanded="false"]
+    + .mare-toolgroup {
+    display: none;
+  }
+}
+@container (max-width:540px) {
+  .mare-board:has(.bt-toggle[aria-expanded="true"]) .mare-selectionbar {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+.mare-board .mare-boardcard[data-in-reader]:not(.selected) {
+  border-color: var(--board-accent);
+  box-shadow:
+    inset 3px 0 var(--board-accent),
+    0 2px 6px #17303b14;
+}
+
+.mare-board .mare-toolgroup button[data-tool="rect"] svg {
+  fill: #bddbfa;
+}
+.mare-board .mare-toolgroup button[data-tool="ellipse"] svg {
+  fill: #ffed91;
+}
+.co-shell .mare-board .bs-panel {
+  font-size: 14px;
+  position: absolute;
+  top: 74px;
+  bottom: auto;
+  right: 16px;
+  left: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  width: 296px;
+  padding: 14px;
+  background: var(--board-surface);
+  border: 1px solid var(--board-line);
+  border-radius: 14px;
+  box-shadow: 0 5px 22px #18323713;
+  max-height: calc(100% - 152px);
+  overflow: auto;
+  z-index: 8;
+}
+.co-shell .mare-board .bs-panel[data-left="true"] {
+  left: 82px;
+  right: auto;
+}
+.bs-panel > div,
+.bs-panel .bt-colors {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bs-heading strong {
+  font-size: 15px;
+  margin-right: auto;
+}
+.co-shell .mare-board .bs-panel button {
+  background: transparent;
+  border: 1px solid transparent;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 4px;
+  border-radius: 8px;
+  gap: 6px;
+}
+.co-shell .mare-board .bs-panel button:hover {
+  background: var(--board-neutral);
+}
+.co-shell .mare-board .bs-types button {
+  flex: 1;
+  border-color: var(--board-line);
+}
+.co-shell .mare-board .bs-types button[aria-pressed="true"] {
+  border-color: var(--board-accent);
+  color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface));
+}
+.bs-paint {
+  justify-content: space-between;
+}
+.bs-panel .bt-colors {
+  gap: 0;
+}
+.bs-paint,
+.bs-size {
+  font-size: 13px;
+  color: var(--board-muted);
+}
+.bs-size label {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.co-shell .mare-board .bs-panel input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--board-line);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 14px;
+  color: var(--board-ink);
+  background: var(--board-surface);
+}
+@container (max-width:640px) {
+  .co-shell .mare-board .bs-panel.bs-panel {
+    width: auto;
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 102px;
+    gap: 8px;
+    padding: 10px;
+  }
+  .co-shell .mare-board .bs-panel[data-top="true"] {
+    bottom: auto;
+    top: 62px;
+  }
+  .bs-size label {
+    display: flex;
+    align-items: center;
+  }
+  .mare-board:has(.bt-toggle[aria-expanded="true"]) .bs-panel {
+    visibility: hidden;
+  }
+}
+
+.co-shell .mare-board .bs-panel .bt-colors button span {
+  width: 27px;
+  height: 27px;
+}
+.co-shell .mare-board .bs-panel .bs-heading button:first-of-type:hover {
+  color: #ae3141;
+  background: #ffebee;
+}
+.co-shell .mare-board .bs-panel :is(button, input):focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 1px;
+}
+.mare-board .bs-heading {
+  border-bottom: 1px solid var(--board-line);
+  padding-bottom: 6px;
+}
+@container (max-width:640px) {
+  .co-shell .mare-board .bs-panel input {
+    font-size: 16px;
+  }
+  .bs-panel .bs-heading {
+    padding-bottom: 0;
+    border: 0;
+  }
+  .bs-panel .bs-size label {
+    gap: 8px;
+  }
+  .co-shell .mare-board .bs-panel button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .co-shell .mare-board .bs-panel[data-geometric="true"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "types heading" "paint paint" "size size";
+  }
+  .bs-panel[data-geometric="true"] .bs-heading {
+    grid-area: heading;
+  }
+  .bs-panel[data-geometric="true"] .bs-heading strong {
+    display: none;
+  }
+  .bs-panel .bs-types {
+    grid-area: types;
+  }
+  .bs-panel[data-geometric="true"] .bs-paint {
+    grid-area: paint;
+  }
+  .bs-panel[data-geometric="true"] .bs-size {
+    grid-area: size;
+  }
+}
+@container (max-width:370px) {
+  .co-shell .mare-board .bs-panel .bs-types button {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .bs-panel .bs-types svg {
+    display: none;
+  }
+  .bs-panel .bs-size label {
+    gap: 4px;
+  }
+  .co-shell .mare-board .bs-panel .bt-colors button {
+    min-width: 40px;
+  }
+}

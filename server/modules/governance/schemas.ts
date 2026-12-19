@@ -129,6 +129,7 @@ const rowProperties: Record<string, unknown> = {
   canProcess: { type: "boolean" },
   canProcessAgenda:{type:"boolean"},
   canVote: { type: "boolean" },
+  originMeeting:{type:"object",nullable:true,additionalProperties:false,required:["meetingId","agendaId","circleId","title","startAt","state","version","revision","reportId"],properties:{meetingId:string,agendaId:nullableString,circleId:string,title:string,startAt:string,state:string,version:{type:"integer"},revision:{type:"integer",nullable:true},reportId:nullableString}},
   scheduledMeeting: {type:'object',additionalProperties:false,required:['proposalId','meetingId','agendaId','circleId','title','startAt','state','version'],properties:{proposalId:{type:'string'},meetingId:{type:'string'},agendaId:{type:'string'},circleId:{type:'string'},title:{type:'string'},startAt:{type:'string'},state:{type:'string'},version:{type:'integer'}}},
   changeKinds: {type:"array",items:{type:"string",enum:["ROLE","CIRCLE","DOCUMENT"]}},
   evolutionCount: { type: "integer" },

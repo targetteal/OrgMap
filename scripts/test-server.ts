@@ -72,6 +72,7 @@ const isolatedFixtures: Record<string, string[]> = {
   "branding-notification.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/branding-notification.test.ts"],
   "notification-structure-governance.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/notification-structure-governance.test.ts"],
   "notification-work-goals-meetings.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/notification-work-goals-meetings.test.ts"],
+  "invitation-notifications.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/invitation-notifications.test.ts"],
   "branding-stages.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/branding-stages.test.ts"],
   "organization-maintenance.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/organization-maintenance.test.ts"],
   "foundation-migrations.test.ts": ["scripts/test-foundation-migrations.ts"],

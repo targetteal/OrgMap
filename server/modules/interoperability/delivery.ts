@@ -2,15 +2,19 @@ import { assertPlatformDispatchReady } from "../platform/dispatch-readiness.js";
 import { transaction } from "../../src/db.js";
 import { authorizeOrganizationEffect, recordOrganizationEffectOutcome } from "../../src/organization-effects.js";
 import type { FastifyInstance } from "fastify";
-import type { ModuleRuntime } from "../../src/runtime.js";
+import type { Ctx, ModuleRuntime } from "../../src/runtime.js";
 import { body, camel, fail, id, uuid, version } from "../../src/core.js";
 import { signWebhook } from "./webhook.js";
 import type { DeliverySchedulingPort } from "./delivery-worker.js";
 /** Server-owned adapter contract; never selected by request body or remote headers. */
 export type DeliveryResponseDispositionPort = (input: { organizationId: string; connectionId: string; status: number }) => "REJECTED" | "OUTCOME_UNKNOWN";
+export type BaseAutomationPresentationPort = (
+  ctx: Ctx,
+  input: { eventId: string; connectionId: string; payload: Record<string, unknown> },
+) => Promise<Record<string, unknown>>;
 export type DeliveryConfigurations = Record<
   string,
-  { endpoint: string; secret: string; allowLocalHttp?: boolean }
+  { endpoint: string; secret: string; baseAutomations?: boolean; allowLocalHttp?: boolean }
 >;
 export async function registerDeliveries(
   app: FastifyInstance,
@@ -19,6 +23,7 @@ export async function registerDeliveries(
   configuration: DeliveryConfigurations,
   scheduling?: DeliverySchedulingPort,
   responseDisposition?: DeliveryResponseDispositionPort,
+  presentBaseAutomation?: BaseAutomationPresentationPort,
 ) {
   app.get(base + "/connections/:connectionId/deliveries", (r) =>
     core.tenant(
@@ -42,7 +47,7 @@ export async function registerDeliveries(
       const b = body(r, ["calendarEventId"]);
       const connection = (
         await ctx.c.query(
-          "SELECT * FROM interop_connections WHERE organization_id=$1 AND id=$2 AND state<>'REVOKED'",
+          "SELECT provider FROM interop_connections WHERE organization_id=$1 AND id=$2 AND state<>'REVOKED' AND base_webhook_masked_url IS NULL",
           [ctx.org.id, connectionId],
         )
       ).rows[0];
@@ -102,11 +107,13 @@ export async function registerDeliveries(
           fail(400, "INVALID_PROVIDER_URL");
         const row = (
           await ctx.c.query(
-            "SELECT d.* FROM interop_deliveries d JOIN interop_connections c ON c.organization_id=d.organization_id AND c.id=d.connection_id WHERE d.organization_id=$1 AND d.id=$2 AND d.connection_id=$3 AND c.state<>'REVOKED'",
+            "SELECT d.* FROM interop_deliveries d JOIN interop_connections c ON c.organization_id=d.organization_id AND c.id=d.connection_id WHERE d.organization_id=$1 AND d.id=$2 AND d.connection_id=$3 AND c.state<>'REVOKED' AND c.base_webhook_masked_url IS NULL",
             [ctx.org.id, deliveryId, connectionId],
           )
         ).rows[0];
         if (!row) fail(404, "RESOURCE_NOT_FOUND");
+        if (row.event_id.startsWith("base.automation:") && !config.baseAutomations)
+          fail(503, "EXTERNAL_CONFIGURATION_REQUIRED");
         version(r, row.version);
         if (
           row.state === "DELIVERED" ||
@@ -134,9 +141,12 @@ export async function registerDeliveries(
             "SELECT 1 FROM interop_deliveries WHERE organization_id=$1 AND id=$2 AND lease_token=$3 AND state='SENDING' AND lease_until>clock_timestamp() FOR UPDATE",
             [ctx.org.id,row.id,token])).rowCount,
         });
+        const payload = presentBaseAutomation && row.event_id.startsWith("base.automation:")
+          ? await presentBaseAutomation(ctx, { eventId: row.event_id, connectionId, payload: row.payload })
+          : row.payload;
         return {
           blocked: false as const, authorization, lease,
-          payload: row.payload,
+          payload,
           eventId: row.event_id,
           id: row.id,
           connectionId,

@@ -1,0 +1,194 @@
+.cv-gallery article {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  overflow: hidden;
+  padding-bottom: 10px;
+  gap: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--mare-ink) 5%, transparent);
+  background: var(--surface);
+}
+.cv-gallery article:is(:hover, :focus-within) {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--mare-ink) 8%, transparent);
+}
+.co-shell .collab-page .collab-collection .cv-gallery article .cg-open {
+  border: 0;
+  min-height: 0;
+  border-radius: 0;
+  box-shadow: none;
+  gap: 12px;
+  padding: 0 14px 3px;
+  outline-offset: -3px;
+}
+.cv-gallery .cg-open .cv-preview {
+  margin: 0 -14px;
+  width: calc(100% + 28px);
+  box-sizing: border-box;
+}
+.cg-open:hover strong {
+  color: var(--accent);
+}
+.cg-meta,
+.cg-field {
+  margin: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.cg-meta {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .cv-gallery
+  article
+  :is(
+    .cg-dates,
+    .cg-status select,
+    .cg-field input,
+    .cg-field select,
+    .cg-period button
+  ) {
+  min-height: 29px;
+  font-size: 12px;
+  background: transparent;
+  border: none;
+  padding: 4px;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 5px;
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .cv-gallery
+  article
+  :is(
+    .cg-dates,
+    .cg-status select,
+    .cg-field input,
+    .cg-field select,
+    .cg-period button
+  ):is(:hover, :focus-visible) {
+  background: var(--mare-subtle);
+}
+.cg-status {
+  position: relative;
+}
+.cg-status::before {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  left: 7px;
+  top: calc(50% - 3px);
+  background: var(--cv-color);
+  pointer-events: none;
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .cv-gallery
+  article
+  .cg-status
+  select {
+  background: color-mix(in srgb, var(--cv-color) 11%, var(--surface));
+  appearance: none;
+  width: auto;
+  field-sizing: content;
+  padding: 4px 8px 4px 18px;
+  cursor: pointer;
+}
+.cg-meta button,
+.cg-period button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.cv-gallery .cg-field {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  font-size: 13px;
+  text-align: right;
+}
+.cg-field small {
+  text-align: left;
+  padding-left: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.cg-field :is(input, select, output) {
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cg-field input[type="checkbox"] {
+  justify-self: end;
+  width: 16px;
+}
+.cg-period {
+  flex: 1 0 100%;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 8px 3px;
+  border-block: 1px solid var(--border);
+}
+.cg-period label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cg-period input {
+  max-width: 75%;
+  width: 145px;
+}
+.cg-period div {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.cg-period p {
+  font-size: 12px;
+  margin: 0;
+  color: var(--mare-ink);
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .cv-gallery
+  article
+  .cg-period
+  button:last-child {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  padding-inline: 8px;
+}
+@container (max-width:500px) {
+  .co-shell
+    .collab-page
+    .collab-collection
+    .cv-gallery
+    article
+    :is(
+      .cg-dates,
+      .cg-status select,
+      .cg-field input,
+      .cg-field select,
+      .cg-period button
+    ) {
+    min-height: 36px;
+  }
+}

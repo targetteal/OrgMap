@@ -133,6 +133,24 @@ export async function registerCollaboration(
       this.websocketServer.close(done);
     },
   });
+  // ws >= 8.23 requires the upgrade version header to be a string, while
+  // @fastify/websocket's injectWS synthesizes it as the number 13. Real HTTP
+  // upgrades already carry strings; normalize only this in-process path.
+  const wss = (app as any).websocketServer;
+  if (wss && !wss.__orgmapVersionCompat) {
+    const handleUpgrade = wss.handleUpgrade;
+    wss.handleUpgrade = function (req: any, socket: any, head: any, cb: any) {
+      if (
+        req?.headers &&
+        typeof req.headers["sec-websocket-version"] === "number"
+      )
+        req.headers["sec-websocket-version"] = String(
+          req.headers["sec-websocket-version"],
+        );
+      return handleUpgrade.call(this, req, socket, head, cb);
+    };
+    wss.__orgmapVersionCompat = true;
+  }
   app.post(base + "/collaboration/tickets", (r) =>
     core.tenant(
       r,

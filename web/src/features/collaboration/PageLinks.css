@@ -1,0 +1,53 @@
+.co-page-links {
+  min-height: 1px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 12px;
+}
+.co-page-links:not(:empty) {
+  margin-top: 24px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.co-page-links nav {
+  min-width: 0;
+}
+.co-page-links strong,
+.co-shell .co-page-links button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 7px 8px;
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.45;
+}
+.co-page-links strong {
+  color: var(--muted);
+  font-weight: 600;
+}
+.co-shell .co-page-links button {
+  width: 100%;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+  color: var(--mare-ink);
+}
+.co-page-links svg {
+  flex: none;
+  color: var(--accent);
+}
+.co-shell .co-page-links button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+@media (max-width: 600px) {
+  .co-shell .co-page-links button {
+    min-height: 44px;
+  }
+}
+.co-page-links small {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: 12px;
+  color: var(--muted);
+}

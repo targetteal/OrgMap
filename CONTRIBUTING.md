@@ -1,6 +1,6 @@
 # Contribuir com o OrgMap
 
-Use Git, Node.js 22.12 ou superior, npm e Docker com Compose v2. No Windows, use WSL2 e mantenha o checkout no sistema de arquivos Linux.
+Use Git, Node.js 22.13 ou superior, npm e Docker com Compose v2. No Windows, use WSL2 e mantenha o checkout no sistema de arquivos Linux.
 
 ## Preparar o ambiente
 
@@ -25,7 +25,9 @@ git pull --ff-only
 git switch -c minha-alteracao
 ```
 
-O [mapa da arquitetura](docs/architecture.md) ajuda a encontrar o módulo responsável e o [DESIGN.md](DESIGN.md) descreve os padrões de interface.
+O [mapa da arquitetura](docs/architecture.md) ajuda a encontrar o módulo responsável, o [guia de plugins](docs/plugins.md) descreve Base, Quadros/Freero, Canais/Fluxer e Lume, e o [DESIGN.md](DESIGN.md) descreve os padrões de interface.
+
+Os plugins de colaboração ficam em `server/modules/collaboration`, `web/src/features/collaboration` e `ops/fluxer/` (emissor OIDC e adaptadores do fork Fluxer). O editor Freero é um bundle versionado em `web/src/features/collaboration/BoardFreero`; consulte [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) ao redistribuir avisos ou alterar o bundle.
 
 Faça uma alteração com escopo claro. Mantenha regras no módulo dono, integrações nos ports/adapters e estilos nos tokens do Maré. Preserve alterações de outras pessoas. Não reescreva migrations aplicadas.
 

@@ -1,0 +1,499 @@
+/* The database belongs to the page. Editing controls stay off the reading path. */
+.co-shell .collab-page:not([data-record-editor]):has(.collab-collection) {
+  padding: clamp(22px, 3.5vw, 56px) clamp(18px, 4.4vw, 76px) 100px;
+  position: relative;
+}
+.co-shell .collab-page .collab-collection {
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+  position: relative;
+  margin-block: 6px 28px;
+}
+.co-shell .collab-page .collab-collection-top {
+  border: none;
+  padding: 0;
+  margin: 0 0 14px;
+}
+.co-shell .collab-page .collab-collection-top input.collab-collection-title {
+  border: 0;
+  padding: 0;
+  height: auto;
+  line-height: 1.25;
+  letter-spacing: -0.04em;
+  font-size: clamp(24px, 3.45cqw, 38px);
+  font-weight: 780;
+}
+.cv-bar,
+.cv-tabs,
+.cv-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.cv-bar {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+.cv-tabs {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  gap: 14px;
+}
+.cv-actions {
+  flex: none;
+  gap: 2px;
+}
+.co-shell .collab-page .cv-bar button {
+  padding: 5px 7px;
+  background: transparent;
+  white-space: nowrap;
+  color: var(--muted);
+  border: none;
+  border-radius: 6px;
+  min-height: 32px;
+  font-size: 13px;
+}
+.co-shell .collab-page .cv-bar button:hover,
+.co-shell .collab-page .cv-bar .cv-actions button[aria-pressed="true"] {
+  color: var(--mare-ink);
+  background: var(--hover);
+}
+.co-shell .collab-page .cv-bar .cv-tab {
+  min-height: 44px;
+  gap: 7px;
+  border-radius: 0;
+  padding-inline: 2px;
+  flex: none;
+  border-bottom: 2px solid transparent;
+}
+.co-shell .collab-page .cv-bar .cv-tab[aria-pressed="true"] {
+  font-weight: 700;
+  color: var(--mare-ink);
+  border-bottom-color: currentColor;
+}
+.co-shell .collab-page .cv-bar .collab-collection-add {
+  color: var(--accent-foreground);
+  background: var(--accent);
+  font-weight: 660;
+  padding-inline: 11px;
+  margin-left: 5px;
+}
+.co-shell .collab-page .cv-bar .collab-collection-add:hover {
+  background: var(--accent-hover);
+  color: var(--accent-foreground);
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .collab-collection-views[data-choosing="false"],
+.co-shell
+  .collab-page
+  .collab-collection-controls[data-expanded="false"][data-search="false"],
+.co-shell
+  .collab-page
+  .collab-collection-controls[data-expanded="false"]
+  > :not(.collab-collection-search) {
+  display: none;
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .collab-collection-views[data-choosing="true"] {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: min(420px, 100%);
+  position: absolute;
+  z-index: 6;
+  background: var(--surface);
+  box-shadow: 0 5px 24px color-mix(in srgb, var(--mare-ink) 16%, transparent);
+  border: 1px solid var(--border);
+  padding: 6px;
+  border-radius: 12px;
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .collab-collection-views[data-choosing="true"]
+  button {
+  font-size: 13px;
+  border: none;
+  border-radius: 6px;
+  justify-content: flex-start;
+  min-height: 40px;
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .collab-collection-views[data-choosing="true"]
+  button[aria-pressed="true"] {
+  background: var(--mare-subtle);
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .collab-collection-controls[data-expanded="true"] {
+  display: flex;
+  background: var(--mare-neutral);
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+.co-shell
+  .collab-page
+  .collab-collection
+  .collab-collection-controls[data-expanded="true"]
+  > * {
+  display: flex;
+}
+.co-shell .collab-page .collab-collection .cv-gallery {
+  padding: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 18px;
+}
+.co-shell .collab-page .collab-collection .cv-gallery .cg-open {
+  border-radius: 12px;
+  gap: 10px;
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--mare-ink) 6%, transparent);
+  font-size: 14px;
+  padding: 0 16px 16px;
+}
+.co-shell .collab-page .collab-collection .cv-gallery .cg-open:hover {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--mare-ink) 9%, transparent);
+}
+.cv-gallery strong {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.cv-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: color-mix(in srgb, var(--cv-color) 9%, var(--surface));
+  margin: 0 -16px 5px;
+  padding: 18px;
+  min-height: 118px;
+  gap: 18px;
+}
+.cv-preview > span {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--cv-color);
+}
+.cv-preview b {
+  font-size: 36px;
+  line-height: 1.15;
+  letter-spacing: -1.5px;
+}
+.cv-preview div {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  max-width: 130px;
+  flex: 1;
+}
+.cv-preview i {
+  display: block;
+  aspect-ratio: 1.4;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--cv-color) 15%, transparent);
+}
+.cv-preview i[data-active="true"] {
+  background: var(--cv-color);
+}
+.cv-undated {
+  justify-content: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.co-shell .collab-page .cv-timeline {
+  position: relative;
+  min-width: 1085px;
+  gap: 14px 0;
+  padding-bottom: 40px;
+}
+.cv-today {
+  width: 1px;
+  position: absolute;
+  inset-block: 0;
+  background: var(--accent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.co-shell .collab-page .collab-collection-table :is(input, select, button) {
+  border: 0;
+  background: transparent;
+  padding: 5px;
+  min-height: 31px;
+  font-size: 13px;
+}
+.co-shell
+  .collab-page
+  .collab-collection-table
+  :is(input, select, button):hover {
+  background: var(--hover);
+}
+.co-shell .collab-page .collab-collection-table td {
+  padding: 3px 6px;
+}
+@container (max-width:590px) {
+  .cv-bar {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  .cv-tabs {
+    flex: 1;
+  }
+  .cv-tabs:has(.cv-saved) {
+    flex: 1 0 100%;
+    gap: 16px;
+  }
+  .cv-tabs:has(.cv-saved) + .cv-actions {
+    margin-inline-start: auto;
+    padding-block: 5px;
+  }
+  .cv-tabs .cv-saved {
+    max-width: 75%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .co-shell .collab-page .cv-bar button {
+    padding: 4px;
+  }
+  .co-shell .collab-page .cv-bar button.collab-collection-add {
+    padding: 6px;
+  }
+  .cv-actions > button:nth-child(2) {
+    display: none;
+  }
+  .co-shell
+    .collab-page
+    .collab-collection
+    .collab-collection-views[data-choosing="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .co-shell .collab-page .collab-collection .cv-gallery {
+    gap: 12px;
+  }
+  .cv-preview {
+    min-height: 94px;
+  }
+}
+.cv-schedule .cv-overflow:has(.cv-timeline) {
+  max-height: 55vh;
+  scroll-padding-top: 38px;
+}
+.cv-schedule .cv-timeline button.cv-day {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 2;
+  font-variant-numeric: tabular-nums;
+}
+.cv-schedule .cv-timeline button.cv-day[aria-current="date"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.cv-month select {
+  width: auto;
+  min-width: 72px;
+  font-size: 13px;
+}
+.cv-timeline .cv-event[data-before="true"]::before {
+  content: "‹";
+  font-weight: bold;
+}
+.cv-timeline .cv-event[data-after="true"]::after {
+  content: "›";
+  margin-left: auto;
+  font-weight: bold;
+}
+.cv-properties {
+  padding: 12px 16px;
+  display: grid;
+  gap: 4px;
+  border-block: 1px solid var(--border);
+}
+.cv-properties > label,
+.cv-properties > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.cv-properties > div {
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.cv-properties > label > input {
+  flex: 1;
+  min-width: 60px;
+}
+.cv-properties > label > small {
+  color: var(--muted);
+  text-align: right;
+}
+.cv-properties > div > select {
+  width: auto;
+  max-width: 100%;
+}
+.co-shell .collab-page .collab-collection input[type="checkbox"] {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  accent-color: var(--accent);
+}
+.cv-properties > div > button {
+  color: var(--accent);
+}
+.collab-collection-table output {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  padding-inline: 6px;
+}
+.cv-cover-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.cv-preview.cv-prop-cover {
+  align-items: flex-start;
+  justify-content: center;
+  flex-direction: column;
+  gap: 6px;
+}
+.cv-prop-cover b {
+  font-size: 26px;
+  letter-spacing: -0.7px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+}
+.cv-gallery .cg-open > strong:first-child {
+  padding-top: 16px;
+}
+.co-shell .cv-property-panel {
+  position: fixed;
+  inset: clamp(12px, 12vh, 102px) 16px auto auto;
+  margin: 0;
+  width: min(394px, calc(100vw - 32px));
+  max-height: 80dvh;
+  overflow: auto;
+  background: var(--surface);
+  color: var(--mare-ink);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0;
+  box-shadow:
+    0 12px 48px #162b3524,
+    0 1px 4px #162b3512;
+}
+.cv-property-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+.cv-property-panel .cv-properties > label {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: 3px 8px;
+  padding: 4px 0;
+}
+.cv-property-panel .cv-properties > label input {
+  width: 100%;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 540;
+}
+.cv-property-panel .cv-properties > label input:hover {
+  background: var(--hover);
+}
+.cv-property-panel .cv-properties > label .cv-expression {
+  grid-column: 2/-1;
+  text-align: left;
+  margin: 0 0 6px 9px;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+.cv-property-panel .cv-properties > div {
+  border-top: 1px solid var(--border);
+  padding-block: 14px 4px;
+}
+
+/* A hidden ProseMirror node selection must not recolor controls in the collection. */
+.co-shell .ProseMirror-hideselection .collab-collection button::selection,
+.co-shell .ProseMirror-hideselection .collab-collection button *::selection {
+  background: transparent;
+  color: inherit;
+}
+.co-shell
+  .collab-collection
+  :is(.collab-collection-add, .co-primary)::selection,
+.co-shell
+  .ProseMirror-hideselection
+  .collab-collection
+  button.collab-collection-add::selection,
+.co-shell
+  .ProseMirror-hideselection
+  .collab-collection
+  .cc-dot-day[aria-pressed="true"]::selection {
+  color: var(--accent-foreground);
+  background: transparent;
+}
+.cv-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px;color:var(--muted);font-size:13px}.co-shell .collab-page .cv-summary button{font-size:13px;padding:4px 8px;background:var(--selected);color:var(--accent);border:0;border-radius:6px}
+
+.co-shell .collab-page .collab-collection .collab-collection-views[data-choosing="true"] {
+  gap: 5px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.co-shell .collab-page .collab-collection .collab-collection-views[data-choosing="true"] button:focus-visible {
+  outline-offset: 0;
+}
+.co-shell .collab-page .collab-collection .collab-collection-search {
+  gap: 10px;
+  padding-inline: 5px;
+}
+@container (max-width:590px) {
+  .cv-tabs:has(.cv-saved) {
+    gap: 5px;
+    scroll-snap-type: x proximity;
+  }
+  .co-shell .collab-page .cv-tabs button.cv-tab {
+    scroll-snap-align: start;
+    min-height: 44px;
+  }
+  .co-shell .collab-page .cv-actions button {
+    min-height: 44px;
+    min-width: 40px;
+  }
+}
+
+.cv-page-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border-block: 1px solid var(--border);
+}
+.cv-page-link select { max-width: 100%; }
+.cv-page-link small { flex: 1 1 210px; }
+.co-shell .collab-page .collab-collection[data-card-size=small] .cv-gallery {
+  grid-template-columns: repeat(auto-fill, minmax(min(185px, 100%), 1fr));
+}
+.co-shell .collab-page .collab-collection[data-card-size=large] .cv-gallery {
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+}

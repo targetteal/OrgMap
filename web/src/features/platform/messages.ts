@@ -4,6 +4,10 @@ import {
 } from "../../../../packages/i18n/index.js";
 // Feature-owned catalog. These keys cover navigation/global search, not the full module.
 const rows = {
+  personalResult: ["Só você", "Only you", "Solo tú", "Vous seul", "Nur du", "Solo tu", "自分のみ", "Alleen jij"],
+  "knowledge-page": ["Página", "Page", "Página", "Page", "Seite", "Pagina", "ページ", "Pagina"],
+  "workspace-board": ["Quadro", "Board", "Tablero", "Tableau", "Board", "Lavagna", "ボード", "Bord"],
+  "workspace-channel": ["Canal", "Channel", "Canal", "Canal", "Kanal", "Canale", "チャンネル", "Kanaal"],
   notificationRefresh: ['Atualizar','Refresh','Actualizar','Actualiser','Aktualisieren','Aggiorna','更新','Vernieuwen'],
   notificationOpen: ['Abrir recurso','Open resource','Abrir recurso','Ouvrir la ressource','Ressource öffnen','Apri risorsa','リソースを開く','Bron openen'],
   notificationManage: ['Gerenciar estes avisos','Manage these notifications','Gestionar estos avisos','Gérer ces notifications','Diese Benachrichtigungen verwalten','Gestisci queste notifiche','この通知を管理','Deze meldingen beheren'],
@@ -35,6 +39,10 @@ const rows = {
   TaskAssigned: ['Tarefa atribuída','Task assigned','Tarea asignada','Tâche attribuée','Aufgabe zugewiesen','Attività assegnata','タスクが割り当てられました','Taak toegewezen'],
   ProjectUpdated: ['Projeto atualizado','Project updated','Proyecto actualizado','Projet mis à jour','Projekt aktualisiert','Progetto aggiornato','プロジェクトが更新されました','Project bijgewerkt'],
   MeetingScheduled: ['Reunião agendada','Meeting scheduled','Reunión programada','Réunion planifiée','Besprechung geplant','Riunione programmata','会議が予定されました','Vergadering gepland'],
+  KnowledgePageUpdated: ["Página atualizada", "Page updated", "Página actualizada", "Page mise à jour", "Seite aktualisiert", "Pagina aggiornata", "ページが更新されました", "Pagina bijgewerkt"],
+  BoardUpdated: ["Quadro atualizado", "Board updated", "Tablero actualizado", "Tableau mis à jour", "Board aktualisiert", "Lavagna aggiornata", "ボードが更新されました", "Bord bijgewerkt"],
+  ChannelMessagePosted: ["Nova mensagem no canal", "New channel message", "Nuevo mensaje en el canal", "Nouveau message dans le canal", "Neue Kanalnachricht", "Nuovo messaggio nel canale", "チャンネルの新着メッセージ", "Nieuw kanaalbericht"],
+  DirectMessagePosted: ["Nova mensagem direta", "New direct message", "Nuevo mensaje directo", "Nouveau message direct", "Neue Direktnachricht", "Nuovo messaggio diretto", "新しいダイレクトメッセージ", "Nieuw privébericht"],
   ReportPublished: ['Ata publicada','Minutes published','Acta publicada','Compte rendu publié','Protokoll veröffentlicht','Verbale pubblicato','議事録が公開されました','Notulen gepubliceerd'],
   notificationMembers: ['Membros e convites','Members and invitations','Miembros e invitaciones','Membres et invitations','Mitglieder und Einladungen','Membri e inviti','メンバーと招待','Leden en uitnodigingen'],
   InvitationAccepted: ['Convite aceito','Invitation accepted','Invitación aceptada','Invitation acceptée','Einladung angenommen','Invito accettato','招待が承諾されました','Uitnodiging geaccepteerd'],
@@ -44,6 +52,7 @@ const rows = {
   invitation: ['Convites','Invitations','Invitaciones','Invitations','Einladungen','Inviti','招待','Uitnodigingen'],
   notificationSaved: ['Preferência salva.','Preference saved.','Preferencia guardada.','Préférence enregistrée.','Einstellung gespeichert.','Preferenza salvata.','設定を保存しました。','Voorkeur opgeslagen.'],
   notificationLoading: ['Carregando preferências…','Loading preferences…','Cargando preferencias…','Chargement des préférences…','Einstellungen werden geladen…','Caricamento preferenze…','設定を読み込み中…','Voorkeuren laden…'],
+  notificationRoomHelp: ['Use o sino no item para acompanhá-lo. Avisos da mesma pessoa no mesmo item são agrupados em janelas de 30 minutos.','Follow an item with its bell. Updates by the same person on that item are grouped in 30-minute windows.','Sigue el elemento con la campana. Los avisos de la misma persona en ese elemento se agrupan en intervalos de 30 minutos.','Utilisez la cloche pour suivre un élément. Les actions d’une même personne sur cet élément sont regroupées par périodes de 30 minutes.','Mit der Glocke folgen. Änderungen derselben Person am selben Element werden in 30-Minuten-Fenstern gebündelt.','Segui con la campanella. Le attività della stessa persona sullo stesso elemento sono raggruppate in intervalli di 30 minuti.','ベルでフォローできます。同じ人による同じ項目の更新は30分単位でまとめられます。','Volg met de bel. Meldingen van dezelfde persoon voor hetzelfde item worden per 30 minuten gebundeld.'],
   notificationModuleHelp: ['Gerencie como você recebe notificações deste módulo','Manage how you receive notifications from this module','Gestiona cómo recibes notificaciones de este módulo','Gérez les notifications de ce module','Verwalten Sie Benachrichtigungen für dieses Modul','Gestisci le notifiche di questo modulo','このモジュールの通知方法を管理します','Beheer meldingen van deze module'],
   notificationEnableEmail: ['Ativar notificações por e-mail','Enable email notifications','Activar notificaciones por correo','Activer les notifications par e-mail','E-Mail-Benachrichtigungen aktivieren','Attiva notifiche e-mail','メール通知を有効にする','E-mailmeldingen inschakelen'],
   notificationEnableApp: ['Ativar notificações no aplicativo','Enable in-app notifications','Activar notificaciones en la aplicación','Activer les notifications dans l’application','App-Benachrichtigungen aktivieren','Attiva notifiche nell’app','アプリ通知を有効にする','Appmeldingen inschakelen'],
@@ -53,6 +62,9 @@ const rows = {
   notificationCircles: ['Círculos','Circles','Círculos','Cercles','Kreise','Cerchi','サークル','Cirkels'],
   notificationGoals: ['Objetivos','Goals','Objetivos','Objectifs','Ziele','Obiettivi','目標','Doelen'],
   notificationProjects: ['Projetos','Projects','Proyectos','Projets','Projekte','Progetti','プロジェクト','Projecten'],
+  notificationKnowledge: ['Base de conhecimento','Knowledge base','Base de conocimiento','Base de connaissances','Wissensdatenbank','Base di conoscenza','ナレッジベース','Kennisbank'],
+  notificationBoards: ['Quadros','Boards','Tableros','Tableaux','Boards','Lavagne','ボード','Borden'],
+  notificationChannels: ['Canais','Channels','Canales','Canaux','Kanäle','Canali','チャンネル','Kanalen'],
   notificationMeetings: ['Reuniões','Meetings','Reuniones','Réunions','Meetings','Riunioni','会議','Vergaderingen'],
   notificationGlobals: ['Configurações globais','Global settings','Configuración global','Paramètres généraux','Globale Einstellungen','Impostazioni generali','全体設定','Algemene instellingen'],
   notificationEmail: ['E-mail','Email','Correo','E-mail','E-Mail','E-mail','メール','E-mail'],
@@ -431,6 +443,8 @@ const rows = {
     "{role}、{circle}、{member}、プロジェクトを検索…",
     "{role}, {circle}, {member} en projecten zoeken…",
   ],
+  resumeWork: ["Retomar trabalho", "Resume work", "Retomar el trabajo", "Reprendre le travail", "Arbeit fortsetzen", "Riprendi il lavoro", "作業を再開", "Werk hervatten"],
+  startSearch: ["Digite para buscar na organização.", "Type to search your organization.", "Escribe para buscar en la organización.", "Saisissez du texte pour rechercher dans l’organisation.", "Tippen, um die Organisation zu durchsuchen.", "Digita per cercare nell’organizzazione.", "入力して組織内を検索します。", "Typ om in de organisatie te zoeken."],
   searching: [
     "Buscando…",
     "Searching…",

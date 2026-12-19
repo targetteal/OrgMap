@@ -1,0 +1,894 @@
+.fluxer-panel {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--mare-ink);
+  overflow: hidden;
+}
+.fluxer-panel[hidden] {
+  display: none;
+}
+.fluxer-panel header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+}
+.fluxer-panel header span {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: auto;
+}
+.co-shell .fluxer-panel header button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.co-shell .fluxer-panel header button:hover {
+  background: var(--mare-subtle);
+  color: var(--accent);
+}
+.fluxer-panel iframe {
+  border: 0;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  background: var(--surface);
+}
+.fluxer-status {
+  margin: auto;
+  max-width: 350px;
+  padding: 24px;
+  text-align: center;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+.fluxer-status svg {
+  color: var(--accent);
+}
+.co-shell .fluxer-status p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.co-shell .fluxer-status button {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  padding: 9px 15px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .fluxer-panel header {
+    padding: 6px;
+    gap: 5px;
+  }
+  .fluxer-panel header span {
+    font-size: 11px;
+  }
+}
+
+.co-shell[data-plugin="chat"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.co-shell[data-plugin="chat"][data-embedded="true"] {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.co-shell[data-embedded] > .fluxer-panel,
+.co-shell[data-embedded] > :is(.co-room, .fluxer-missing) {
+  grid-area: 1/1;
+  min-width: 0;
+}
+.co-shell[data-embedded] > :is(.co-room, .fluxer-missing) {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  margin-left: min(var(--fluxer-left, 0px), 40vw);
+  margin-top: 49px;
+  border-left: 1px solid var(--border);
+}
+.co-shell .fluxer-unavailable {
+  grid-column: 1/-1;
+  background: var(--surface);
+}
+.co-shell > .fluxer-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+.co-shell .fluxer-missing h2 {
+  font-size: 18px;
+  color: var(--mare-ink);
+  margin: 4px 0 0;
+}
+.co-shell .fluxer-missing p {
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 36ch;
+  margin: 0;
+}
+.co-shell .fluxer-missing button {
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--accent);
+  background: var(--mare-subtle);
+  border-radius: 10px;
+  font-weight: 600;
+}
+.co-shell .fluxer-missing button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+/* Keep the editor mounted while its grant is being checked, but remove
+   it from painting, keyboard navigation and the accessibility tree. */
+.co-shell[data-embedded] > .fluxer-panel[data-resource-blocked] ~ .co-room {
+  display: none;
+}
+.co-shell[data-embedded] > .co-room > .co-title :is(.co-expand, .co-back),
+.co-shell[data-embedded] .fluxer-panel .fluxer-expand:disabled {
+  display: none;
+}
+.co-shell .fluxer-panel > header {
+  box-sizing: border-box;
+  height: 49px;
+  flex: none;
+  gap: 6px;
+  padding: 0 12px;
+}
+.co-shell .fluxer-panel > header strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.co-shell .fluxer-panel > header span {
+  font-size: 11px;
+}
+.co-shell .fluxer-panel > header button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (max-width: 980px) {
+  .co-shell[data-embedded] > :is(.co-room, .fluxer-missing) {
+    margin-left: 0;
+    border: 0;
+  }
+  .co-shell[data-embedded] > .fluxer-panel iframe {
+    visibility: hidden;
+  }
+}
+.co-shell dialog.fluxer-picker {
+  background: var(--surface);
+  color: var(--mare-ink);
+  border-radius: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  width: min(448px, calc(100vw - 28px));
+  box-shadow: 0 22px 80px #0e363739;
+  margin: auto;
+  height: fit-content;
+  min-height: 0;
+  max-height: 90dvh;
+}
+.co-shell dialog.fluxer-picker .fluxer-filters {
+  gap: 4px;
+  margin: 14px 0 0;
+}
+.co-shell .fluxer-picker .fluxer-filters button {
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.fluxer-filters span {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.co-shell
+  .fluxer-picker
+  button:is([aria-selected="true"], [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+}
+.co-shell .fluxer-picker button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.fluxer-picker [role="status"] {
+  padding: 12px 0 24px;
+}
+@media (max-width: 480px) {
+  .co-shell .fluxer-picker section {
+    padding: 16px;
+  }
+  .co-shell dialog.fluxer-picker label input:not([type="checkbox"]) {
+    font-size: 16px;
+  }
+  .co-shell dialog.fluxer-picker .fluxer-filters button {
+    padding: 8px;
+    gap: 4px;
+  }
+}
+.fluxer-picker::backdrop {
+  background: #1230335c;
+  backdrop-filter: blur(12px);
+}
+.fluxer-picker section {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(90dvh - 2px);
+  box-sizing: border-box;
+  padding: 22px;
+}
+.fluxer-picker section > div,
+.fluxer-picker label,
+.co-shell .fluxer-picker button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fluxer-picker h2 {
+  font-size: 18px;
+  letter-spacing: -0.035em;
+  margin: 0 auto 0 0;
+}
+.fluxer-picker label {
+  margin-top: 16px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+}
+.fluxer-picker label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.co-shell .fluxer-picker label input:not([type="checkbox"]) {
+  border: 0;
+  padding: 12px 0;
+  outline: none;
+  width: 100%;
+  font-size: 15px;
+  color: var(--mare-ink);
+}
+.fluxer-picker ul {
+  margin: 14px -6px;
+  padding: 0;
+  list-style: none;
+  max-height: 44dvh;
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+.co-shell .fluxer-picker button {
+  padding: 9px;
+  color: var(--muted);
+  border-radius: 9px;
+}
+.co-shell .fluxer-picker button:hover {
+  background: var(--mare-subtle);
+  color: var(--accent);
+}
+.fluxer-picker li button {
+  width: 100%;
+  text-align: left;
+}
+.fluxer-picker li span {
+  flex: 1;
+  color: var(--mare-ink);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fluxer-picker small,
+.fluxer-picker p,
+.fluxer-picker [role="status"] {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  font-weight: 400;
+}
+.fluxer-picker p {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  margin: 0;
+}
+.co-shell dialog.fluxer-picker section > div:first-child {
+  justify-content: space-between;
+}
+.co-shell dialog.fluxer-picker h2 {
+  margin: 0;
+}
+
+.fluxer-switcher,
+.fluxer-switcher .fluxer-actions,
+.fluxer-switcher button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.fluxer-switcher {
+  flex: none;
+  padding-inline: 12px 0;
+  border-inline-start: 1px solid var(--border);
+  color: var(--mare-ink);
+}
+.fluxer-switcher .fluxer-actions {
+  position: relative;
+}
+.fluxer-switcher button {
+  justify-content: center;
+  height: 34px;
+  min-width: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  padding-inline: 7px;
+}
+.fluxer-switcher button.fluxer-tab {
+  padding-inline: 10px;
+  gap: 7px;
+}
+.fluxer-switcher
+  button:is(
+    :hover,
+    [aria-pressed="true"],
+    [aria-expanded="true"]:has(+ .fluxer-options)
+  ) {
+  color: var(--mare-primary-ink);
+  background: var(--mare-subtle);
+}
+.fluxer-switcher button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.fluxer-options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px #132d3826;
+}
+.fluxer-switcher .fluxer-options button {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 12px;
+  width: 100%;
+  color: var(--mare-ink);
+}
+.co-shell[data-embedded] > :is(.co-room, .fluxer-missing) {
+  margin-top: 0;
+}
+.topbar:has(.fluxer-switcher) .mare-page-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.topbar .fluxer-switcher {
+  margin-right: auto;
+  border: 0;
+  padding: 0;
+  gap: 0;
+}
+@media (max-width: 600px) {
+  .fluxer-switcher button.fluxer-tab {
+    padding-inline: 7px;
+  }
+  .fluxer-switcher .fluxer-tab:has(+ .fluxer-tab) svg,
+  .fluxer-switcher .fluxer-tab + .fluxer-tab svg {
+    display: none;
+  }
+  .fluxer-options {
+    left: auto;
+    right: -55px;
+  }
+}
+@media (max-width: 365px) {
+  .topbar:has(.fluxer-switcher) {
+    gap: 3px;
+    padding-inline: 6px;
+  }
+  .topbar .fluxer-switcher button.fluxer-tab {
+    padding-inline: 4px;
+  }
+  .topbar .fluxer-switcher button.fluxer-tab:only-of-type span {
+    max-width: 78px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* The compact OrgMap shell reserves a full row for workspace controls. */
+@media (max-width: 767px) {
+  .topbar #orgmap-page-tools .fluxer-switcher {
+    gap: 6px;
+    border-bottom: 1px solid var(--mare-line);
+    padding-bottom: 4px;
+  }
+  .topbar #orgmap-page-tools .fluxer-switcher button.fluxer-tab {
+    flex: 1;
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+  .topbar #orgmap-page-tools .fluxer-switcher button.fluxer-tab svg {
+    display: block;
+  }
+  .topbar
+    #orgmap-page-tools
+    .fluxer-switcher
+    button.fluxer-tab:only-of-type
+    span {
+    max-width: none;
+  }
+  .topbar .fluxer-switcher .fluxer-actions > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .topbar .fluxer-switcher .fluxer-options {
+    left: auto;
+  }
+}
+.fluxer-copy-manual {
+  display: grid;
+  color: var(--mare-muted);
+  gap: 5px;
+  padding: 6px 10px;
+  font-size: 12px;
+  width: min(330px, calc(100vw - 40px));
+  box-sizing: border-box;
+  white-space: normal;
+}
+.fluxer-copy-manual textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  field-sizing: content;
+  min-width: 0;
+  border: 1px solid var(--mare-line);
+  background: var(--mare-neutral);
+  color: var(--mare-ink);
+  border-radius: 6px;
+  padding: 8px;
+}
+@media (max-width: 767px) {
+  .app-shell
+    .workspace:has(.co-shell)
+    > .topbar:has(#orgmap-page-tools > .fluxer-switcher) {
+    flex-wrap: nowrap;
+    padding-inline: clamp(4px, calc((100vw - 316px) / 4), 12px);
+    gap: 0;
+  }
+  .app-shell
+    .workspace:has(.co-shell)
+    > .topbar
+    #orgmap-page-tools
+    > nav.fluxer-switcher:first-child {
+    order: 0;
+    flex: 0 0 auto;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .topbar #orgmap-page-tools nav.fluxer-switcher button.fluxer-tab {
+    flex: 0 0 auto;
+    min-width: 44px;
+    gap: 4px;
+  }
+  .topbar #orgmap-page-tools nav.fluxer-switcher button.fluxer-tab svg {
+    width: 19px;
+    height: 19px;
+  }
+}
+@media (max-width: 470px) {
+  .topbar
+    #orgmap-page-tools
+    nav.fluxer-switcher
+    button.fluxer-tab:not(:only-of-type)
+    span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .topbar
+    #orgmap-page-tools
+    nav.fluxer-switcher
+    button.fluxer-tab:only-of-type
+    .fluxer-return-detail {
+    display: none;
+  }
+  .app-shell
+    .workspace:has(.co-shell)
+    > .topbar
+    #orgmap-page-tools
+    nav.fluxer-switcher
+    .fluxer-options {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 80px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+}
+
+.co-shell .fluxer-bots.co-agent-desk header {
+  padding: 14px 16px 14px 22px;
+  gap: 12px;
+}
+.co-shell .fluxer-bots.co-agent-desk header button {
+  min-height: 40px;
+  min-width: 40px;
+  justify-content: center;
+}
+.co-shell .fluxer-bots .co-personal-bots form {
+  display: grid;
+  padding: 0;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.co-shell .fluxer-bots .co-personal-bots form label {
+  display: grid;
+  gap: 6px;
+}
+.co-shell .fluxer-bots .co-personal-bots form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.co-shell .fluxer-bots .co-personal-bots form button {
+  min-height: 44px;
+}
+.co-shell .fluxer-bots .co-bot-key {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 14px;
+}
+.co-shell .fluxer-bots .co-bot-key code {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}
+.co-shell .fluxer-bots .co-bot-key button,
+.co-shell .fluxer-bots .co-bot-download {
+  min-height: 44px;
+  justify-content: center;
+  padding-inline: 10px;
+}
+.co-shell .fluxer-bots .co-bot-download {
+  width: 100%;
+}
+.co-shell .fluxer-bots .co-access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.co-shell .fluxer-bots .co-access-actions button {
+  min-height: 44px;
+  justify-content: center;
+  flex: auto;
+  padding-inline: 8px;
+}
+.co-shell .fluxer-bots .co-access-actions button:first-child {
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+}
+.co-shell .fluxer-bots .co-access-confirm footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0 0;
+}
+.co-shell .fluxer-bots .co-access-confirm footer button {
+  justify-content: center;
+  flex: 1 0 auto;
+  min-height: 44px;
+}
+.co-shell .fluxer-status button {
+  min-height: 44px;
+  width: 100%;
+  font-weight: 600;
+}
+
+.co-shell .fluxer-session strong {
+  color: var(--mare-ink);
+  font-size: 16px;
+  line-height: 1.35;
+}
+.co-shell .fluxer-session button {
+  width: auto;
+  padding-inline: 20px;
+  margin-top: 4px;
+}
+
+.co-shell .fluxer-session[role="alert"] {
+  background: transparent;
+  padding: 24px;
+}
+
+.fluxer-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.co-shell .fluxer-login-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  background: transparent;
+  min-height: 40px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.co-shell .fluxer-login-actions button:is(:hover, :focus-visible) {
+  background: var(--mare-subtle);
+  color: var(--accent);
+}
+
+.co-shell dialog.fluxer-channel-composer {
+  box-sizing: border-box;
+  width: min(34rem, calc(100vw - 2rem));
+  height: fit-content;
+  min-height: 0;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  margin: auto;
+  padding: 0;
+  color: var(--mare-ink);
+  background: var(--mare-surface);
+  border: 1px solid var(--mare-line);
+  border-radius: 1rem;
+  box-shadow: 0 24px 70px #061b263b;
+}
+
+.fluxer-channel-composer::backdrop {
+  background: #0e222d66;
+  backdrop-filter: blur(4px);
+}
+
+.fluxer-channel-composer form {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+.fluxer-channel-composer header,
+.fluxer-channel-composer footer {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+
+.fluxer-channel-composer header svg:first-child {
+  color: var(--mare-primary);
+}
+
+.fluxer-channel-composer header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: -.02em;
+}
+
+.fluxer-channel-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .75rem;
+}
+
+.co-shell .fluxer-channel-composer .fluxer-channel-fields label {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.fluxer-channel-composer input:not([type="checkbox"]),
+.fluxer-channel-fields select {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: .4rem .6rem;
+  color: inherit;
+  background: var(--mare-surface);
+  border: 1px solid var(--mare-line);
+  border-radius: .55rem;
+  font: inherit;
+  font-size: .95rem;
+  font-weight: 400;
+}
+
+.fluxer-channel-composer :is(input, select,button):focus-visible {
+  outline: 2px solid var(--mare-primary);
+  outline-offset: 2px;
+}
+
+.fluxer-channel-readers {
+  min-width: 0;
+  margin: 0;
+  padding: .6rem .75rem .5rem;
+  border: 1px solid var(--mare-line);
+  border-radius: .75rem;
+}
+
+.fluxer-channel-readers legend {
+  padding: 0 .25rem;
+  font-size: .9rem;
+  font-weight: 600;
+}
+
+.fluxer-channel-search {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--mare-muted);
+}
+
+.fluxer-channel-options {
+  max-block-size: min(9rem, 20dvh);
+  margin-top: .35rem;
+  overflow-y: auto;
+}
+
+.fluxer-channel-options label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 2.35rem;
+  padding-inline: .35rem;
+  font-size: .9rem;
+}
+
+.fluxer-channel-options input {
+  appearance: auto;
+  flex: none;
+  accent-color: var(--mare-primary);
+}
+
+.fluxer-channel-audience {
+  display: grid;
+  gap: .3rem;
+  padding: .7rem .85rem;
+  border-radius: .6rem;
+  background: var(--mare-neutral);
+  overflow-wrap: anywhere;
+}
+
+.fluxer-channel-audience p,
+.fluxer-channel-error {
+  margin: 0;
+}
+
+.fluxer-channel-audience small {
+  color: var(--mare-muted, var(--mare-ink));
+}
+
+.fluxer-channel-composer button {
+  min-height: 2.3rem;
+  padding: .35rem .65rem;
+  color: var(--mare-ink);
+  background: var(--mare-surface);
+  border: 1px solid var(--mare-line);
+  border-radius: .5rem;
+}
+
+.fluxer-channel-composer header button {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  padding: 0;
+}
+
+.fluxer-channel-composer footer {
+  justify-content: flex-end;
+}
+
+.fluxer-channel-composer footer .fluxer-channel-submit {
+  color: var(--mare-on-primary, #fff);
+  background: var(--mare-primary);
+  border-color: var(--mare-primary);
+  font-weight: 600;
+}
+
+.fluxer-channel-composer button:disabled {
+  opacity: .55;
+}
+
+@media (max-width: 480px) {
+  .fluxer-channel-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+.co-shell .fluxer-directory .fluxer-directory-circle {
+  justify-content: space-between;
+  gap: .75rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: .875rem;
+}
+.co-shell .fluxer-directory-circle select {
+  min-width: 0;
+  max-width: 76%;
+  color: var(--mare-ink);
+  background: var(--mare-surface);
+  min-height: 2.75rem;
+  padding: .375rem .625rem;
+  border: 1px solid var(--mare-line);
+  border-radius: .625rem;
+}
+.co-shell .fluxer-directory .fluxer-directory-item {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  padding: .625rem;
+  color: var(--mare-ink);
+}
+
+/* Avoid an ambiguous selected state while touch focus moves between filters. */
+.co-shell .fluxer-directory .fluxer-filters button {
+  transition: none;
+}
+.co-shell .fluxer-directory .fluxer-filters button[aria-pressed="true"] {
+  background: var(--mare-primary);
+  color: var(--mare-on-primary);
+}
+
+.fluxer-governance-draft blockquote {
+  margin: 0;
+  padding: .75rem 1rem;
+  border-inline-start: 3px solid var(--mare-primary);
+  background: var(--mare-neutral);
+  border-radius: .375rem;
+  max-height: 30dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.fluxer-governance-draft footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+}

@@ -30,7 +30,7 @@ import {
 } from "./webhook-routes.js";
 import { localCalendarAdapter } from "./local-calendar-adapter.js";
 import { registerSaml, type SamlConfigurations } from "./saml-routes.js";
-import { registerDeliveries, type DeliveryConfigurations } from "./delivery.js";
+import { registerDeliveries, type BaseAutomationPresentationPort, type DeliveryConfigurations } from "./delivery.js";
 import type { DeliverySchedulingPort } from "./delivery-worker.js";
 import type { EnrollmentConfiguration } from "./enrollment-ports.js";
 import { registerEnrollmentAuthority } from "./enrollment-authority.js";
@@ -48,6 +48,7 @@ export function createInteroperability(
   deliveries: DeliveryConfigurations = {},
   deliveryScheduling?: DeliverySchedulingPort,
   enrollment: EnrollmentConfiguration = {},
+  presentBaseAutomation?: BaseAutomationPresentationPort,
 ): OrgMapModule {
   return async (app, core) => {
     core.registerGuestAccessAdapter(createInteroperabilityGuestAccessAdapter());
@@ -55,7 +56,7 @@ export function createInteroperability(
       provider === "OIDC" ? !!configuration[org + ":" + connection]
         : provider === "SAML" ? !!saml[org + ":" + connection] : false));
     await registerWebhooks(app, core, base, webhooks);
-    await registerDeliveries(app, core, base, deliveries, deliveryScheduling);
+    await registerDeliveries(app, core, base, deliveries, deliveryScheduling, undefined, presentBaseAutomation);
     const federation = await registerFederation(
       app,
       core,
@@ -186,7 +187,7 @@ export function createInteroperability(
           ).rows.map(camel),
           connections: (
             await ctx.c.query(
-              "SELECT * FROM interop_connections WHERE organization_id=$1 ORDER BY label",
+              "SELECT organization_id,id,provider,label,state,version FROM interop_connections WHERE organization_id=$1 AND base_webhook_masked_url IS NULL ORDER BY label",
               [ctx.org.id],
             )
           ).rows.map((row) => ({
@@ -385,7 +386,7 @@ export function createInteroperability(
         const connectionId = id((r.params as any).connectionId),
           row = (
             await ctx.c.query(
-              "SELECT * FROM interop_connections WHERE organization_id=$1 AND id=$2",
+              "SELECT id,version FROM interop_connections WHERE organization_id=$1 AND id=$2 AND base_webhook_masked_url IS NULL",
               [ctx.org.id, connectionId],
             )
           ).rows[0];
