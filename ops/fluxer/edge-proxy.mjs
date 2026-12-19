@@ -108,7 +108,11 @@ export function createEdgeProxy(env = process.env) {
       };
       try {
         const probe = await fetch(`${upstreamUrl.origin}/.well-known/fluxer`, {
-          headers: { host: publicHost, "accept-encoding": "identity" },
+          headers: {
+            "x-forwarded-proto": publicProto,
+            "x-forwarded-host": publicHost,
+            "accept-encoding": "identity",
+          },
           signal: AbortSignal.timeout(3500),
         });
         if (!probe.ok) return finish(503);
