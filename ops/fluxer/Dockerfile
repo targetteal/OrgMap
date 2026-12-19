@@ -6,9 +6,11 @@ ARG FLUXER_COMMIT=73f52a332d410bdb102bb266075560c2af54d987
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS fork-builder
 ARG FLUXER_REPO
 ARG FLUXER_COMMIT
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 make g++ \
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl clang llvm lld python3 make g++ pkg-config \
   && rm -rf /var/lib/apt/lists/* \
+  && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal \
   && corepack enable
+ENV PATH="/root/.cargo/bin:${PATH}"
 WORKDIR /build
 COPY ops/fluxer /build/orgmap/ops/fluxer
 COPY web/public/landing/manrope.woff2 /build/orgmap/web/public/landing/manrope.woff2
@@ -19,14 +21,15 @@ RUN mkdir -p /build/orgmap \
 RUN git init /build/upstream \
   && git -C /build/upstream remote add origin "${FLUXER_REPO}" \
   && git -C /build/upstream fetch --depth 1 origin "${FLUXER_COMMIT}" \
-  && git -C /build/upstream checkout FETCH_HEAD
+  && git -C /build/upstream checkout FETCH_HEAD \
+  && cd /build/upstream \
+  && rustup target add wasm32-unknown-unknown
 RUN cd /build/upstream && pnpm install --frozen-lockfile --filter ./fluxer_app...
 RUN ORGMAP_FLUXER_RUNTIME_CONFIG=1 \
     ORGMAP_FLUXER_UPSTREAM=/build/upstream \
     node /build/orgmap/ops/fluxer/apply-local-fork.mjs
 RUN cd /build/upstream/fluxer_app \
-  && FLUXER_OFFLINE=1 node_modules/.bin/rspack build --mode production \
-  && node_modules/.bin/tsx scripts/build-sw.mjs
+  && FLUXER_OFFLINE=1 pnpm build
 
 # Stage 2 (proxy-only): Lightweight runtime without compiling upstream Fluxer.
 FROM ${NODE_IMAGE} AS proxy-only
