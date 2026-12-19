@@ -85,6 +85,10 @@ services:
       ORGMAP_LUME_BASE_URL: ${ORGMAP_LUME_BASE_URL:-}
       ORGMAP_LUME_MODEL: ${ORGMAP_LUME_MODEL:-}
       ORGMAP_LUME_ORGANIZATIONS: ${ORGMAP_LUME_ORGANIZATIONS:-*}
+      ORGMAP_FLUXER_API_URL: ${ORGMAP_FLUXER_API_URL:-}
+      ORGMAP_FLUXER_PUBLIC_URL: ${ORGMAP_FLUXER_PUBLIC_URL:-}
+      ORGMAP_FLUXER_ISSUER: ${ORGMAP_FLUXER_ISSUER:-}
+      ORGMAP_FLUXER_CREDENTIALS_FILE: ${ORGMAP_FLUXER_CREDENTIALS_FILE:-/var/lib/fluxer-orgmap/fluxer-service.json}
     depends_on:
       postgres:
         condition: service_healthy
@@ -93,6 +97,7 @@ services:
     volumes:
       - postgres-socket:/var/run/postgresql
       - data:/var/lib/orgmap
+      - fluxer-secrets:/var/lib/fluxer-orgmap:ro
     expose:
       - "3001"
     healthcheck:
@@ -102,6 +107,75 @@ services:
       retries: 24
       start_period: 30s
 
+  fluxer:
+    profiles: ["fluxer"]
+    image: ghcr.io/fluxerapp/fluxer:2026.1213.174433
+    restart: unless-stopped
+    stop_grace_period: 130s
+    environment:
+      FLUXER_INSTANCE_SETUP_CONFIGURED: "true"
+      FLUXER_EMAIL_DELIVERY: "off"
+      FLUXER_ACCOUNT_IDENTITY: username
+      FLUXER_SSO_ENABLED: "true"
+      FLUXER_SSO_ENFORCED: "true"
+      FLUXER_SSO_AUTO_PROVISION: "true"
+      FLUXER_SSO_ALLOW_PRIVATE_ADDRESSES: "true"
+      FLUXER_SSO_ISSUER: ${ORGMAP_FLUXER_ISSUER:-${ORGMAP_PUBLIC_URL:?}/api/v1/fluxer-oidc}
+      FLUXER_SSO_CLIENT_ID: ${ORGMAP_FLUXER_CLIENT_ID:-orgmap-fluxer}
+      FLUXER_SSO_CLIENT_SECRET: ${ORGMAP_FLUXER_OIDC_SECRET:-}
+      FLUXER_SSO_DISPLAY_NAME: OrgMap
+      FLUXER_SSO_SCOPE: openid profile
+      FLUXER_DOMAIN: ${ORGMAP_FLUXER_DOMAIN:-}
+      FLUXER_EDGE_MODE: proxy
+      FLUXER_EDGE_TRUSTED_PROXIES: private_ranges
+      FLUXER_PUBLIC_SCHEME: https
+      FLUXER_PUBLIC_PORT: "443"
+      FLUXER_PUBLIC_ORIGIN: ${ORGMAP_FLUXER_PUBLIC_URL:-}
+      FLUXER_OPERATOR_SOCKET: /run/fluxer/operator.sock
+      FLUXER_LIVEKIT_ENABLED: "false"
+      FLUXER_UPDATE_CHECK: "false"
+      FLUXER_INSTALL_METHOD: compose
+    volumes:
+      - fluxer-data:/var/lib/fluxer
+      - fluxer-socket:/run/fluxer
+
+  fluxer-bootstrap:
+    profiles: ["fluxer"]
+    image: ghcr.io/fluxerapp/fluxer:2026.1213.174433
+    restart: "no"
+    entrypoint: ["/opt/fluxer/current/bin/node", "/opt/orgmap/bootstrap.mjs"]
+    environment:
+      FLUXER_OPERATOR_SOCKET: /run/fluxer/operator.sock
+      ORGMAP_FLUXER_API_URL: http://fluxer:8080
+      ORGMAP_FLUXER_CREDENTIALS_FILE: /var/lib/fluxer-orgmap/fluxer-service.json
+      ORGMAP_FLUXER_CLIENT_ID: ${ORGMAP_FLUXER_CLIENT_ID:-orgmap-fluxer}
+      ORGMAP_FLUXER_OIDC_SECRET: ${ORGMAP_FLUXER_OIDC_SECRET:-}
+    depends_on:
+      fluxer:
+        condition: service_healthy
+    volumes:
+      - ./ops/fluxer/bootstrap.mjs:/opt/orgmap/bootstrap.mjs:ro
+      - fluxer-socket:/run/fluxer
+      - fluxer-secrets:/var/lib/fluxer-orgmap
+
+  fluxer-edge:
+    profiles: ["fluxer"]
+    image: ${ORGMAP_FLUXER_EDGE_IMAGE:-ghcr.io/targetteal/orgmap-fluxer-edge:latest}
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      ORGMAP_PUBLIC_URL: ${ORGMAP_PUBLIC_URL:?}
+      ORGMAP_FLUXER_PUBLIC_URL: ${ORGMAP_FLUXER_PUBLIC_URL:-}
+      ORGMAP_FLUXER_UPSTREAM_URL: http://fluxer:8080
+      ORGMAP_FLUXER_ISSUER: ${ORGMAP_FLUXER_ISSUER:-${ORGMAP_PUBLIC_URL:?}/api/v1/fluxer-oidc}
+    depends_on:
+      fluxer:
+        condition: service_healthy
+      fluxer-bootstrap:
+        condition: service_completed_successfully
+    expose:
+      - "8080"
+
 networks:
   database:
     internal: true
@@ -110,3 +184,6 @@ volumes:
   postgres:
   postgres-socket:
   data:
+  fluxer-data:
+  fluxer-socket:
+  fluxer-secrets:
