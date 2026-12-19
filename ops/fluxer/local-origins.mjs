@@ -3,7 +3,7 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 // Public installation coordinates only. No secrets are exposed through Vite.
 export function localOrigins(env = process.env) {
-  if (env.ORGMAP_FLUXER_RUNTIME_CONFIG === "1") {
+  if (env.ORGMAP_FLUXER_RUNTIME_CONFIG === "1" || env.runtime === true) {
     return { shell: "", client: "", issuer: "", legacy: false, runtime: true };
   }
   const {
@@ -123,17 +123,21 @@ export function bindOrigins(source, coordinates) {
   if (coordinates?.runtime) {
     const shellExpr = "((globalThis as any).__ORGMAP_FLUXER_CONFIG__?.shell || '')";
     const clientExpr = "((globalThis as any).__ORGMAP_FLUXER_CONFIG__?.client || location.origin)";
+    const runtimeRegex =
+      "new RegExp('^' + (" +
+      shellExpr +
+      ").replace(/[.*+?^$()|[\\]\\\\]/g, '\\\\$&') + '/channels/[a-f0-9-]{36}(?:\\\\?fluxer(?:Thread|Message)=\\\\d{16,20}(?:&fluxerMessage=\\\\d{16,20})?)?$', 'i')";
     return source
       .replace(
         "/^http:\\/\\/qa\\.orgmap\\.localhost:5289\\/channels\\/[a-f0-9-]{36}(?:\\?fluxer(?:Thread|Message)=\\d{16,20}(?:&fluxerMessage=\\d{16,20})?)?$/i",
-        `new RegExp('^' + (${shellExpr}).replace(/[.*+?^$()|[\\]\\\\]/g, '\\\\$&') + '/channels/[a-f0-9-]{36}(?:\\\\?fluxer(?:Thread|Message)=\\\\d{16,20}(?:&fluxerMessage=\\\\d{16,20})?)?$', 'i')`,
+        () => runtimeRegex,
       )
-      .replaceAll("'http://qa.orgmap.localhost:5289/channels/'", `(${shellExpr} + '/channels/')`)
-      .replaceAll("'http://qa.orgmap.localhost:5289/boards/'", `(${shellExpr} + '/boards/')`)
-      .replaceAll("'http://qa.orgmap.localhost:5289'", shellExpr)
-      .replaceAll('"http://qa.orgmap.localhost:5289"', shellExpr)
-      .replaceAll("'http://localhost:18780'", clientExpr)
-      .replaceAll('"http://localhost:18780"', clientExpr);
+      .replaceAll("'http://qa.orgmap.localhost:5289/channels/'", () => `(${shellExpr} + '/channels/')`)
+      .replaceAll("'http://qa.orgmap.localhost:5289/boards/'", () => `(${shellExpr} + '/boards/')`)
+      .replaceAll("'http://qa.orgmap.localhost:5289'", () => shellExpr)
+      .replaceAll('"http://qa.orgmap.localhost:5289"', () => shellExpr)
+      .replaceAll("'http://localhost:18780'", () => clientExpr)
+      .replaceAll('"http://localhost:18780"', () => clientExpr);
   }
   const original = localOrigins({});
   const escape = (value) => value.replace(/[./]/g, (char) => "\\" + char);

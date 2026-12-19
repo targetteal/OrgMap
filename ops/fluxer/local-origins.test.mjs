@@ -113,3 +113,31 @@ test("only the embedded OrgMap guild omits download promotions and the recovery 
   assert.equal(show("", true), true);
   assert.equal(show("orgmap-guild-0", true), true);
 });
+
+test("runtime config mode emits valid runtime expressions without $& expansion corruption", () => {
+  const coordinates = localOrigins({ ORGMAP_FLUXER_RUNTIME_CONFIG: "1" });
+  assert.equal(coordinates.runtime, true);
+  assert.equal(localOrigins(coordinates).runtime, true);
+
+  const clipboardSnippet = String.raw`/^http:\/\/qa\.orgmap\.localhost:5289\/channels\/[a-f0-9-]{36}(?:\?fluxer(?:Thread|Message)=\d{16,20}(?:&fluxerMessage=\d{16,20})?)?$/i.test(text)`;
+  const boundClipboard = bindOrigins(clipboardSnippet, coordinates);
+  assert(boundClipboard.includes("__ORGMAP_FLUXER_CONFIG__?.shell"));
+  assert(!boundClipboard.includes("qa.orgmap.localhost"));
+  // Execute the generated expression (stripping TypeScript `as any`) to prove valid JS regex behavior
+  const jsExpr = boundClipboard.replaceAll("(globalThis as any)", "globalThis");
+  const testUrl = "https://orgmap.example.com/channels/12345678-1234-1234-1234-1234567890ab?fluxerMessage=123456789012345678";
+  assert.equal(
+    runInNewContext(jsExpr, {
+      globalThis: { __ORGMAP_FLUXER_CONFIG__: { shell: "https://orgmap.example.com" } },
+      text: testUrl,
+    }),
+    true,
+  );
+  assert.equal(
+    runInNewContext(jsExpr, {
+      globalThis: { __ORGMAP_FLUXER_CONFIG__: { shell: "https://orgmap.example.com" } },
+      text: "https://evil.example.com/channels/12345678-1234-1234-1234-1234567890ab",
+    }),
+    false,
+  );
+});

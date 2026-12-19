@@ -32,7 +32,7 @@ function amend(path, match, replacement) {
   }
   if (text.split(match).length !== 2)
     throw Error("Revisar ponto de integração em " + path);
-  writeFileSync(file, text.replace(match, replacement));
+  writeFileSync(file, text.replace(match, () => replacement));
 }
 const composerFile = new URL(governanceComposer, root);
 const composerSource = readFileSync(composerFile, "utf8");
