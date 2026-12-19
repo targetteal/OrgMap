@@ -370,6 +370,7 @@ export function Fluxer({
             document.documentElement.dataset.accountTheme === "dark"
               ? "dark"
               : "light",
+          locale: document.documentElement.lang || "pt-BR",
           colors,
         },
         new URL(url).origin,

@@ -181,6 +181,21 @@ export async function prepareMultiOrgFluxerCatalog(
   const accountId = ctx.account.id;
   const displayName = ctx.account.display_name || "Pessoa OrgMap";
   const oidcSubject = fluxerOidcSubject(organizationId, memberId);
+  let canManageChannels = ctx.member.org_role === "OWNER" || ctx.member.org_role === "ADMIN";
+  if (!canManageChannels) {
+    const policyRow = (
+      await ctx.c.query<{ channel_policy: { mode?: string; members?: string[] } | null }>(
+        "SELECT channel_policy FROM collaboration_settings WHERE organization_id=$1 AND 'chat'=ANY(enabled)",
+        [organizationId],
+      )
+    ).rows[0]?.channel_policy;
+    if (
+      policyRow?.mode === "members" ||
+      (policyRow?.mode === "selected" && Array.isArray(policyRow.members) && policyRow.members.includes(memberId))
+    ) {
+      canManageChannels = true;
+    }
+  }
 
   return async () => {
     try {
@@ -221,6 +236,12 @@ export async function prepareMultiOrgFluxerCatalog(
         if (needsSync) {
           await client.forceAddMember(guild.guildId, fluxerUserId);
         }
+        await client.syncMemberAccess?.({
+          guildId: guild.guildId,
+          fluxerUserId,
+          displayName,
+          canManageChannels,
+        });
 
         await withWorkerContext(organizationId, memberId, async (wctx) => {
           await wctx.c.query(

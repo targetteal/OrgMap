@@ -114,6 +114,7 @@ services:
     stop_grace_period: 130s
     environment:
       FLUXER_INSTANCE_SETUP_CONFIGURED: "true"
+      FLUXER_APP_PRODUCT_NAME: "OrgMap"
       FLUXER_EMAIL_DELIVERY: "off"
       FLUXER_ACCOUNT_IDENTITY: username
       FLUXER_SSO_ENABLED: "true"

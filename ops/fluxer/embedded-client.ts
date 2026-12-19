@@ -297,8 +297,16 @@ export function connectOrgMap() {
         "muted",
       ]) {
         const color = e.data.colors?.[name];
-        if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color))
+        if (typeof color === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color))
           rootElement.style.setProperty("--om-" + name, color);
+      }
+      if (typeof e.data.locale === "string" && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(e.data.locale)) {
+        const requestedLocale = e.data.locale;
+        void import("@app/app/I18n")
+          .then(({ applyLocaleChange }) => {
+            applyLocaleChange(requestedLocale);
+          })
+          .catch(() => {});
       }
       window.dispatchEvent(new Event("orgmap:theme"));
     });
