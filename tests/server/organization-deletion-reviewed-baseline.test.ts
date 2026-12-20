@@ -8,6 +8,7 @@ import pg from 'pg';
 import { OrganizationLedger } from '../../server/ops/organization-ledger.js';
 import { acquireOrganizationHostLease, provisionFreshHostBinding } from '../../server/ops/organization-host-lease.js';
 import { confirmOrganizationLedger } from '../../server/ops/organization-ledger-confirmation.js';
+import { loadMigrationPlan } from '../../server/src/migration-plan.js';
 import { claimDeletionJob } from '../../server/ops/organization-deletion-jobs.js';
 
 test('reviewed baseline installs and readiness enforces private login and schema drift',async()=>{
@@ -33,7 +34,12 @@ test('reviewed baseline installs and readiness enforces private login and schema
    try {
     const ready=async()=>{const c=await acceptance.connect();try{await c.query('BEGIN ISOLATION LEVEL READ COMMITTED');await c.query('SELECT pg_advisory_xact_lock(730184)');const result=(await c.query('SELECT orgmap_deletion_preflight_schema_ready() AS ok')).rows[0].ok;await c.query('COMMIT');return result;}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}};
     const baseline=(await source.query('SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton')).rows[0];
-    assert.deepEqual(baseline,{fingerprint:'f0ecad547a8f7ef40d00155ff1522e22bf954454bcbeb6c02a4c56a7996096dc',reviewed_snapshot_sha256:'77800263ba35719694a4bb9800849600a79c25496ad4686c6070800d3f20838d'});
+    const {positionSuccessorReview} = await loadMigrationPlan({scope:'all'});
+    assert.ok(positionSuccessorReview);
+    assert.deepEqual(baseline,{
+      fingerprint:positionSuccessorReview.schemaFingerprint,
+      reviewed_snapshot_sha256:positionSuccessorReview.sourceSnapshotSha256,
+    });
     const appUrl=new URL(u);appUrl.username='orgmap_app';appUrl.password='orgmap_app_local_only';
     const appPool=new pg.Pool({connectionString:appUrl.href});
     try{await assert.rejects(appPool.query('SELECT orgmap_deletion_preflight_schema_ready()'),/permission denied/);}finally{await appPool.end();}

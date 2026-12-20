@@ -110,7 +110,9 @@ export function commandSchema(path: string) {
             work: bool,
             meetings: bool,
             governance: bool,
-          }),
+            organogram: bool,
+            positions: bool,
+          }, ["goals", "work", "meetings", "governance"]),
           oversight: closed({
             readMeeting: bool,
             privateOperationalExport: bool,
@@ -146,6 +148,7 @@ export function commandSchema(path: string) {
             hoverFields: { type: "array", items: string, maxItems: 3 },
           }),
           notifications: closed({ emailEnabled: bool }),
+          goalModes: closed({ cascade: bool, formalUnit: bool, patterns: bool }),
         }, ["name", "locale", "timezone", "branding", "vocabulary", "modules", "oversight", "onboarding", "legal", "display"]),
         oversightAcknowledged: bool,
       },

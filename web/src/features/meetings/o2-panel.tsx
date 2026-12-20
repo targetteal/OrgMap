@@ -486,6 +486,9 @@ export function O2MeetingPanel({
                 {m.sections.find((s: any) => s.id === m.currentStep)?.title}
               </h2>
               <p>{m.sections.find((s: any) => s.id === m.currentStep)?.kind === "CHECKIN" ? "Como você chega hoje? Uma rodada breve para chegar, escutar e estar presente." : m.sections.find((s: any) => s.id === m.currentStep)?.kind === "CHECKOUT" ? "Como você sai deste encontro? Compartilhe o que ficou e o que pode melhorar." : "Compartilhe atualizações e identifique tensões. O roteiro pode ser ajustado conforme a necessidade do círculo."}</p>
+              {currentSection?.kind === "CHECKIN" && context.bootstrap.modules?.positions &&
+                context.bootstrap.membership.memberType !== "GUEST" && <Button
+                  onClick={() => context.navigate("/cargos/escuta?meeting=" + meetingId)}>Abrir escuta da prática</Button>}
               {["CHECKIN", "CHECKOUT"].includes(currentSection?.kind) && <div className="o2-round-people">{present.map((participant: any) => <div key={participant.memberId}><PersonAvatar className="o2-avatar" memberId={participant.memberId} name={person(participant.memberId)}/><span>{person(participant.memberId)}</span></div>)}<small>A rodada acontece em conversa. Não é preciso registrar uma resposta de cada pessoa.</small></div>}
               {panel.canConduct && (nextSection || detail.capabilities.secretaryOperation) && <Button className="primary o2-next-step" disabled={busy} onClick={() => nextSection ? void command("step", {sectionId: nextSection.id}) : setDialog("close")}>{nextSection ? `Ir para ${nextSection.title}` : "Concluir encontro"}<ArrowRight size={16}/></Button>}
               {(currentSection?.kind === "PROJECTS" || currentSection?.id === "review") && (

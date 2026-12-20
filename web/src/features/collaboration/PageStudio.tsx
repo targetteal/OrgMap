@@ -152,6 +152,7 @@ export function PageActions({
   refresh,
   disabled,
   locked,
+  managed,
   doc,
   manage,
   title,
@@ -163,6 +164,7 @@ export function PageActions({
   refresh: () => void;
   disabled: boolean;
   locked?: boolean;
+  managed?: boolean;
   shared?: boolean;
   doc: Y.Doc;
   manage?: (action: "edit" | "archive" | "context") => void;
@@ -687,6 +689,7 @@ export function PageActions({
                       )}
                     {shared &&
                       manage &&
+                      !managed &&
                       action(
                         locked ? "Desbloquear página" : "Bloquear página",
                         locked ? LockOpen : Lock,

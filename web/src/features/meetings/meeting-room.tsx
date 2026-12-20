@@ -107,6 +107,8 @@ export function MeetingRoom({ context, detail, versions, busy, onDialog, onComma
         </> : <div className="mare-room-empty"><MessageSquare size={28}/><h2>{r('agendaOpen')}</h2><p>{r('addFirstTopic')}</p>{caps.edit && <Button className="primary" onClick={() => onDialog('agenda')}><Plus size={16}/>{r('addTopic')}</Button>}</div> : <>
           <h2>{section?.kind === 'CHECKIN' ? r('checkinTitle') : section?.kind === 'CHECKOUT' ? r('checkoutTitle') : section?.title}</h2>
           <p>{section?.kind === 'CHECKIN' ? r('checkinHelp') : section?.kind === 'CHECKOUT' ? r('checkoutHelp') : r('updateHelp')}</p>
+          {section?.kind === 'CHECKIN' && context.bootstrap.modules?.positions && context.bootstrap.membership.memberType !== 'GUEST' &&
+            <Button onClick={() => context.navigate('/cargos/escuta?meeting=' + m.id)}>Abrir escuta da prática</Button>}
           {['CHECKIN','CHECKOUT'].includes(section?.kind) && <div className="o2-round-people">{present.map(p => <div key={p.memberId}><PersonAvatar className="o2-avatar" memberId={p.memberId} name={person(p.memberId)}/>{person(p.memberId)}</div>)}<small>{r('conversationHelp')}</small></div>}
           {section?.kind === 'PROJECTS' && <LinkedItems context={context} meetingId={m.id} canAdd={caps.edit} onAdd={(item, subcircles) => void onCommand('/agenda',{title:item.title,sourceId:item.id,includeSubcircles:subcircles,presenterId:context.bootstrap.membership.id,durationMinutes:5})}/>}
           {next && caps.facilitatorOperation && <Button className="primary o2-next-step" disabled={busy} onClick={() => goToStep(next.id)}>{r('goToStep', {section:next.title})}<ArrowRight size={16}/></Button>}

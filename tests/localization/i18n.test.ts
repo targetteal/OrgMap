@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SUPPORTED_LOCALES,catalogs,resolveLocale,createTranslator,createMessageTranslator,normalizePreferences,formatDate,formatInstant,formatNumber,parseDateOnly,parseInstant,compareText,pluralKey,formatError,dateAtInstant} from '../../packages/i18n/index';
+import {SUPPORTED_LOCALES,catalogs,resolveLocale,createTranslator,createMessageTranslator,normalizePreferences,formatDate,formatInstant,formatNumber,formatDecimal,parseDateOnly,parseInstant,compareText,pluralKey,formatError,dateAtInstant} from '../../packages/i18n/index';
 
 test('eight locales contain actual translated UI messages; fallback never changes domain keys',()=>{
  assert.equal(SUPPORTED_LOCALES.length,8);
@@ -50,6 +50,14 @@ test('numbers, collation and plural rules follow locale without mutating data',(
  assert.equal(formatNumber(.25,{locale:'de-DE'},{style:'percent'}),'25 %');
  assert.equal(formatNumber(NaN),'—');assert.equal(formatNumber(Infinity),'—');assert.equal(formatNumber(0),'0');
  assert.ok(compareText('Papel 2','Papel 10','pt-BR')<0);assert.equal(pluralKey(1,'en-US'),'one');assert.equal(pluralKey(2,'en-US'),'other');assert.equal(pluralKey(1,'ja-JP'),'other');
+});
+test('localized goal measurements retain the sixth decimal at large magnitudes',()=>{
+ assert.equal(formatDecimal('123456789012.123456','pt-BR'),'123.456.789.012,123456');
+ assert.equal(formatDecimal('123456789012.123457','pt-BR'),'123.456.789.012,123457');
+ assert.equal(formatDecimal('999999999999.999999','en-US'),'999,999,999,999.999999');
+ assert.equal(formatDecimal('0.000001','de-DE'),'0,000001');
+ assert.equal(formatDecimal('10.000000','pt-BR'),'10');
+ assert.equal(formatDecimal(null,'pt-BR'),'—');
 });
 test('safe translated errors cover all locales without interpolating raw server content',()=>{
  for(const locale of SUPPORTED_LOCALES){

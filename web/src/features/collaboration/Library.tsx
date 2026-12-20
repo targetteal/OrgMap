@@ -175,7 +175,7 @@ export function Manage({
   }
   return (
     <>
-      {studio ? <PageActions personal={room.personal} key={room.id} c={c} refresh={refresh} disabled={disabled} locked={room.locked} shared={room.studioV2} doc={studio} roomId={room.id} title={room.title} manage={canManage && !disabled ? action=>{
+      {studio ? <PageActions personal={room.personal} key={room.id} c={c} refresh={refresh} disabled={disabled} locked={room.locked} managed={room.managedBy === "positions"} shared={room.studioV2} doc={studio} roomId={room.id} title={room.title} manage={canManage && !disabled ? action=>{
         expectTitle(room.title);rename(room.title);change(action);report("");modal.current?.showModal()
       }:undefined}/> : trigger ? trigger(() => {
         change("context");

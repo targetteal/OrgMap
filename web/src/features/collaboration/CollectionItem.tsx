@@ -46,6 +46,7 @@ export function CollectionItem({
   field,
   remove,
   save,
+  readOnly = false,
 }: {
   item: Row;
   record?: { path?: string } | null;
@@ -59,6 +60,7 @@ export function CollectionItem({
   field: (f: Field) => ReactNode;
   remove: ReactNode;
   save: (key: "period" | "location", value?: string) => void;
+  readOnly?: boolean;
 }) {
   const writing = useRef<TiptapEditorHTMLElement | null>(null);
   const owner = ownerField(data.fields);
@@ -125,6 +127,7 @@ export function CollectionItem({
           rows={1}
           aria-label="Nome do item"
           value={item.name}
+          readOnly={readOnly}
           placeholder="Item sem nome"
           maxLength={collectionLimits.value}
           onKeyDown={(e) => {
@@ -139,13 +142,13 @@ export function CollectionItem({
           onChange={(e) => rename(e.target.value.replace(/[\r\n]+/g, " "))}
         />
         <div className="ci-fields">
-          <div className="ci-line">
+          {status && <div className="ci-line">
             <span>
               <CircleDashed size={15} />
               Status
             </span>
             <div data-stage={item.status}>{status}</div>
-          </div>
+          </div>}
           {owner && (
             <div className="ci-line">
               <span>
@@ -155,10 +158,10 @@ export function CollectionItem({
               {field(owner)}
             </div>
           )}
-          <details className="ci-more" open={record ? undefined : true}>
+          <details className="ci-more" open={readOnly || !record ? true : undefined}>
             <summary className="ci-disclosure">
               <ChevronRight size={16} aria-hidden />
-              Mais propriedades <span>{otherFields.length + 2}</span>
+              Mais propriedades <span>{otherFields.length + (readOnly ? 0 : 2)}</span>
             </summary>
             {otherFields.map((f) => (
               <div className="ci-line" key={f.id}>
@@ -166,7 +169,7 @@ export function CollectionItem({
                 {field(f)}
               </div>
             ))}
-            <details>
+            {!readOnly && <><details>
               <summary className="ci-line">
                 <span>
                   <CalendarDays size={15} />
@@ -194,7 +197,7 @@ export function CollectionItem({
                 row={item}
                 save={(value) => save("location", value)}
               />
-            </details>
+            </details></>}
           </details>
         </div>
         <IncomingRelations rowId={item.id} />

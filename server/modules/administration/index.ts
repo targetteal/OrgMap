@@ -1,3 +1,4 @@
+import {formalGrants} from "../positions/index.js";
 import type { OrgMapModule, Ctx } from "../../src/runtime.js";
 import { pool } from "../../src/db.js";
 import { body, fail, id, uuid, version } from "../../src/core.js";
@@ -70,6 +71,7 @@ export async function organizationSettings(ctx: Ctx) {
     settings: {
       ...defaults(ctx.org.name, ctx.org.locale, ctx.org.time_zone),
       ...(row?.settings ?? {}),
+      modules: { ...defaults(ctx.org.name).modules, ...row?.settings?.modules },
       branding: {
         ...defaults(ctx.org.name).branding,
         ...row?.settings?.branding,
@@ -387,6 +389,15 @@ export function createAdministration(
             )
           ).rows[0];
           version(r, old?.version ?? 0);
+          if (value.goalModes===undefined) {
+            if (old?.settings?.goalModes) value.goalModes=old.settings.goalModes;
+          } else if (ctx.member.org_role!=="OWNER" && ["cascade","formalUnit","patterns"].some(key=>
+            value.goalModes[key] !== (old?.settings?.goalModes?.[key]??true))) fail(403,"ACTION_DENIED");
+          for (const plugin of ["organogram","positions"] as const) {
+            const previous=old?.settings?.modules?.[plugin] ?? false;
+            if(value.modules[plugin]===undefined) value.modules[plugin]=previous;
+            if(value.modules[plugin]!==previous&&ctx.member.org_role!=="OWNER") fail(403,"ACTION_DENIED");
+          }
           value.branding.colorTheme = authorizeColorTheme(b.settings.branding, old?.settings?.branding, ctx.member.org_role === "OWNER");
           // Older clients do not know this setting; their unrelated edits must
           // not silently re-enable organization notification emails.
@@ -1060,12 +1071,15 @@ export function createAdministration(
         const b = body(r, ["memberId", "action", "resourceId"]);
         await member(ctx, b.memberId);
         if (
-          !["settings.manage", ...kinds.map((k) => k + ".manage")].includes(
+          !["settings.manage", ...kinds.map((k) => k + ".manage"), ...formalGrants].includes(
             b.action,
           )
         )
           fail(422, "INVALID_ACTION");
-        if (b.resourceId) await get(ctx, b.resourceId, b.action.split(".")[0]);
+        if (b.resourceId) {
+          if (formalGrants.some(action=>action===b.action)) fail(422,"INVALID_ACTION");
+          await get(ctx, b.resourceId, b.action.split(".")[0]);
+        }
         const row = (
           await ctx.c.query(
             "INSERT INTO administration_grants(organization_id,id,member_id,action,resource_id) VALUES($1,$2,$3,$4,$5) RETURNING id,version",

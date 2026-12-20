@@ -849,7 +849,7 @@ function RoomSession({
             }
           />
         )}
-        {room.locked && <small role="status">Página bloqueada</small>}
+        {room.locked && <small role="status">{room.managedBy === "positions" ? "Atualizado por Cargos" : "Página bloqueada"}</small>}
         {!dock && room.kind==="page" && detail && <PageShare key={room.id} c={c} room={room} doc={doc} saved={sync==="saved"&&!issue}/>}
         {!dock && (
           <Manage

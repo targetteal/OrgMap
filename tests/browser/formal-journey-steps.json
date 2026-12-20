@@ -1,0 +1,136 @@
+[
+  {
+    "id": "J01",
+    "title": "Habilitar e configurar",
+    "steps": [
+      "Abre Configurações → Módulos e integrações e escolhe Organograma, Cargos ou Objetivos.",
+      "Define os nomes e a ordem dos níveis.",
+      "Habilita cascata, vínculo direto e/ou padrão de cargo.",
+      "Concede escopos de manutenção e leitura a pessoas de DHO e gestão.",
+      "Reabre cada área como membro e verifica a disponibilidade."
+    ]
+  },
+  {
+    "id": "J02",
+    "title": "Importar, conciliar e publicar",
+    "steps": [
+      "Abre Importar no Organograma, anexa planilha e escolhe a origem.",
+      "Confere unidades, cargos, posições, pessoas e vínculos na prévia.",
+      "Concilia nomes e conflitos um a um ou aplica sugestões em lote.",
+      "Decide se quer lembrar um mapeamento para a próxima importação.",
+      "Envia o plano e acompanha o job.",
+      "Abre o rascunho, confere o resultado e publica."
+    ]
+  },
+  {
+    "id": "J03",
+    "title": "Definir e manter fichas de cargo",
+    "steps": [
+      "Abre Cargos e filtra por família, grade e completude.",
+      "Escolhe um modelo de ficha ou cria campos da organização.",
+      "Abre uma ficha e edita missão, responsabilidades, requisitos e propriedades no contexto.",
+      "Confere posições, pessoas e vagas ligadas ao cargo.",
+      "Liga uma automação e confere o efeito."
+    ]
+  },
+  {
+    "id": "J04",
+    "title": "Manter a estrutura formal",
+    "steps": [
+      "Cria ou move uma unidade em um nível configurado.",
+      "Cria uma posição com unidade, cargo quando disponível e reporte para outra posição.",
+      "Seleciona uma pessoa existente e define início, transferência ou fim da ocupação.",
+      "Confere impactos e aplica a alteração."
+    ]
+  },
+  {
+    "id": "J05",
+    "title": "Encontrar unidade, pessoa, cargo ou vaga",
+    "steps": [
+      "Abre Organograma pela sidebar, busca ou link de uma unidade.",
+      "Escolhe Estrutura ou Pessoas e define o nível.",
+      "Aproxima, filtra ou realça vagas, níveis ou objetivos.",
+      "Abre unidade ou posição e segue para pessoa, ficha ou objetivo."
+    ]
+  },
+  {
+    "id": "J06",
+    "title": "Comparar unidades do mesmo nível",
+    "steps": [
+      "Seleciona um nível ou recorte e abre a comparação.",
+      "Escolhe pessoas, vagas, amplitude de gestão, metas ou completude de fichas.",
+      "Ordena e investiga “O que se destaca”.",
+      "Abre uma unidade e compartilha ou retorna ao recorte."
+    ]
+  },
+  {
+    "id": "J07",
+    "title": "Definir e desdobrar objetivos",
+    "steps": [
+      "Abre Objetivos ou inicia do drawer de unidade, pessoa ou cargo.",
+      "Define título, período, dono, visibilidade, resultados-chave e pesos quando cabíveis.",
+      "Escolhe cascata, objetivo direto ou padrão por cargo.",
+      "Confere o impacto e ativa os objetivos."
+    ]
+  },
+  {
+    "id": "J08",
+    "title": "Acompanhar objetivos e registrar progresso",
+    "steps": [
+      "Escolhe período e a leitura Desdobramento, Por unidade, Por pessoa ou Por cargo.",
+      "Abre um objetivo para ver progresso, saúde, KRs e relação com o objetivo pai.",
+      "Registra valor, confiança ou saúde e comentário, conforme a permissão.",
+      "Volta ao mapa ou ao perfil e revê a atualização."
+    ]
+  },
+  {
+    "id": "J09",
+    "title": "Localizar-se a partir de si",
+    "steps": [
+      "Abre “A partir de mim” pelo Organograma ou pelo próprio perfil.",
+      "Consulta cargo, metas e papéis energizados.",
+      "Busca “A quem recorrer” ou abre a cadeia.",
+      "Consulta outra pessoa, quando autorizado, e retorna."
+    ]
+  },
+  {
+    "id": "J10",
+    "title": "Investigar o formal e o vivo",
+    "steps": [
+      "Abre uma unidade e alterna a leitura de Formal para Vivo.",
+      "Seleciona um fluxo entre a unidade formal e o círculo onde as pessoas energizam papéis.",
+      "Confere os papéis e aprofunda em uma pessoa quando permitido.",
+      "Retorna ao organograma e registra a questão a investigar."
+    ]
+  },
+  {
+    "id": "J11",
+    "title": "Comparar mudanças no tempo",
+    "steps": [
+      "Captura o recorte formal ou abre o histórico.",
+      "Seleciona duas capturas e filtra “Só o que mudou”.",
+      "Examina admissões, saídas, vagas ou reestruturação planejada.",
+      "Abre a alteração, sua origem ou a proposta para entender o efeito."
+    ]
+  },
+  {
+    "id": "J12",
+    "title": "Responder à escuta de prática",
+    "steps": [
+      "Abre a escuta e confere cargo, ciclo e uso das respostas.",
+      "Marca a frequência de cada responsabilidade.",
+      "Indica trabalho praticado fora da ficha.",
+      "Envia e recebe confirmação."
+    ]
+  },
+  {
+    "id": "J13",
+    "title": "Revisar a ficha com base na escuta",
+    "steps": [
+      "Abre o resultado por cargo e ciclo.",
+      "Investiga responsabilidades pouco exercidas e práticas ausentes da ficha.",
+      "Redige uma mudança com antes/depois, justificativa e versão da ficha.",
+      "Conduz decisão e aplica a revisão após a adoção."
+    ]
+  }
+]

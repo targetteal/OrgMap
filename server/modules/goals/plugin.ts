@@ -1,3 +1,5 @@
+import {z} from "zod";
+import type {FormalUnitReader,FormalPositionReader} from "../organogram/index.js";
 import { guestGoalRead } from "./guest.js";
 import { publishGoalNotifications } from "./notifications.js";
 import type { OrgMapModule, Ctx } from "../../src/runtime.js";
@@ -39,6 +41,7 @@ function body(r: FastifyRequest, keys: string[]) {
         "parentId",
         "comment",
         "confidenceLevel",
+        "formalUnitId",
       ].includes(key)
     )
       fail(400, "INVALID_REQUEST");
@@ -56,12 +59,39 @@ export type GoalLinkResolver = (
   kind: "TASK" | "PROJECT",
   resourceId: string,
 ) => Promise<{ id: string; title: string; titleSource?: "FALLBACK" } | null>;
+const GOAL_KINDS = ["OKR","METRIC","MILESTONE","CHECKLIST"] as const;
+const measureInput = z.strictObject({
+  indicator:z.string().trim().min(1).max(180),
+  unit:z.string().trim().min(1).max(50),
+  initialValue:z.string().max(40),targetValue:z.string().max(40),
+});
+const checklistInput = z.array(z.string().trim().min(1).max(180)).min(2).max(25)
+  .refine(items=>new Set(items.map(item=>item.toLocaleLowerCase("pt-BR"))).size===items.length);
+const patternInput = z.strictObject({
+  profileId:z.uuid(),title:z.string().trim().min(1).max(180),measure:measureInput,
+});
+function validated<S extends z.ZodType>(schema:S,data:unknown):z.output<S>{
+  const parsed=schema.safeParse(data);
+  if(!parsed.success) return fail(400,"INVALID_REQUEST");
+  return parsed.data;
+}
 export function createGoalsModule(
-  options: { resolveLink?: GoalLinkResolver; requireMemberProfileRead?: MemberProfileAuthority; trace?: import('../../src/traceability.js').TraceabilityPort } = {},
+  options: { resolveLink?: GoalLinkResolver; requireMemberProfileRead?: MemberProfileAuthority;
+    formalUnit?:FormalUnitReader; formalPositions?:FormalPositionReader;
+    formalProfile?:(ctx:Ctx,id:string)=>Promise<{id:string;title:string;archived?:boolean}|null>;
+    trace?: import('../../src/traceability.js').TraceabilityPort } = {},
 ): OrgMapModule {
   return async (app, core) => {
     const base = "/api/v1/organizations/:organizationId";
     const owner = (x: Ctx) => x.member.member_type !== "GUEST" && x.member.org_role === "OWNER";
+    async function modes(ctx:Ctx){
+      return (await core.organizationSettings(ctx)).settings.goalModes??{cascade:true,formalUnit:true,patterns:true};
+    }
+    app.get(base+"/goals/configuration",r=>core.tenant(r,false,async ctx=>{
+      if(ctx.member.member_type==="GUEST") fail(404,"RESOURCE_NOT_FOUND");
+      return modes(ctx);
+    }));
+
     async function load(x: Ctx, gid: string) {
       const g = (
         await x.c.query(
@@ -205,8 +235,11 @@ export function createGoalsModule(
         calculated.display = null;
         calculated.reason = "INCOMPLETE_AUTHORIZED_COVERAGE";
       }
+      const formalUnit = guest || !g.formal_unit_id ? null : await options.formalUnit?.(x,g.formal_unit_id) ?? null;
+      const patternOrigin = guest || !g.pattern_origin ? null :
+        await options.formalProfile?.(x,g.pattern_origin.profileId) ? g.pattern_origin : null;
       return {
-        ...camel(g),
+        ...camel(g),formalUnit,formalUnitId:formalUnit?.id??null,patternOrigin,
         ...(guest ? {ownerId:null,ownerViaRoleId:null,circleId:null,parentId:g.parent_id && await guestGoalRead(core,x,"goal",g.parent_id) ? g.parent_id : null} : {}),
         progress: calculated,
         progressBreakdown: {
@@ -460,6 +493,8 @@ export function createGoalsModule(
                 "ownerId",
                 "category",
                 "view",
+                "goalKind",
+                "formalUnitId",
                 "limit",
                 "cursor",
               ].includes(k),
@@ -467,6 +502,8 @@ export function createGoalsModule(
         )
           fail(400, "INVALID_REQUEST");
         if (q.periodId !== undefined) id(q.periodId);
+        if (q.goalKind !== undefined) choice(q.goalKind,GOAL_KINDS);
+        if (q.formalUnitId !== undefined && !(await options.formalUnit?.(x,id(q.formalUnitId)))) fail(404,"RESOURCE_NOT_FOUND");
         if (q.ownerId !== undefined) {
           if(x.member.member_type === "GUEST")fail(403,"ACTION_DENIED");
           id(q.ownerId);
@@ -491,7 +528,9 @@ export function createGoalsModule(
             (q.health && g.health !== q.health) ||
             (q.lifecycle && g.lifecycle !== q.lifecycle) ||
             (q.ownerId && g.owner_id !== id(q.ownerId)) ||
-            (q.category && g.category !== q.category)
+            (q.category && g.category !== q.category) ||
+            (q.goalKind && (g.goal_kind??"OKR")!==q.goalKind) ||
+            (q.formalUnitId && g.formal_unit_id!==q.formalUnitId)
           )
             continue;
           const d = await detail(x, g.id);
@@ -524,25 +563,94 @@ export function createGoalsModule(
       "category",
       "health",
     ];
-    app.post(base + "/goals", async (r, reply) => {
-      const b = descriptionBody(body(r, keys));
-      const out = await core.tenant(r, true, async (x) => {
-        const values = await validateGoal(x, b);
-        const gid = uuid();
-        await x.c.query(
-          "INSERT INTO goals(organization_id,id,title,description,owner_type,owner_id,owner_via_role_id,parent_id,privacy,category,health,circle_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
-          [x.org.id, gid, ...values],
-        );
-        await x.c.query(
-          "INSERT INTO goal_assignments VALUES($1,$2,$3,NULL,$4,'LEAD',NULL)",
-          [x.org.id, uuid(), gid, x.member.id],
-        );
-        if(b.descriptionRich!==undefined)await x.c.query("UPDATE goals SET description_rich=$3 WHERE organization_id=$1 AND id=$2",[x.org.id,gid,b.descriptionRich]);
-        await periods(x, gid, b.periodIds);
-        return changed(x, r, gid, "goal.created");
-      });
-      return reply.code(201).send(out);
+    async function unitLink(ctx:Ctx,value:unknown){
+      if(value===null||value===undefined) return null;
+      if(!(await modes(ctx)).formalUnit) fail(422,"GOAL_MODE_DISABLED");
+      const unit=await options.formalUnit?.(ctx,id(value));
+      if(!unit) return fail(404,"RESOURCE_NOT_FOUND");
+      return unit.id;
+    }
+    async function newGoal(x:Ctx,r:FastifyRequest,b:Record<string,any>,origin?:{patternId:string;profileId:string;version:number}){
+      if(b.parentId&&!(await modes(x)).cascade) fail(422,"GOAL_MODE_DISABLED");
+      const values=await validateGoal(x,b), gid=uuid();
+      const kind=choice(b.goalKind??"OKR",GOAL_KINDS);
+      const unit=await unitLink(x,b.formalUnitId);
+      if(kind!=="METRIC"&&b.measure!==undefined) fail(400,"INVALID_REQUEST");
+      if(kind!=="CHECKLIST"&&b.steps!==undefined) fail(400,"INVALID_REQUEST");
+      const steps=kind==="CHECKLIST"?validated(checklistInput,b.steps):[];
+      const measure=kind==="METRIC"?validated(measureInput,b.measure):null;
+      if(measure) progress(measure.initialValue,measure.initialValue,measure.targetValue);
+      await x.c.query(
+        "INSERT INTO goals(organization_id,id,title,description,owner_type,owner_id,owner_via_role_id,parent_id,privacy,category,health,circle_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+        [x.org.id,gid,...values],
+      );
+      // The legacy OKR entry point can also run on bounded historical fixtures.
+      if(kind!=="OKR"||unit||origin) await x.c.query(
+        "UPDATE goals SET goal_kind=$3,formal_unit_id=$4,pattern_origin=$5,source=$6 WHERE organization_id=$1 AND id=$2",
+        [x.org.id,gid,kind,unit,origin??null,kind==="OKR"?"MANUAL":"KEY_RESULTS"]);
+      if(kind!=="OKR") for(const label of kind==="CHECKLIST"?steps:[measure?.indicator??b.title]){
+        await x.c.query(`INSERT INTO goal_key_results(organization_id,id,goal_id,title,result_type,initial_value,current_value,target_value,unit)
+          VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)`,
+          [x.org.id,uuid(),gid,label,measure?"QUANTITATIVE":"BINARY",measure?.initialValue??"0",measure?.targetValue??"1",measure?.unit??""]);
+      }
+      await x.c.query("INSERT INTO goal_assignments VALUES($1,$2,$3,NULL,$4,'LEAD',NULL)",[x.org.id,uuid(),gid,x.member.id]);
+      if(b.descriptionRich!==undefined) await x.c.query("UPDATE goals SET description_rich=$3 WHERE organization_id=$1 AND id=$2",[x.org.id,gid,b.descriptionRich]);
+      await periods(x,gid,b.periodIds);
+      return changed(x,r,gid,"goal.created");
+    }
+    app.post(base+"/goals",async (r,reply)=>{
+      const b=descriptionBody(body(r,[...keys,"goalKind","measure","formalUnitId","steps"]));
+      const result=await core.tenant(r,true,x=>newGoal(x,r,b));
+      return reply.code(201).send(result);
     });
+    app.get(base+"/goals/patterns",r=>core.tenant(r,false,async x=>{
+      if(x.member.member_type==="GUEST") fail(404,"RESOURCE_NOT_FOUND");
+      const rows=(await x.c.query("SELECT * FROM goal_patterns WHERE organization_id=$1 ORDER BY title,id",[x.org.id])).rows;
+      const items=[];
+      for(const row of rows){
+        const profile=await options.formalProfile?.(x,row.profile_id);
+        if(profile) items.push({...camel(row),profile,occupancy:await options.formalPositions?.(x,profile.id)??null});
+      }
+      return {items};
+    }));
+    for(const method of ["POST","PATCH"] as const){
+      app.route({method,url:base+"/goals/patterns"+(method==="PATCH"?"/:patternId":""),handler:r=>core.tenant(r,true,async x=>{
+        if(!(await modes(x)).patterns) fail(422,"GOAL_MODE_DISABLED");
+        const data=validated(patternInput,r.body);
+        const profile=await options.formalProfile?.(x,data.profileId);
+        if(!profile||profile.archived) fail(404,"RESOURCE_NOT_FOUND");
+        progress(data.measure.initialValue,data.measure.initialValue,data.measure.targetValue);
+        const pid=method==="POST"?uuid():id((r.params as any).patternId);
+        if(method==="PATCH"){
+          const prev=(await x.c.query("SELECT version,profile_id FROM goal_patterns WHERE organization_id=$1 AND id=$2",[x.org.id,pid])).rows[0];
+          if(!prev||prev.profile_id!==data.profileId) fail(404,"RESOURCE_NOT_FOUND");
+          version(r,prev.version);
+        }
+        const row=(await x.c.query(`INSERT INTO goal_patterns(organization_id,id,profile_id,title,measure) VALUES($1,$2,$3,$4,$5)
+          ON CONFLICT (organization_id,id) DO UPDATE SET title=excluded.title,measure=excluded.measure,version=goal_patterns.version+1 RETURNING *`,
+          [x.org.id,pid,data.profileId,data.title,data.measure])).rows[0];
+        await core.changed(x,r,pid,"goal.pattern.changed");
+        return camel(row);
+      })});
+    }
+    app.post(base+"/goals/patterns/:patternId/instantiate",r=>core.tenant(r,true,async x=>{
+      if(!(await modes(x)).patterns) fail(422,"GOAL_MODE_DISABLED");
+      const b=body(r,["memberId","periodId","parentId","privacy"]);
+      const memberId=id(b.memberId), periodId=id(b.periodId), patternId=id((r.params as any).patternId);
+      const pattern=(await x.c.query("SELECT * FROM goal_patterns WHERE organization_id=$1 AND id=$2",[x.org.id,patternId])).rows[0];
+      const profile=pattern&&await options.formalProfile?.(x,pattern.profile_id);
+      if(!profile||profile.archived) fail(404,"RESOURCE_NOT_FOUND");
+      const assigned=await options.formalPositions?.(x,profile.id);
+      if(!assigned?.members.includes(memberId)) fail(422,"GOAL_PATTERN_MEMBER_INELIGIBLE");
+      const existing=(await x.c.query("SELECT goal_id FROM goal_pattern_instances WHERE organization_id=$1 AND pattern_id=$2 AND member_id=$3 AND period_id=$4",
+        [x.org.id,patternId,memberId,periodId])).rows[0];
+      if(existing) return detail(x,existing.goal_id);
+      const goal=await newGoal(x,r,{title:pattern.title,measure:pattern.measure,ownerType:"MEMBER",ownerId:memberId,
+        periodIds:[periodId],privacy:b.privacy??"PRIVATE",category:"INDIVIDUAL",parentId:b.parentId,goalKind:"METRIC"},
+        {patternId,profileId:profile.id,version:pattern.version});
+      await x.c.query("INSERT INTO goal_pattern_instances VALUES($1,$2,$3,$4,$5)",[x.org.id,patternId,memberId,periodId,goal.id]);
+      return goal;
+    }));
     app.get(base + "/goals/key-results/:keyResultId", r => core.tenant(r,false,async x => {
       const kid=id((r.params as any).keyResultId);
       const k=(await x.c.query("SELECT * FROM goal_key_results WHERE organization_id=$1 AND id=$2",[x.org.id,kid])).rows[0];
@@ -561,7 +669,7 @@ export function createGoalsModule(
       core.tenant(r, false, (x) => detail(x, id((r.params as any).goalId))),
     );
     app.patch(base + "/goals/:goalId", (r) => {
-      const b = descriptionBody(body(r, keys));
+      const b = descriptionBody(body(r, [...keys,"formalUnitId"]));
       return core.tenant(r, access(r), async (x) => {
         const gid = id((r.params as any).goalId),
           g = await requireGoal(x, gid, true);
@@ -575,9 +683,11 @@ export function createGoalsModule(
             "ownerViaRoleId",
             "privacy",
             "parentId",
+            "formalUnitId",
           ].some((k) => k in b)
         )
           fail(403, "ACTION_DENIED");
+        if(b.parentId && b.parentId!==g.parent_id && !(await modes(x)).cascade) fail(422,"GOAL_MODE_DISABLED");
         const old = await detail(x, gid);
         const values = await validateGoal(x, { ...old, ...b }, gid);
         await x.c.query(
@@ -585,6 +695,7 @@ export function createGoalsModule(
           [x.org.id, gid, ...values],
         );
         if (b.periodIds) await periods(x, gid, b.periodIds);
+        if (b.formalUnitId!==undefined&&b.formalUnitId!==g.formal_unit_id) await x.c.query("UPDATE goals SET formal_unit_id=$3 WHERE organization_id=$1 AND id=$2",[x.org.id,gid,await unitLink(x,b.formalUnitId)]);
         if(b.descriptionRich!==undefined||b.description!==undefined)await x.c.query("UPDATE goals SET description_rich=$3 WHERE organization_id=$1 AND id=$2",[x.org.id,gid,b.descriptionRich??null]);
         return changed(x, r, gid, "goal.updated");
       });
@@ -641,6 +752,7 @@ export function createGoalsModule(
         const g = await requireGoal(x, (r.params as any).goalId, true);
         editable(g);
         version(r, g.version);
+        if(g.goal_kind&&g.goal_kind!=="OKR") fail(422,"GOAL_KIND_FIXED_MEASURES");
         const source = choice(b.source, [
           "MANUAL",
           "KEY_RESULTS",
@@ -712,6 +824,7 @@ export function createGoalsModule(
         const g = await requireGoal(x, (r.params as any).goalId, true);
         editable(g);
         version(r, g.version);
+        if(g.goal_kind&&g.goal_kind!=="OKR") fail(422,"GOAL_KIND_FIXED_MEASURES");
         const type = choice(b.resultType, [
           "QUANTITATIVE",
           "PERCENTAGE",
@@ -850,6 +963,7 @@ export function createGoalsModule(
         if (!k) fail(404, "RESOURCE_NOT_FOUND");
         version(r, k.version);
         if (k.archived && b.archived !== false) fail(409, "STATE_CONFLICT");
+        if(g.goal_kind&&g.goal_kind!=="OKR"&&(b.archived===true||b.excluded===true)) fail(422,"GOAL_KIND_FIXED_MEASURES");
         const target = b.targetValue ?? k.target_value;
         if (k.result_type === "MILESTONE" && target !== "100")
           fail(422, "DOMAIN_INVARIANT");

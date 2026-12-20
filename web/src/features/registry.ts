@@ -52,6 +52,10 @@ const publicationsFeature: FeatureDefinition = {
 const collaboration = deferredFeature(() => import("./collaboration"));
 export const features: FeatureDefinition[] = [
   ...manifests.map(meta => ({ ...meta, Component: collaboration })),
+  {id:"organogram",label:"Organograma",module:"structure",matches:path=>/^\/organograma(?:[/?]|$)/.test(path),
+    Component:deferredFeature(()=>import("./formal/Organogram"))},
+  {id:"positions",label:"Cargos",module:"structure",matches:path=>/^\/cargos(?:[/?]|$)/.test(path),
+    Component:deferredFeature(()=>import("./formal/Positions"))},
   governance,
   interoperability,
   structureAdvanced,

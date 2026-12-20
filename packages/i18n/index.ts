@@ -96,6 +96,21 @@ export function formatInstant(value: string | Date | null | undefined, preferenc
 export function formatNumber(value: number | null | undefined, preferences?: Partial<RegionalPreferences>, options?: Intl.NumberFormatOptions): string {
   return typeof value === 'number' && Number.isFinite(value) ? new Intl.NumberFormat(resolveLocale(preferences?.locale), options).format(value) : missing;
 }
+/** Format decimal strings from the API without converting the whole value to a float. */
+export function formatDecimal(value: string | number | null | undefined, locale?: string): string {
+  const formatter = new Intl.NumberFormat(resolveLocale(locale), { maximumFractionDigits: 6 });
+  if (typeof value === 'number') return Number.isFinite(value) ? formatter.format(value) : missing;
+  const match = value?.match(/^(\d+)(?:\.(\d{1,6}))?$/);
+  if (!match) return missing;
+  const [, whole, fraction] = match;
+  const integer = formatter.format(BigInt(whole));
+  if (!fraction) return integer;
+  const decimals = formatter.formatToParts(Number('0.' + fraction))
+    .filter(part => part.type === 'decimal' || part.type === 'fraction')
+    .map(part => part.value)
+    .join('');
+  return integer + decimals;
+}
 export function compareText(a: string, b: string, locale?: string): number { return new Intl.Collator(resolveLocale(locale), {numeric:true, sensitivity:'base'}).compare(a,b); }
 /** Canonical civil key for calendars/filters. Never parse a localized display string back into a date. */
 export function dateAtInstant(value:string|Date,preferences?:Partial<RegionalPreferences>):string|null {

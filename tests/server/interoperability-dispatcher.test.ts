@@ -56,18 +56,22 @@ async function request(
   });
 }
 test("dedicated dispatcher retains unknown HTTP outcome and does not resend after restart", async () => {
-  const migrationUrl = process.env.MIGRATION_DATABASE_URL;
+  const url = new URL(process.env.MIGRATION_DATABASE_URL ?? "postgres://invalid/");
+  const runtime = new URL(process.env.DATABASE_URL ?? "postgres://invalid/");
   if (
-    !migrationUrl ||
-    !/^\/orgmap_(?:interop_|test_)[a-f0-9]+$/.test(
-      new URL(migrationUrl).pathname,
-    )
+    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+    !/^\/orgmap_(?:integration_|interop_)[a-f0-9]+$/.test(url.pathname) ||
+    url.host !== runtime.host || url.pathname !== runtime.pathname ||
+    url.search || runtime.search
   )
     throw Error("Exclusive disposable DB required");
-  const admin = new pg.Pool({ connectionString: migrationUrl }),
-    role = "interop_dispatch_" + randomUUID().replaceAll("-", ""),
-    password = randomUUID().replaceAll("-", ""),
-    url = new URL(migrationUrl);
+  const rolePrefix = process.env.INTEGRATION_TEST_ROLE_PREFIX;
+  if (rolePrefix && !/^orgmap_it_[a-f0-9]{32}_$/.test(rolePrefix))
+    throw Error("INVALID_TEST_ROLE_PREFIX");
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 16);
+  const admin = new pg.Pool({ connectionString: url.href }),
+    role = (rolePrefix ?? "interop_dispatch_") + suffix,
+    password = randomUUID().replaceAll("-", "");
   await admin.query(
     'CREATE ROLE "' +
       role +

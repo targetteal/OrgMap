@@ -1,3 +1,4 @@
+import { formalStructureModules } from "./features/formal/metadata";
 import { SettingsFrame } from "./features/administration/SettingsFrame";
 import { settingsHome, usesOrganizationSettingsFrame } from "./features/administration/settings-navigation";
 import { AvatarProvider, PersonAvatar, PHOTO_CHANGED } from "./PersonAvatar";
@@ -595,7 +596,7 @@ export function App() {
         ? membersNavLabel
         : feature?.module === "members" ? feature.label
         : (modules.find((m) => path.startsWith(m.path))?.label ?? "Estrutura");
-  const primaryPages: Record<string,string> = {"/plugins":"Plugins","/knowledge":"Base de conhecimento","/channels":"Canais","/boards":"Quadros","/structure":structureNavLabel,"/structure/directory":structureNavLabel,"/structure/history":shellText('history'),"/structure/proposals":shellText('proposals'),"/structure/working-agreements":shellText('restrictions'),"/structure/tensions":shellText('tensions'),"/projects":moduleLabel('projects','Projetos'),"/goals":moduleLabel('goals','Objetivos'),"/meetings":moduleLabel('meetings','Reuniões'),"/members":membersNavLabel};
+  const primaryPages: Record<string,string> = {"/organograma":"Organograma","/cargos":"Cargos","/plugins":"Plugins","/knowledge":"Base de conhecimento","/channels":"Canais","/boards":"Quadros","/structure":structureNavLabel,"/structure/directory":structureNavLabel,"/structure/history":shellText('history'),"/structure/proposals":shellText('proposals'),"/structure/working-agreements":shellText('restrictions'),"/structure/tensions":shellText('tensions'),"/projects":moduleLabel('projects','Projetos'),"/goals":moduleLabel('goals','Objetivos'),"/meetings":moduleLabel('meetings','Reuniões'),"/members":membersNavLabel};
   const primaryPage = (/^\/(?:roles|circles)\//.test(path)?structureNavLabel:undefined) ?? primaryPages[path] ?? Object.entries(primaryPages).filter(([base])=>base!=="/structure").find(([base])=>path.startsWith(base+"/"))?.[1] ?? (path.startsWith("/administration") || path.startsWith("/settings/") || path === "/structure/advanced" ? shellText('settings') : "");
   const activeOrg = session?.organizations.find((o) => o.id === orgId);
   const isUnavailable = Object.keys(unavailable).find((p) => path === p);
@@ -1672,6 +1673,10 @@ export function App() {
             {guestModuleAvailable(bootstrap, "structure") && <>
               <div className="mare-section-title"><StructureIcon/> <span>{shellText('structureSection')}</span></div>
               <Button className={"nav-item mare-subnav " + (path === "/structure" || path === "/structure/directory" || !!selectedId ? "selected" : "")} title={structureNavLabel} ariaCurrent={path === "/structure" || path === "/structure/directory" || !!selectedId ? "page" : undefined} onClick={() => { navigate("/structure"); setMobile(false); }}><SourceIcon name="explore"/><span>{structureNavLabel}</span></Button>
+              {!isGuest && formalStructureModules.filter(plugin=>bootstrap.modules[plugin.id]===true).map(plugin=><Button
+                key={plugin.id} className={"nav-item mare-subnav "+(path.startsWith(plugin.path)?"selected":"")} title={plugin.name[locale === "pt-BR" ? 0 : 1]}
+                ariaCurrent={path.startsWith(plugin.path)?"page":undefined} onClick={()=>{navigate(plugin.path);setMobile(false);}}>
+                <plugin.icon size={18}/><span>{plugin.name[locale === "pt-BR" ? 0 : 1]}</span></Button>)}
               {!isGuest && <Button className={"nav-item mare-subnav " + (path === "/structure/history" ? "selected" : "")} title={shellText('historyTitle')} ariaCurrent={path === "/structure/history" ? "page" : undefined} onClick={() => { navigate("/structure/history"); setMobile(false); }}><SourceIcon name="history"/><span>{shellText('history')}</span></Button>}
             </>}
             {guestModuleAvailable(bootstrap, "governance") && <><div className="mare-section-title"><Scale size={20}/><span>{t('nav.governance')}</span></div>
