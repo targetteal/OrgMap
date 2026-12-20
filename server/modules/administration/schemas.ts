@@ -84,7 +84,10 @@ export function commandSchema(path: string) {
   )
     return closed({});
   if (path.endsWith("/publish"))
-    return closed({ approvedRevision: { type: "integer", minimum: 1 } });
+    return closed(
+      { approvedRevision: { type: "integer", minimum: 1 }, reusePublishedAddress: bool },
+      ["approvedRevision"],
+    );
   if (collection === "settings")
     return closed(
       {

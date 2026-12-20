@@ -7,13 +7,14 @@ card. O resultado da rodada segue o eleitorado da deliberação.
 
 ## Versão e atualização
 
-A base do piloto incorpora `main` em `0d3cd889`. A última migração comum
+A base do piloto incorpora `main` em `9e630b3f`. A última migração comum
 é `954_collaboration_fluxer_marco_2_reviewed_baseline.sql`. Os 194 arquivos
 compartilhados em `server/migrations/` são idênticos. As migrações 955–964
 entram em sequência, sem renumerar as aplicadas.
 
-O ensaio aplicou a `main` em PostgreSQL 18, registrou uma organização fictícia,
-e atualizou o banco com o migrador do piloto. As 182 entradas anteriores do
+O ensaio aplicou a `main` em `0d3cd889` em PostgreSQL 18, registrou uma
+organização fictícia e atualizou o banco com o migrador do piloto. A `main`
+em `9e630b3f` mantém os mesmos arquivos de migração. As 182 entradas anteriores do
 ledger, incluindo checksums e datas de aplicação, foram preservadas. Uma
 instalação limpa chegou ao mesmo fingerprint e a reaplicação preservou o
 ledger. A organização existente começou com Deliberações desativado.

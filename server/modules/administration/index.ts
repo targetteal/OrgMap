@@ -901,19 +901,21 @@ export function createAdministration(
         async (ctx) => {
           const row = await get(ctx, (r.params as any).id, "page");
           version(r, row.version);
-          const b = body(r, ["approvedRevision"]);
+          const b = body(r, ["approvedRevision", "reusePublishedAddress"]);
           if (b.approvedRevision !== row.version)
             fail(409, "PREVIEW_REVISION_CONFLICT");
-          const token = uuid();
-          await ctx.c.query(
-            "INSERT INTO administration_publications VALUES($1,$2,$3,$4,$5,true) ON CONFLICT(organization_id,id) DO UPDATE SET token=$3,revision=$4,snapshot=$5,active=true",
-            [
-              ctx.org.id,
-              row.id,
-              token,
-              row.version,
-              validate("page", row.value),
-            ],
+          const { rows: [address] } = await ctx.c.query<{ token: string; slug: string }>(
+            `INSERT INTO administration_publications AS existing
+               VALUES ($1, $2, $3, $4, $5, true)
+             ON CONFLICT (organization_id, id) DO UPDATE SET
+               token = CASE WHEN $6::boolean AND existing.active THEN existing.token ELSE EXCLUDED.token END,
+               revision = EXCLUDED.revision,
+               snapshot = CASE WHEN $6::boolean AND existing.active
+                 THEN jsonb_set(EXCLUDED.snapshot, '{slug}', existing.snapshot->'slug')
+                 ELSE EXCLUDED.snapshot END,
+               active = true
+             RETURNING token, snapshot->>'slug' AS slug`,
+            [ctx.org.id, row.id, uuid(), row.version, validate("page", row.value), b.reusePublishedAddress === true],
           );
           await ctx.c.query(
             "UPDATE administration_records SET version=version+1 WHERE organization_id=$1 AND id=$2",
@@ -926,8 +928,8 @@ export function createAdministration(
           await core.changed(ctx, r, row.id, "PagePublished");
           return {
             page: { ...row, version: row.version + 1 },
-            url: "/public/pages/" + token + "/" + row.value.slug,
-            apiUrl: "/api/v1/public/pages/" + token,
+            url: "/public/pages/" + address.token + "/" + address.slug,
+            apiUrl: "/api/v1/public/pages/" + address.token,
             revision: row.version,
           };
         },

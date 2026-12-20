@@ -7,11 +7,14 @@ import { invitationComposerTranslator, type InvitationComposerMessage } from "./
 import "./invitation-composer.css";
 import { invitationTrackingTranslator } from "./invitation-tracking-messages";
 
+export type InvitationComposerDraft = { addresses: string; personalMessage: string };
 export type InvitationComposerProps = {
   context: FeatureContext;
   /** Refresh the caller after a confirmed API result; result details remain visible here. */
   onComplete?: () => void;
-  onAdvanced?: () => void;
+  onAdvanced?: (draft: InvitationComposerDraft) => void;
+  initialDraft?: InvitationComposerDraft;
+  onDraftChange?: (draft: InvitationComposerDraft) => void;
   onTrack?: () => void;
 };
 type Result = { clientRef: string; status: string; email: string };
@@ -22,9 +25,10 @@ export const invitationEmails = (value: string) => value.split(/[\s,;]+/u).map(e
 export function InvitationComposer(props: InvitationComposerProps) {
   return <Composer key={props.context.organizationId + ":" + (props.context.session?.account.id ?? "")} {...props} />;
 }
-function Composer({ context: c, onComplete, onAdvanced, onTrack }: InvitationComposerProps) {
+function Composer({ context: c, onComplete, onAdvanced, onTrack, initialDraft, onDraftChange }: InvitationComposerProps) {
   const { locale } = useLocalization(), t = invitationComposerTranslator(locale), helpId = useId();
-  const [addresses, setAddresses] = useState(""), [personalMessage, setPersonalMessage] = useState("");
+  const [addresses, setAddresses] = useState(initialDraft?.addresses ?? "");
+  const [personalMessage, setPersonalMessage] = useState(initialDraft?.personalMessage ?? "");
   const [busy, setBusy] = useState(false), [error, setError] = useState<InvitationComposerMessage | null>(null), [results, setResults] = useState<Result[]>([]);
   const active = useRef(true), inFlight = useRef(false), controller = useRef<AbortController | null>(null);
   const submission = useRef<{ fingerprint: string; key: string; items: { clientRef: string; email: string; memberType: "MEMBER" }[] } | null>(null);
@@ -70,14 +74,14 @@ function Composer({ context: c, onComplete, onAdvanced, onTrack }: InvitationCom
     <form onSubmit={submit} aria-busy={busy}>
       <fieldset disabled={busy}>
         <Field label={t("emails")} name="invitation-emails">
-          <textarea name="invitation-emails" rows={3} required value={addresses} inputMode="email" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby={helpId + "-emails"} onChange={event => { setAddresses(event.target.value); setResults([]); }} />
+          <textarea name="invitation-emails" rows={3} required value={addresses} inputMode="email" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby={helpId + "-emails"} onChange={event => { setAddresses(event.target.value); onDraftChange?.({ addresses: event.target.value, personalMessage }); setResults([]); }} />
         </Field>
         <p className="muted invitation-composer-help" id={helpId + "-emails"}>{t("emailHelp")}</p>
         <p className="muted invitation-composer-language">{t("languageHelp")}</p>
         <details className="invitation-composer-message">
           <summary>{t("optionalMessage")}</summary>
           <Field label={t("personalMessage")} name="invitation-personal-message">
-            <textarea name="invitation-personal-message" rows={3} value={personalMessage} maxLength={4000} onChange={event => { setPersonalMessage(event.target.value); setResults([]); }} />
+            <textarea name="invitation-personal-message" rows={3} value={personalMessage} maxLength={4000} onChange={event => { setPersonalMessage(event.target.value); onDraftChange?.({ addresses, personalMessage: event.target.value }); setResults([]); }} />
           </Field>
           <p className="muted invitation-composer-help">{t("messageCount", { count: Array.from(personalMessage).length })}</p>
         </details>
@@ -90,6 +94,6 @@ function Composer({ context: c, onComplete, onAdvanced, onTrack }: InvitationCom
       <p className="muted">{t("queueHelp")}</p>
     </div>}
     <Button disabled={busy} onClick={() => onTrack ? onTrack() : c.navigate("/organization-invitations")}>{invitationTrackingTranslator(locale)("track")}</Button>
-    {onAdvanced && <Button className="invitation-composer-advanced" disabled={busy} onClick={onAdvanced}>{t("advanced")}</Button>}
+    {onAdvanced && <Button className="invitation-composer-advanced" disabled={busy} onClick={() => onAdvanced({ addresses, personalMessage })}>{t("advanced")}</Button>}
   </div>;
 }
