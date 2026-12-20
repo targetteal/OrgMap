@@ -34,8 +34,10 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
   const users = new Map<string, { id: string; username: string; subject?: string }>();
   const subjectToUser = new Map<string, string>();
   const kicks: Array<{ guildId: string; userId: string }> = [];
+  let remoteCalls = 0;
 
   const fakeFluxer = createServer(async (req, res) => {
+    remoteCalls++;
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(Buffer.from(c));
@@ -217,6 +219,51 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
 
     assert.equal(guilds.size, 2, "Each organization must provision its own dedicated Fluxer guild");
 
+    for (const plugin of ["pages", "boards"]) {
+      const en = await app.inject({
+        method: "POST",
+        url: `/api/v1/organizations/${orgA}/collaboration/settings`,
+        headers: { origin: shellOrigin, cookie: cookie1, "x-csrf-token": csrf1, "idempotency-key": `en-${plugin}-${suffix}` },
+        payload: { plugin, active: true },
+      });
+      assert.equal(en.statusCode, 200, en.body);
+    }
+    async function createRoom(kind: "page" | "board", personal: boolean) {
+      const response = await app.inject({
+        method: "POST",
+        url: `/api/v1/organizations/${orgA}/collaboration/rooms`,
+        headers: { origin: shellOrigin, cookie: cookie1, "x-csrf-token": csrf1, "idempotency-key": `res-${kind}-${suffix}` },
+        payload: { kind, personal, title: personal ? "Notas pessoais" : "Quadro compartilhado" },
+      });
+      assert.equal(response.statusCode, 201, response.body);
+      return response.json().data.id as string;
+    }
+    const personal = await createRoom("page", true);
+    const shared = await createRoom("board", false);
+
+    // Local reads preserve room titles and their audience, without creating
+    // memberships, provisioning identities or returning a chat grant.
+    async function readResources(org: string, cookie: string, expected: string[]) {
+      const before = remoteCalls;
+      const response = await app.inject({
+        method: "GET",
+        url: `/api/v1/organizations/${org}/collaboration?scope=resources`,
+        headers: { cookie },
+      });
+      assert.equal(response.statusCode, 200, response.body);
+      assert.equal(remoteCalls, before);
+      const data = response.json().data;
+      assert.deepEqual(Object.keys(data).sort(), ["enabled", "rooms"]);
+      const rooms: { id: string; kind: string; title: string }[] = data.rooms;
+      assert.deepEqual(rooms.filter(r => r.kind !== "channel").map(r => r.id).sort(), [...expected].sort());
+      assert.ok(rooms.some(r => r.kind === "channel" && r.title === "Geral"));
+      return rooms;
+    }
+    const resources1A = await readResources(orgA, cookie1, [personal, shared]);
+    const resources1B = await readResources(orgB, cookie1, []);
+    const resources2A = await readResources(orgA, cookie2, [shared]);
+    assert.equal(subjectToUser.size, 0);
+
     // Fetch collaboration catalogs for User 1 in Org A and Org B, and User 2 in Org A
     const cat1A = (await app.inject({
       method: "GET",
@@ -233,6 +280,12 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
       url: `/api/v1/organizations/${orgA}/collaboration`,
       headers: { cookie: cookie2 },
     })).json().data;
+
+    assert.deepEqual(resources1A, cat1A.rooms);
+    assert.deepEqual(resources1B, cat1B.rooms);
+    assert.deepEqual(resources2A, cat2A.rooms);
+    assert.equal(cat1A.fluxerCreation, "spaces");
+    assert.deepEqual(await readResources(orgA, cookie2, [shared]), cat2A.rooms);
 
     assert.equal(cat1A.fluxerOrigin, fluxerPublicOrigin);
     assert.equal(cat1B.fluxerOrigin, fluxerPublicOrigin);

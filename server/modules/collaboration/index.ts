@@ -18,6 +18,7 @@ import { registerMultiOrgFluxerSpaces } from "./fluxer-multi-org-spaces.js";
 import { registerMultiOrgFluxerBots } from "./fluxer-multi-org-bots.js";
 import { registerRecordPages } from "./record-pages.js";
 import { creation, registerChannelPolicy } from "./channel-policy.js";
+import { visibleRoomAudience } from "./room-search.js";
 import { readArchivedMessages } from "./archived-messages.js";
 import { tableScope,readPreferences,updatePreferences } from "./table-preferences.js";
 import { conversationNote } from "./conversation-note.js";
@@ -180,7 +181,8 @@ async function room(ctx: Ctx, roomId: string, allowArchived = false) {
     forum: boolean;
   }>(
     `SELECT id,kind,forum,personal_owner_id IS NOT NULL AS personal
-      FROM collaboration_rooms WHERE organization_id=$1 AND id=$2 AND ($3 OR NOT archived)`,
+      FROM collaboration_rooms r WHERE organization_id=$1 AND id=$2 AND ($3 OR NOT archived)
+        AND ${visibleRoomAudience}`,
     [ctx.org.id, roomId, allowArchived],
   );
   const current = rows[0];
@@ -400,6 +402,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
                 r.title
          FROM collaboration_rooms r
         WHERE r.organization_id=$1 AND r.kind=ANY($2::text[]) AND r.kind<>'dm'
+          AND ${visibleRoomAudience}
         ORDER BY r.created_at,r.id`,
         [
           ctx.org.id,
@@ -455,6 +458,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
                     r.title
                FROM collaboration_rooms r
               WHERE r.organization_id=$1 AND r.kind=ANY($2::text[]) AND r.kind<>'dm' AND NOT r.archived
+                AND ${visibleRoomAudience}
               ORDER BY r.created_at,r.id`,
             [
               ctx.org.id,
@@ -465,9 +469,15 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
         });
         if (refreshed.data && refreshed.meta.authorizationRevision === result.meta.authorizationRevision) {
           result.data.rooms = refreshed.data;
+          // The nominal audience may have changed during provisioning.
+          const visible = new Set(refreshed.data.map(room => room.id));
+          const fluxerRoutes = Object.fromEntries(
+            Object.entries(provisioned.fluxerRoutes).filter(([id]) => visible.has(id)),
+          );
+          if (!Object.keys(fluxerRoutes).length) return result;
           Object.assign(result.data, {
             fluxerCreation: "spaces",
-            fluxerRoutes: provisioned.fluxerRoutes,
+            fluxerRoutes,
             fluxerViewer: provisioned.fluxerViewer,
             fluxerOrigin: provisioned.fluxerOrigin,
           });
