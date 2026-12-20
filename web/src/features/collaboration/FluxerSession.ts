@@ -114,6 +114,13 @@ export async function resumeCatalog(
   return result.data;
 }
 
+// The workspace polls independently of the embedded client. It must not
+// start a second grant request while this visit is checking the account.
+const checking = new WeakMap<FeatureContext["bootstrap"], AbortSignal>();
+export function channelCheckPending(context: FeatureContext) {
+  return checking.get(context.bootstrap)?.aborted === false;
+}
+
 function grantKey(routes: Record<string, string>) {
   return JSON.stringify(
     Object.entries(routes).sort(([a], [b]) => a.localeCompare(b)),
@@ -133,7 +140,7 @@ export function useFluxerSession(
 ) {
   const [access, setAccess] = useState<Access>("visible");
   const [attempt, retry] = useState(0);
-  const { api, refreshSession, organizationId } = context;
+  const { api, refreshSession, organizationId, bootstrap } = context;
   const grant = useMemo(() => grantKey(routes), [routes]);
   const [verified, confirm] = useState(grant);
   const previous = useRef(grant);
@@ -150,6 +157,7 @@ export function useFluxerSession(
       return;
     }
     let request: AbortController | undefined;
+    let startedHidden = false;
     let changed = false;
     const conceal = () => {
       if (frame?.current && !frame.current.hidden)
@@ -161,11 +169,17 @@ export function useFluxerSession(
       request = undefined;
       if (!changed) conceal();
     };
-    const verify = async (fromPeer = false) => {
-      if (changed || request || (document.hidden && !fromPeer)) return;
+    const verify = async (reason: "return" | "focus" | "peer" = "return") => {
+      if (changed || request || (document.hidden && reason !== "peer")) return;
       const current = new AbortController();
       request = current;
-      conceal();
+      startedHidden = document.hidden;
+      checking.set(bootstrap, current.signal);
+      // A visible window can lose focus without ever leaving the screen.
+      // Keep its existing contents steady while checking in the background.
+      // Never unmask a hidden document, a reconnect or a peer's session change
+      // until both the account and the live conversation grant match.
+      if (reason !== "focus") conceal();
       const timer = window.setTimeout(() => current.abort(), 6000);
       try {
         const catalog = await resumeCatalog(context, current.signal);
@@ -184,24 +198,29 @@ export function useFluxerSession(
           return;
         }
         onVerifiedCatalog?.(catalog);
-        confirm(onVerifiedCatalog ? grantKey(fresh.routes) : grant);
+        const verifiedGrant = onVerifiedCatalog ? grantKey(fresh.routes) : grant;
+        previous.current = verifiedGrant;
+        confirm(verifiedGrant);
         if (!document.hidden) setAccess("visible");
       } catch {
         if (current === request && !changed) setAccess("unavailable");
       } finally {
         window.clearTimeout(timer);
+        if (checking.get(bootstrap) === current.signal) checking.delete(bootstrap);
         if (current === request) request = undefined;
       }
     };
     const unsubscribe = watchChannelSession(() => {
       if (changed) return;
       hide();
-      void verify(true);
+      void verify("peer");
     });
     // Going from the conversation iframe to the toolbar also fires window
     // focus. The top-level document retains focus throughout that transfer.
     let internal = false;
+    let returnFocusUntil = 0;
     const blur = () => {
+      returnFocusUntil = 0;
       internal = false;
       queueMicrotask(() => {
         internal = !!frame?.current && document.activeElement === frame.current &&
@@ -211,23 +230,39 @@ export function useFluxerSession(
     const focus = () => {
       const fromFrame = internal;
       internal = false;
-      if (!fromFrame) void verify();
+      // Some browsers deliver the matching focus after the visible event's
+      // requests have already finished. Only coalesce that single focus; blur
+      // and all security signals remain independent.
+      const paired = performance.now() < returnFocusUntil;
+      returnFocusUntil = 0;
+      if (!fromFrame && !paired) void verify("focus");
     };
-    const resume = () => void verify();
-    const visibility = () => {
+    const resume = () => {
       internal = false;
+      if (document.hidden) return;
+      // A peer check started while hidden can revoke access, never authorize
+      // a later visit. Recheck even if the old account's reply is in flight.
+      if (request && startedHidden) hide();
+      returnFocusUntil = performance.now() + 250;
+      void verify();
+    };
+    const visibility = () => {
       if (document.hidden) hide();
-      else void verify();
+      else resume();
+    };
+    const reconnect = () => {
+      hide();
+      resume();
     };
     const onShow = (event: PageTransitionEvent) => {
-      if (event.persisted) void verify();
+      if (event.persisted) resume();
     };
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", onShow);
     window.addEventListener("blur", blur);
     window.addEventListener("focus", focus);
-    window.addEventListener("online", resume);
+    window.addEventListener("online", reconnect);
     if (document.hidden) hide();
     else if (attempt || previous.current !== grant) void verify();
     previous.current = grant;
@@ -240,10 +275,11 @@ export function useFluxerSession(
       window.removeEventListener("pageshow", onShow);
       window.removeEventListener("blur", blur);
       window.removeEventListener("focus", focus);
-      window.removeEventListener("online", resume);
+      window.removeEventListener("online", reconnect);
     };
   }, [
     started,
+    bootstrap,
     grant,
     frame,
     onVerifiedCatalog,

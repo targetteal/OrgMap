@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { ChevronDown, FileText, Link2, PanelsTopLeft } from "lucide-react";
+import { ChevronDown, FileText, BookOpen, PanelsTopLeft } from "lucide-react";
 import { channelReturn } from "../../../../packages/contracts/channel-link";
 import type { FeatureContext } from "../../feature-contract";
 import { urlFor } from "./metadata";
@@ -82,7 +82,7 @@ function RelatedList({
           void load();
         }}
       >
-        {via ? <PanelsTopLeft size={14} /> : <Link2 size={15} />}
+        {via ? <PanelsTopLeft size={14} /> : <BookOpen size={18} />}
         {via ? "Ver nos quadros" : "Referências do canal"}
         <ChevronDown size={14} aria-hidden="true" />
       </button>

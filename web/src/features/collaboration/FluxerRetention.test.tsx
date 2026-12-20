@@ -305,7 +305,7 @@ test("a page automation request cannot follow a shared page into Canais", async 
   }
 });
 
-test("interrupting a focus check hides the panel, ignores stale results and denies a new origin", async () => {
+test("leaving during a quiet focus check hides the panel, ignores stale results and denies a new origin", async () => {
   const { useFluxerSession } = await import("./FluxerSession");
   const dom = new JSDOM("<main></main>", { pretendToBeVisual: true });
   Object.assign(globalThis, {
@@ -359,7 +359,7 @@ test("interrupting a focus check hides the panel, ignores stale results and deni
   try {
     await act(async () => root.render(<Session active />));
     await focus();
-    assert.equal(host.textContent, "checking");
+    assert.equal(host.textContent, "visible");
     await act(async () => root.render(<Session active={false} />));
     await act(async () => release());
     await focus();

@@ -144,6 +144,86 @@ export function connectOrgMap() {
         lastState = state;
       }
     }
+    // The host retains the old toolbar until it has heard from this exact
+    // frame. Old hosts never opt in and continue using all native controls.
+    let navigationReady: boolean | undefined;
+    let creation: "space" | "channel" | "none" = "none";
+    let menuOpen = false;
+    let hostNavigation = false;
+    let lastMenu: {request: string; trigger: HTMLButtonElement; path: string} | undefined;
+    const favoriteSelector = '[data-flx="channel.channel-header.icon-button.toggle-favorite"]';
+    const notificationSelector = '[data-flx="channel.channel-header.overflow-slot.notifications"] button';
+    const nativeButton = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
+    function syncNavigation() {
+      const wide = window.innerWidth > 800;
+      const lane = wide && document.querySelector<HTMLElement>('[data-om-lane]');
+      const enabled = !!(lane && lane.parentElement?.getClientRects().length);
+      if (enabled !== navigationReady) {
+        navigationReady = enabled;
+        send({type: "orgmap:navigation-ready", enabled});
+      }
+      const active = enabled && hostNavigation;
+      if (rootElement.hasAttribute("data-orgmap-navigation") !== active) {
+        rootElement.toggleAttribute("data-orgmap-navigation", active);
+        window.dispatchEvent(new Event("orgmap:navigation-state"));
+      }
+      if (!active) { lastMenu = undefined; return; }
+      const trigger = nativeButton('[data-om-action="create"]');
+      if (trigger) {
+        const fallback = nativeButton("[data-orgmap-create]");
+        trigger.hidden = creation === "none" && !fallback;
+        const label = creation === "channel" ? "Novo canal" : "Adicionar espaço";
+        if (trigger.title !== label) {
+          trigger.title = label;
+          trigger.setAttribute("aria-label", label);
+        }
+      }
+      for (const button of document.querySelectorAll('[data-om-action="menu"]')) {
+        const pressed = String(menuOpen && lastMenu?.trigger === button);
+        if (button.getAttribute("aria-expanded") !== pressed) button.setAttribute("aria-expanded", pressed);
+      }
+    }
+    function togglePanel() {
+      const panel = rightPanel();
+      if (panel) {
+        collapsedPanel = collapsedPanel === panel ? null : panel;
+        panel.toggleAttribute("data-orgmap-folded", !!collapsedPanel);
+      } else nativeButton(memberButton)?.click();
+      requestAnimationFrame(rightState);
+    }
+    function navigationClick(trigger: HTMLButtonElement) {
+      if (!navigationReady || !hostNavigation) return;
+      if (trigger.dataset.omFold === "members") {
+        nativeButton(memberButton)?.click();
+        return;
+      }
+      if (trigger.hasAttribute("data-om-fold") || trigger.hasAttribute("data-om-reopen")) {
+        const kind = trigger.dataset.omFold || trigger.dataset.omReopen;
+        togglePanel();
+        requestAnimationFrame(() =>
+          nativeButton('[data-om-' + (collapsedPanel ? "reopen" : "fold") + '="' + kind + '"]')?.focus());
+        return;
+      }
+      const action = trigger.dataset.omAction;
+      if (action !== "menu" && action !== "create" && action !== "direct" && action !== "channels") return;
+      if (action === "create" && creation === "none") {
+        nativeButton("[data-orgmap-create]")?.click();
+        return;
+      }
+      const rect = trigger.getBoundingClientRect();
+      const coords = {x: Math.max(0, rect.right), y: Math.max(0, rect.bottom)};
+      if (action !== "menu") {
+        send({type: "orgmap:action", action, ...coords});
+        return;
+      }
+      const favorite = nativeButton(favoriteSelector);
+      const request = crypto.randomUUID();
+      lastMenu = {trigger, request, path: location.pathname};
+      send({type: "orgmap:action", action, ...coords, request,
+        favorite: favorite && !favorite.disabled ? favorite.getAttribute("aria-pressed") === "true" : undefined,
+        notifications: !!nativeButton(notificationSelector + ":not(:disabled)"),
+      });
+    }
     // Retain only local DOM references. Draft content never leaves this origin.
     let editor: HTMLElement | null = null;
     let caret: Range | null = null;
@@ -173,6 +253,30 @@ export function connectOrgMap() {
     window.addEventListener("message", (e) => {
       const data = fromOrgMap(e, window.parent, shell);
       if (!data) return;
+      if (data.type === "orgmap:navigation") {
+        hostNavigation = true;
+        creation = data.creation;
+        menuOpen = data.menuOpen;
+        syncNavigation();
+        return;
+      }
+      if (data.type === "orgmap:channel-command") {
+        const menu = lastMenu;
+        if (!menu || !navigationReady || !menu.trigger.isConnected ||
+            menu.request !== data.request || menu.path !== location.pathname) return;
+        lastMenu = undefined;
+        menu.trigger.focus({preventScroll: true});
+        if (data.action === "focus-menu") return;
+        const button = nativeButton(data.action === "notifications" ? notificationSelector : favoriteSelector);
+        if (!button || button.disabled) return;
+        if (data.action === "favorite-options") {
+          const rect = menu.trigger.getBoundingClientRect();
+          button.dispatchEvent(new MouseEvent("contextmenu", {
+            bubbles: true, cancelable: true, clientX: rect.right, clientY: rect.bottom,
+          }));
+        } else button.click();
+        return;
+      }
       if (data.type === "orgmap:switch-account") {
         // A stale frame must never log out a newer identity. The parent can
         // request a fresh OIDC login, but cannot choose the next user.
@@ -345,12 +449,8 @@ export function connectOrgMap() {
         return;
       }
       if (data.type === "orgmap:toggle-right") {
-        const panel = rightPanel();
-        if (panel) {
-          collapsedPanel = collapsedPanel === panel ? null : panel;
-          panel.toggleAttribute("data-orgmap-folded", !!collapsedPanel);
-        } else document.querySelector<HTMLButtonElement>(memberButton)?.click();
-        requestAnimationFrame(rightState);
+        togglePanel();
+        return;
       }
       if (data.type !== "orgmap:theme") return;
       rootElement.dataset.orgmapTheme = data.mode;
@@ -400,6 +500,7 @@ export function connectOrgMap() {
         previous = x;
       }
       if (main) main.inert = !!selected;
+      syncNavigation();
       rightState();
     };
     const observer = new ResizeObserver(sync);
@@ -428,6 +529,12 @@ export function connectOrgMap() {
         "click",
         (event) => {
           if (!(event.target instanceof Element)) return;
+          const control = event.target.closest<HTMLButtonElement>("[data-om-action],[data-om-fold],[data-om-reopen]");
+          if (control) {
+            if (selected) send({type: "orgmap:resume"});
+            navigationClick(control);
+            return;
+          }
           if (
             collapsedPanel &&
             event.target.closest(
