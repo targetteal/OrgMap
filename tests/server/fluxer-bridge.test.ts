@@ -219,6 +219,7 @@ test("an explicit upstream denial hides only that route, uncertainty hides the e
 
 test("the platform reader keeps the other channel only for a confirmed masked denial", async () => {
   const other = "4234567890123456789";
+  let viewerChecks = 0;
   let status = 404,
     body = '{"code":"UNKNOWN_CHANNEL"}';
   const api = createServer((request, response) => {
@@ -229,8 +230,10 @@ test("the platform reader keeps the other channel only for a confirmed masked de
       response.statusCode = 401;
       return response.end();
     }
-    if (request.url === "/api/v1/users/@me")
+    if (request.url === "/api/v1/users/@me") {
+      viewerChecks++;
       return response.end(JSON.stringify({ id: subject }));
+    }
     if (request.url === "/api/v1/channels/" + other)
       return response.end(JSON.stringify({ id: other, guild_id: guild }));
     if (request.url === "/api/v1/channels/" + channel) {
@@ -262,6 +265,7 @@ test("the platform reader keeps the other channel only for a confirmed masked de
     assert.deepEqual((await verify())?.fluxerRoutes, {
       remaining: "/channels/" + guild + "/" + other,
     });
+    assert.equal(viewerChecks, 1, "one remote identity check for both channel bindings");
     for (const malformed of [
       "",
       "not JSON",
@@ -274,6 +278,7 @@ test("the platform reader keeps the other channel only for a confirmed masked de
     }
     body = '{"code":"UNKNOWN_CHANNEL"}';
     for (status of [401, 429, 500]) assert.equal(await verify(), undefined);
+    assert.equal(viewerChecks, 9, "each new catalog revalidates the viewer");
   } finally {
     api.closeAllConnections();
     await new Promise<void>((resolve) => api.close(() => resolve()));

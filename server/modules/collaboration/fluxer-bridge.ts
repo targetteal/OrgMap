@@ -25,7 +25,9 @@ export interface FluxerBridge {
   ) =>
     | {
         subject: string;
-        port: Pick<FluxerAccessPort, "canReadChannel"> &
+        port: Pick<FluxerAccessPort, "canReadChannel"> & {
+          canReadChannels?: (bindings: readonly FluxerChannelBinding[]) => Promise<boolean[]>;
+        } &
           Partial<import("./fluxer-events.js").FluxerMessagePort>;
       }
     | undefined;
@@ -98,8 +100,12 @@ export async function prepareFluxerCatalog(
       // The server already enforced every local binding above. Only a definite
       // denial by Fluxer itself may narrow this list. Fail closed on ambiguity.
       const fluxerRoutes: Record<string, string> = {};
-      for (const b of checks) {
-        const allowed = await identity.port.canReadChannel(b);
+      const batch = identity.port.canReadChannels
+        ? await identity.port.canReadChannels(checks)
+        : undefined;
+      if (identity.port.canReadChannels && (!Array.isArray(batch) || batch.length !== checks.length)) return;
+      for (const [index, b] of checks.entries()) {
+        const allowed = batch ? batch[index] : await identity.port.canReadChannel(b);
         if (allowed === false) continue;
         if (allowed !== true) return;
         fluxerRoutes[b.roomId] = catalog.fluxerRoutes[b.roomId];
