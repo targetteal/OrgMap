@@ -125,7 +125,7 @@ const unavailable: Record<string, string> = {
   "/settings/structure": "Configurações de estrutura",
   "/settings/members": "Configurações de membros",
 };
-function useRoute(canNavigate: () => boolean = () => true, clean: (value:string)=>string = value=>value) {
+function useRoute(canNavigate: (destination?: string) => boolean = () => true, clean: (value:string)=>string = value=>value) {
   const read = () => clean(canonicalRoute(location.pathname + location.search + location.hash));
   const [path, setPath] = useState(read);
   const current = useRef(path),
@@ -137,7 +137,7 @@ function useRoute(canNavigate: () => boolean = () => true, clean: (value:string)
     const fn = () => {
       const next = read();
       if (next === current.current) return;
-      if (!check.current()) {
+      if (!check.current(next)) {
         history.pushState({}, "", current.current);
         return;
       }
@@ -155,7 +155,7 @@ function useRoute(canNavigate: () => boolean = () => true, clean: (value:string)
   }, []);
   const navigate = useCallback((value: string, replace = false) => {
     const next = clean(canonicalRoute(value));
-    if (next === current.current || !check.current()) return;
+    if (next === current.current || !check.current(next)) return;
     if(replace) history.replaceState({}, "", next); else history.pushState({}, "", next);
     const changedPage = next.split("?")[0] !== current.current.split("?")[0];
     current.current = next;
@@ -324,8 +324,8 @@ const Lume = lazy(() => import("./features/lume").then(module => ({ default: mod
 export function App() {
   const navigationGuards = useRef(new NavigationGate());
   const [navigationIssue, setNavigationIssue] = useState("");
-  const canNavigate = useCallback(() => {
-    const reason = navigationGuards.current.reason();
+  const canNavigate = useCallback((destination?: string) => {
+    const reason = navigationGuards.current.reason(destination);
     if (reason) {
       setNavigationIssue(reason);
       return false;
@@ -333,7 +333,7 @@ export function App() {
     setNavigationIssue("");
     return true;
   }, []);
-  const registerNavigationGuard = useCallback((guard: () => string | null) => {
+  const registerNavigationGuard = useCallback((guard: (destination?: string) => string | null) => {
     const unregister = navigationGuards.current.register(guard);
     return () => {
       unregister();
@@ -413,7 +413,7 @@ export function App() {
     }
     return applyAccountTheme(accountPreferences.theme);
   }, [session?.account.id, accountPreferences?.theme]);
-  const { t } = localizationValue(accountPreferences);
+  const { t, locale } = localizationValue(accountPreferences);
   const shellText=shellTranslator(accountPreferences?.locale??'pt-BR');
   const moduleLabel = (module: string, fallback: string) => {
     const key: Record<string, MessageKey> = { structure: "nav.structure", goals: "nav.goals", projects: "nav.work", meetings: "nav.meetings", members: "nav.members" };
@@ -571,7 +571,7 @@ export function App() {
   const feature = features.find((f) => f.matches(matchPath));
   const globalSearchFeature = features.find((f) => f.GlobalSearch);
   const focusedSurface = !!feature?.collapseSidebar?.(matchPath);
-  const contextualSettings = usesOrganizationSettingsFrame(matchPath);
+  const contextualSettings = usesOrganizationSettingsFrame(matchPath + hash);
   const settingsSurface = contextualSettings || matchPath === "/structure/advanced" || /^\/(administration|settings)(?:\/|$)/.test(matchPath);
   const rail = useRailPreference(session?.account.id,orgId,focusedSurface);
   const secondaryCollapsed = !rail.expanded;
@@ -1269,6 +1269,18 @@ export function App() {
           formatDate: (value, includeTime) =>
             formatAccountDate(value, accountPreferences, includeTime),
           refresh: () => setRefresh((x) => x + 1),
+          refreshOrganizationSettings: async () => {
+            const epoch = generation.current;
+            const current = await request<Bootstrap>(`/organizations/${orgId}/bootstrap`);
+            if (epoch !== generation.current) return;
+            if (current.data.membership.id !== bootstrap.membership.id ||
+                current.data.membership.orgRole !== bootstrap.membership.orgRole ||
+                current.data.membership.memberType !== bootstrap.membership.memberType) {
+              setRefresh(value => value + 1);
+              return;
+            }
+            setBootstrap({ ...current.data, capabilities: current.data.capabilities ?? current.capabilities });
+          },
           notify: setToast,
         }
       : null;
@@ -1636,6 +1648,9 @@ export function App() {
             <div className="mare-rail-group"><div className="mare-section-title"><span>{shellText("work")}</span></div>
             {modules.filter(m => ["projects", "goals", "meetings", "members"].includes(m.module) && guestRailPath(bootstrap,m.module,m.path)!==null).map(m => <Button key={m.path} className={"nav-item " + (path===m.path||path.startsWith(m.path+'/') ? "selected" : "")} title={m.module === "members" ? membersNavLabel : moduleLabel(m.module,m.label)} ariaCurrent={path===m.path||path.startsWith(m.path+'/') ? "page" : undefined} onClick={() => { navigate(guestRailPath(bootstrap,m.module,m.path) ?? m.path); setMobile(false); }}><SourceIcon name={m.icon}/><span>{m.module === "members" ? membersNavLabel : moduleLabel(m.module,m.label)}</span></Button>)}
 
+            {!isGuest && featureContext && <Button className={"nav-item" + (path === "/publications" ? " selected" : "")}
+              title={locale === "pt-BR" ? "Publicações" : "Publications"} ariaCurrent={path === "/publications" ? "page" : undefined}
+              onClick={() => { navigate("/publications"); setMobile(false); }}><SourceIcon name="agreements"/><span>{locale === "pt-BR" ? "Publicações" : "Publications"}</span></Button>}
             </div>
           </nav>
           {!isGuest && <Button className={"nav-item settings-link" + (settingsSurface ? " selected" : "")} title={shellText('settings')} ariaCurrent={settingsSurface ? "page" : undefined} onClick={() => { navigate(settingsHome); setMobile(false); }}><Settings2 size={16}/><span>{shellText('settings')}</span></Button>}
@@ -1660,7 +1675,7 @@ export function App() {
           </Button>
           <h1 className="mare-page-title">{primaryPage || title}</h1>
           <div id="orgmap-page-tools" style={{ display: "contents" }} />
-          {globalSearchFeature?.GlobalSearch && featureContext ? (
+          {settingsSurface ? null : globalSearchFeature?.GlobalSearch && featureContext ? (
             <globalSearchFeature.GlobalSearch
               key={orgId}
               context={featureContext}

@@ -81,17 +81,17 @@ export function resolveRoute(
 }
 
 export class NavigationGate {
-  private guards = new Map<symbol, () => string | null>();
-  register(guard: () => string | null) {
+  private guards = new Map<symbol, (destination?: string) => string | null>();
+  register(guard: (destination?: string) => string | null) {
     const id = Symbol();
     this.guards.set(id, guard);
     return () => {
       this.guards.delete(id);
     };
   }
-  reason() {
+  reason(destination?: string) {
     for (const guard of this.guards.values()) {
-      const reason = guard();
+      const reason = guard(destination);
       if (reason) return reason;
     }
     return null;

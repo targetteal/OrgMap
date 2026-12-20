@@ -103,7 +103,11 @@ export function InvitationManagement({
   const { formatInstant, compareText } = useLocalization();
   const owner = c.bootstrap.membership.orgRole === "OWNER";
   const base = "/organizations/" + c.organizationId;
-  const advancedRequested = new URLSearchParams(c.path?.split("?")[1] ?? "").get("advanced") === "1";
+  const params = new URLSearchParams(c.path?.split("?")[1] ?? "");
+  const advancedRequested = params.get("advanced") === "1";
+  const requestedFocus = params.get("invite");
+  const followHeading = () => document.getElementById("invitation-tracking-title")?.focus();
+  const linkHeading = () => document.getElementById("invitation-link-heading")?.focus();
   const [trackingRevision, setTrackingRevision] = useState(0),
     [, setPending] = useState<Invite[]>([]),
     [ready, setReady] = useState(false),
@@ -173,6 +177,11 @@ export function InvitationManagement({
       });
     return () => controller.abort();
   }, [base, owner, advancedRequested]);
+  useEffect(() => {
+    if (!ready || !allowed || c.hash !== "#invitations") return;
+    if (requestedFocus === "tracking") followHeading();
+    if (requestedFocus === "link") linkHeading();
+  }, [ready, allowed, requestedFocus, c.hash]);
   useEffect(
     () =>
       c.registerNavigationGuard?.(() =>
@@ -358,6 +367,10 @@ export function InvitationManagement({
       aria-labelledby="invitation-management-title"
     >
       <h2 id="invitation-management-title">Convites para a organização</h2>
+      {ready && allowed && <div className="invitation-jump-links">
+        <Button onClick={followHeading}>Ver convites pendentes</Button>
+        {owner && links && <Button onClick={linkHeading}>Ir para link de inscrição</Button>}
+      </div>}
       <p>
         Envie convites e acompanhe quem ainda precisa entrar na organização.
       </p>
@@ -653,7 +666,7 @@ export function InvitationManagement({
       )}
       {owner && links && (
         <section aria-label="Link de inscrição">
-          <h3>Link de inscrição</h3>
+          <h3 id="invitation-link-heading" tabIndex={-1}>Link de inscrição</h3>
           <p>
             O link exige conta autenticada, prova de e-mail e a política atual.
             Ele não cria associação ao ser aberto.

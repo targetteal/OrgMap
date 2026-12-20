@@ -34,7 +34,8 @@ test('focused settings keep required fields, policy drafts and versions across s
   if(path.endsWith('/invitation-links'))return {data:{supported:false,items:[]}};
   throw Error('Unexpected read '+path);
  };
- const context:any={organizationId:'org',path:'/administration/settings',hash:'#appearance',session:{account:{id:'account'}},bootstrap:{organization:{id:'org',name:'Organização real'},membership:{id:'self',orgRole:'OWNER',memberType:'MEMBER'},authorizationRevision:1,modules:{}},structure:{nodes:[],roles:[],circles:[],memberships:[],occupancies:[]},members:[],api,navigate(){},refresh(){},notify(){},registerNavigationGuard(){return()=>{};}};
+ let guard: ((destination?: string)=>string|null)|undefined;
+ const context:any={organizationId:'org',path:'/administration/settings',hash:'#appearance',session:{account:{id:'account'}},bootstrap:{organization:{id:'org',name:'Organização real'},membership:{id:'self',orgRole:'OWNER',memberType:'MEMBER'},authorizationRevision:1,modules:{}},structure:{nodes:[],roles:[],circles:[],memberships:[],occupancies:[]},members:[],api,navigate(){},refresh(){},notify(){},registerNavigationGuard(fn: (destination?: string)=>string|null){guard=fn;return()=>{guard=undefined;};}};
  const render=async(hash:string)=>act(async()=>root.render(<LocalizationProvider preferences={{locale:'pt-BR'}}><feature.Component context={{...context,hash}}/></LocalizationProvider>));
  const textInput=async(node:HTMLInputElement,value:string)=>act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value')!.set!.call(node,value);node.dispatchEvent(new dom.window.Event('input',{bubbles:true}));});
  try{
@@ -52,6 +53,8 @@ test('focused settings keep required fields, policy drafts and versions across s
   assert.equal(container.querySelector('.admin-heading h2')?.textContent,'Dados da organização');
   assert.equal(name.matches(':disabled'),false);assert.equal(radio.checked,true);
   await textInput(name,'Organização com rascunho');
+  assert.equal(guard?.('/administration/settings#security'), null);
+  assert.match(guard?.('/structure') ?? '', /rascunhos/);
   await render('#security');
   const securityPolicy=container.querySelector('[aria-labelledby="credential-policy-title"]')!;
   const securityToggle=securityPolicy.querySelector('input[type="checkbox"]') as HTMLInputElement;
@@ -64,9 +67,27 @@ test('focused settings keep required fields, policy drafts and versions across s
   assert.equal(name.value,'Organização com rascunho');assert.equal(securityToggle.checked,true);
   const mainForm=container.querySelector('form.admin-settings')!;
   await act(async()=>mainForm.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
-  const saved=calls.filter(call=>call.options?.method==='PUT');assert.equal(saved.length,1);assert.equal(saved[0].options.version,7);assert.equal(saved[0].options.body.settings.branding.colorTheme,'argila');assert.equal(saved[0].options.body.settings.name,'Organização com rascunho');
+  const saved=calls.filter(call=>call.options?.method==='PUT');assert.equal(saved.length,1);assert.equal(saved[0].options.version,7);assert.equal(saved[0].options.body.settings.branding.colorTheme,'argila');assert.equal(saved[0].options.body.settings.name,'Organização real');
+  assert.equal(name.value,'Organização com rascunho');
+  await render('');
+  await act(async()=>mainForm.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
+  const second=calls.filter(call=>call.options?.method==='PUT')[1];
+  assert.equal(second.options.version,8);
+  assert.equal(second.options.body.settings.name,'Organização com rascunho');
+  assert.equal(second.options.body.settings.branding.colorTheme,'argila');
   assert.deepEqual(saved[0].options.body.settings.modules,defaults('x').modules);
   assert.equal(calls.filter(call=>call.path.endsWith('/administration/settings')&&!call.options?.method).length,1,'hash navigation preserves the loaded form and version');
+  await render('#privacy');
+  const oversight=[...container.querySelectorAll('label')].find(label=>label.textContent?.startsWith('Permitir supervisão de reuniões'))!.querySelector('input')!;
+  await act(async()=>oversight.click());
+  await act(async()=>mainForm.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
+  assert.equal(calls.filter(call=>call.options?.method==='PUT').length,2,'oversight requires explicit review before submission');
+  const confirmation=[...container.querySelectorAll('label')].find(label=>label.textContent?.startsWith('Revisei o efeito desta alteração'))!.querySelector('input')!;
+  await act(async()=>confirmation.click());
+  await act(async()=>mainForm.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
+  const privacySave=calls.filter(call=>call.options?.method==='PUT')[2];
+  assert.equal(privacySave.options.body.oversightAcknowledged,true);
+  assert.equal(privacySave.options.body.settings.oversight.readMeeting,true);
   await render('#security');assert.equal(securityToggle.checked,true);
   await render('#welcome');
   const welcome=container.querySelector('fieldset:not([disabled]) textarea') as HTMLTextAreaElement;
