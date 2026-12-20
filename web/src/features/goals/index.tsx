@@ -3,7 +3,7 @@ import {GoalPatterns} from "../formal/GoalPatterns";
 import {useResource,type OrganogramData} from "../formal/shared";
 import { PersonAvatar } from "../../PersonAvatar";
 import {
-  BarChart3, BriefcaseBusiness, Building2, CalendarDays, ChevronLeft, ChevronsUpDown, Circle, CircleCheck, CircleDot,
+  BarChart3, BriefcaseBusiness, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronsUpDown, Circle, CircleCheck, CircleDot,
   Filter, Flag, GanttChart, GitBranch, Globe, Heart, List, Lock, OctagonX, Plus,
   Search, Settings, Target, TriangleAlert, Users, X,
 } from "lucide-react";
@@ -316,6 +316,8 @@ function Goals({ context: c }: {
     const [modal, setModal] = useState(""), [draft, setDraft] = useState<Goal>({});
     const [reviewing, setReviewing] = useState(false);
     useEffect(() => { if (modal !== "new") setReviewing(false); }, [modal]);
+    const mobileViewsId = useId();
+    const mobileViews = useRef<HTMLDivElement>(null);
     const [grouping, setGrouping] = useState("");
     const [includeIndividuals, setIncludeIndividuals] = useState(false);
     const patternCatalog = useResource<{ items: { id: string; profile: { id: string; title: string } }[] }>(
@@ -586,6 +588,20 @@ function Goals({ context: c }: {
         ["person", "Por pessoa", Users] as const,
         ...(c.bootstrap.modules?.positions && goalModes.data?.patterns ? [["position", "Por cargo", BriefcaseBusiness]] as const : []),
     ];
+    const readingModes = [
+        ["hierarchy", t("Hierarquia"), GitBranch] as const,
+        ...(!guest ? groupModes : []),
+        ["list", t("Lista"), List] as const,
+        ["timeline", t("Linha do tempo"), GanttChart] as const,
+    ];
+    const activeMode = readingModes.find(([key]) => key === (grouping || view)) ?? readingModes[0];
+    const ActiveModeIcon = activeMode[2];
+    function changeReadingMode(key: string) {
+        const baseView = key === "hierarchy" || key === "list" || key === "timeline";
+        setGrouping(baseView ? "" : key);
+        if (baseView) setView(key);
+        mobileViews.current?.hidePopover();
+    }
     const grouped = new Map<string, { title: string; items: Goal[] }>();
     if (grouping) for (const goal of visible) {
         const origin = patternCatalog.data?.items.find(pattern => pattern.id === goal.patternOrigin?.id ||
@@ -771,7 +787,7 @@ function Goals({ context: c }: {
     if (loadedSurface.current !== surface) return <section className="goals-root" aria-busy="true"><div className="loading-screen" role="status">{t("Carregando objetivos…")}</div></section>;
     return (<section className="goals-root" aria-busy={refreshing}>
       {refreshing && !loading && <p role="status" className="goals-refresh-status">{t("Atualizando resultados\u2026")}</p>}
-      {!selectedId&&!selectedKeyResultId&&!selected&&!selectedKeyResult&&<div className="page-heading">
+      {!selectedId&&!selectedKeyResultId&&!selected&&!selectedKeyResult&&<div className={"page-heading" + (!settings && !statistics ? " goals-index-heading" : "")}>
         <h2>
           {settings
             ? t("Per\u00EDodos") : statistics
@@ -995,6 +1011,25 @@ function Goals({ context: c }: {
           </section>}
         </div>) : (<>
           <div className="collection-toolbar goals-toolbar">
+            <div className="goals-mobile-reading">
+              <button className="goals-mobile-reading-trigger" type="button" popoverTarget={mobileViewsId}
+                  aria-label={t("Exibição") + " · " + activeMode[1]} aria-haspopup="dialog">
+                <ActiveModeIcon size={16} aria-hidden="true" />
+                <span>{activeMode[1]}</span><ChevronDown size={13} aria-hidden="true" />
+              </button>
+              <div className="goals-mobile-reading-menu" id={mobileViewsId} ref={mobileViews} popover="auto" role="dialog" aria-label={t("Exibição")}>
+                {readingModes.map(([key, label, Icon]) => <button key={key} aria-pressed={activeMode[0] === key} onClick={() => changeReadingMode(key)}>
+                    <Icon size={16} aria-hidden="true" />{label}
+                </button>)}
+                {!guest && !grouping && view === "hierarchy" && <label>
+                    <input type="checkbox" checked={includeIndividuals} onChange={(event) => setIncludeIndividuals(event.target.checked)} />
+                    Incluir objetivos individuais
+                </label>}
+                {!guest && c.bootstrap.modules?.positions && <button onClick={() => { mobileViews.current?.hidePopover(); c.navigate("/goals/patterns"); }}>
+                    <BriefcaseBusiness size={16} aria-hidden="true" />Padrões por cargo
+                </button>}
+              </div>
+            </div>
             <div className="goals-views" role="group" aria-label={t("Exibição")}>
               <button aria-pressed={view === "hierarchy" && !grouping} onClick={() => { setGrouping(""); setView("hierarchy"); }}>
                 <GitBranch size={16} />{t("Hierarquia")}
@@ -1015,6 +1050,9 @@ function Goals({ context: c }: {
             <button className="goals-search-toggle" aria-label={t("Pesquisar objetivos")} aria-expanded={searchOpen} onClick={() => setSearchOpen((v) => !v)}>
               <Search size={16}/>
             </button>
+            {caps.create && <button className="primary goals-mobile-add" aria-label={t("Adicionar objetivo")} title={t("Adicionar objetivo")} onClick={() => edit()}>
+              <Plus size={19} aria-hidden="true" />
+            </button>}
             {searchOpen && (<label className="goals-search">
                 <Search size={16}/>
                 <input aria-label={t("Pesquisar objetivos")} autoFocus placeholder={t("Pesquisar objetivos\u2026")} value={search} onChange={(e) => setSearch(e.target.value)}/>
@@ -1052,7 +1090,13 @@ function Goals({ context: c }: {
           {!guest && !!visible.length && <div className="goals-board-overview">
             <div className="goals-board-kpis" aria-label="Situação dos objetivos">
               <div><strong>{visible.length}</strong><span>{activePeriod?.title ?? "Objetivos do recorte"}</span></div>
-              {healthCounts.map(({ key, label, count }) => <div key={key} data-health={key}><strong>{count}</strong><span>{label}</span></div>)}
+              {healthCounts.map(({ key, label, count }) => {
+                const Icon = HEALTH_ICONS[key];
+                return <div key={key} data-health={key} className="goals-board-kpi-status" title={label + " · " + count}>
+                  {Icon && <Icon size={15} aria-hidden="true" />}
+                  <strong>{count}</strong><span>{label}</span>
+                </div>;
+              })}
               <div className="goals-board-distribution" aria-hidden="true">
                 {healthCounts.map(({ key, count }) => count > 0 && <i key={key} data-health={key} style={{ flex: count }} />)}
               </div>

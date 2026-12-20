@@ -94,15 +94,17 @@ export function Feedback({ error, busy }: { error?: string; busy?: boolean }) {
 }
 export function Form({
   children,
+  id,
   onSubmit,
   busy,
   label,
   onChange,
 }: {
   children: ReactNode;
+  id?: string;
   onSubmit: (data: FormData) => void;
   busy?: boolean;
-  label: string;
+  label?: string;
   onChange?: (data: FormData) => void;
 }) {
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -111,6 +113,7 @@ export function Form({
   }
   return (
     <form
+      id={id}
       className="formal-form"
       onSubmit={submit}
       onChange={
@@ -121,7 +124,7 @@ export function Form({
     >
       <fieldset disabled={busy}>
         {children}
-        <button className="primary">{label}</button>
+        {label && <button className="primary">{label}</button>}
       </fieldset>
     </form>
   );

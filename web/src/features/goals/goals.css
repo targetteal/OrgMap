@@ -1137,3 +1137,105 @@
 .goals-root button.goals-board-card[data-pillar="true"] { height: 100%; grid-template-rows: auto 1fr auto auto auto; }
 .goals-root button.goals-board-card { justify-content: stretch; }
 .goals-board-card[data-pillar="true"] > strong { align-self: start; }
+
+.goals-root .goals-mobile-reading,
+.goals-root .goals-toolbar > .goals-mobile-add,
+.goals-board-kpi-status > svg { display: none; }
+
+@media (max-width: 767px) {
+  .goals-root .page-heading.goals-index-heading,
+  .goals-root .goals-toolbar > .goals-views,
+  .goals-root .goals-toolbar > .goals-secondary-views,
+  .goals-root .goals-toolbar > .toolbar-spacer,
+  .goals-root .goals-toolbar .goals-filter-label,
+  .goals-include-people { display: none; }
+  .goals-root .goals-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 9px 16px 8px;
+    min-height: 0;
+    gap: 6px;
+  }
+  .goals-root .goals-mobile-reading {
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+  .goals-root .goals-mobile-reading-trigger {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    justify-content: start;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px;
+    border: 1px solid var(--mare-line);
+    border-radius: 10px;
+    background: var(--mare-surface);
+    color: var(--mare-ink);
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .goals-mobile-reading-trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .goals-mobile-reading-trigger > svg { flex-shrink: 0; }
+  .goals-mobile-reading-trigger > svg:last-child { margin-inline-start: auto; }
+  .goals-root .goals-toolbar > .goals-mobile-add,
+  .goals-root .goals-toolbar > .goals-filter-toggle,
+  .goals-root .goals-toolbar > .goals-search-toggle {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+  }
+  .goals-root .goals-toolbar > .goals-mobile-add {
+    border: 1px solid var(--mare-primary);
+    background: var(--mare-primary);
+    color: var(--mare-on-primary);
+  }
+  .goals-root .goals-mobile-reading-menu {
+    inset: auto;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-inline, flip-block;
+    margin: 5px 0 0;
+    padding: 5px;
+    min-width: min(215px, calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
+    border: 1px solid var(--mare-line);
+    border-radius: 11px;
+    background: var(--mare-surface);
+    color: var(--mare-ink);
+    box-shadow: 0 10px 20px color-mix(in srgb, var(--mare-ink) 12%, transparent);
+  }
+  .goals-root .goals-mobile-reading-menu:popover-open { display: grid; gap: 2px; }
+  .goals-root .goals-mobile-reading-menu > button,
+  .goals-root .goals-mobile-reading-menu > label {
+    display: flex;
+    justify-content: start;
+    align-items: center;
+    padding: 7px 9px;
+    min-height: 44px;
+    gap: 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    font-size: 13px;
+  }
+  .goals-root .goals-mobile-reading-menu > button[aria-pressed="true"] { background: var(--mare-subtle); color: var(--mare-primary-ink); font-weight: 700; }
+  .goals-root .goals-mobile-reading-menu > label { border-top: 1px solid var(--mare-line); }
+  .goals-root .goals-mobile-reading-menu input { width: auto; }
+  .goals-root .goals-toolbar .goals-search { flex: 1 0 100%; }
+  .goals-root .goals-board-overview { margin-block: 0 10px; }
+  .goals-board-kpis { grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 2px; }
+  .goals-board-kpis > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; padding: 8px 10px; }
+  .goals-board-kpis .goals-board-kpi-status { gap: 4px; align-items: center; border-inline-start: 0; padding-inline: 5px; color: var(--goal-tone); }
+  .goals-board-kpis .goals-board-kpi-status:nth-child(4) { padding-inline-end: 10px; }
+  .goals-board-kpis strong { font-size: 16px; }
+  .goals-board-kpi-status > svg { display: block; }
+  .goals-board-kpi-status > span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .goals-board-kpis .goals-board-distribution { display: none; }
+}

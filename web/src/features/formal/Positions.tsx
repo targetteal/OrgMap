@@ -1,13 +1,18 @@
 import {
+  Archive,
   BriefcaseBusiness,
+  ChevronDown,
+  Coins,
   FileText,
   Grid2X2,
   List,
   Plus,
   Search,
+  SlidersHorizontal,
+  Tags,
 } from "lucide-react";
 import { PositionFieldEdit } from "./PositionFieldEdit";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import {
   fromPlainText,
@@ -181,18 +186,81 @@ function DefinitionInputs({
     </>
   );
 }
-function TemplateInputs({ profile }: { profile?: Profile }) {
+function ProfileSection({
+  title,
+  hint,
+  icon,
+  open,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  icon: ReactNode;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details className="formal-profile-section" open={open}>
+      <summary>
+        <span className="formal-profile-section-icon" aria-hidden="true">
+          {icon}
+        </span>
+        <span>
+          <strong>{title}</strong>
+          {hint && <small>{hint}</small>}
+        </span>
+        <ChevronDown
+          className="formal-profile-chevron"
+          size={15}
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="formal-profile-section-body">{children}</div>
+    </details>
+  );
+}
+function ProfileDescription({
+  profile,
+  children,
+}: {
+  profile?: Profile;
+  children: ReactNode;
+}) {
   const [template, setTemplate] = useState(profile?.template ?? "CLASSIC");
   return (
     <>
-      <Select
-        label="Modelo"
-        name="template"
-        options={templates}
-        value={template}
-        onChange={setTemplate}
-      />
-      <DefinitionInputs current={profile?.definition} template={template} />
+      <ProfileSection
+        title="Descrição do cargo"
+        hint="Propósito, responsabilidades e requisitos"
+        icon={<FileText size={17} />}
+        open={!!profile}
+      >
+        <DefinitionInputs current={profile?.definition} template={template} />
+      </ProfileSection>
+      <ProfileSection
+        title="Identificação e modelo"
+        hint={
+          profile &&
+          [
+            profile.family,
+            profile.grade,
+            templates.find(([key]) => key === template)?.[1],
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        }
+        icon={<Tags size={17} />}
+        open={!profile}
+      >
+        {children}
+        <Select
+          label="Modelo"
+          name="template"
+          options={templates}
+          value={template}
+          onChange={setTemplate}
+        />
+      </ProfileSection>
     </>
   );
 }
@@ -729,163 +797,193 @@ function Positions({ context: c }: { context: FeatureContext }) {
     c.navigate(path);
   }
   const edit = (profile?: Profile) => (
-    <Form
-      key={profile ? profile.id + ":" + profile.version : "novo"}
-      label={profile ? "Salvar ficha" : "Criar ficha"}
-      busy={busy}
-      onSubmit={async (form) => {
-        const values = Object.fromEntries(
-          fields.map((f) => {
-            const v = str(form, f.id);
-            return [
-              f.id,
-              !v
-                ? null
-                : f.type === "NUMBER"
-                  ? Number(v)
-                  : f.type === "BOOLEAN"
-                    ? v === "true"
-                    : v,
-            ];
-          }),
-        );
-        const salary =
-          str(form, "salaryMin") && str(form, "salaryMax")
-            ? {
-                minimum: Number(str(form, "salaryMin")),
-                maximum: Number(str(form, "salaryMax")),
-                currency: str(form, "salaryCurrency"),
-              }
-            : null;
-        const saved = await save<{ id: string }>(
-          "/positions/profiles" + (profile ? "/" + profile.id : ""),
-          {
-            title: str(form, "title"),
-            family: str(form, "family"),
-            grade: str(form, "grade"),
-            template: str(form, "template"),
-            definition: description(form, profile?.definition),
-            fields: values,
-            archived: form.has("archived"),
-            ...(profile ? { successorId: nil(form, "successorId") } : {}),
-            ...(capabilities.salary ? { salary } : {}),
-            ...(str(form, "basePage")
-              ? { basePageId: str(form, "basePage").split("/").at(-1) }
-              : form.has("unlinkBase")
-                ? { basePageId: null }
-                : {}),
-          },
-          { method: profile ? "PATCH" : "POST", version: profile?.version },
-        );
-        if (saved) open("/cargos/" + saved.id);
+    <div
+      className="formal-profile-editor"
+      onInvalidCapture={(event) => {
+        if (event.target instanceof HTMLElement) {
+          const section = event.target.closest<HTMLDetailsElement>(
+            ".formal-profile-section",
+          );
+          if (section) section.open = true;
+        }
       }}
     >
-      <label>
-        Título do cargo
-        <input
-          required
-          name="title"
-          maxLength={180}
-          defaultValue={profile?.title}
-        />
-      </label>
-      <label>
-        Família
-        <input
-          required
-          name="family"
-          maxLength={180}
-          defaultValue={profile?.family}
-        />
-      </label>
-      <label>
-        Grade
-        <input name="grade" maxLength={40} defaultValue={profile?.grade} />
-      </label>
-      <TemplateInputs profile={profile} />
-      <details>
-        <summary>Página da Base vinculada</summary>
-        <label>
-          ID ou endereço da página
-          <input name="basePage" defaultValue={profile?.basePage?.id} />
-        </label>
-        {profile?.basePage && (
-          <label>
-            <input
-              name="unlinkBase"
-              type="checkbox"
-              onChange={(event) => {
-                if (event.target.checked) {
-                  const input =
-                    event.currentTarget.form?.elements.namedItem("basePage");
-                  if (input instanceof HTMLInputElement) input.value = "";
+      <Form
+        key={profile ? profile.id + ":" + profile.version : "novo"}
+        id={profile && "position-edit-" + profile.id}
+        label={profile ? undefined : "Criar ficha"}
+        busy={busy}
+        onSubmit={async (form) => {
+          const values = Object.fromEntries(
+            fields.map((f) => {
+              const v = str(form, f.id);
+              return [
+                f.id,
+                !v
+                  ? null
+                  : f.type === "NUMBER"
+                    ? Number(v)
+                    : f.type === "BOOLEAN"
+                      ? v === "true"
+                      : v,
+              ];
+            }),
+          );
+          const salary =
+            str(form, "salaryMin") && str(form, "salaryMax")
+              ? {
+                  minimum: Number(str(form, "salaryMin")),
+                  maximum: Number(str(form, "salaryMax")),
+                  currency: str(form, "salaryCurrency"),
                 }
-              }}
-            />{" "}
-            Remover vínculo atual
+              : null;
+          const saved = await save<{ id: string }>(
+            "/positions/profiles" + (profile ? "/" + profile.id : ""),
+            {
+              title: str(form, "title"),
+              family: str(form, "family"),
+              grade: str(form, "grade"),
+              template: str(form, "template"),
+              definition: description(form, profile?.definition),
+              fields: values,
+              archived: form.has("archived"),
+              ...(profile ? { successorId: nil(form, "successorId") } : {}),
+              ...(capabilities.salary ? { salary } : {}),
+              ...(str(form, "basePage")
+                ? { basePageId: str(form, "basePage").split("/").at(-1) }
+                : form.has("unlinkBase")
+                  ? { basePageId: null }
+                  : {}),
+            },
+            { method: profile ? "PATCH" : "POST", version: profile?.version },
+          );
+          if (saved) open("/cargos/" + saved.id);
+        }}
+      >
+        <ProfileDescription profile={profile}>
+          <label>
+            Título do cargo
+            <input
+              required
+              name="title"
+              maxLength={180}
+              defaultValue={profile?.title}
+            />
           </label>
+          <label>
+            Família
+            <input
+              required
+              name="family"
+              maxLength={180}
+              defaultValue={profile?.family}
+            />
+          </label>
+          <label>
+            Grade
+            <input name="grade" maxLength={40} defaultValue={profile?.grade} />
+          </label>
+        </ProfileDescription>
+        <ProfileSection
+          title="Propriedades e vínculos"
+          hint="Campos da organização e página da Base"
+          icon={<SlidersHorizontal size={17} />}
+        >
+          {fields.map((f) => (
+            <FieldValue
+              key={f.id}
+              field={f}
+              value={profile?.fieldValues[f.id]}
+            />
+          ))}
+          <label>
+            Página da Base vinculada
+            <input
+              name="basePage"
+              defaultValue={profile?.basePage?.id}
+              placeholder="ID ou endereço da página"
+            />
+          </label>
+          {profile?.basePage && (
+            <label>
+              <input
+                name="unlinkBase"
+                type="checkbox"
+                onChange={(event) => {
+                  if (event.target.checked) {
+                    const input =
+                      event.currentTarget.form?.elements.namedItem("basePage");
+                    if (input instanceof HTMLInputElement) input.value = "";
+                  }
+                }}
+              />{" "}
+              Remover vínculo atual
+            </label>
+          )}
+        </ProfileSection>
+        {capabilities.salary && (
+          <ProfileSection title="Faixa salarial" icon={<Coins size={17} />}>
+            <div className="formal-profile-pay">
+              <label>
+                Mínimo
+                <input
+                  name="salaryMin"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  defaultValue={profile?.salary?.minimum}
+                />
+              </label>
+              <label>
+                Máximo
+                <input
+                  name="salaryMax"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  defaultValue={profile?.salary?.maximum}
+                />
+              </label>
+            </div>
+            <label>
+              Moeda
+              <input
+                name="salaryCurrency"
+                defaultValue={profile?.salary?.currency ?? "BRL"}
+                maxLength={3}
+              />
+            </label>
+          </ProfileSection>
         )}
-      </details>
-      {fields.map((f) => (
-        <FieldValue key={f.id} field={f} value={profile?.fieldValues[f.id]} />
-      ))}
-      {capabilities.salary && (
-        <details>
-          <summary>Faixa salarial</summary>
-          <label>
-            Mínimo
-            <input
-              name="salaryMin"
-              type="number"
-              min={0}
-              step="0.01"
-              defaultValue={profile?.salary?.minimum}
+        {profile && (
+          <ProfileSection
+            title="Ciclo de vida"
+            hint="Arquivamento e sucessão"
+            icon={<Archive size={17} />}
+          >
+            <label>
+              <input
+                name="archived"
+                type="checkbox"
+                defaultChecked={profile.archived}
+              />{" "}
+              Arquivada
+            </label>
+            <Select
+              label="Cargo sucessor ao arquivar"
+              name="successorId"
+              initial={profile.successorId ?? ""}
+              options={[
+                ["", "Sem sucessor"],
+                ...items
+                  .filter((item) => item.id !== profile.id && !item.archived)
+                  .map((item): [string, string] => [item.id, item.title]),
+              ]}
             />
-          </label>
-          <label>
-            Máximo
-            <input
-              name="salaryMax"
-              type="number"
-              min={0}
-              step="0.01"
-              defaultValue={profile?.salary?.maximum}
-            />
-          </label>
-          <label>
-            Moeda
-            <input
-              name="salaryCurrency"
-              defaultValue={profile?.salary?.currency ?? "BRL"}
-              maxLength={3}
-            />
-          </label>
-        </details>
-      )}
-      {profile && (
-        <>
-          <label>
-            <input
-              name="archived"
-              type="checkbox"
-              defaultChecked={profile.archived}
-            />{" "}
-            Arquivada
-          </label>
-          <Select
-            label="Cargo sucessor ao arquivar"
-            name="successorId"
-            initial={profile.successorId ?? ""}
-            options={[
-              ["", "Sem sucessor"],
-              ...items
-                .filter((item) => item.id !== profile.id && !item.archived)
-                .map((item): [string, string] => [item.id, item.title]),
-            ]}
-          />
-        </>
-      )}
-    </Form>
+          </ProfileSection>
+        )}
+      </Form>
+    </div>
   );
   const catalogTotals = list.reduce(
     (total, item) => ({
@@ -1085,7 +1183,13 @@ function Positions({ context: c }: { context: FeatureContext }) {
               <span>fichas incompletas</span>
             </button>
           </div>
-          <div className={selected ? "formal-columns" : ""}>
+          <div
+            className={
+              selected
+                ? "formal-columns" + (editing ? " formal-profile-columns" : "")
+                : ""
+            }
+          >
             <div className="formal-stack">
               <section className="formal-catalog-board">
                 <h2 className="formal-visually-hidden">Catálogo de cargos</h2>
@@ -1320,21 +1424,54 @@ function Positions({ context: c }: { context: FeatureContext }) {
             </div>
             {selected && (
               <aside
-                className="formal-drawer"
+                className={
+                  "formal-drawer" +
+                  (editing ? " formal-profile-drawer-edit" : "")
+                }
                 aria-label="Ficha do cargo"
                 onKeyDown={(e) => {
-                  if (e.key === "Escape") open("/cargos");
+                  if (e.key === "Escape" && !busy) {
+                    if (editing) setEditing(false);
+                    else open("/cargos");
+                  }
                 }}
               >
                 <Block title={selected.title}>
-                  <div className="formal-row">
-                    <button onClick={() => open("/cargos")}>
-                      Fechar ficha
-                    </button>
-                    {capabilities.manage && (
-                      <button onClick={() => setEditing(!editing)}>
-                        {editing ? "Fechar edição" : "Editar ficha"}
-                      </button>
+                  <div
+                    key={editing ? "edit-actions" : "read-actions"}
+                    className="formal-row formal-profile-drawer-actions"
+                  >
+                    {editing ? (
+                      <>
+                        <button
+                          onClick={() => setEditing(false)}
+                          disabled={busy}
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          className="primary"
+                          type="submit"
+                          form={"position-edit-" + selected.id}
+                          disabled={busy}
+                        >
+                          Salvar ficha
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button onClick={() => open("/cargos")}>
+                          Fechar ficha
+                        </button>
+                        {capabilities.manage && (
+                          <button
+                            type="button"
+                            onClick={() => setEditing(true)}
+                          >
+                            Editar ficha
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                   {editing ? (

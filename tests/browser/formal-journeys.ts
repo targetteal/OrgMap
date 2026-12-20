@@ -694,23 +694,52 @@ await run("J03", async () => {
     "A troca de tipo foi precedida pela revisão dos dados afetados.",
   );
   await click(/Aplicar altera.*propriedade/i);
+  await waitFor(
+    async () =>
+      (await get("/positions")).fields.some(
+        (item: any) => item.id === field.id && item.type === "NUMBER",
+      ),
+    "A alteração da propriedade ainda não foi gravada.",
+  );
   await go(cargos);
+  const versionBeforeEdit = (await get("/positions/profiles/" + profile.id))
+    .version;
   await click("Editar ficha");
   const drawer = main().locator("aside.formal-drawer");
-  await drawer
-    .locator('textarea[name="purpose"]:visible')
-    .fill("Organizar solicitações e facilitar a passagem ao suporte.");
+  const purpose = drawer.locator('textarea[name="purpose"]');
+  const revisedPurpose =
+    "Organizar solicitações e facilitar a passagem ao suporte.";
+  await purpose.fill(revisedPurpose);
   await shot(
     3,
-    drawer.locator('textarea[name="purpose"]:visible'),
-    "A edição contextual da ficha preserva as demais responsabilidades e campos.",
+    drawer.getByText("Descrição do cargo", { exact: true }),
+    "Descrição, identificação, propriedades e ciclo de vida aparecem em seções da ficha.",
   );
+  await drawer.getByText("Descrição do cargo", { exact: true }).click();
+  await drawer.getByText("Propriedades e vínculos", { exact: true }).click();
+  await visible(drawer.getByLabel("Jornada semanal"));
+  await shot(
+    3,
+    drawer.getByText("Propriedades e vínculos", { exact: true }),
+    "A seção de propriedades abre no mesmo editor e mantém a descrição no rascunho.",
+    page,
+    "-propriedades",
+  );
+  assert.equal(
+    (await get("/positions/profiles/" + profile.id)).version,
+    versionBeforeEdit,
+    "Abrir e navegar pela edição não pode gravar a ficha.",
+  );
+  assert.equal(await purpose.inputValue(), revisedPurpose);
   await drawer
     .getByRole("button", { name: "Salvar ficha", exact: true })
     .click();
   await waitFor(
-    async () => (await get("/positions/profiles/" + profile.id)).version >= 3,
-    "Ficha não gravada.",
+    async () =>
+      JSON.stringify(
+        (await get("/positions/profiles/" + profile.id)).definition.purpose,
+      ).includes(revisedPurpose),
+    "A descrição recolhida não foi gravada.",
   );
   await shot(
     4,
@@ -1309,7 +1338,7 @@ await run("J13", async () => {
   );
 });
 
-if (!filter.size) {
+{
   for (const [journey, route, target] of [
     [
       "J05",
@@ -1327,6 +1356,7 @@ if (!filter.size) {
       () => main().getByRole("region", { name: "Desdobramento de objetivos" }),
     ],
   ] as const) {
+    if (filter.size && !filter.has(journey)) continue;
     current = journey;
     try {
       await page.setViewportSize({ width: 390, height: 844 });
@@ -1347,6 +1377,31 @@ if (!filter.size) {
         page,
         "-mobile",
       );
+      if (journey === "J08") {
+        const first = target().locator('button[data-pillar="true"]').first();
+        const bounds = await first.boundingBox();
+        assert(
+          bounds && bounds.y < 240,
+          "O primeiro objetivo deve começar acima de 240 px no celular.",
+        );
+        await click(/Exibição · Hierarquia/);
+        const menu = main().getByRole("dialog", { name: "Exibição" });
+        await visible(menu.getByRole("button", { name: "Padrões por cargo" }));
+        await shot(
+          1,
+          menu,
+          "Leituras e opções secundárias abrem no menu compacto.",
+          page,
+          "-mobile-menu",
+        );
+        await menu.getByRole("button", { name: "Por unidade" }).click();
+        await visible(heading("Atendimento"));
+        await click("Filtrar");
+        await visible(label("Tipo de meta"));
+        await click("Fechar filtros");
+        await click("Adicionar objetivo");
+        await visible(page.getByRole("dialog", { name: "Adicionar objetivo" }));
+      }
     } catch (error) {
       failures.push({ journey, error: "Celular: " + String(error) });
     }
