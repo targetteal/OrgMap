@@ -49,10 +49,12 @@ export async function matchesChannelSession(
   const { data } = await context.api<Session>("/me", { signal });
   return (
     data.account.id === context.session.account.id &&
+    data.csrfToken === context.session.csrfToken &&
     data.organizations.some(
       (o) =>
         o.id === context.organizationId &&
-        o.memberId === context.bootstrap.membership.id,
+        o.memberId === context.bootstrap.membership.id &&
+        o.orgRole === context.bootstrap.membership.orgRole,
     )
   );
 }
@@ -95,13 +97,20 @@ export function sameConversationAccess(previous: Grant, current: Grant) {
 
 // Focus and return from another workspace use the same ordered checks.
 // Never start a provisioning request for a mismatched account.
-export async function resumeCatalog(context: FeatureContext, signal: AbortSignal) {
+export async function resumeCatalog(
+  context: FeatureContext,
+  signal: AbortSignal,
+  authorizationChanged?: () => void,
+) {
   if (!(await matchesChannelSession(context, signal))) return;
   signal.throwIfAborted();
   const result = await context.api<Catalog>(
     "/organizations/" + context.organizationId + "/collaboration", { signal },
   );
   signal.throwIfAborted();
+  const revision = result.meta?.authorizationRevision;
+  if (typeof revision === "number" && typeof context.bootstrap.authorizationRevision === "number" &&
+      revision !== context.bootstrap.authorizationRevision) authorizationChanged?.();
   return result.data;
 }
 

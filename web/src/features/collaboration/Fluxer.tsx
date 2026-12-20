@@ -12,7 +12,7 @@ import { FluxerDirectory } from "./FluxerDirectory";
 import { FluxerGovernanceDraft } from "./FluxerGovernanceDraft";
 import { FluxerChannelComposer, type ChannelCreationChoices } from "./FluxerChannelComposer";
 import type { Catalog, Room } from "./model";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
   Bot,
   FilePlus2,
@@ -54,7 +54,7 @@ export function Fluxer({
   onLayout,
   onResume,
   onVerifiedCatalog,
-  onDiscard,
+  onConfirmation,
   onNote,
   documentActive,
   initialRoute,
@@ -76,7 +76,7 @@ export function Fluxer({
   onLayout: (left: number) => void;
   onResume: (path?: string) => void;
   onVerifiedCatalog: (catalog: Catalog) => void;
-  onDiscard: () => void;
+  onConfirmation: (confirmed: boolean) => void;
   onNote?: (link: string) => void;
   documentActive: boolean;
   configuredOrigin?: string;
@@ -89,6 +89,16 @@ export function Fluxer({
     resolve: (result: { ok: boolean; error?: string }) => void;
     timer: number;
   } | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    return () => {
+      const pending = pendingSpace.current;
+      if (!pending) return;
+      pendingSpace.current = null;
+      window.clearTimeout(pending.timer);
+      pending.resolve({ ok: false });
+    };
+  }, [active]);
   const [direct, setDirect] = useState(false);
   const [right, setRight] = useState<{
     kind: "thread" | "activity" | "members" | "none";
@@ -197,12 +207,16 @@ export function Fluxer({
   >("checking");
   const visible =
     active && access === "visible" && verification === "confirmed";
-  // A parked frame has no active focus checks. Only an already authenticated
-  // document can be kept, and its parent revalidates before setting active.
-  useEffect(() => {
-    if (!active && (verification !== "confirmed" || (access !== "visible" && access !== "checking")))
-      onDiscard();
-  }, [active, verification, access, onDiscard]);
+  const interactive = useRef(false);
+  useLayoutEffect(() => {
+    interactive.current = visible;
+    return () => { interactive.current = false; };
+  }, [visible]);
+  // A session or viewer failure reported while hidden makes the document ineligible.
+  const confirmed = verification === "confirmed" && (access === "visible" || access === "checking");
+  useLayoutEffect(() => {
+    onConfirmation(confirmed);
+  }, [confirmed, onConfirmation]);
   useEffect(() => {
     if (!active || documentActive) return;
     if (
@@ -933,6 +947,7 @@ export function Fluxer({
                     expectedSessionCsrf: context.session.csrfToken,
                   },
                 );
+                if (!interactive.current) return { ok: true };
                 flushSync(() => setSpaceGuild(""));
                 if (space.type !== 998 && space.type !== 2 && data.route) {
                   toFluxer(frame.current?.contentWindow,
