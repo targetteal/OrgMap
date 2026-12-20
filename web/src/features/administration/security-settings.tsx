@@ -132,9 +132,9 @@ export function CredentialPolicySettings({
             </div>
           </div>}
           <form onSubmit={save}>
-              <fieldset aria-label="Requisitos de segurança" disabled={busy || !policy.supported || stale}>
+              <fieldset className="admin-credential-options" aria-label="Requisitos de segurança" disabled={busy || !policy.supported || stale}>
               <legend>Requisitos de acesso</legend>
-              <label className="admin-check admin-field-choice">
+              <label className="admin-check admin-credential-choice admin-credential-primary">
                 <input
                   type="checkbox"
                   checked={policy.enabled}
@@ -144,7 +144,7 @@ export function CredentialPolicySettings({
                 />
                 Aplicar requisitos de segurança nesta organização
               </label>
-              <label className="admin-check">
+              <label className="admin-check admin-credential-choice">
                 <input
                   type="checkbox"
                   checked={policy.configuration.complexity}
@@ -152,7 +152,7 @@ export function CredentialPolicySettings({
                 />
                 Exigir maiúscula, minúscula e caractere especial
               </label>
-              <p>
+              <p className="admin-credential-note">
                 A regra de complexidade inclui oito caracteres; o piso técnico
                 da conta continua valendo. A força é avaliada separadamente.
               </p>
@@ -189,7 +189,7 @@ export function CredentialPolicySettings({
                   ))}
                 </select>
               </Field>
-              <label className="admin-check">
+              <label className="admin-check admin-credential-choice">
                 <input
                   type="checkbox"
                   checked={policy.configuration.mfaEnforced}

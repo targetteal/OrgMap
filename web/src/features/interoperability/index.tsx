@@ -518,9 +518,6 @@ function Integrations({ context: c }: { context: FeatureContext }) {
               Eventos locais e atualizações recebidas pelas conexões
               autorizadas.
             </p>
-            <a className="admin-ics-link" href={"/api/v1" + base + "/calendar.ics"} download="orgmap.ics">
-              <Download size={15} aria-hidden="true" /> Baixar calendário ICS
-            </a>
             {events.length === 0 ? (
               <p className="empty-state">Nenhum evento local registrado.</p>
             ) : (
@@ -548,6 +545,9 @@ function Integrations({ context: c }: { context: FeatureContext }) {
                 ))}
               </ul>
             )}
+            <a className="admin-ics-link" href={"/api/v1" + base + "/calendar.ics"} download="orgmap.ics">
+              <Download size={15} aria-hidden="true" /> Baixar calendário ICS
+            </a>
             {state.capabilities.manageConnections && (
               <details className="admin-interop-disclosure mare-disclosure">
               <summary>Criar evento local</summary>
