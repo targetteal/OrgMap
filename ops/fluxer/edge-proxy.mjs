@@ -152,7 +152,13 @@ export function createEdgeProxy(env = process.env) {
           const result = await fetch(
             `${upstreamUrl.origin}/api/v1/channels/${channel}/messages?limit=1`,
             {
-              headers: { host: publicHost, authorization, "x-fluxer-features": "channel_threads" },
+              headers: {
+                host: publicHost,
+                "x-forwarded-proto": publicProto,
+                "x-forwarded-host": publicHost,
+                authorization,
+                "x-fluxer-features": "channel_threads",
+              },
               redirect: "error",
               signal: AbortSignal.timeout(5000),
             },

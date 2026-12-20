@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   FileText,
+  FolderTree,
   Hash,
   Image,
   LayoutGrid,
@@ -10,17 +11,27 @@ import {
   MessagesSquare,
   Plus,
   Search,
+  Users,
   Volume2,
   X,
 } from "lucide-react";
 import type { Room } from "./model";
-import "./FluxerSpaceModal.css";
+
+export type SpaceCreationOptions = {
+  general: boolean;
+  canCreate: boolean;
+  selfMemberId: string;
+  circles: { id: string; name: string; categoryId?: string }[];
+  members: { id: string; name: string }[];
+};
 
 export type SpaceCreateRequest = {
   type: 0 | 2 | 5 | 15 | 16 | 998;
   name: string;
   url?: string;
+  circleId?: string | null;
   isPrivate?: boolean;
+  readerIds?: string[];
 };
 
 type TabKind = "channel" | "page" | "board";
@@ -49,10 +60,12 @@ function normalizeText(value: string) {
 
 export function FluxerSpaceModal({
   rooms,
+  options,
   onCreate,
   onClose,
 }: {
   rooms: Room[];
+  options?: SpaceCreationOptions;
   onCreate: (request: SpaceCreateRequest) => Promise<{ ok: boolean; error?: string }>;
   onClose: () => void;
 }) {
@@ -65,17 +78,42 @@ export function FluxerSpaceModal({
   const pages = rooms.filter((r) => r.kind === "page");
   const boards = rooms.filter((r) => r.kind === "board");
 
+  const defaultCircleId = options
+    ? options.general
+      ? ""
+      : options.circles[0]?.id ?? ""
+    : "";
+
   const [tab, setTab] = useState<TabKind>("channel");
   const [channelType, setChannelType] = useState<ChannelKind>(0);
   const [channelName, setChannelName] = useState("");
   const [externalUrl, setExternalUrl] = useState("");
+  const [circleId, setCircleId] = useState<string>(defaultCircleId);
   const [isPrivate, setIsPrivate] = useState(false);
+  const [memberQuery, setMemberQuery] = useState("");
+  const [readerIds, setReaderIds] = useState<string[]>(() =>
+    options?.selfMemberId ? [options.selfMemberId] : [],
+  );
 
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!options) return;
+    setCircleId((prev) => {
+      if (prev === "" && options.general) return "";
+      if (prev && options.circles.some((c) => c.id === prev)) return prev;
+      return options.general ? "" : options.circles[0]?.id ?? "";
+    });
+    if (options.selfMemberId) {
+      setReaderIds((prev) =>
+        prev.includes(options.selfMemberId) ? prev : [options.selfMemberId, ...prev],
+      );
+    }
+  }, [options]);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -105,9 +143,29 @@ export function FluxerSpaceModal({
     : currentItems;
   const activeItem = matches.find((r) => r.id === selectedId) ?? matches[0];
 
+  const availableMembers = options?.members ?? [];
+  const memberTerm = normalizeText(memberQuery.trim());
+  const filteredMembers = memberTerm
+    ? availableMembers.filter((m) => normalizeText(m.name).includes(memberTerm))
+    : availableMembers;
+  const selectedMembers = availableMembers.filter((m) => readerIds.includes(m.id));
+  const canCreateSpace = options ? options.canCreate : true;
+  const showCircleSelector = !!options && (options.circles.length > 0 || !options.general);
+
+  function toggleReader(memberId: string) {
+    if (options?.selfMemberId && memberId === options.selfMemberId) return;
+    setReaderIds((prev) =>
+      prev.includes(memberId)
+        ? prev.filter((id) => id !== memberId)
+        : prev.length < 99
+          ? [...prev, memberId]
+          : prev,
+    );
+  }
+
   async function submitChannel(event: React.FormEvent) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || !canCreateSpace) return;
     const trimmedName = channelName.trim().slice(0, 100);
     if (!trimmedName) {
       setError("Informe um nome para o canal.");
@@ -128,13 +186,22 @@ export function FluxerSpaceModal({
         return;
       }
     }
+    const targetPrivate = channelType !== 998 && isPrivate;
+    const targetReaders = targetPrivate
+      ? options?.selfMemberId
+        ? [...new Set([options.selfMemberId, ...readerIds])]
+        : readerIds
+      : undefined;
+
     setSubmitting(true);
     setError("");
     const result = await onCreate({
       type: channelType,
       name: trimmedName,
       url: validatedUrl,
-      isPrivate: channelType !== 998 ? isPrivate : false,
+      circleId: circleId || null,
+      isPrivate: targetPrivate,
+      readerIds: targetReaders,
     });
     setSubmitting(false);
     if (!result.ok) {
@@ -143,7 +210,7 @@ export function FluxerSpaceModal({
   }
 
   async function attachResource(room: Room) {
-    if (submitting) return;
+    if (submitting || !canCreateSpace) return;
     setSubmitting(true);
     setSubmittingId(room.id);
     setError("");
@@ -152,6 +219,7 @@ export function FluxerSpaceModal({
       type: 998,
       name: room.title.trim().slice(0, 100) || (room.kind === "board" ? "Quadro" : "Página"),
       url: window.location.origin + path,
+      circleId: circleId || null,
     });
     setSubmitting(false);
     setSubmittingId(null);
@@ -227,7 +295,11 @@ export function FluxerSpaceModal({
           </button>
         </div>
 
-        {tab === "channel" ? (
+        {!canCreateSpace ? (
+          <div className="fsm-empty" role="status">
+            A política atual desta organização restringe a criação de novos espaços. Peça a quem administra os Canais para ajustar as permissões.
+          </div>
+        ) : tab === "channel" ? (
           <form className="fsm-form" onSubmit={submitChannel}>
             <div className="fsm-section-label">Tipo de canal</div>
             <div className="fsm-kind-grid" role="radiogroup" aria-label="Tipo de canal">
@@ -255,18 +327,42 @@ export function FluxerSpaceModal({
               })}
             </div>
 
-            <label className="fsm-field">
-              <span>{channelType === 998 ? "Nome do atalho" : "Nome do canal"}</span>
-              <input
-                ref={nameInputRef}
-                type="text"
-                maxLength={100}
-                value={channelName}
-                disabled={submitting}
-                placeholder={channelType === 998 ? "Ex.: Site da organização" : "Ex.: planejamento"}
-                onChange={(e) => setChannelName(e.target.value)}
-              />
-            </label>
+            <div className={showCircleSelector ? "fsm-field-row" : undefined}>
+              <label className="fsm-field">
+                <span>{channelType === 998 ? "Nome do atalho" : "Nome do canal"}</span>
+                <input
+                  ref={nameInputRef}
+                  type="text"
+                  maxLength={100}
+                  value={channelName}
+                  disabled={submitting}
+                  placeholder={channelType === 998 ? "Ex.: Site da organização" : "Ex.: planejamento"}
+                  onChange={(e) => setChannelName(e.target.value)}
+                />
+              </label>
+
+              {showCircleSelector && (
+                <label className="fsm-field">
+                  <span className="fsm-field-icon-label">
+                    <FolderTree size={14} aria-hidden="true" />
+                    Local (Círculo)
+                  </span>
+                  <select
+                    value={circleId}
+                    disabled={submitting}
+                    aria-label="Local (Círculo)"
+                    onChange={(e) => setCircleId(e.target.value)}
+                  >
+                    {options?.general && <option value="">Geral · sem círculo</option>}
+                    {options?.circles.map((circle) => (
+                      <option key={circle.id} value={circle.id}>
+                        {circle.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
 
             {channelType === 998 ? (
               <label className="fsm-field">
@@ -280,21 +376,68 @@ export function FluxerSpaceModal({
                 />
               </label>
             ) : (
-              <label className="fsm-toggle">
-                <span className="fsm-toggle-copy">
-                  <LockKeyhole size={16} />
-                  <span>
-                    <strong>Canal privado</strong>
-                    <small>Apenas gestores e pessoas adicionadas poderão ver este canal.</small>
+              <>
+                <label className="fsm-toggle">
+                  <span className="fsm-toggle-copy">
+                    <LockKeyhole size={16} />
+                    <span>
+                      <strong>Canal privado</strong>
+                      <small>Apenas as pessoas escolhidas abaixo poderão ver este canal.</small>
+                    </span>
                   </span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={isPrivate}
-                  disabled={submitting}
-                  onChange={(e) => setIsPrivate(e.target.checked)}
-                />
-              </label>
+                  <input
+                    type="checkbox"
+                    checked={isPrivate}
+                    disabled={submitting}
+                    onChange={(e) => setIsPrivate(e.target.checked)}
+                  />
+                </label>
+
+                {isPrivate && availableMembers.length > 0 && (
+                  <fieldset className="fsm-audience" disabled={submitting}>
+                    <legend>
+                      <Users size={14} aria-hidden="true" />
+                      Quem pode acessar ({selectedMembers.length})
+                    </legend>
+                    <label className="fsm-search fsm-search-compact">
+                      <Search size={15} aria-hidden="true" />
+                      <input
+                        type="search"
+                        value={memberQuery}
+                        placeholder="Buscar pessoas da organização..."
+                        aria-label="Buscar pessoas para o canal privado"
+                        onChange={(e) => setMemberQuery(e.target.value)}
+                      />
+                    </label>
+                    <div className="fsm-audience-list">
+                      {filteredMembers.map((member) => {
+                        const isSelf = member.id === options?.selfMemberId;
+                        const checked = readerIds.includes(member.id) || isSelf;
+                        return (
+                          <label
+                            key={member.id}
+                            className={`fsm-audience-option${checked ? " is-checked" : ""}`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={submitting || isSelf}
+                              onChange={() => toggleReader(member.id)}
+                            />
+                            <span>
+                              {member.name}
+                              {isSelf && <em className="fsm-self-tag">você</em>}
+                            </span>
+                          </label>
+                        );
+                      })}
+                      {filteredMembers.length === 0 && (
+                        <p className="fsm-audience-empty">Nenhuma pessoa encontrada.</p>
+                      )}
+                    </div>
+                  </fieldset>
+                )}
+              </>
             )}
 
             {error && (
@@ -314,6 +457,28 @@ export function FluxerSpaceModal({
           </form>
         ) : (
           <div className="fsm-picker-body">
+            {showCircleSelector && (
+              <label className="fsm-field">
+                <span className="fsm-field-icon-label">
+                  <FolderTree size={14} aria-hidden="true" />
+                  Fixar em (Círculo)
+                </span>
+                <select
+                  value={circleId}
+                  disabled={submitting}
+                  aria-label="Fixar em (Círculo)"
+                  onChange={(e) => setCircleId(e.target.value)}
+                >
+                  {options?.general && <option value="">Geral · sem círculo</option>}
+                  {options?.circles.map((circle) => (
+                    <option key={circle.id} value={circle.id}>
+                      {circle.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
             <label className="fsm-search">
               <Search size={16} aria-hidden="true" />
               <input

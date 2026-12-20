@@ -13,7 +13,7 @@ import { createAdministrationTeardownParticipant } from "../../server/modules/ad
 
 test("closed inventory rejects unknown, missing and duplicate relations", () => {
   const tables = Object.values(deletionTableInventory).flat();
-  assert.equal(tables.length, 220);
+  assert.equal(tables.length, 222);
   assert.doesNotThrow(() => assertDeletionTableInventory([...tables].reverse()));
   assert.throws(() => assertDeletionTableInventory([...tables, "new_tenant_table"]), /unknown=new_tenant_table/);
   assert.throws(() => assertDeletionTableInventory(tables.filter(t => t !== "accounts")), /missing=accounts/);
@@ -75,7 +75,7 @@ test("zero verifier names each tenant-owned set exactly once and excludes mixed 
   const actual=[...section[1].matchAll(/'([a-z_0-9]+)'/g)].map(match=>match[1]);
   actual.push(...await o2LifecycleExtensionTables('structure'),...await o2LifecycleExtensionTables('meetings'),...await collaborationLifecycleTables());
   const expected=[...foundationDisposition.tenantCandidate,...deletionTableInventory.structure,...deletionTableInventory.governance,...deletionTableInventory.work,...deletionTableInventory.goals,...deletionTableInventory.meetings,...deletionTableInventory.administration,...deletionTableInventory.platform,...deletionTableInventory.interoperability];
-  assert.equal(actual.length,190);
+  assert.equal(actual.length,192);
   assert.equal(new Set(actual).size,actual.length);
   assert.deepEqual([...actual].sort(),[...expected].sort());
 });
@@ -103,7 +103,7 @@ async function o2LifecycleExtensionTables(owner:'structure'|'meetings'): Promise
 }
 
 async function collaborationLifecycleTables(): Promise<string[]> {
- const files = ['../../server/migrations/949_collaboration.sql', '../../server/migrations/951_collaboration_fluxer_provisioning.sql'];
+ const files = ['../../server/migrations/949_collaboration.sql', '../../server/migrations/951_collaboration_fluxer_provisioning.sql', '../../server/migrations/953_collaboration_fluxer_marco_2.sql'];
  const found = new Set<string>();
  for (const rel of files) {
   const sql = await readFile(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
@@ -115,6 +115,6 @@ async function collaborationLifecycleTables(): Promise<string[]> {
   }
  }
  const names = [...found].sort();
- assert.equal(names.length, 23);
+ assert.equal(names.length, 25);
  return names;
 }

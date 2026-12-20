@@ -68,7 +68,7 @@
 
 .fsm-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr) minmax(0, 0.85fr);
   gap: 6px;
   padding: 4px;
   border-radius: 12px;
@@ -212,7 +212,8 @@
   text-align: left;
 }
 
-.co-shell .fluxer-space-modal .fsm-field input {
+.co-shell .fluxer-space-modal .fsm-field input,
+.co-shell .fluxer-space-modal .fsm-field select {
   width: 100%;
   box-sizing: border-box;
   min-height: 42px;
@@ -225,10 +226,104 @@
   font-size: 0.875rem;
 }
 
-.co-shell .fluxer-space-modal .fsm-field input:focus {
+.co-shell .fluxer-space-modal .fsm-field select {
+  padding-right: 28px;
+}
+
+.co-shell .fluxer-space-modal .fsm-field input:focus,
+.co-shell .fluxer-space-modal .fsm-field select:focus {
   outline: 2px solid var(--mare-primary);
   outline-offset: 1px;
   border-color: var(--mare-primary);
+}
+
+.fsm-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.fsm-field-icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fsm-audience {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--mare-line);
+  border-radius: 12px;
+  background: var(--surface, #ffffff);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fsm-audience legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--mare-ink);
+}
+
+.fsm-search-compact {
+  min-height: 36px;
+}
+
+.fsm-audience-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.fsm-audience-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 0.84rem;
+  color: var(--mare-ink);
+  cursor: pointer;
+}
+
+.fsm-audience-option:hover {
+  background: var(--mare-neutral);
+}
+
+.fsm-audience-option.is-checked {
+  background: var(--mare-subtle);
+}
+
+.fsm-audience-option input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--mare-primary);
+  cursor: pointer;
+}
+
+.fsm-self-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface, #ffffff);
+  color: var(--mare-primary-ink);
+  font-style: normal;
+  font-size: 0.7rem;
+  font-weight: 650;
+}
+
+.fsm-audience-empty {
+  margin: 4px 0;
+  font-size: 0.8125rem;
+  color: var(--mare-muted);
+  text-align: center;
 }
 
 .fsm-toggle {
@@ -463,9 +558,8 @@
 }
 
 @media (max-width: 520px) {
-  .fsm-kind-grid {
-    grid-template-columns: 1fr;
-  }
+  .fsm-kind-grid,
+  .fsm-field-row,
   .fsm-tabs {
     grid-template-columns: 1fr;
   }

@@ -5,6 +5,7 @@ import { withWorkerContext } from "../../src/identity.js";
 import { eligibleFluxerMember } from "./fluxer-bridge.js";
 import {
   sanitizeFluxerUsername,
+  slugifyFluxerChannelName,
   type FluxerAdminClient,
 } from "./fluxer-admin-client.js";
 
@@ -27,7 +28,7 @@ export function fluxerViewerFingerprint(guildId: string, fluxerUserId: string): 
     .digest("hex");
 }
 
-// Per-organization lock to prevent duplicate Fluxer guilds under concurrent requests.
+// Per-organization/member lock to prevent duplicate Fluxer guilds, categories, or users.
 const provisioningLocks = new Map<string, Promise<unknown>>();
 
 async function serialized<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -54,6 +55,16 @@ export interface ProvisionedOrgGuild {
   defaultChannelId: string;
   defaultRoomId: string;
 }
+
+export interface SyncedCircleCategory {
+  circleId: string;
+  categoryId: string;
+  categoryName: string;
+  defaultRoomId: string | null;
+}
+
+const circleSyncCache = new Map<string, { guildId: string; structureRevision: number; syncedAt: number }>();
+const CIRCLE_SYNC_TTL_MS = 60_000;
 
 /**
  * Ensures an OrgMap organization has a dedicated Fluxer guild and default #geral
@@ -167,8 +178,286 @@ export async function ensureOrganizationGuild(
 }
 
 /**
+ * Ensures a specific active OrgMap member has a per-(org, member) Fluxer identity
+ * and belongs to the organization's Fluxer guild. Safe to call for both the active
+ * caller and nominal private-channel recipients who haven't opened Canais yet.
+ */
+export async function ensureMemberFluxerIdentity(input: {
+  organizationId: string;
+  actorMemberId: string;
+  memberId: string;
+  accountId: string;
+  displayName: string;
+  guildId: string;
+  canManageChannels: boolean;
+  client: FluxerAdminClient;
+}): Promise<{ fluxerUserId: string; oidcSubject: string }> {
+  const { organizationId, actorMemberId, memberId, accountId, displayName, guildId, canManageChannels, client } = input;
+  const oidcSubject = fluxerOidcSubject(organizationId, memberId);
+  return serialized(`member:${organizationId}:${memberId}`, async () => {
+    const stored = await withWorkerContext(organizationId, actorMemberId, async (wctx) => {
+      const row = (
+        await wctx.c.query<{
+          fluxer_user_id: string | null;
+          guild_member_synced_at: Date | null;
+          revoked_at: Date | null;
+        }>(
+          `SELECT fluxer_user_id, guild_member_synced_at, revoked_at
+             FROM collaboration_fluxer_identities
+            WHERE organization_id = $1 AND member_id = $2`,
+          [organizationId, memberId],
+        )
+      ).rows[0];
+      return row ?? null;
+    });
+
+    let fluxerUserId = stored?.fluxer_user_id ?? null;
+    if (!fluxerUserId) {
+      fluxerUserId = await client.ensureSsoUser({
+        subject: oidcSubject,
+        username: sanitizeFluxerUsername(displayName, memberId),
+        displayName,
+      });
+    }
+
+    const needsSync = !stored?.guild_member_synced_at || stored.revoked_at !== null;
+    if (needsSync) {
+      await client.forceAddMember(guildId, fluxerUserId);
+    }
+    await client.syncMemberAccess?.({
+      guildId,
+      fluxerUserId,
+      displayName,
+      canManageChannels,
+    });
+
+    await withWorkerContext(organizationId, actorMemberId, async (wctx) => {
+      await wctx.c.query(
+        `INSERT INTO collaboration_fluxer_identities
+           (organization_id, member_id, account_id, oidc_subject, fluxer_user_id, guild_member_synced_at, revoked_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, now(), NULL, now())
+         ON CONFLICT (organization_id, member_id) DO UPDATE
+           SET fluxer_user_id = EXCLUDED.fluxer_user_id,
+               guild_member_synced_at = COALESCE(collaboration_fluxer_identities.guild_member_synced_at, now()),
+               revoked_at = NULL,
+               updated_at = now()`,
+        [organizationId, memberId, accountId, oidcSubject, fluxerUserId],
+      );
+    });
+
+    return { fluxerUserId, oidcSubject };
+  });
+}
+
+/**
+ * Synchronizes non-root OrgMap circles with Fluxer guild categories (type 4) and
+ * a default text channel per circle. Handles creation, rename, and archival
+ * without holding PostgreSQL locks over network I/O.
+ */
+export async function syncOrganizationCircleCategories(
+  organizationId: string,
+  actorMemberId: string,
+  client: FluxerAdminClient,
+  options: { force?: boolean } = {},
+): Promise<Map<string, SyncedCircleCategory>> {
+  return serialized(`circles:${organizationId}`, async () => {
+    const snapshot = await withWorkerContext(organizationId, actorMemberId, async (wctx) => {
+      const chatEnabled = (
+        await wctx.c.query(
+          "SELECT 1 FROM collaboration_settings WHERE organization_id = $1 AND 'chat' = ANY(enabled)",
+          [organizationId],
+        )
+      ).rowCount === 1;
+      if (!chatEnabled) return null;
+
+      const guildRow = (
+        await wctx.c.query<{ guild_id: string; status: string }>(
+          "SELECT guild_id, status FROM collaboration_fluxer_guilds WHERE organization_id = $1",
+          [organizationId],
+        )
+      ).rows[0];
+      if (!guildRow || guildRow.status !== "ACTIVE") return null;
+
+      const circles = (
+        await wctx.c.query<{ id: string; name: string; archived: boolean }>(
+          `SELECT id, name, archived
+             FROM entities
+            WHERE organization_id = $1 AND kind = 'CIRCLE' AND parent_id IS NOT NULL
+            ORDER BY id`,
+          [organizationId],
+        )
+      ).rows;
+
+      const mapped = (
+        await wctx.c.query<{
+          circle_id: string;
+          fluxer_category_id: string;
+          category_name: string;
+          default_room_id: string | null;
+          archived_at: Date | null;
+        }>(
+          `SELECT circle_id, fluxer_category_id, category_name, default_room_id, archived_at
+             FROM collaboration_fluxer_categories
+            WHERE organization_id = $1 AND fluxer_guild_id = $2`,
+          [organizationId, guildRow.guild_id],
+        )
+      ).rows;
+
+      return {
+        guildId: guildRow.guild_id,
+        structureRevision: Number(wctx.org.structure_revision ?? 0),
+        circles,
+        mapped,
+      };
+    });
+
+    const result = new Map<string, SyncedCircleCategory>();
+    if (!snapshot) return result;
+
+    const mappedByCircle = new Map(snapshot.mapped.map((m) => [m.circle_id, m]));
+    for (const row of snapshot.mapped) {
+      if (!row.archived_at) {
+        result.set(row.circle_id, {
+          circleId: row.circle_id,
+          categoryId: row.fluxer_category_id,
+          categoryName: row.category_name,
+          defaultRoomId: row.default_room_id,
+        });
+      }
+    }
+
+    const cached = circleSyncCache.get(organizationId);
+    const hasPending = snapshot.circles.some((c) => {
+      const existing = mappedByCircle.get(c.id);
+      if (!c.archived && !existing) return true;
+      if (!c.archived && existing && (existing.category_name !== c.name.trim().slice(0, 100) || existing.archived_at !== null)) return true;
+      if (c.archived && existing && existing.archived_at === null) return true;
+      return false;
+    });
+    if (
+      !options.force &&
+      !hasPending &&
+      cached &&
+      cached.guildId === snapshot.guildId &&
+      cached.structureRevision === snapshot.structureRevision &&
+      Date.now() - cached.syncedAt < CIRCLE_SYNC_TTL_MS
+    ) {
+      return result;
+    }
+
+    for (const circle of snapshot.circles) {
+      const cleanName = circle.name.trim().slice(0, 100) || "Círculo";
+      const existing = mappedByCircle.get(circle.id);
+
+      if (!circle.archived && !existing) {
+        // Provision Fluxer category + default circle channel outside PG transaction.
+        const category = await client.createChannel(snapshot.guildId, {
+          name: cleanName,
+          type: 4,
+        });
+        const defaultChan = await client.createChannel(snapshot.guildId, {
+          name: slugifyFluxerChannelName(cleanName, "circulo"),
+          type: 0,
+          parentId: category.id,
+        });
+        const roomId = randomUUID();
+        await withWorkerContext(organizationId, actorMemberId, async (wctx) => {
+          await wctx.c.query("SELECT set_config('orgmap.collaboration_member_id',$1,true)", [actorMemberId]);
+          const race = (
+            await wctx.c.query<{ fluxer_category_id: string; category_name: string; default_room_id: string | null }>(
+              `SELECT fluxer_category_id, category_name, default_room_id
+                 FROM collaboration_fluxer_categories
+                WHERE organization_id = $1 AND circle_id = $2
+                FOR UPDATE`,
+              [organizationId, circle.id],
+            )
+          ).rows[0];
+          if (race) {
+            result.set(circle.id, {
+              circleId: circle.id,
+              categoryId: race.fluxer_category_id,
+              categoryName: race.category_name,
+              defaultRoomId: race.default_room_id,
+            });
+            return;
+          }
+          await wctx.c.query(
+            `INSERT INTO collaboration_rooms (organization_id, id, kind, title, circle_id)
+             VALUES ($1, $2, 'channel', $3, $4)`,
+            [organizationId, roomId, cleanName, circle.id],
+          );
+          await wctx.c.query(
+            `INSERT INTO collaboration_fluxer_channels
+               (organization_id, room_id, fluxer_guild_id, fluxer_channel_id, fluxer_category_id, circle_id, is_default, is_private, channel_type)
+             VALUES ($1, $2, $3, $4, $5, $6, false, false, 0)`,
+            [organizationId, roomId, snapshot.guildId, defaultChan.id, category.id, circle.id],
+          );
+          await wctx.c.query(
+            `INSERT INTO collaboration_fluxer_categories
+               (organization_id, circle_id, fluxer_guild_id, fluxer_category_id, category_name, default_room_id, archived_at)
+             VALUES ($1, $2, $3, $4, $5, $6, NULL)`,
+            [organizationId, circle.id, snapshot.guildId, category.id, cleanName, roomId],
+          );
+          result.set(circle.id, {
+            circleId: circle.id,
+            categoryId: category.id,
+            categoryName: cleanName,
+            defaultRoomId: roomId,
+          });
+        });
+      } else if (!circle.archived && existing && (existing.category_name !== cleanName || existing.archived_at !== null)) {
+        await client.updateChannel(existing.fluxer_category_id, { name: cleanName }).catch(() => {});
+        await withWorkerContext(organizationId, actorMemberId, async (wctx) => {
+          await wctx.c.query("SELECT set_config('orgmap.collaboration_member_id',$1,true)", [actorMemberId]);
+          await wctx.c.query(
+            `UPDATE collaboration_fluxer_categories
+                SET category_name = $3, archived_at = NULL, updated_at = now()
+              WHERE organization_id = $1 AND circle_id = $2`,
+            [organizationId, circle.id, cleanName],
+          );
+          if (existing.default_room_id) {
+            await wctx.c.query(
+              `UPDATE collaboration_rooms
+                  SET title = $3
+                WHERE organization_id = $1 AND id = $2 AND NOT archived`,
+              [organizationId, existing.default_room_id, cleanName],
+            );
+          }
+        });
+        result.set(circle.id, {
+          circleId: circle.id,
+          categoryId: existing.fluxer_category_id,
+          categoryName: cleanName,
+          defaultRoomId: existing.default_room_id,
+        });
+      } else if (circle.archived && existing && existing.archived_at === null) {
+        const archivedLabel = `${existing.category_name.slice(0, 88)} (arquivado)`;
+        await client.updateChannel(existing.fluxer_category_id, { name: archivedLabel }).catch(() => {});
+        await withWorkerContext(organizationId, actorMemberId, async (wctx) => {
+          await wctx.c.query(
+            `UPDATE collaboration_fluxer_categories
+                SET archived_at = now(), updated_at = now()
+              WHERE organization_id = $1 AND circle_id = $2`,
+            [organizationId, circle.id],
+          );
+        });
+        result.delete(circle.id);
+      }
+    }
+
+    circleSyncCache.set(organizationId, {
+      guildId: snapshot.guildId,
+      structureRevision: snapshot.structureRevision,
+      syncedAt: Date.now(),
+    });
+    return result;
+  });
+}
+
+/**
  * Ensures the active OrgMap member has a per-(org, member) Fluxer identity bound
- * to their deterministic OIDC subject and is a member of the organization's guild.
+ * to their deterministic OIDC subject, syncs circle categories, and returns
+ * accessible Fluxer routes (filtering private nominal channels to authorized readers).
  */
 export async function prepareMultiOrgFluxerCatalog(
   ctx: Ctx,
@@ -180,7 +469,6 @@ export async function prepareMultiOrgFluxerCatalog(
   const memberId = ctx.member.id;
   const accountId = ctx.account.id;
   const displayName = ctx.account.display_name || "Pessoa OrgMap";
-  const oidcSubject = fluxerOidcSubject(organizationId, memberId);
   let canManageChannels = ctx.member.org_role === "OWNER" || ctx.member.org_role === "ADMIN";
   if (!canManageChannels) {
     const policyRow = (
@@ -206,66 +494,32 @@ export async function prepareMultiOrgFluxerCatalog(
         client,
       );
 
-      const identity = await serialized(`member:${organizationId}:${memberId}`, async () => {
-        const stored = await withWorkerContext(organizationId, memberId, async (wctx) => {
-          const row = (
-            await wctx.c.query<{
-              fluxer_user_id: string | null;
-              guild_member_synced_at: Date | null;
-              revoked_at: Date | null;
-            }>(
-              `SELECT fluxer_user_id, guild_member_synced_at, revoked_at
-                 FROM collaboration_fluxer_identities
-                WHERE organization_id = $1 AND member_id = $2`,
-              [organizationId, memberId],
-            )
-          ).rows[0];
-          return row ?? null;
-        });
+      // Sync active circles into Fluxer categories (cached by structure_revision).
+      await syncOrganizationCircleCategories(organizationId, memberId, client).catch(() => {});
 
-        let fluxerUserId = stored?.fluxer_user_id ?? null;
-        if (!fluxerUserId) {
-          fluxerUserId = await client.ensureSsoUser({
-            subject: oidcSubject,
-            username: sanitizeFluxerUsername(displayName, memberId),
-            displayName,
-          });
-        }
-
-        const needsSync = !stored?.guild_member_synced_at || stored.revoked_at !== null;
-        if (needsSync) {
-          await client.forceAddMember(guild.guildId, fluxerUserId);
-        }
-        await client.syncMemberAccess?.({
-          guildId: guild.guildId,
-          fluxerUserId,
-          displayName,
-          canManageChannels,
-        });
-
-        await withWorkerContext(organizationId, memberId, async (wctx) => {
-          await wctx.c.query(
-            `INSERT INTO collaboration_fluxer_identities
-               (organization_id, member_id, account_id, oidc_subject, fluxer_user_id, guild_member_synced_at, revoked_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, now(), NULL, now())
-             ON CONFLICT (organization_id, member_id) DO UPDATE
-               SET fluxer_user_id = EXCLUDED.fluxer_user_id,
-                   guild_member_synced_at = COALESCE(collaboration_fluxer_identities.guild_member_synced_at, now()),
-                   revoked_at = NULL,
-                   updated_at = now()`,
-            [organizationId, memberId, accountId, oidcSubject, fluxerUserId],
-          );
-        });
-
-        return { fluxerUserId };
+      const identity = await ensureMemberFluxerIdentity({
+        organizationId,
+        actorMemberId: memberId,
+        memberId,
+        accountId,
+        displayName,
+        guildId: guild.guildId,
+        canManageChannels,
+        client,
       });
 
       const routes = await withWorkerContext(organizationId, memberId, async (wctx) => {
         if (!eligibleFluxerMember(wctx)) return null;
         await wctx.c.query("SELECT set_config('orgmap.collaboration_member_id',$1,true)", [memberId]);
         const rows = (
-          await wctx.c.query<{ room_id: string; fluxer_guild_id: string; fluxer_channel_id: string }>(
-            `SELECT c.room_id, c.fluxer_guild_id, c.fluxer_channel_id
+          await wctx.c.query<{
+            room_id: string;
+            fluxer_guild_id: string;
+            fluxer_channel_id: string;
+            is_private: boolean;
+            reader_member_ids: string[];
+          }>(
+            `SELECT c.room_id, c.fluxer_guild_id, c.fluxer_channel_id, c.is_private, c.reader_member_ids
                FROM collaboration_fluxer_channels c
                JOIN collaboration_rooms r
                  ON r.organization_id = c.organization_id AND r.id = c.room_id AND NOT r.archived
@@ -276,6 +530,9 @@ export async function prepareMultiOrgFluxerCatalog(
         ).rows;
         const map: Record<string, string> = {};
         for (const row of rows) {
+          if (row.is_private && !row.reader_member_ids.includes(memberId)) {
+            continue;
+          }
           map[row.room_id] = `/channels/${row.fluxer_guild_id}/${row.fluxer_channel_id}`;
         }
         return map;
@@ -286,7 +543,7 @@ export async function prepareMultiOrgFluxerCatalog(
       return {
         guildId: guild.guildId,
         fluxerUserId: identity.fluxerUserId,
-        oidcSubject,
+        oidcSubject: identity.oidcSubject,
         fluxerOrigin: client.publicOrigin,
         fluxerViewer: fluxerViewerFingerprint(guild.guildId, identity.fluxerUserId),
         fluxerRoutes: routes,
@@ -298,15 +555,22 @@ export async function prepareMultiOrgFluxerCatalog(
 }
 
 /**
- * Records a member revocation inside the current tenant transaction and enqueues
- * an idempotent Fluxer kick job. Returns data needed for immediate async execution
- * after the caller's transaction commits.
+ * Records a member revocation inside the current tenant transaction, strips the
+ * member from private nominal channel reader lists, and enqueues an idempotent
+ * Fluxer kick job.
  */
 export async function recordFluxerMemberRemoval(
   c: Pick<PoolClient, "query">,
   organizationId: string,
   memberId: string,
 ): Promise<{ guildId: string; fluxerUserId: string; jobId: string } | null> {
+  await c.query(
+    `UPDATE collaboration_fluxer_channels
+        SET reader_member_ids = array_remove(reader_member_ids, $2)
+      WHERE organization_id = $1 AND $2 = ANY(reader_member_ids)`,
+    [organizationId, memberId],
+  ).catch(() => {});
+
   const identity = (
     await c.query<{ fluxer_user_id: string | null }>(
       `UPDATE collaboration_fluxer_identities

@@ -5,7 +5,7 @@ import { channelLocations } from "./channelReturn";
 import { conversationLink, fluxerAnchor, visibleConversationLink } from "./FluxerRoutes";
 import { createPortal, flushSync } from "react-dom";
 import { FluxerPicker } from "./FluxerPicker";
-import { FluxerSpaceModal, type SpaceCreateRequest } from "./FluxerSpaceModal";
+import { FluxerSpaceModal, type SpaceCreateRequest, type SpaceCreationOptions } from "./FluxerSpaceModal";
 import { FluxerDirectory } from "./FluxerDirectory";
 import { FluxerGovernanceDraft } from "./FluxerGovernanceDraft";
 import { FluxerChannelComposer, type ChannelCreationChoices } from "./FluxerChannelComposer";
@@ -29,6 +29,7 @@ import {
   Plus,
 } from "lucide-react";
 import "./Fluxer.css";
+import "./FluxerSpaceModal.css";
 
 import { resolveFluxerOrigin } from "./FluxerOrigin";
 
@@ -565,9 +566,13 @@ export function Fluxer({
   const [creationChoices, setCreationChoices] = useState<{
     scope: string; value: ChannelCreationChoices;
   }>();
+  const [spaceOptionsState, setSpaceOptionsState] = useState<{
+    scope: string; value: SpaceCreationOptions;
+  }>();
   const [openCreation, setOpenCreation] = useState("");
   const newChannelTrigger = useRef<HTMLButtonElement>(null);
   const choices = creationChoices?.scope === creationScope ? creationChoices.value : undefined;
+  const spaceOptions = spaceOptionsState?.scope === creationScope ? spaceOptionsState.value : undefined;
   useEffect(() => {
     if (documentActive || direct || access === "denied" || access === "changed" ||
         verification === "login" || verification === "mismatch" || verification === "unavailable") {
@@ -576,6 +581,14 @@ export function Fluxer({
     }
     if (!visible) return;
     const controller = new AbortController();
+    void context.api<SpaceCreationOptions>(
+      "/organizations/" + context.organizationId + "/collaboration/fluxer-spaces/options",
+      { signal: controller.signal },
+    ).then(({ data }) => {
+      if (!controller.signal.aborted) setSpaceOptionsState({ scope: creationScope, value: data });
+    }).catch(() => {
+      if (!controller.signal.aborted) setSpaceOptionsState(undefined);
+    });
     void context.api<ChannelCreationChoices>(
       "/organizations/" + context.organizationId + "/collaboration/fluxer-channel-creation",
       { signal: controller.signal },
@@ -592,7 +605,8 @@ export function Fluxer({
   }
   // Keep the trigger mounted through the focus check, like the conversation
   // tabs. An activation during that check only records the current scope.
-  const showCreationTrigger = (visible || rechecking) && !documentActive && !direct &&
+  const showSpaceTrigger = (visible || rechecking) && !documentActive && !direct && !!spaceOptions?.canCreate && !!guild;
+  const showCreationTrigger = !showSpaceTrigger && (visible || rechecking) && !documentActive && !direct &&
     !!choices && ((choices.general || !!choices.circles.length) || !!sessionStorage.getItem(pendingScope));
   const canOpenCreation = visible && showCreationTrigger;
 
@@ -654,6 +668,12 @@ export function Fluxer({
           !visible && documentActive ? { visibility: "hidden" } : undefined
         }
       >
+        {showSpaceTrigger && (
+          <button ref={newChannelTrigger} className="fluxer-new-channel" title="Adicionar espaço"
+            aria-label="Adicionar espaço" onClick={() => guild && setSpaceGuild(guild)}>
+            <Plus size={17} />
+          </button>
+        )}
         {showCreationTrigger && (
           <button ref={newChannelTrigger} className="fluxer-new-channel" title="Novo canal"
             aria-label="Novo canal" onClick={() => setOpenCreation(creationScope)}>
@@ -883,6 +903,7 @@ export function Fluxer({
       {visible && spaceGuild && url && (
         <FluxerSpaceModal
           rooms={resources}
+          options={spaceOptions}
           onClose={() => {
             if (pendingSpace.current) {
               window.clearTimeout(pendingSpace.current.timer);
@@ -891,8 +912,44 @@ export function Fluxer({
             flushSync(() => setSpaceGuild(""));
             frame.current?.focus();
           }}
-          onCreate={(space: SpaceCreateRequest) =>
-            new Promise((resolve) => {
+          onCreate={async (space: SpaceCreateRequest) => {
+            if (spaceOptions) {
+              try {
+                const { data } = await context.api<{
+                  channelId: string;
+                  guildId: string;
+                  roomId: string | null;
+                  route: string;
+                }>(
+                  "/organizations/" + context.organizationId + "/collaboration/fluxer-spaces",
+                  {
+                    method: "POST",
+                    body: space,
+                    expectedSessionCsrf: context.session.csrfToken,
+                  },
+                );
+                flushSync(() => setSpaceGuild(""));
+                if (space.type !== 998 && space.type !== 2 && data.route) {
+                  frame.current?.contentWindow?.postMessage(
+                    { type: "orgmap:navigate", path: data.route },
+                    new URL(url).origin,
+                  );
+                }
+                frame.current?.focus();
+                verifyAgain();
+                context.notify(
+                  space.type === 998 && space.url?.startsWith(window.location.origin)
+                    ? "Atalho adicionado aos Canais."
+                    : space.isPrivate
+                      ? "Canal privado criado."
+                      : "Espaço criado.",
+                );
+                return { ok: true };
+              } catch {
+                return { ok: false, error: "Não foi possível criar o espaço. Confira suas permissões e tente novamente." };
+              }
+            }
+            return new Promise((resolve) => {
               const requestId = crypto.randomUUID();
               const timer = window.setTimeout(() => {
                 if (pendingSpace.current?.requestId === requestId) {
@@ -920,8 +977,8 @@ export function Fluxer({
                 { type: "orgmap:space-create", requestId, guildId: spaceGuild, space },
                 new URL(url).origin,
               );
-            })
-          }
+            });
+          }}
         />
       )}
       {visible && pick && url && (

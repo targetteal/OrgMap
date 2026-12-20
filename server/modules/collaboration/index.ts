@@ -12,7 +12,10 @@ import type { FluxerAdminClient } from "./fluxer-admin-client.js";
 import {
   ensureOrganizationGuild,
   prepareMultiOrgFluxerCatalog,
+  syncOrganizationCircleCategories,
 } from "./fluxer-provisioner.js";
+import { registerMultiOrgFluxerSpaces } from "./fluxer-multi-org-spaces.js";
+import { registerMultiOrgFluxerBots } from "./fluxer-multi-org-bots.js";
 import { registerRecordPages } from "./record-pages.js";
 import { creation, registerChannelPolicy } from "./channel-policy.js";
 import { readArchivedMessages } from "./archived-messages.js";
@@ -218,9 +221,13 @@ export const drawingFileAdapters = {
 const pathRoomId = (request: FastifyRequest) =>
   id((request.params as { roomId: string }).roomId);
 
-export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: FluxerBridge, automationDelivery?: AutomationDeliveryPort & AutomationDestinationsPort, fluxerAdmin?: FluxerAdminClient): OrgMapModule => async (app, core) => {
+export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: FluxerBridge, automationDelivery?: AutomationDeliveryPort & AutomationDestinationsPort, fluxerAdmin?: FluxerAdminClient, shellOrigin?: string): OrgMapModule => async (app, core) => {
   const base = "/api/v1/organizations/:organizationId/collaboration";
   if (fluxer) await fluxerEvents(fluxer)(app,core);
+  if (fluxerAdmin) {
+    registerMultiOrgFluxerSpaces(app, core, base, fluxerAdmin, shellOrigin);
+    registerMultiOrgFluxerBots(app, core, fluxerAdmin);
+  }
 
   // This scope is entered only after the shared tenant guard has resolved the
   // current active member by session and acquired the organization lock.
@@ -511,7 +518,16 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
         provisionTarget.memberId,
         provisionTarget.organizationName,
         fluxerAdmin,
-      ).catch(() => {});
+      )
+        .then(() =>
+          syncOrganizationCircleCategories(
+            provisionTarget!.organizationId,
+            provisionTarget!.memberId,
+            fluxerAdmin,
+            { force: true },
+          ),
+        )
+        .catch(() => {});
     }
     wake.plugins(request);
     return result;

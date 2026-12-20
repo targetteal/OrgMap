@@ -3,6 +3,7 @@ import { lockOrganizationIfActive } from "./organization-lifecycle.js";
 import {
   executeFluxerMemberRemoval,
   recordFluxerMemberRemoval,
+  syncOrganizationCircleCategories,
 } from "../modules/collaboration/fluxer-provisioner.js";
 import { accessPlan } from "./guest.js";
 import { createSessionRecord } from "./sessions.js";
@@ -676,8 +677,9 @@ export async function buildApp(
     ["circles", "CIRCLE", "parentCircleId"],
     ["roles", "ROLE", "circleId"],
   ]) {
-    app.post(base + "/" + route, (r) =>
-      tenant(r, structureAccess(r, "CREATE", parentKey), async (ctx) => {
+    app.post(base + "/" + route, async (r) => {
+      let circleSync: { orgId: string; actorId: string } | undefined;
+      const res = await tenant(r, structureAccess(r, "CREATE", parentKey), async (ctx) => {
         const b = body(r, [
           parentKey,
           "name",
@@ -740,12 +742,18 @@ export async function buildApp(
         if (definition) Object.assign(e, definition);
         await recordStructure(ctx, e.id, kind + "Created", null, e);
         await changed(ctx, r, e.id, kind + "Created", true);
+        if (kind === "CIRCLE") circleSync = { orgId: ctx.org.id, actorId: ctx.member.id };
         return {
           [kind === "CIRCLE" ? "circle" : "role"]: entity(e),
           structureRevision: ctx.org.structure_revision + 1,
         };
-      }),
-    );
+      });
+      const fluxerAdmin = (app as unknown as { fluxerAdmin?: import("../modules/collaboration/fluxer-admin-client.js").FluxerAdminClient }).fluxerAdmin;
+      if (circleSync && fluxerAdmin) {
+        await syncOrganizationCircleCategories(circleSync.orgId, circleSync.actorId, fluxerAdmin, { force: true }).catch(() => {});
+      }
+      return res;
+    });
     app.get(base + "/" + route + "/:entityId", (r) =>
       tenant(r, false, async (ctx) => {
         if (core.isGuest(ctx)) {
@@ -766,8 +774,9 @@ export async function buildApp(
         };
       }),
     );
-    app.patch(base + "/" + route + "/:entityId", (r) =>
-      tenant(r, structureAccess(r, "UPDATE"), async (ctx) => {
+    app.patch(base + "/" + route + "/:entityId", async (r) => {
+      let circleSync: { orgId: string; actorId: string } | undefined;
+      const res = await tenant(r, structureAccess(r, "UPDATE"), async (ctx) => {
         const b = body(r, ["name", "purpose", "purposeRich", "responsibilities", "artifacts", "mode"]);
         if ((b.responsibilities !== undefined || b.artifacts !== undefined) &&
           !core.foundationStructure()?.writeEntityDefinition)
@@ -833,12 +842,20 @@ export async function buildApp(
         if (definition) Object.assign(updated, definition);
         await recordStructure(ctx, e.id, "StructureEntityUpdated", e, updated);
         await changed(ctx, r, e.id, "StructureEntityUpdated", true);
+        if (kind === "CIRCLE" && b.name !== undefined && updated.parent_id) {
+          circleSync = { orgId: ctx.org.id, actorId: ctx.member.id };
+        }
         return {
           entity: entity(updated),
           structureRevision: ctx.org.structure_revision + 1,
         };
-      }),
-    );
+      });
+      const fluxerAdmin = (app as unknown as { fluxerAdmin?: import("../modules/collaboration/fluxer-admin-client.js").FluxerAdminClient }).fluxerAdmin;
+      if (circleSync && fluxerAdmin) {
+        await syncOrganizationCircleCategories(circleSync.orgId, circleSync.actorId, fluxerAdmin, { force: true }).catch(() => {});
+      }
+      return res;
+    });
   }
   app.post(base + "/structure/:entityId/move", (r) =>
     tenant(r, structureAccess(r, "MOVE"), async (ctx) => {
@@ -871,8 +888,9 @@ export async function buildApp(
       };
     }),
   );
-  app.post(base + "/structure/:entityId/archive", (r) =>
-    tenant(r, structureAccess(r, "ARCHIVE"), async (ctx) => {
+  app.post(base + "/structure/:entityId/archive", async (r) => {
+    let circleSync: { orgId: string; actorId: string } | undefined;
+    const res = await tenant(r, structureAccess(r, "ARCHIVE"), async (ctx) => {
       body(r, []);
       const e = await get(ctx.c, ctx.org.id, (r.params as any).entityId);
       version(r, e.version);
@@ -895,11 +913,17 @@ export async function buildApp(
         version: e.version + 1,
       });
       await changed(ctx, r, e.id, "StructureEntityArchived", true);
+      if (e.kind === "CIRCLE") circleSync = { orgId: ctx.org.id, actorId: ctx.member.id };
       return {
         entity: { ...entity(e), archived: true, version: e.version + 1 },
       };
-    }),
-  );
+    });
+    const fluxerAdmin = (app as unknown as { fluxerAdmin?: import("../modules/collaboration/fluxer-admin-client.js").FluxerAdminClient }).fluxerAdmin;
+    if (circleSync && fluxerAdmin) {
+      await syncOrganizationCircleCategories(circleSync.orgId, circleSync.actorId, fluxerAdmin, { force: true }).catch(() => {});
+    }
+    return res;
+  });
   app.get(base + "/members", (r) =>
     tenant(r, false, async (ctx) => {
       const { c, org } = ctx;

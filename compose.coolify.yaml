@@ -136,6 +136,8 @@ services:
       FLUXER_LIVEKIT_ENABLED: "false"
       FLUXER_UPDATE_CHECK: "false"
       FLUXER_INSTALL_METHOD: compose
+      FLUXER_MEDIA_PROXY_ATTACHMENT_SIGNATURE_MODE: ${ORGMAP_FLUXER_ATTACHMENT_SIGNATURE_MODE:-off}
+      FLUXER_MEDIA_PROXY_ATTACHMENT_URL_SECRETS_BASE64: ${ORGMAP_FLUXER_ATTACHMENT_URL_SECRETS_BASE64:-}
     volumes:
       - fluxer-data:/var/lib/fluxer
       - fluxer-socket:/run/fluxer
@@ -179,6 +181,7 @@ services:
       ORGMAP_FLUXER_PUBLIC_URL: ${ORGMAP_FLUXER_PUBLIC_URL:-}
       ORGMAP_FLUXER_UPSTREAM_URL: http://fluxer:8080
       ORGMAP_FLUXER_ISSUER: ${ORGMAP_FLUXER_ISSUER:-${ORGMAP_PUBLIC_URL:?}/api/v1/fluxer-oidc}
+      ORGMAP_FLUXER_PROTECTED_ATTACHMENTS: ${ORGMAP_FLUXER_PROTECTED_ATTACHMENTS:-1}
     depends_on:
       fluxer:
         condition: service_healthy
