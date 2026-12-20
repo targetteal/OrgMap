@@ -90,7 +90,9 @@ export function createEdgeProxy(env = process.env) {
   const forkDist = env.ORGMAP_FLUXER_FORK_DIST ? resolve(env.ORGMAP_FLUXER_FORK_DIST) : null;
   const hasFork = !!forkDist && existsSync(resolve(forkDist, "index.html"));
   const mareCss = readFileSync(new URL("./mare.css", import.meta.url), "utf8");
-  const runtimeScript = `window.__ORGMAP_FLUXER_CONFIG__=Object.freeze({shell:${JSON.stringify(shell)},client:${JSON.stringify(origin)}});\n`;
+  const inline = env.ORGMAP_FLUXER_INLINE_SSO === "1" && hasFork &&
+    shellUrl.hostname.endsWith(".localhost") && clientUrl.hostname === "localhost";
+  const runtimeScript = `window.__ORGMAP_FLUXER_CONFIG__=Object.freeze({shell:${JSON.stringify(shell)},client:${JSON.stringify(origin)}${inline ? ",inline:true" : ""}});\n`;
 
   const readiness = createReadinessHandler({
     shell,
@@ -144,6 +146,16 @@ export function createEdgeProxy(env = process.env) {
       }).end(runtimeScript);
     }
 
+    if (inline && pathname === "/orgmap-sso-result") {
+      // The fragment stays in the browser. No scripts, cookies or state here.
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+        "content-security-policy": `default-src 'none'; frame-ancestors ${shell}`,
+      }).end("<!doctype html><title>OrgMap</title>");
+      return;
+    }
     if (pathname === "/orgmap-ready") return readiness(req, res);
 
     if (hasFork && (req.method === "GET" || req.method === "HEAD")) {

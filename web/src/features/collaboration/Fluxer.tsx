@@ -1,3 +1,4 @@
+import { listenForInlineSso } from "./FluxerInlineSso";
 import { fromFluxer, toFluxer } from "../../../../packages/contracts/fluxer-bridge";
 import { useFluxerSession } from "./FluxerSession";
 import { FluxerBots } from "./FluxerBots";
@@ -277,6 +278,13 @@ export function Fluxer({
   }, [verification, access, active, url]);
   const [destination, navigate] = useState(route ?? initialRoute);
   const guild = destination?.split("/")[2];
+  const awaitingLogin = verification === "checking" || verification === "login";
+  useEffect(() => {
+    if (import.meta.env?.VITE_ORGMAP_INLINE_SSO !== "1" || !active ||
+        access !== "visible" || status !== "ready" || !url || !frame.current ||
+        !awaitingLogin) return;
+    return listenForInlineSso(frame.current, new URL(url).origin);
+  }, [active, access, status, url, guild, attempt, awaitingLogin]);
   useEffect(() => {
     if (!url || status !== "ready") return;
     const origin = new URL(url).origin;

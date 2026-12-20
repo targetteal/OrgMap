@@ -175,8 +175,17 @@ async function measure(browser, fixture, app, chat, row) {
     const p = await context.newPage();
     p.setDefaultTimeout(timeout);
     let documents = 0;
+    row.clientBoots = 0;
+    row.ssoCompletions = 0;
+    row.inlineResults = 0;
     p.on("response", (response) => {
       if (response.status() === 429) row.rateLimited = true;
+      if (phase !== "firstClick" || !response.ok()) return;
+      const url = new URL(response.url());
+      if (url.origin !== chat) return;
+      if (url.pathname === "/orgmap-runtime.js") row.clientBoots++;
+      if (url.pathname.endsWith("/auth/sso/complete")) row.ssoCompletions++;
+      if (url.pathname === "/orgmap-sso-result") row.inlineResults++;
     });
     p.on("request", (r) => {
       if (new URL(r.url()).origin !== chat) return;
@@ -203,6 +212,13 @@ async function measure(browser, fixture, app, chat, row) {
       phase = key;
       if (key === "reload") await p.reload({ waitUntil: "domcontentloaded" });
       else await nav("Canais").click();
+      // The login form can be visible before the identity check hides it.
+      // Only count the interval during which the actual editor is visible.
+      const editor = p
+        .frameLocator(hostFrame)
+        .locator('[contenteditable="true"]:visible')
+        .first();
+      await editor.waitFor();
       const mark = await host("chat");
       const frame = await (
         await p.locator(hostFrame).elementHandle()
@@ -214,7 +230,6 @@ async function measure(browser, fixture, app, chat, row) {
           { polling: "raf", timeout },
         )
       ).jsonValue();
-      // Reject an editor that appeared while the shell concealed or replaced it.
       if (
         !(await p.evaluate(
           (t) => window.__orgmapBench.chat === t,
@@ -229,6 +244,16 @@ async function measure(browser, fixture, app, chat, row) {
     await visit("/knowledge");
     await p.locator('.co-shell[data-plugin="pages"]').waitFor();
     await conversation("firstClick");
+    if (
+      env.ORGMAP_QA_EXPECT_INLINE === "1" &&
+      (row.clientBoots !== 1 ||
+        row.ssoCompletions !== 1 ||
+        row.inlineResults !== 1 ||
+        (await p.locator("iframe[data-orgmap-inline]").count()))
+    ) {
+      phase = "inline-sso";
+      throw Error();
+    }
     let frame = await conversation("reload");
     for (const plugin of row.run % 2
       ? ["pages", "boards"]
@@ -316,8 +341,14 @@ async function main() {
       const row = { run: i, reloadedReturns: 0, chatRequestsDuringDirect: 0 };
       try {
         await measure(browser, fixture, app, chat, row);
-        if (row.rateLimited || row.reloadedReturns || row.chatRequestsDuringDirect) {
-          row.failure = row.rateLimited ? "rate-limit" : "isolation-or-retention";
+        if (
+          row.rateLimited ||
+          row.reloadedReturns ||
+          row.chatRequestsDuringDirect
+        ) {
+          row.failure = row.rateLimited
+            ? "rate-limit"
+            : "isolation-or-retention";
           process.exitCode = 1;
         }
       } catch {

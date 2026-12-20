@@ -451,3 +451,36 @@ test("edge-proxy serves pre-compressed static js/css/wasm with negotiation and i
     rmSync(fixture, { recursive: true, force: true });
   }
 });
+
+test("single boot requires an explicit local pair and serves a script-free result", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "orgmap-inline-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "index.html"), "<!doctype html>");
+  for (const [shell, client, flag, enabled] of [
+    ["http://qa.orgmap.localhost:5299", "http://localhost:21990", undefined, false],
+    ["https://app.orgmap.test", "https://chat.orgmap.test", "1", false],
+    ["http://qa.orgmap.localhost:5299", "http://localhost:21990", "1", true],
+  ]) {
+    const proxy = createEdgeProxy({
+      ORGMAP_PUBLIC_URL: shell,
+      ORGMAP_FLUXER_PUBLIC_URL: client,
+      ORGMAP_FLUXER_FORK_DIST: dir,
+      ORGMAP_FLUXER_INLINE_SSO: flag,
+    });
+    await new Promise(resolve => proxy.listen(0, "127.0.0.1", resolve));
+    try {
+      const base = "http://127.0.0.1:" + proxy.address().port;
+      const runtime = await (await fetch(base + "/orgmap-runtime.js")).text();
+      assert.equal(runtime.includes("inline:true"), enabled);
+      if (!enabled) continue;
+      const result = await fetch(base + "/orgmap-sso-result");
+      assert.equal(result.headers.get("cache-control"), "no-store");
+      assert.equal(result.headers.get("referrer-policy"), "no-referrer");
+      assert.equal(result.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors " + shell);
+      assert.doesNotMatch(await result.text(), /script|iframe|form/i);
+    } finally {
+      proxy.closeAllConnections();
+      proxy.close();
+    }
+  }
+});

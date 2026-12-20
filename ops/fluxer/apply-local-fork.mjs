@@ -752,6 +752,16 @@ amend(
   "}: AuthLoginLayoutProps) {\n useEffect(reportOrgMapLogin, []);",
 );
 
+const loginLayout = "fluxer_app/src/features/auth/flow/AuthLoginLayout.tsx";
+copyFileSync(new URL("./inline-sso.ts", import.meta.url), new URL("fluxer_app/src/orgmap-inline-sso.ts", root));
+amend(loginLayout, licenseHeader, licenseHeader + "\nimport {inlineSso} from '@app/orgmap-inline-sso';");
+amend(loginLayout, "const {authorizationUrl} = await startSsoLogin({",
+  "const {authorizationUrl, state: orgMapState} = await startSsoLogin({");
+amend(loginLayout, "await navigateToExternalURL(authorizationUrl);",
+  `const orgMapHistory = RouterUtils.getHistory();
+            if (orgMapHistory && await inlineSso(authorizationUrl, orgMapState, url => orgMapHistory.replace(url))) return;
+            await navigateToExternalURL(authorizationUrl);`);
+
 writeFileSync(previousFile, JSON.stringify(coordinates.runtime ? {runtime: true} : {
   VITE_FLUXER_SHELL: coordinates.shell,
   VITE_FLUXER_URL: coordinates.client,

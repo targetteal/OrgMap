@@ -12,7 +12,10 @@ export function qaAuthorization(env = process.env) {
     name: "orgmap-qa-authorization",
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        if (!req.url.startsWith("/orgmap-oidc?")) return next();
+        const inline = !legacy && env.ORGMAP_FLUXER_INLINE_SSO === "1" &&
+          new URL(shell).hostname.endsWith(".localhost") && new URL(client).hostname === "localhost" &&
+          req.url.startsWith("/orgmap-oidc-inline?");
+        if (!inline && !req.url.startsWith("/orgmap-oidc?")) return next();
         const nonce = randomBytes(24).toString("base64");
         res.setHeader("cache-control", "no-store");
         res.setHeader("referrer-policy", "same-origin");
@@ -44,6 +47,7 @@ export function qaAuthorization(env = process.env) {
             <script nonce="${nonce}">
               const frame = window.frameElement;
               if (frame && frame.matches('iframe[data-orgmap-sso="ready"]') &&
+                  ${inline ? 'frame.dataset.orgmapInline === "1" &&' : ""}
                   frame.contentWindow === window && parent.location.origin === location.origin &&
                   /^orgmap-guild-[1-9][0-9]{15,19}$/.test(frame.name)) {
                 document.forms[0].requestSubmit();
@@ -114,7 +118,10 @@ export function qaAuthorization(env = process.env) {
               )
             )
               return deny("callback");
-            res.writeHead(303, { location: r.headers.location }).end();
+            const location = inline
+              ? client + "/orgmap-sso-result#" + new URL(r.headers.location).search.slice(1)
+              : r.headers.location;
+            res.writeHead(303, { location }).end();
           },
         );
         request.on("error", deny);

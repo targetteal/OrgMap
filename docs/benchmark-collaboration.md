@@ -76,3 +76,20 @@ Compare também o P95 por jornada. Em lotes com menos de 20 amostras, ele corres
 Os retornos devem preservar o iframe e seu documento (`reloadedReturns` igual a zero). As entradas diretas na Base e no Freero devem chegar ao sinal de uso sem pedidos à origem de Canais (`chatRequestsDuringDirect` igual a zero). O contador cobre requisições da página e exclui tráfego interno entre servidores.
 
 O script sinaliza erros de jornada, remontagens e pedidos indevidos com código de saída 1. Os tempos orientam a revisão e não reprovam uma versão automaticamente.
+
+## Prova local de abertura única do Fluxer
+
+A hipótese é manter o documento de Canais aberto enquanto o OrgMap autoriza a sessão. O experimento se limita ao ambiente de QA com o host do OrgMap em um subdomínio de `.localhost` e o cliente em `localhost`. A instalação legada não oferece a rota auxiliar.
+
+1. Em uma cópia isolada do fork fixado, aplique `node ops/fluxer/apply-local-fork.mjs` com `ORGMAP_FLUXER_RUNTIME_CONFIG=1` e `ORGMAP_FLUXER_UPSTREAM` apontando para o checkout. Recompile o cliente e o service worker e pré-comprima os arquivos como na instalação local.
+2. Compile o OrgMap com `VITE_ORGMAP_INLINE_SSO=1` e a URL local do cliente. Ative `ORGMAP_FLUXER_INLINE_SSO=1` no processo que serve o middleware de QA e no proxy do fork. Mantenha as mesmas origens, CA, organização e emissor. Nenhuma alteração no emissor, no banco ou no cadastro do cliente OAuth é necessária.
+3. Use `ORGMAP_QA_EXPECT_INLINE=1 ORGMAP_QA_RUNS=1 node scripts/benchmark-collaboration.mjs` com as variáveis de QA acima. Exija uma carga do script de configuração do cliente, uma resposta auxiliar, uma conclusão de SSO e nenhum quadro auxiliar restante. Os contadores são `clientBoots`, `inlineResults` e `ssoCompletions`. Compare com o fluxo comum sem exigir esses valores. O marcador de abertura é o primeiro quadro visível do editor, excluindo a exibição transitória do formulário de login.
+4. Para desativar, retire as duas flags, recompilhe a interface e reinicie apenas os serviços de QA afetados. O proxy deixa de oferecer a opção e o cliente usa a navegação padrão.
+
+### Autorização e falhas
+
+O cliente continua executando `startSsoLogin`. Antes de enviar o pedido de autorização, ele negocia um canal privado com o OrgMap. Sem confirmação em 500 ms, segue a navegação original. O OrgMap aceita somente a janela ativa de Canais com origem exata, organização identificada e permissão visível. A janela auxiliar usa as mesmas verificações do login comum, incluindo sessão, catálogo, emissor, origem de retorno e estado. O código volta no fragmento de um documento inerte da origem do Fluxer. O cliente lê o resultado diretamente pela política de mesma origem do navegador. O canal transmite o pedido inicial e o índice da janela, sem transmitir código, token ou credenciais.
+
+O roteador do próprio Fluxer abre o callback normal. Ele preserva o vínculo do cliente, a verificação de estado, o tratamento de MFA e a conclusão da sessão. O OrgMap segue verificando a identidade antes de liberar a conversa. Depois do início da autorização, recusa, cancelamento ou resultado inconsistente interrompem a tentativa. Não iniciar um segundo pedido automático. A janela temporária é removida na conclusão, na saída da ferramenta ou ao expirar o prazo.
+
+Antes de qualquer ampliação, testar MFA interativo, troca de contas, expiração de sessão, navegadores adicionais, chamadas, anexos e notificações. Medir uma amostra maior sem carga concorrente e investigar diferenças na recarga autenticada.

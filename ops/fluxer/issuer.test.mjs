@@ -180,7 +180,7 @@ test("opt-in local host, private binding, TLS authorization, replay and revocati
     bridge,
   });
   await listen(server, port);
-  const middleware = qaAuthorization(env);
+  const middleware = qaAuthorization({...env, ORGMAP_FLUXER_INLINE_SSO: "1"});
   let route;
   middleware.configureServer({
     middlewares: {
@@ -230,9 +230,10 @@ test("opt-in local host, private binding, TLS authorization, replay and revocati
   assert.match(frame.text, /data-orgmap-sso/);
   assert.doesNotMatch(frame.text, /<button|Continuar com OrgMap/);
   assert.equal((await call(url, { host: new URL(shell).host, "sec-fetch-dest": "document" })).status, 403);
-  const authorize = (changes = {}) =>
+  const inlineUrl = url.replace("/orgmap-oidc?", "/orgmap-oidc-inline?");
+  const authorize = (changes = {}, endpoint = url) =>
     call(
-      url,
+      endpoint,
       {
         host: new URL(shell).host,
         origin: shell,
@@ -267,6 +268,18 @@ test("opt-in local host, private binding, TLS authorization, replay and revocati
         code_verifier: proof,
       }).toString(),
     );
+  const inline = await authorize({}, inlineUrl);
+  assert.equal(inline.status, 303);
+  const result = new URL(inline.location);
+  assert.equal(result.origin + result.pathname, client + "/orgmap-sso-result");
+  assert.equal(result.search, "");
+  const fragment = new URLSearchParams(result.hash.slice(1));
+  assert.equal(fragment.get("state"), params.get("state"));
+  const inlineCode = fragment.get("code");
+  assert.equal((await token(inlineCode)).status, 200);
+  assert.equal((await token(inlineCode)).status, 400);
+  assert.equal((await authorize({origin: client}, inlineUrl)).status, 403);
+  assert.equal((await authorize({cookie: ""}, inlineUrl)).status, 403);
   const exchange = await token(code);
   assert.equal(exchange.status, 200);
   assert.equal((await token(code)).status, 400);
@@ -290,5 +303,6 @@ test("opt-in local host, private binding, TLS authorization, replay and revocati
   revoked = true;
   assert.equal((await user()).status, 401);
   assert.equal((await token(denied)).status, 401);
+  assert.equal((await authorize({}, inlineUrl)).status, 403);
   assert.equal((await authorize()).status, 403);
 });
