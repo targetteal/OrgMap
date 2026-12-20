@@ -34,6 +34,7 @@ test("the catalog shows inactive plugins and allows activation only by the owner
   function render(orgRole: "OWNER" | "MEMBER") {
     const context = {
       organizationId: "organization",
+      session: { account: { id: orgRole } },
       bootstrap: { membership: { id: orgRole, orgRole } },
       api: async (_path: string, options: { method?: string; body?: unknown }) => {
         if (options.method === "POST") {
@@ -51,12 +52,14 @@ test("the catalog shows inactive plugins and allows activation only by the owner
   try {
     await act(async () => root.render(render("OWNER")));
     assert.equal(document.querySelectorAll('.admin-tool-card[data-active="false"]').length, 3);
+    assert.match(document.body.textContent!, /Verificar serviços/);
     const enable = document.querySelector<HTMLButtonElement>('[aria-label="Ativar Canais"]');
     assert.ok(enable);
     await act(async () => enable.click());
     assert.deepEqual(commands, [{ plugin: "chat", active: true }]);
     assert.equal(document.querySelectorAll('.admin-tool-card[data-active="true"]').length, 1);
     await act(async () => root.render(render("MEMBER")));
+    assert.doesNotMatch(document.body.textContent!, /Verificar serviços/);
     assert.ok(document.querySelector('[aria-label="Abrir Canais"]'));
     assert.equal(document.querySelectorAll('[aria-label^="Ativar "], [aria-label^="Desativar "]').length, 0);
   } finally {
