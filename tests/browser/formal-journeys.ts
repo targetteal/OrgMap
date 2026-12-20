@@ -37,19 +37,11 @@ const output = resolve(
   process.env.ORGMAP_BROWSER_OUTPUT ?? ".orgmap/qa/formal-journeys/evidence",
 );
 await mkdir(output, { recursive: true });
-const source = await readFile(
-  resolve(".orgmap/organograma-cargos-objetivos/jornadas.md"),
-  "utf8",
-);
-const journeys = new Map<string, { name: string; steps: string[] }>();
-for (const match of source.matchAll(
-  /^### (J\d+) — (.+)\n([\s\S]*?)(?=^### |^## |(?![\s\S]))/gm,
-)) {
-  const steps = [...match[3].matchAll(/^\| ([^|]+) \| \*\*/gm)]
-    .map((row) => row[1].trim())
-    .filter((step) => step !== "Passo da pessoa");
-  journeys.set(match[1], { name: match[2], steps });
-}
+const journeySteps: { id: string; title: string; steps: string[] }[] =
+  JSON.parse(await readFile(new URL("./formal-journey-steps.json", import.meta.url), "utf8"));
+const journeys = new Map(journeySteps.map(({ id, title, steps }) =>
+  [id, { name: title, steps }] as const,
+));
 assert.equal(journeys.size, 13);
 const browser = await chromium.launch({ headless: true, executablePath });
 const admin = new pg.Pool({ connectionString });

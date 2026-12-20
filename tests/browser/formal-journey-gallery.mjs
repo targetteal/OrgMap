@@ -21,19 +21,9 @@ const { chromium } = await import(
 const { evidence, failures } = JSON.parse(
   await readFile(resolve(directory, "evidence.json"), "utf8"),
 );
-const map = await readFile(
-  ".orgmap/organograma-cargos-objetivos/jornadas.md",
-  "utf8",
+const journeys = JSON.parse(
+  await readFile(new URL("./formal-journey-steps.json", import.meta.url), "utf8"),
 );
-const journeys = [
-  ...map.matchAll(/^### (J\d+) — (.+)\n([\s\S]*?)(?=^### |^## |(?![\s\S]))/gm),
-].map(([, id, title, body]) => ({
-  id,
-  title,
-  steps: [...body.matchAll(/^\| ([^|]+) \| \*\*/gm)].map(([, task]) =>
-    task.trim(),
-  ),
-}));
 assert.equal(journeys.length, 13);
 
 const views = {

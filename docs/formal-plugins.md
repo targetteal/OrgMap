@@ -1,6 +1,6 @@
 # Organograma, Cargos e Objetivos
 
-Os três plugins têm ativação por organização na página **Plugins**. Para começar com dados formais, ative Organograma. Para manter a estrutura completa, ative também Cargos e Objetivos. A pessoa proprietária ajusta permissões delegadas em **Configurações → Permissões administrativas**. A decisão de autorização é aplicada pela API e pelos workers.
+Os três plugins têm ativação por organização em **Configurações → Módulos e integrações**. Para começar com dados formais, ative Organograma. Para manter a estrutura completa, ative também Cargos e Objetivos. A pessoa proprietária ajusta permissões delegadas em **Configurações → Permissões administrativas**. A decisão de autorização é aplicada pela API e pelos workers.
 
 | Plugin | Rota | Responsabilidade |
 | --- | --- | --- |
@@ -45,13 +45,13 @@ Entre duas capturas, confira mudanças de nome, nível, unidade, reporte, titula
 
 ## Conferir as jornadas no navegador
 
-O roteiro em [tests/browser/formal-journeys.ts](../tests/browser/formal-journeys.ts) usa a aplicação local, Playwright e dados fictícios. Informe a URL do banco de QA em `MIGRATION_DATABASE_URL` e `DATABASE_URL`, o módulo Playwright instalado em `ORGMAP_BROWSER_PLAYWRIGHT` e, se necessário, o binário Chromium em `ORGMAP_BROWSER_CHROMIUM`. O roteiro lê o mapa original em `.orgmap/organograma-cargos-objetivos/jornadas.md` e usa por padrão `http://127.0.0.1:5369`. Execute `node --import tsx tests/browser/formal-journeys.ts`. A galeria e o resultado de cada etapa são gravados em `.orgmap/qa/formal-journeys/evidence/`. Passe os IDs das jornadas para executar só um subconjunto.
+O roteiro em [tests/browser/formal-journeys.ts](../tests/browser/formal-journeys.ts) usa a aplicação local, Playwright e dados fictícios. Informe a URL do banco de QA em `MIGRATION_DATABASE_URL` e `DATABASE_URL`, o módulo Playwright instalado em `ORGMAP_BROWSER_PLAYWRIGHT` e, se necessário, o binário Chromium em `ORGMAP_BROWSER_CHROMIUM`. O roteiro lê os passos de teste versionados em `tests/browser/formal-journey-steps.json` e usa por padrão `http://127.0.0.1:5369`. Execute `node --import tsx tests/browser/formal-journeys.ts`. A galeria e o resultado de cada etapa são gravados em `.orgmap/qa/formal-journeys/evidence/`. Passe os IDs das jornadas para executar só um subconjunto.
 
 ## Rastreabilidade das jornadas
 
 | Jornada | Entrada e resultado verificável |
 | --- | --- |
-| J01 · Ativar e configurar | **Plugins** exibe três switches por organização. O teste integrado desativa e reativa plugins, verifica o bloqueio de rotas e lê novamente os vínculos dependentes. No navegador, os três switches e os links da navegação apareceram na organização fictícia. |
+| J01 · Ativar e configurar | **Módulos e integrações** exibe a ativação por organização. O teste integrado desativa e reativa plugins, verifica o bloqueio de rotas e lê novamente os vínculos dependentes. No navegador, os três switches e os links da navegação apareceram na organização fictícia. |
 | J02 · Importar e conciliar | **Organograma → Importar** abre o rascunho. Os testes verificam a publicação pelo worker, a reimportação com o mesmo ID e os trechos de origem de PDF e PPTX. |
 | J03 · Manter fichas | **Cargos → Catálogo**. O teste compara permissões de leitura salarial, publica uma coleção nativa com a ficha e confirma o evento `record.updated` da Base após a revisão. |
 | J04 · Manter posições | **Organograma → detalhe da posição**. Teste cria uma posição vaga, ocupa a cadeira e verifica rejeição de um ciclo de reporte. A edição usa revisão otimista do mapa. |
