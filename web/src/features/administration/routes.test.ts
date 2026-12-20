@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { canonicalRoute } from "../../navigation";
+import { findSettings, settingsAreas } from "./settings-catalog";
+import { organizationSection } from "./settings-navigation";
 import {
   administrationTabs,
   matchesAdministrationRoute,
@@ -45,4 +48,24 @@ test("administration root and invalid/foreign paths", () => {
     assert.equal(resolveAdministrationRoute(path), null);
     assert.equal(matchesAdministrationRoute(path), false);
   }
+});
+
+test("previous settings bookmarks retain the corresponding destination and parameters", () => {
+  assert.equal(canonicalRoute("/plugins"), "/administration/settings#modules");
+  assert.equal(canonicalRoute("/plugins?space=aurora"), "/administration/settings?space=aurora#modules");
+  assert.equal(canonicalRoute("/administration/settings?section=invitations&advanced=1"), "/administration/settings?advanced=1#invitations");
+  assert.equal(canonicalRoute("/administration/settings#appearance"), "/administration/settings#appearance");
+  assert.equal(canonicalRoute("/administration/settings#tools"), "/administration");
+  assert.equal(organizationSection("/administration/settings?advanced=1", "#invitations"), "invitations");
+  assert.equal(organizationSection("/administration/settings?section=invitations"), "invitations");
+  assert.equal(organizationSection("/administration/settings", "#unknown"), "organization");
+});
+
+test("configuration search locates canonical destinations for common synonyms", () => {
+  const find = (query: string) => findSettings(query, settingsAreas, 0).map(result => result.page.path);
+  assert.deepEqual(find("plugins"), ["/administration/settings#modules"]);
+  assert.deepEqual(find("link de inscrição"), ["/administration/settings#invitations"]);
+  assert.deepEqual(find("circulos autoenergizacao"), ["/settings/governance-model#circle-options"]);
+  assert.deepEqual(find("lumê"), ["/assistant#instructions"]);
+  assert.deepEqual(find(" "), []);
 });

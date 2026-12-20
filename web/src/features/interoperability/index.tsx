@@ -287,6 +287,15 @@ function Integrations({ context: c }: { context: FeatureContext }) {
       setBusy(false);
     }
   }
+  const personalDestination = c.hash === "#personal";
+  const connectionsDestination = c.hash === "#connections";
+  const hasState = Boolean(state);
+  useEffect(() => {
+    if (!hasState || (!personalDestination && !connectionsDestination)) return;
+    const id = personalDestination ? "interop-keys" : "interop-connections";
+    document.getElementById(id)?.focus();
+  }, [hasState, personalDestination, connectionsDestination]);
+
   return (
     <section className="interop-page" aria-label="Integrações">
       <div className="page-heading">
@@ -300,7 +309,7 @@ function Integrations({ context: c }: { context: FeatureContext }) {
       {state && (
         <>
           <section aria-labelledby="interop-keys">
-            <h2 id="interop-keys">Chaves pessoais</h2>
+            <h2 id="interop-keys" tabIndex={-1}>Chaves pessoais</h2>
             <p className="muted">
               As chaves têm prazo de validade e podem ser revogadas a qualquer
               momento.
@@ -431,7 +440,7 @@ function Integrations({ context: c }: { context: FeatureContext }) {
             )}
           </section>
           <section aria-labelledby="interop-connections">
-            <h2 id="interop-connections">Conexões</h2>
+            <h2 id="interop-connections" tabIndex={-1}>Conexões</h2>
             <p className="muted">
               Cada provedor exige cadastro e credenciais próprios antes da
               primeira sincronização.

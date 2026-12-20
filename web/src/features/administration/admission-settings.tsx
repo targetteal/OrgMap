@@ -15,6 +15,8 @@ type Policy = Configuration & {
   policyId: string | null;
   revision: number;
 };
+export type AdmissionAvailability = { supported: boolean; policy: Pick<Policy, "revision" | "registrationMode" | "invitationLinkEnabled"> };
+
 const modes = {
   OPEN: "Aberto",
   DOMAIN_RESTRICTED: "Restrito por domínio",
@@ -44,9 +46,10 @@ function message(error: unknown) {
     : errorMessage(error);
 }
 export function AdmissionPolicySettings({
-  context: c,
+  context: c, onSaved,
 }: {
   context: FeatureContext;
+  onSaved?: (value: AdmissionAvailability) => void;
 }) {
   const { formatInstant, formatNumber } = useLocalization();
   const [policy, setPolicy] = useState<Policy | null>(null),
@@ -113,6 +116,7 @@ export function AdmissionPolicySettings({
       setPolicy(result.data.policy);
       setDomainsText(result.data.policy.allowedDomains.join("\n"));
       setSupported(result.data.supported);
+      onSaved?.(result.data);
       c.notify("Política de admissão salva.");
     } catch (e) {
       setError(message(e));
@@ -151,6 +155,7 @@ export function AdmissionPolicySettings({
             >
               <Field label="Acesso ao cadastro" name="admission-mode">
                 <select
+                  id="admission-mode"
                   value={policy.registrationMode}
                   onChange={(e) =>
                     setPolicy({

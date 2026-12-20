@@ -13,7 +13,9 @@ type Tab=typeof tabs[number][0];
 export function AssistantSettings({context}:{context:FeatureContext}) { return <AssistantSettingsBody key={context.organizationId} context={context}/>; }
 function AssistantSettingsBody({context:c}:{context:FeatureContext}) {
   const {locale}=useLocalization(), t=assistantTranslator(locale);
-  const base=`/organizations/${c.organizationId}/administration/assistant`, [tab,setTab]=useState<Tab>('activation');
+  const requestedTab = tabs.find(([id]) => c.hash === '#' + id)?.[0] ?? 'activation';
+  const base=`/organizations/${c.organizationId}/administration/assistant`, [tab,setTab]=useState<Tab>(requestedTab);
+  useEffect(() => setTab(requestedTab), [requestedTab]);
   const [personal,setPersonal]=useState<Editor>(fresh),[workspace,setWorkspace]=useState<Editor>(fresh), [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
   const requestKeys=useRef<Record<Scope,string|null>>({personal:null,workspace:null}), abort=useRef<AbortController|null>(null), buttons=useRef<(HTMLButtonElement|null)[]>([]), pending=useRef<Record<Scope,boolean>>({personal:false,workspace:false});
   const set=(scope:Scope)=>scope==='personal'?setPersonal:setWorkspace;

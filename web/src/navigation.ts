@@ -1,4 +1,6 @@
 import type { FeatureDefinition, FeatureModule } from "./feature-contract";
+import { canonicalSettingsRoute } from "./features/administration/settings-navigation";
+
 export const moduleLinks = [
   {
     path: "/structure",
@@ -45,7 +47,8 @@ export function canonicalRoute(value: string) {
     .replace(/^\/structure\/circle\//, "/circles/")
     .replace(/^\/structure\/role\//, "/roles/");
   if(path==='/enrollment'||path==='/reset-password'){for(const key of ['token','code','enrollmentToken','recoveryToken','access_token','id_token','password','newPassword','secret'])url.searchParams.delete(key);url.hash='';}
-  return path + url.search + url.hash;
+  url.pathname = path;
+  return canonicalSettingsRoute(url);
 }
 export function routeParts(value: string) {
   const canonical = canonicalRoute(value),
