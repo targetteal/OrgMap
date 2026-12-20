@@ -40,7 +40,7 @@ const kinds = (value: unknown): value is number[] =>
 const coordinate = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 65536;
 const shell = {
-  "orgmap:navigation": { creation: oneOf("none", "space", "channel"), menuOpen: bool },
+  "orgmap:navigation": { creation: oneOf("none", "space", "channel"), menuOpen: bool, compact: optional(bool) },
   "orgmap:channel-command": {
     action: oneOf("favorite", "favorite-options", "notifications", "focus-menu"), request: optional(uuid),
   },
@@ -48,6 +48,7 @@ const shell = {
     request: uuid, action: oneOf("accept", "cancel", "submit"), requestId: optional(uuid),
     space: optional(fields({ type: channelKind, name: text, url: optional(text), isPrivate: optional(bool) })),
   },
+  "orgmap:close-tools": {},
   "orgmap:restore-editor": {},
   "orgmap:toggle-right": {},
   "orgmap:switch-account": { previous: digest },
@@ -71,6 +72,7 @@ const shell = {
   },
 };
 const client = {
+  "orgmap:mobile-tools": { compact: bool, list: optional(bool) },
   "orgmap:navigation-ready": { enabled: bool },
   "orgmap:action": {
     action: oneOf("menu", "direct", "channels", "create"), x: coordinate, y: coordinate,

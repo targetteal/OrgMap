@@ -108,3 +108,64 @@
   background: var(--om-surface);
   border-radius: 8px 0 0 8px;
 }
+
+[data-om-mobile] { display: none; }
+@media (max-width: 767px) {
+  :root[data-om-mobile-tools] [data-om-mobile] {
+    display: grid;
+    place-items: center;
+    order: 9;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    color: var(--om-ink);
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+  }
+  :root[data-om-mobile-tools] [data-om-mobile][aria-expanded=true] { background: var(--om-subtle); }
+  :root[data-om-compact] :is([data-flx="channel.channel-header.icon-button-mobile.toggle-favorite"],
+    [data-flx="threads.threads-button.channel-header-icon--mobile"]) { display: none; }
+  :root[data-om-mobile-tools] [data-flx="channel.channel-header.icon-button-mobile.search-click"] {
+    background: transparent;
+  }
+}
+@media (max-width: 380px) {
+  /* Keep the title readable even with the extra actions open. Search stays
+     one tap away on the regular conversation header. */
+  :root[data-om-mobile-tools]:not([data-om-compact]) :is(
+    [data-flx="channel.channel-header.icon-button-mobile.search-click"],
+    [data-flx="channel.channel-header.channel-icon"],
+    [data-flx="channel.channel-header.caret-right--3"]) {
+    display: none;
+  }
+}
+[data-om-workspace] { display: none; }
+:root[data-om-mobile-list] [data-flx="app.mobile-bottom-nav.container"] {
+  background: var(--om-neutral);
+  border-top: 1px solid var(--om-line);
+}
+:root[data-om-mobile-list]:not([data-om-compact]) [data-flx="app.mobile-bottom-nav.container"] {
+  visibility: hidden;
+}
+:root[data-om-mobile-list] [data-flx="app.mobile-bottom-nav.container"] > button {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  background: transparent;
+  color: var(--om-muted);
+  font: inherit;
+}
+:root[data-om-mobile-list] [data-flx="app.mobile-bottom-nav.container"] > button[aria-current="page"] {
+  color: var(--om-primary-ink);
+}
+:root[data-om-mobile-list] [data-flx="app.mobile-bottom-nav.container"] > button > span {
+  font-size: 11px;
+  line-height: 14px;
+}
+:root[data-om-mobile-list] [data-om-workspace] { order: -1; }

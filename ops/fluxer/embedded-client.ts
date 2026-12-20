@@ -150,11 +150,35 @@ export function connectOrgMap() {
     let creation: "space" | "channel" | "none" = "none";
     let menuOpen = false;
     let hostNavigation = false;
+    let mobileSupported = false;
+    let mobileExpanded = false;
+    let compact: boolean | undefined;
+    let inList = false;
+    function mobileTools() {
+      const button = mobileSupported && window.innerWidth <= 767
+        ? document.querySelector<HTMLElement>("[data-om-mobile]") : null;
+      const present = !!button?.parentElement?.getClientRects().length;
+      const list = !present && mobileSupported && window.innerWidth <= 767 &&
+        !!document.querySelector("[data-om-workspace]")?.parentElement?.getClientRects().length;
+      if ((!present && !list) || list !== inList) mobileExpanded = false;
+      const next = (present || list) && !mobileExpanded;
+      if (next !== compact || inList !== list) {
+        compact = next;
+        inList = list;
+        if (mobileSupported) send({type:"orgmap:mobile-tools", compact: next, list});
+      }
+      rootElement.toggleAttribute("data-om-mobile-list", list);
+      rootElement.toggleAttribute("data-om-mobile-tools", present);
+      rootElement.toggleAttribute("data-om-compact", next);
+      if (present && button?.getAttribute("aria-expanded") !== String(mobileExpanded))
+        button?.setAttribute("aria-expanded", String(mobileExpanded));
+    }
     let lastMenu: {request: string; trigger: HTMLButtonElement; path: string} | undefined;
     const favoriteSelector = '[data-flx="channel.channel-header.icon-button.toggle-favorite"]';
     const notificationSelector = '[data-flx="channel.channel-header.overflow-slot.notifications"] button';
     const nativeButton = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
     function syncNavigation() {
+      mobileTools();
       const wide = window.innerWidth > 800;
       const lane = wide && document.querySelector<HTMLElement>('[data-om-lane]');
       const enabled = !!(lane && lane.parentElement?.getClientRects().length);
@@ -253,8 +277,18 @@ export function connectOrgMap() {
     window.addEventListener("message", (e) => {
       const data = fromOrgMap(e, window.parent, shell);
       if (!data) return;
+      if (data.type === "orgmap:close-tools" && inList) {
+        mobileExpanded = false;
+        mobileTools();
+        document.querySelector<HTMLElement>("[data-om-workspace]")?.focus();
+        return;
+      }
       if (data.type === "orgmap:navigation") {
         hostNavigation = true;
+        if (data.compact !== undefined && !mobileSupported) {
+          mobileSupported = true;
+          compact = undefined;
+        }
         creation = data.creation;
         menuOpen = data.menuOpen;
         syncNavigation();
@@ -427,6 +461,8 @@ export function connectOrgMap() {
         return;
       }
       if (data.type === "orgmap:switch") {
+        mobileExpanded = false;
+        mobileTools();
         const path = data.direct
           ? "/channels/@me"
           : conversation || data.fallback;
@@ -494,8 +530,10 @@ export function connectOrgMap() {
         observed = main;
         if (main) observer.observe(main);
       }
+      // Do not cover the channel list with a document while the main pane
+      // is being replaced or the retained frame has no layout yet.
       const x = main ? Math.round(main.getBoundingClientRect().left) : 0;
-      if (x !== previous) {
+      if (x !== previous && (x > 0 || (window.innerWidth > 0 && window.innerWidth <= 800))) {
         send({ type: "orgmap:layout", left: x });
         previous = x;
       }
@@ -525,10 +563,26 @@ export function connectOrgMap() {
         subtree: true,
       });
       window.addEventListener("resize", schedule);
+      document.addEventListener("keydown", event => {
+        if (mobileExpanded && event.key === "Escape" && !event.defaultPrevented &&
+            event.target instanceof Element && event.target.closest("[data-om-mobile]")) {
+          mobileExpanded = false;
+          mobileTools();
+        }
+      });
       document.addEventListener(
         "click",
         (event) => {
           if (!(event.target instanceof Element)) return;
+          if (event.target.closest("[data-om-mobile],[data-om-workspace]")) {
+            mobileExpanded = !mobileExpanded;
+            mobileTools();
+            return;
+          }
+          if (mobileExpanded) {
+            mobileExpanded = false;
+            mobileTools();
+          }
           const control = event.target.closest<HTMLButtonElement>("[data-om-action],[data-om-fold],[data-om-reopen]");
           if (control) {
             if (selected) send({type: "orgmap:resume"});
@@ -546,7 +600,7 @@ export function connectOrgMap() {
             schedule();
           }
           lastChannel = event.target.closest("[data-scroll-id^=channel-]");
-          if (!selected) return;
+          if (!selected || event.target.closest("[data-om-resource]")) return;
           if (
             event.target.closest(
               '[data-flx="app.generic-channel-item.long-pressable.click"],[data-flx*="sidebar-thread-list"],[data-flx*="guild-list-item"],[data-flx*="home-button"]',
@@ -559,6 +613,7 @@ export function connectOrgMap() {
       window.addEventListener("message", (event) => {
         const data = fromOrgMap(event, window.parent, shell);
         if (data?.type !== "orgmap:document") return;
+        if (data.active && !selected) previous = -1;
         selected = data.active ? "yes" : "";
         if (!selected || lastChannel) {
           document

@@ -366,7 +366,7 @@ amend(
   "const mobile = MobileLayout.enabled;",
   `const mobile = MobileLayout.enabled;
         const id=String((props as any)['data-flx']??'')+' '+String(keybindAction??'');
-        const Icon = window.parent===window ? Original : /threads-button/.test(id)?mare.MessagesSquare:/toggle-members|toggle_member/.test(id)?mare.Users:/\\.close /.test(id)?mare.X:/\\.more |overflow-more/.test(id)?mare.Ellipsis:/search-compact/.test(id)?mare.Search:/full-view/.test(id)?mare.Maximize2:/pins/.test(id)?mare.Pin:/notification/.test(id)?mare.Bell:/favorite/.test(id)?mare.Star:/inbox/.test(id)?mare.Inbox:Original;`,
+        const Icon = window.parent===window || Original===mare.PanelRightClose ? Original : /threads-button/.test(id)?mare.MessagesSquare:/toggle-members|toggle_member/.test(id)?mare.Users:/\\.close /.test(id)?mare.X:/\\.more |overflow-more/.test(id)?mare.Ellipsis:/search-compact/.test(id)?mare.Search:/full-view/.test(id)?mare.Maximize2:/pins/.test(id)?mare.Pin:/notification/.test(id)?mare.Bell:/favorite/.test(id)?mare.Star:/inbox/.test(id)?mare.Inbox:Original;`,
 );
 
 // Empty states must explain the difference between personal contacts and

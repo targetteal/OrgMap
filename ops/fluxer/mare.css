@@ -31,6 +31,9 @@
   }
 }
 
+@media (min-width: 728px) and (max-width: 849px) {
+  :root[data-orgmap-shell] { --layout-sidebar-width: 216px !important; }
+}
 @media (min-width: 850px) {
   :root.theme-light,
   :root.theme-dark {

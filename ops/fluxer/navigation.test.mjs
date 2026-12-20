@@ -19,7 +19,9 @@ test("navigation messages validate the viewport anchor, creation mode and comman
 
 test("navigation activates only with a pinned host and a desktop lane, then scopes commands to their originating conversation", async () => {
   const dom = new JSDOM(`<main id="root">
-    <div data-om-lane="channels"><button data-om-action="direct"></button></div>
+    <button data-flx="app.generic-channel-item.long-pressable.click" data-scroll-id="channel-link" data-om-resource><span id="resource">Página</span></button>
+    <button data-flx="app.generic-channel-item.long-pressable.click" id="regular">Canal</button>
+    <button data-om-mobile></button><div data-om-lane="channels"><button data-om-action="direct"></button></div>
     <button data-om-action="menu"></button>
     <button data-flx="channel.channel-header.icon-button.toggle-favorite" aria-pressed="false"></button>
     <span data-flx="channel.channel-header.overflow-slot.notifications"><button></button></span>
@@ -53,6 +55,12 @@ test("navigation activates only with a pinned host and a desktop lane, then scop
     send(state);
     assert.equal(enabled(), true);
     const click = selector => document.querySelector(selector).click();
+    send({type:"orgmap:document", active:true});
+    click("#resource");
+    assert.equal(received.some(x => x.type === "orgmap:resume"), false);
+    click("#regular");
+    assert.equal(received.at(-1).type, "orgmap:resume");
+    send({type:"orgmap:document", active:false});
     click('[data-om-action="direct"]');
     assert.equal(received.at(-1).action, "direct");
     click('[data-om-action="menu"]');
@@ -78,6 +86,32 @@ test("navigation activates only with a pinned host and a desktop lane, then scop
     window.innerWidth = 390;
     send(state);
     assert.equal(enabled(), false);
+    const compact = () => document.documentElement.hasAttribute("data-om-compact");
+    assert.equal(compact(), false);
+    send({...state, compact:true});
+    assert.equal(compact(), true);
+    click("[data-om-mobile]");
+    assert.equal(compact(), false);
+    click("[data-om-mobile]");
+    assert.equal(compact(), true);
+    document.querySelector("[data-om-mobile]").remove();
+    send({...state, compact:true});
+    assert.equal(compact(), false);
+    assert.deepEqual(received.filter(x=>x.type==="orgmap:mobile-tools").map(x=>x.compact), [true,false,true,false]);
+    const workspace = document.createElement("button");
+    workspace.setAttribute("data-om-workspace", "");
+    document.querySelector("main").append(workspace);
+    send({...state, compact:true});
+    assert.equal(compact(), true);
+    workspace.click();
+    assert.deepEqual(received.at(-1), {type:"orgmap:mobile-tools", compact:false, list:true});
+    send({type:"orgmap:close-tools"});
+    assert.equal(compact(), true);
+    assert.equal(document.activeElement, workspace);
+    window.innerWidth = 1200;
+    send({...state, compact:true});
+    assert.equal(compact(), false);
+    assert.equal(enabled(), true);
     await new Promise(resolve => setImmediate(resolve));
   } finally {
     dom.window.close();

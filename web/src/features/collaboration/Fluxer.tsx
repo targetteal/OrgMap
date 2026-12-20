@@ -161,6 +161,8 @@ export function Fluxer({
   const [integratedNav, setIntegratedNav] = useState(false);
   const [trigger, setTrigger] = useState<Extract<FluxerMessage, {type: "orgmap:action"}>>();
   const optionsRef = useRef<HTMLDivElement>(null);
+  const [mobileList, setMobileList] = useState(false);
+  const [compactMobile, setCompactMobile] = useState(false);
   const anchored = integratedNav && !documentActive;
   function channelCommand(action: "favorite" | "favorite-options" | "notifications" | "focus-menu") {
     if (!url || !trigger || !interactive.current) return;
@@ -471,6 +473,9 @@ export function Fluxer({
         copyRequest.current++;
         setCopyStatus("idle");
       }
+      // Geometry can arrive before the viewer. Retain it for the first
+      // embedded document without granting any access to frame actions.
+      if (data.type === "orgmap:layout") onLayout(data.left);
       // The client reports its route once, often before login verification.
       // Keep it private until the viewer is confirmed. Gate every action.
       if (data.type === "orgmap:section")
@@ -516,7 +521,6 @@ export function Fluxer({
       }
       if (data.type === "orgmap:right")
         setRight({ kind: data.kind, open: data.open });
-      if (data.type === "orgmap:layout") onLayout(data.left);
       if (data.type === "orgmap:resume" && documentActive) onResume();
       if (data.type === "orgmap:open-board") onBoard(data.boardId);
       if (data.type === "orgmap:open-channel-page") onPage(data.pageId);
@@ -555,6 +559,8 @@ export function Fluxer({
     openBots("");
     setStatus("checking");
     setIntegratedNav(false);
+    setCompactMobile(false);
+    setMobileList(false);
     setTrigger(undefined);
     const timer = window.setTimeout(() => controller.abort(), 6000);
     void readiness.consume(url, controller.signal)
@@ -673,12 +679,18 @@ export function Fluxer({
     const origin = new URL(url).origin;
     const sync = () => toFluxer(frame.current?.contentWindow, {
       type: "orgmap:navigation", creation: visible ? creation : "none",
-      menuOpen: visible && menu && anchored,
+      menuOpen: visible && menu && anchored, compact: true,
     }, origin);
     function receive(event: MessageEvent) {
       const client = frame.current;
       const data = fromFluxer(event, client?.contentWindow, origin);
       if (!client || !data) return;
+      if (data.type === "orgmap:mobile-tools") {
+        setMobileList(!!data.list);
+        setCompactMobile(data.compact);
+        if (data.compact) setMenu(false);
+        return;
+      }
       if (data.type === "orgmap:navigation-ready") {
         setIntegratedNav(data.enabled);
         if (!data.enabled) { setMenu(false); setTrigger(undefined); }
@@ -980,6 +992,7 @@ export function Fluxer({
   return (
     <section
       className="fluxer-panel"
+      data-reading={active && (visible || rechecking) && compactMobile && !documentActive || undefined}
       data-expanded="true"
       data-resource-blocked={
         documentActive && access !== "visible" ? true : undefined
@@ -987,6 +1000,11 @@ export function Fluxer({
       hidden={!active}
       aria-label="Conversas da organização"
     >
+      {active && (visible || rechecking) && mobileList && !compactMobile && !documentActive && tools && url &&
+        createPortal(<button type="button" className="fluxer-close-tools" aria-label="Voltar aos atalhos de conversas"
+          onClick={() => toFluxer(frame.current?.contentWindow, {type:"orgmap:close-tools"}, new URL(url).origin)}>
+          <ChevronLeft size={20}/>
+        </button>, tools)}
       {((active && documentActive) ||
         ((visible || rechecking) &&
           status === "ready" &&

@@ -13,12 +13,26 @@ export function patchNavigation(root, amend) {
       (inbox ? "\nimport {InboxButton} from '@app/features/channel/components/channel_header_components/UtilityButtons';" : ""));
     return (before, after) => amend(file, before, after);
   }
+  // A resource opens in the host. Mark the whole row (including its padding)
+  // so capture does not navigate back to chat ahead of the actual click.
+  const generic = prefix + "app/components/layout/GenericChannelItem.tsx";
+  amend(generic, "dataScrollId?: string;", "dataScrollId?: string; orgMapResource?: boolean;");
+  amend(generic, "dataScrollId,\n", "dataScrollId, orgMapResource,\n");
+  amend(generic, "data-scroll-id={dataScrollId}", "data-scroll-id={dataScrollId} data-om-resource={orgMapResource || undefined}");
+  const item = prefix + "app/components/layout/ChannelItem.tsx";
+  const scrollId = "dataScrollId={scrollIndicatorId}";
+  amend(item, scrollId, scrollId + `
+      orgMapResource={channelType === ChannelTypes.GUILD_LINK && !!channel.url &&
+        (channel.url.startsWith('http://qa.orgmap.localhost:5289/channels/') ||
+         channel.url.startsWith('http://qa.orgmap.localhost:5289/boards/'))}`);
+  const bottom = slot("app/components/layout/MobileBottomNav", "WorkspaceTab");
+  bottom("</nav>", "<WorkspaceTab/></nav>");
   const sidebar = slot("app/components/layout/ChannelListContent", "ConversationNavigation", true);
   const dm = slot("channel/components/direct_message/DirectMessageList", "ConversationNavigation", true);
   const guild = slot("app/components/layout/GuildHeader", "useOrgMapNavigation");
-  const header = slot("channel/components/ChannelHeader", "ChannelMenu, useOrgMapNavigation");
+  const header = slot("channel/components/ChannelHeader", "ChannelMenu, MobileTools, useOrgMapNavigation");
   const members = slot("channel/components/MemberListContainer", "FoldPanel");
-  const thread = slot("threads/components/ThreadSidePanel", "FoldPanel");
+  const thread = slot("threads/components/ThreadSidePanel", "FoldPanel, useOrgMapNavigation, ForumCloseIcon");
   const activity = slot("channel/components/active_now/ActiveNowSidebar", "FoldPanel");
 
   const list = 'data-flx="app.channel-list-content.channel-list-body">';
@@ -33,6 +47,8 @@ export function patchNavigation(root, amend) {
   const guildImport = "import {useOrgMapNavigation} from '@app/orgmap-navigation';";
   guild(guildImport, guildImport + "\nimport {CreationTrigger} from '@app/orgmap-navigation';");
   guild("</GuildHeaderShell>", "</GuildHeaderShell>\n{orgMapNavigation && <CreationTrigger/>}");
+  const supplement = "{voiceCallHeaderSupplement && (";
+  header(supplement, "{isMobile && <MobileTools/>}"+supplement);
   header(mobile, mobile + "\n const orgMapNavigation = useOrgMapNavigation();");
   header('{!isMobile && <InboxButton data-flx="channel.channel-header.inbox-button" />}',
     '{!isMobile && (orgMapNavigation ? <ChannelMenu/> : <InboxButton data-flx="channel.channel-header.inbox-button" />)}');
@@ -49,5 +65,10 @@ export function patchNavigation(root, amend) {
   const title = 'data-flx="channel.active-now.active-now-sidebar.header">';
   activity(title, title + '\n<FoldPanel kind="activity"/>');
   const close = '{!mobile && (\n\t\t\t\t\t<ChannelHeaderIcon\n\t\t\t\t\t\ticon={XIcon}';
-  thread(close, '{!mobile && <FoldPanel kind="thread"/>}\n' + close);
+  // Forum cards already reopen their posts. Keep the native close action
+  // so navigation returns to the forum without leaving a floating toggle.
+  const post = "const post = thread ? getPostForum(thread) !== undefined : false;";
+  thread(post, post + "\n\tconst orgMapNavigation = useOrgMapNavigation();");
+  thread(close, '{!mobile && !post && <FoldPanel kind="thread"/>}\n' +
+    close.replace('icon={XIcon}', 'icon={post && orgMapNavigation ? ForumCloseIcon : XIcon}'));
 }

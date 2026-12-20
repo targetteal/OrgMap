@@ -13,6 +13,17 @@ export function useOrgMapNavigation() {
   return useSyncExternalStore(subscribe, enabled, () => false);
 }
 
+export function WorkspaceTab() {
+  return <button type="button" data-om-workspace="" aria-label="Opções do OrgMap">
+    <mare.Menu size={19}/><span>OrgMap</span>
+  </button>;
+}
+
+export function MobileTools() {
+  return <button type="button" data-om-mobile="" aria-label="Opções do OrgMap"
+    aria-expanded="false"><mare.Ellipsis size={20}/></button>;
+}
+
 export function ChannelMenu() {
   return <button type="button" data-om-action="menu" aria-label="Mais opções de Canais"
     title="Mais opções de Canais" aria-expanded="false"><mare.Ellipsis size={18}/></button>;
@@ -39,6 +50,8 @@ export function ConversationNavigation({direct, inbox}: {direct?: boolean; inbox
     </>}
   </div>;
 }
+
+export const ForumCloseIcon = mare.PanelRightClose;
 
 const labels = {members: 'lista de membros', thread: 'painel do tópico', activity: 'atividade recente'};
 export function FoldPanel({kind}: {kind: keyof typeof labels}) {
