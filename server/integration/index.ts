@@ -38,6 +38,8 @@ import { createGoalsMeetingOutcomePort } from '../modules/goals/meeting-outcomes
 import { createGovernanceMeetingOutcomePort } from '../modules/governance/meeting-outcomes.js';
 import { originForMeetingOutput, type MeetingOutcomeInput, type MeetingOutcomePort, type MeetingOutcomeTargetKind } from '../modules/meetings/outcomes.js';
 import { createGoalsModule } from '../modules/goals/plugin.js';
+import { createDeliberationModule } from '../modules/deliberation/index.js';
+import { createDeliberationResourceAdapter } from '../modules/deliberation/ports.js';
 import { createGoalsGuestAccessAdapter } from '../modules/goals/guest.js';
 import { createGoalResourceAdapters, createRegistryGoalLinkResolver } from '../modules/goals/ports.js';
 import { createGoalFromTension, listMeetingItems as listGoalMeetingItems } from '../modules/goals/services.js';
@@ -354,6 +356,7 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
       authorize: async (ctx,id,action) => (action==='read'||action==='follow') && !!await lookupRoom(ctx,id),
       lookup: lookupRoom,
     } satisfies ResourceAccessPort,
+    deliberation: createDeliberationResourceAdapter(),
     member: memberResourceAdapter(),
     'public-page': publicPageResourceAdapter(),
   };
@@ -490,6 +493,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
         options.externalBots ?? (() => []),
       ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin, options.fluxerOidc?.publicOrigin),
       createGoalsModule({ resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
+      createDeliberationModule(),
       createMeetings(environment.meetings),
       interop,
       createPlatform({ registry: environment.registry, blobs: environment.blobs, comments: environment.comments, uploads: environment.uploads, reportPackages: environment.reportPackages }),

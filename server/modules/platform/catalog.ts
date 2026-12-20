@@ -136,6 +136,8 @@ export const notificationEvents = [
   { event: "BoardUpdated", module: "boards", label: "Quadro atualizado", description: "Atividade em itens que você acompanha" },
   { event: "ChannelMessagePosted", module: "channels", label: "Nova mensagem no canal", description: "Atividade em itens que você acompanha" },
   { event: "DirectMessagePosted", module: "channels", label: "Nova mensagem direta", description: "Atividade em itens que você acompanha" },
+  { event: "DeliberationOpened", module: "deliberation", label: "Deliberação aberta", description: "Quando uma deliberação da organização abre para participação" },
+  { event: "DeliberationOutcomePublished", module: "deliberation", label: "Resultado de deliberação publicado", description: "Quando o resultado de uma deliberação em que você participou é publicado" },
 ] as const;
 export const eventModule = (event: string) =>
   notificationEvents.find((x) => x.event === event)?.module;

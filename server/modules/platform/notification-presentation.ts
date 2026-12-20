@@ -28,6 +28,8 @@ const copy = {
   ChannelMessagePosted: ["Nova mensagem no canal", "New channel message", "Nuevo mensaje en el canal", "Nouveau message dans le canal", "Neue Kanalnachricht", "Nuovo messaggio nel canale", "チャンネルの新着メッセージ", "Nieuw kanaalbericht"],
   DirectMessagePosted: ["Nova mensagem direta", "New direct message", "Nuevo mensaje directo", "Nouveau message direct", "Neue Direktnachricht", "Nuovo messaggio diretto", "新しいダイレクトメッセージ", "Nieuw privébericht"],
   ReportPublished: ['Ata publicada','Meeting report published','Acta publicada','Compte rendu publié','Protokoll veröffentlicht','Verbale pubblicato','議事録が公開されました','Vergaderverslag gepubliceerd'],
+  DeliberationOpened: ['Deliberação aberta para participação','Deliberation opened for participation','Deliberación abierta para participar','Délibération ouverte à la participation','Deliberation zur Teilnahme geöffnet','Deliberazione aperta alla partecipazione','参加受付中の審議が開始されました','Deliberatie geopend voor deelname'],
+  DeliberationOutcomePublished: ['Resultado de deliberação publicado','Deliberation outcome published','Resultado de la deliberación publicado','Résultat de la délibération publié','Ergebnis der Deliberation veröffentlicht','Esito della deliberazione pubblicato','審議の結果が公開されました','Uitkomst van deliberatie gepubliceerd'],
   by: ['Por','By','Por','Par','Von','Da','実行者','Door'],
   on: ['Em','On','El','Le','Am','Il','日時','Op'],
   person: ['Pessoa','Person','Persona','Personne','Person','Persona','メンバー','Persoon'],
@@ -57,6 +59,7 @@ const copy = {
   followHelp: ['Atualizações dos recursos que você acompanha.','Updates to resources you follow.','Actualizaciones de los recursos que sigues.','Mises à jour des ressources que vous suivez.','Aktualisierungen von Ressourcen, denen Sie folgen.','Aggiornamenti delle risorse che segui.','フォロー中のリソースの更新。','Updates van bronnen die je volgt.'],
   commentHelp: ['Comentários nos recursos que você acompanha.','Comments on resources you follow.','Comentarios en los recursos que sigues.','Commentaires sur les ressources que vous suivez.','Kommentare zu Ressourcen, denen Sie folgen.','Commenti sulle risorse che segui.','フォロー中のリソースへのコメント。','Reacties op bronnen die je volgt.'],
   meetingHelp: ['Agendamento de reuniões e publicação de atas para participantes.','Meeting scheduling and report publication for participants.','Programación de reuniones y publicación de actas para participantes.','Planification des réunions et publication des comptes rendus pour les participants.','Terminplanung und Veröffentlichung von Protokollen für Teilnehmende.','Programmazione di riunioni e pubblicazione dei verbali per i partecipanti.','参加者への会議日程と議事録の公開通知。','Planning van vergaderingen en publicatie van verslagen voor deelnemers.'],
+  deliberationHelp: ['Abertura, prazos e resultados de deliberações das quais você participa.','Opening, deadlines and outcomes of deliberations you participate in.','Apertura, plazos y resultados de deliberaciones en las que participas.','Ouverture, échéances et résultats des délibérations auxquelles vous participez.','Eröffnung, Fristen und Ergebnisse von Deliberationen, an denen Sie teilnehmen.','Apertura, scadenze ed esiti delle deliberazioni a cui partecipi.','参加する審議の開始、期限、結果に関する通知。','Opening, deadlines en uitkomsten van deliberaties waaraan je deelneemt.'],
   invitationHelp: ['Aceite ou problema no envio de um convite de sua responsabilidade.','Acceptance or sending issues for an invitation you are responsible for.','Aceptación o problemas de envío de una invitación a tu cargo.','Acceptation ou problème d’envoi d’une invitation sous votre responsabilité.','Annahme oder Versandprobleme bei einer Einladung in Ihrer Verantwortung.','Accettazione o problemi di invio di un invito di cui sei responsabile.','担当する招待の承諾または送信の問題。','Acceptatie of verzendproblemen van een uitnodiging waarvoor je verantwoordelijk bent.'],
 } as const satisfies Record<string, Translations>;
 
@@ -91,7 +94,7 @@ export function notificationText(locale:string,key:string):string {
 }
 export function notificationHeading(locale:string,event:string) {return notificationText(locale,event.endsWith('CommentAdded')?'comment':event);}
 export function notificationDescription(locale:string,event:string) {
-  return notificationText(locale,event.startsWith('Invitation')?'invitationHelp':event.startsWith('Proposal')||event==='ConsentWindowOpened'?'proposalHelp':event.endsWith('CommentAdded')?'commentHelp':event==='RoleScopeUpdated'?'scopeHelp':event.endsWith('Unassigned')?'removalHelp':event.endsWith('Assigned')?'assignmentHelp':event==='MeetingScheduled'||event==='ReportPublished'?'meetingHelp':'followHelp');
+  return notificationText(locale,event.startsWith('Invitation')?'invitationHelp':event.startsWith('Deliberation')?'deliberationHelp':event.startsWith('Proposal')||event==='ConsentWindowOpened'?'proposalHelp':event.endsWith('CommentAdded')?'commentHelp':event==='RoleScopeUpdated'?'scopeHelp':event.endsWith('Unassigned')?'removalHelp':event.endsWith('Assigned')?'assignmentHelp':event==='MeetingScheduled'||event==='ReportPublished'?'meetingHelp':'followHelp');
 }
 const clean=(value:unknown,max:number)=>typeof value==='string'?Array.from(value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,'').trim()).slice(0,max).join(''):'';
 const detailKeys=new Set<NotificationDetailKey>(['person','role','circle','scope','previousScope','startsAt','endsAt','deadline','decision','status','assignee','dueAt','location','occurrences','project','application']);
@@ -110,7 +113,7 @@ export function notificationDestination(type:string,id:string,organizationId:str
   if(type==='invitation'){query.set('invitationId',id);return '/organization-invitations?'+query;}
   if(type==='tension'){query.set('tensionId',id);return '/structure/tensions?'+query;}
   if(type==='report'){query.set('reportId',id);return '/meetings/reports?'+query;}
-  const paths:Record<string,string>={role:'/roles/',circle:'/circles/',proposal:'/structure/proposals/',agreement:'/structure/working-agreements/',goal:'/goals/', 'key-result':'/goals/key-results/',project:'/projects/',task:'/projects/tasks/',meeting:'/meetings/'};
+  const paths:Record<string,string>={role:'/roles/',circle:'/circles/',proposal:'/structure/proposals/',agreement:'/structure/working-agreements/',goal:'/goals/', 'key-result':'/goals/key-results/',project:'/projects/',task:'/projects/tasks/',meeting:'/meetings/',deliberation:'/deliberations/'};
   return paths[type]?paths[type]+encodeURIComponent(id)+'?'+query:'/platform/resource/'+encodeURIComponent(type)+'/'+encodeURIComponent(id)+'?'+query;
 }
 export type NotificationPresentation = {locale:string;heading:string;summary?:string;resourceTitle:string;actorName?:string;occurredAt?:string;details:{label:string;value:string}[];destination:string;preferencesDestination:string};

@@ -8,6 +8,7 @@ import { workMetadata } from "./work/metadata";
 import { meetingsMetadata } from "./meetings/metadata";
 import { MeetingsHeaderActions } from "./meetings/header-actions";
 import { goalsMetadata } from "./goals/metadata";
+import { deliberationMetadata } from "./deliberation/metadata";
 import { administrationMetadata } from "./administration/metadata";
 import { publicationsMetadata } from "./publications/metadata";
 import { interoperabilityMetadata } from "./interoperability/metadata";
@@ -30,10 +31,21 @@ const meetings: FeatureDefinition = {
   HeaderActions: MeetingsHeaderActions,
   Component: deferredFeature(() => import("./meetings")),
 };
+const pluginsPage: FeatureDefinition = {
+  id: "plugins",
+  label: "Plugins",
+  module: "platform",
+  matches: (path) => path === "/plugins",
+  Component: deferredFeature(() => import("./plugins-page")),
+};
 const goals: FeatureDefinition = {
   ...goalsMetadata,
   Component: deferredFeature(() => import("./goals")),
   sidebar: deferredFeature(() => import("./goals"), "sidebar"),
+};
+const deliberation: FeatureDefinition = {
+  ...deliberationMetadata,
+  Component: deferredFeature(() => import("./deliberation")),
 };
 const administration: FeatureDefinition = {
   ...administrationMetadata,
@@ -50,13 +62,13 @@ const publicationsFeature: FeatureDefinition = {
 };
 export const features: FeatureDefinition[] = [
   ...manifests.map(meta=>({...meta,Component:deferredFeature(()=>import("./collaboration"))})),
-  {id:"plugins", label:"Plugins", module:"platform", matches:path=>path==="/plugins",
-    Component:deferredFeature(()=>import("./collaboration/Settings"))},
+  pluginsPage,
   governance,
   interoperability,
   structureAdvanced,
   work,
   goals,
+  deliberation,
   meetings,
   administration,
   governanceModel,
