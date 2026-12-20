@@ -327,6 +327,21 @@ export function connectOrgMap() {
         return;
       }
       if (
+        e.data?.type === "orgmap:navigate" &&
+        typeof e.data.path === "string"
+      ) {
+        const navMatch = /^\/channels\/([1-9]\d{15,19})\/([1-9]\d{15,19})$/.exec(e.data.path);
+        if (navMatch && window.name === "orgmap-guild-" + navMatch[1]) {
+          conversation = e.data.path;
+          if (e.data.path !== location.pathname) {
+            history.pushState(null, "", e.data.path);
+            window.dispatchEvent(new PopStateEvent("popstate"));
+            requestAnimationFrame(rightState);
+          }
+        }
+        return;
+      }
+      if (
         e.data?.type === "orgmap:switch" &&
         typeof e.data.direct === "boolean"
       ) {

@@ -488,7 +488,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
       createCollaborationModule(withExternalBots(
         agentDirectory(options.collaborationAgents ?? (() => [])),
         options.externalBots ?? (() => []),
-      ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin),
+      ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin, options.fluxerOidc?.publicOrigin),
       createGoalsModule({ resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
       createMeetings(environment.meetings),
       interop,

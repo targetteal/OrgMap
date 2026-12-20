@@ -66,6 +66,8 @@ export const deletionTableInventory = {
     "collaboration_fluxer_identities",
     "collaboration_fluxer_channels",
     "collaboration_fluxer_sync_jobs",
+    "collaboration_fluxer_categories",
+    "collaboration_fluxer_webhooks",
     "collaboration_rooms",
     "collaboration_settings",
     "work_access",

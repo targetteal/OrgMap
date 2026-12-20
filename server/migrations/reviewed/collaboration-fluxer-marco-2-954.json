@@ -1,0 +1,8 @@
+{
+  "scope": "953_collaboration_fluxer_marco_2.sql",
+  "sourceSha256": "4916482d26a6d01b132ad8856a353eadbdd87eba5878655f0d397c2249ac1ff5",
+  "previousReviewedFingerprint": "b1a23317cc2195c2a29f5116e15fdf018faae4f0470be043a65b597d543c5d6a",
+  "previousReviewedSnapshotSha256": "231c93031f7db0e4ac93abc1abc13edc5928a6b9c400ece6cbb2042835e43c8d",
+  "measuredFingerprint": "f0ecad547a8f7ef40d00155ff1522e22bf954454bcbeb6c02a4c56a7996096dc",
+  "review": "Two independent disposable PostgreSQL 18 databases produced the same fingerprint after 952 and the additive 953 Marco 2 multi-organization Fluxer circle categories, private nominal channel metadata, managed channel webhooks, and secure channel-bot resolver. Both new tables are strictly tenant-owned with forced RLS, foundation foreign keys omit ON DELETE CASCADE, and work_teardown_batch drains them before collaboration_rooms."
+}

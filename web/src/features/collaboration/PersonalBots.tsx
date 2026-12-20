@@ -184,6 +184,18 @@ export function PersonalBots({
             <code>{"{commandId, text}"}</code> com POST em JSON, usando Origin
             igual a {window.location.origin}. O pedido expira em 30 segundos.
           </p>
+          {channel && (
+            <>
+              <code className="co-bot-url">
+                {window.location.origin}/api/v1/bots/fluxer-messages
+              </code>
+              <p>
+                Para publicar uma mensagem diretamente em {channel}, envie POST
+                em JSON com <code>{"{content}"}</code> e{" "}
+                <code>Authorization: Bearer &lt;chave&gt;</code>.
+              </p>
+            </>
+          )}
         </details>
         {error && <p role="alert">{error}</p>}
         <footer>

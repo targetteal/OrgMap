@@ -22,6 +22,38 @@ export interface ProvisionedGuild {
   defaultChannelId: string;
 }
 
+export interface FluxerChannelOverwrite {
+  id: string;
+  type: 0 | 1;
+  allow: string;
+  deny: string;
+}
+
+export interface FluxerGuildChannel {
+  id: string;
+  guildId: string;
+  name: string;
+  type: number;
+  parentId: string | null;
+  url?: string | null;
+  permissionOverwrites?: FluxerChannelOverwrite[];
+}
+
+export interface FluxerCreatedWebhook {
+  id: string;
+  token: string;
+  channelId: string;
+  guildId: string;
+  name: string;
+}
+
+export interface FluxerWebhookMessageResult {
+  id: string;
+  channelId: string;
+  webhookId: string;
+  authorBot: boolean;
+}
+
 export interface FluxerAdminClient {
   readonly publicOrigin: string;
   readonly apiOrigin: string;
@@ -43,6 +75,33 @@ export interface FluxerAdminClient {
     displayName: string;
     canManageChannels: boolean;
   }): Promise<void>;
+  listGuildChannels(guildId: string): Promise<FluxerGuildChannel[]>;
+  createChannel(
+    guildId: string,
+    input: {
+      name: string;
+      type: number;
+      parentId?: string | null;
+      url?: string;
+      permissionOverwrites?: FluxerChannelOverwrite[];
+    },
+  ): Promise<FluxerGuildChannel>;
+  updateChannel(
+    channelId: string,
+    input: {
+      name?: string;
+      parentId?: string | null;
+      permissionOverwrites?: FluxerChannelOverwrite[];
+    },
+  ): Promise<FluxerGuildChannel>;
+  deleteChannel(channelId: string): Promise<void>;
+  createChannelWebhook(channelId: string, name: string): Promise<FluxerCreatedWebhook>;
+  deleteWebhook(webhookId: string): Promise<void>;
+  executeWebhook(
+    webhookId: string,
+    webhookToken: string,
+    input: { content: string; username?: string },
+  ): Promise<FluxerWebhookMessageResult>;
 }
 
 const SNOWFLAKE = /^[1-9][0-9]{15,19}$/;
@@ -84,6 +143,19 @@ export function sanitizeFluxerUsername(displayName: string, memberId: string): s
     .slice(0, 8);
   const base = ascii.length >= 2 ? ascii : "orgmap";
   return `${base}_${suffix}`.slice(0, 32);
+}
+
+export function slugifyFluxerChannelName(raw: string, fallback = "canal"): string {
+  const slug = raw
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .replace(/-{2,}/g, "-")
+    .slice(0, 96);
+  if (/^[a-z0-9][a-z0-9_-]{0,99}$/.test(slug)) return slug;
+  return fallback;
 }
 
 export function createFluxerAdminClient(config: FluxerAdminClientConfig): FluxerAdminClient {
@@ -418,6 +490,227 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
     });
   }
 
+  function parseGuildChannel(raw: unknown, fallbackGuildId?: string): FluxerGuildChannel {
+    const ch = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const id = assertSnowflake(ch.id, "CHANNEL_ID");
+    const guildId = typeof ch.guild_id === "string" && SNOWFLAKE.test(ch.guild_id)
+      ? ch.guild_id
+      : assertSnowflake(fallbackGuildId, "GUILD_ID");
+    const name = typeof ch.name === "string" ? ch.name : "";
+    const type = typeof ch.type === "number" ? ch.type : 0;
+    const parentId = typeof ch.parent_id === "string" && SNOWFLAKE.test(ch.parent_id) ? ch.parent_id : null;
+    const url = typeof ch.url === "string" ? ch.url : null;
+    const rawOverwrites = Array.isArray(ch.permission_overwrites) ? ch.permission_overwrites : undefined;
+    const permissionOverwrites = rawOverwrites?.map((entry) => {
+      const o = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+      return {
+        id: String(o.id ?? ""),
+        type: (o.type === 1 ? 1 : 0) as 0 | 1,
+        allow: String(o.allow ?? "0"),
+        deny: String(o.deny ?? "0"),
+      };
+    });
+    return {
+      id,
+      guildId,
+      name,
+      type,
+      parentId,
+      ...(url !== null ? { url } : {}),
+      ...(permissionOverwrites ? { permissionOverwrites } : {}),
+    };
+  }
+
+  async function listGuildChannels(guildId: string): Promise<FluxerGuildChannel[]> {
+    assertSnowflake(guildId, "GUILD_ID");
+    const res = await request(`/api/v1/guilds/${guildId}/channels`, { auth: "session" });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`FLUXER_LIST_CHANNELS_FAILED:${res.status}:${detail.slice(0, 200)}`);
+    }
+    const items = (await res.json()) as unknown;
+    if (!Array.isArray(items)) return [];
+    return items
+      .filter((item) => item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string" && SNOWFLAKE.test(String((item as { id?: unknown }).id)))
+      .map((item) => parseGuildChannel(item, guildId));
+  }
+
+  async function createChannel(
+    guildId: string,
+    input: {
+      name: string;
+      type: number;
+      parentId?: string | null;
+      url?: string;
+      permissionOverwrites?: FluxerChannelOverwrite[];
+    },
+  ): Promise<FluxerGuildChannel> {
+    assertSnowflake(guildId, "GUILD_ID");
+    if (input.parentId) assertSnowflake(input.parentId, "PARENT_ID");
+    if (input.permissionOverwrites) {
+      for (const ow of input.permissionOverwrites) {
+        assertSnowflake(ow.id, "OVERWRITE_ID");
+      }
+    }
+    const payload: Record<string, unknown> = {
+      name: input.name.trim().slice(0, 100),
+      type: input.type,
+    };
+    if (input.parentId !== undefined) payload.parent_id = input.parentId;
+    if (input.url !== undefined) payload.url = input.url;
+    if (input.permissionOverwrites !== undefined) {
+      payload.permission_overwrites = input.permissionOverwrites.map(({ id, type, allow, deny }) => ({
+        id,
+        type,
+        allow,
+        deny,
+      }));
+    }
+    const res = await request(`/api/v1/guilds/${guildId}/channels`, {
+      method: "POST",
+      auth: "session",
+      body: payload,
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`FLUXER_CREATE_CHANNEL_FAILED:${res.status}:${detail.slice(0, 200)}`);
+    }
+    return parseGuildChannel(await res.json(), guildId);
+  }
+
+  async function updateChannel(
+    channelId: string,
+    input: {
+      name?: string;
+      parentId?: string | null;
+      permissionOverwrites?: FluxerChannelOverwrite[];
+    },
+  ): Promise<FluxerGuildChannel> {
+    assertSnowflake(channelId, "CHANNEL_ID");
+    if (input.parentId) assertSnowflake(input.parentId, "PARENT_ID");
+    if (input.permissionOverwrites) {
+      for (const ow of input.permissionOverwrites) {
+        assertSnowflake(ow.id, "OVERWRITE_ID");
+      }
+    }
+    const payload: Record<string, unknown> = {};
+    if (input.name !== undefined) payload.name = input.name.trim().slice(0, 100);
+    if (input.parentId !== undefined) payload.parent_id = input.parentId;
+    if (input.permissionOverwrites !== undefined) {
+      payload.permission_overwrites = input.permissionOverwrites.map(({ id, type, allow, deny }) => ({
+        id,
+        type,
+        allow,
+        deny,
+      }));
+    }
+    const res = await request(`/api/v1/channels/${channelId}`, {
+      method: "PATCH",
+      auth: "session",
+      body: payload,
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`FLUXER_UPDATE_CHANNEL_FAILED:${res.status}:${detail.slice(0, 200)}`);
+    }
+    return parseGuildChannel(await res.json());
+  }
+
+  async function deleteChannel(channelId: string): Promise<void> {
+    assertSnowflake(channelId, "CHANNEL_ID");
+    const res = await request(`/api/v1/channels/${channelId}`, {
+      method: "DELETE",
+      auth: "session",
+    });
+    if (res.status === 200 || res.status === 204 || res.status === 404) return;
+    const detail = await res.text().catch(() => "");
+    throw new Error(`FLUXER_DELETE_CHANNEL_FAILED:${res.status}:${detail.slice(0, 200)}`);
+  }
+
+  async function createChannelWebhook(channelId: string, name: string): Promise<FluxerCreatedWebhook> {
+    assertSnowflake(channelId, "CHANNEL_ID");
+    const label = name.trim().slice(0, 80) || "OrgMap Bot";
+    const res = await request(`/api/v1/channels/${channelId}/webhooks`, {
+      method: "POST",
+      auth: "session",
+      body: { name: label },
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`FLUXER_CREATE_WEBHOOK_FAILED:${res.status}:${detail.slice(0, 200)}`);
+    }
+    const data = (await res.json()) as Record<string, unknown>;
+    const id = assertSnowflake(data.id, "WEBHOOK_ID");
+    const token = typeof data.token === "string" && data.token.length >= 16 ? data.token : "";
+    if (!token) throw new Error("FLUXER_INVALID_WEBHOOK_TOKEN");
+    const guildId = assertSnowflake(data.guild_id, "GUILD_ID");
+    const returnedChannelId = assertSnowflake(data.channel_id ?? channelId, "CHANNEL_ID");
+    return {
+      id,
+      token,
+      channelId: returnedChannelId,
+      guildId,
+      name: typeof data.name === "string" ? data.name : label,
+    };
+  }
+
+  async function deleteWebhook(webhookId: string): Promise<void> {
+    assertSnowflake(webhookId, "WEBHOOK_ID");
+    const res = await request(`/api/v1/webhooks/${webhookId}`, {
+      method: "DELETE",
+      auth: "session",
+    });
+    if (res.status === 200 || res.status === 204 || res.status === 404) return;
+    const detail = await res.text().catch(() => "");
+    throw new Error(`FLUXER_DELETE_WEBHOOK_FAILED:${res.status}:${detail.slice(0, 200)}`);
+  }
+
+  async function executeWebhook(
+    webhookId: string,
+    webhookToken: string,
+    input: { content: string; username?: string },
+  ): Promise<FluxerWebhookMessageResult> {
+    assertSnowflake(webhookId, "WEBHOOK_ID");
+    if (!/^[A-Za-z0-9_.-]{16,256}$/.test(webhookToken)) {
+      throw new Error("FLUXER_INVALID_WEBHOOK_TOKEN");
+    }
+    const content = input.content.trim();
+    if (!content || content.length > 2000) {
+      throw new Error("FLUXER_INVALID_WEBHOOK_CONTENT");
+    }
+    const username = input.username?.trim().slice(0, 80);
+    const res = await request(`/api/v1/webhooks/${webhookId}/${webhookToken}?wait=true`, {
+      method: "POST",
+      auth: "none",
+      body: {
+        content,
+        ...(username ? { username } : {}),
+        allowed_mentions: { parse: [] },
+      },
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(`FLUXER_EXECUTE_WEBHOOK_FAILED:${res.status}:${detail.slice(0, 200)}`);
+    }
+    const result = (await res.json()) as {
+      id?: unknown;
+      channel_id?: unknown;
+      webhook_id?: unknown;
+      author?: { bot?: unknown };
+    };
+    const id = assertSnowflake(result.id, "MESSAGE_ID");
+    const channelId = assertSnowflake(result.channel_id, "CHANNEL_ID");
+    if (result.webhook_id !== webhookId) {
+      throw new Error("FLUXER_WEBHOOK_RECEIPT_MISMATCH");
+    }
+    return {
+      id,
+      channelId,
+      webhookId,
+      authorBot: result.author?.bot === true,
+    };
+  }
+
   return {
     publicOrigin,
     apiOrigin,
@@ -430,5 +723,12 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
     forceAddMember,
     kickMember,
     syncMemberAccess,
+    listGuildChannels,
+    createChannel,
+    updateChannel,
+    deleteChannel,
+    createChannelWebhook,
+    deleteWebhook,
+    executeWebhook,
   };
 }
