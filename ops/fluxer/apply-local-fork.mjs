@@ -752,6 +752,20 @@ amend(
   "}: AuthLoginLayoutProps) {\n useEffect(reportOrgMapLogin, []);",
 );
 
+// The pinned callback has checked the provider response, pending state and
+// runtime snapshot here. Only hint at the existing signed-in asset manifest.
+const ssoCallback = "fluxer_app/src/features/auth/components/pages/SsoCallbackPage.tsx";
+amend(
+  ssoCallback,
+  licenseHeader,
+  licenseHeader + "\nimport {prefetchOrgMapCallback} from '@app/orgmap-embedded';\nimport {prefetchBootApp} from '@app/features/platform/utils/BootAppPrefetch';",
+);
+amend(
+  ssoCallback,
+  "const result = await completeSsoLogin({",
+  "prefetchOrgMapCallback(prefetchBootApp);\n\t\tconst result = await completeSsoLogin({",
+);
+
 writeFileSync(previousFile, JSON.stringify(coordinates.runtime ? {runtime: true} : {
   VITE_FLUXER_SHELL: coordinates.shell,
   VITE_FLUXER_URL: coordinates.client,
