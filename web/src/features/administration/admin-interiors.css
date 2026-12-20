@@ -1,0 +1,563 @@
+/* Shared interior hierarchy for Maré settings. Layout follows the task on each page. */
+.settings-frame-content {
+  container-type: inline-size;
+}
+.settings-frame-content .admin-heading,
+.settings-frame-content .o2-heading {
+  align-items: flex-start;
+  margin-top: 4px;
+  padding-bottom: 24px;
+}
+.admin-heading-copy {
+  flex: 1 1 250px;
+  min-width: 0;
+}
+.settings-frame-content .admin-heading-copy :is(h1, h2) {
+  margin: 0;
+  font-size: clamp(25px, 4cqi, 32px);
+  font-weight: 720;
+  line-height: 1.17;
+  letter-spacing: -.036em;
+}
+.admin-heading-copy p {
+  max-width: 59ch;
+  margin: 8px 0 0;
+  color: var(--mare-muted);
+  line-height: 1.55;
+}
+.admin-feature-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+}
+.admin-tool-catalog {
+  position: relative;
+}
+.admin-catalog-feedback {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.admin-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 218px), 1fr));
+  gap: 14px;
+}
+.admin-tool-card {
+  min-width: 0;
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 17px;
+  border: 1px solid var(--mare-line);
+  border-radius: 15px;
+  background: var(--mare-surface);
+}
+.admin-tool-card[data-active="true"] {
+  background: linear-gradient(155deg, var(--mare-subtle), var(--mare-surface) 45%);
+}
+.admin-tool-card[data-active="false"] .admin-feature-icon {
+  background: var(--mare-neutral);
+  color: var(--mare-muted);
+}
+.admin-tool-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.admin-state-label,
+.admin-tool-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 7px;
+  color: var(--mare-muted);
+  background: var(--mare-neutral);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.admin-state-label[data-tone="success"],
+.admin-tool-card[data-active="true"] .admin-tool-status {
+  color: var(--mare-success);
+  background: var(--mare-success-bg);
+}
+.admin-tool-card h3 {
+  margin: 13px 0 4px;
+  color: var(--mare-ink);
+  font-size: 17px;
+  line-height: 1.25;
+  font-weight: 720;
+  letter-spacing: -.02em;
+}
+.admin-tool-card p {
+  margin: 0 0 13px;
+  color: var(--mare-muted);
+  line-height: 1.45;
+}
+.admin-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: auto;
+}
+.settings-frame .admin-tool-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 6px 11px;
+  font-size: 13px;
+}
+.settings-frame .admin-tool-actions .admin-tool-change {
+  margin-inline-start: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--mare-muted);
+}
+.settings-frame .admin-tool-actions .admin-tool-change:hover {
+  background: var(--mare-neutral);
+  color: var(--mare-ink);
+}
+.admin-tool-catalog dialog > p {
+  margin: 0 0 12px;
+  line-height: 1.55;
+  color: var(--mare-muted);
+}
+.admin-setting-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.admin-setting-feature > div {
+  min-width: 0;
+}
+.settings-frame .admin-setting-feature :is(h2, h3) {
+  margin: 0 0 6px;
+  font-size: 17px;
+  line-height: 1.35;
+  font-weight: 720;
+}
+.settings-frame .admin-setting-feature p {
+  margin: 6px 0;
+}
+.admin-policy-summary,
+.admin-assistant-status {
+  margin: 20px 0 24px;
+  padding: 18px;
+  border: 1px solid var(--mare-line);
+  border-radius: 13px;
+  background: var(--mare-neutral);
+}
+.admin-policy-summary small {
+  color: var(--mare-muted);
+}
+.admin-credential-options legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+}
+.settings-frame .admin-credential-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  min-height: 40px;
+  box-sizing: border-box;
+  margin: 0 0 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  line-height: 1.4;
+}
+.settings-frame .admin-credential-choice input {
+  flex: none;
+  margin: 0;
+}
+.settings-frame .admin-credential-primary {
+  background: var(--mare-neutral);
+  border-color: var(--mare-line);
+  font-weight: 650;
+}
+.settings-frame .admin-credential-options .admin-credential-note {
+  margin: 0 0 14px;
+  padding-inline-start: 39px;
+}
+.admin-related-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--mare-line);
+}
+.admin-related-link p {
+  margin: 3px 0 0;
+}
+.admin-preview-layout,
+.admin-directory-grid,
+.admin-transfer-grid,
+.admin-invite-overview {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.admin-preview-layout,
+.admin-invite-overview {
+  grid-template-columns: minmax(0, 1.37fr) minmax(0, 1fr);
+}
+.settings-frame-content .admin-welcome-options > .admin-check {
+  margin-top: 0;
+}
+.admin-preview-pane,
+.admin-directory-preview {
+  padding: 15px;
+  border-radius: 12px;
+  border: 1px solid var(--mare-line);
+  background: var(--mare-neutral);
+  overflow-wrap: anywhere;
+}
+.admin-preview-pane {
+  position: sticky;
+  top: 24px;
+}
+.settings-frame-content .admin-preview-caption {
+  margin: 8px 0;
+  color: var(--mare-ink);
+  font-weight: 700;
+}
+.admin-welcome-sample {
+  display: grid;
+  gap: 7px;
+  padding: 16px;
+  background: var(--mare-surface);
+  border-radius: 9px;
+}
+.admin-welcome-sample :is(h3, p) {
+  margin: 0;
+}
+.admin-welcome-sample img {
+  max-width: 100%;
+  height: auto;
+}
+.admin-directory-card :is(h3, p, dl) {
+  margin: 0 0 10px;
+}
+.admin-directory-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.admin-directory-preview dl {
+  margin: 5px 0 0;
+}
+.admin-directory-preview dt,
+.admin-directory-preview dd {
+  margin: 0;
+  font-size: 12px;
+}
+.admin-directory-preview dt {
+  color: var(--mare-muted);
+}
+.admin-directory-preview p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.admin-sample-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+  font-weight: 750;
+  font-size: 12px;
+}
+.settings-frame .admin-field-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 8px 10px;
+  margin: 3px 0;
+  border: 1px solid var(--mare-line);
+  border-radius: 8px;
+  width: fit-content;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.admin-directory-card .admin-field-choice {
+  width: 100%;
+}
+.admin-field-choice input {
+  margin: 0;
+  flex: none;
+}
+.admin-field-choice:has(input:checked) {
+  background: var(--mare-subtle);
+}
+.admin-invite-overview {
+  margin: 16px 0 24px;
+  align-items: stretch;
+}
+.settings-frame .admin-invite-overview > .invitation-tracking,
+.admin-registration-card {
+  min-width: 0;
+  padding: 14px;
+  margin: 0;
+  border: 1px solid var(--mare-line);
+  border-radius: 12px;
+  background: var(--mare-neutral);
+}
+.settings-frame .admin-invite-overview :is(h2, h3),
+.settings-frame .admin-invite-composition > h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 720;
+}
+.admin-registration-card button,
+.admin-invite-overview .invitation-tracking-actions button {
+  margin: 4px 4px 0 0;
+}
+.settings-frame .invitation-jump-links {
+  align-items: center;
+  margin: 0;
+}
+.settings-frame .invitation-jump-links .admin-invite-link-jump {
+  display: none;
+}
+.settings-frame .admin-invite-overview .invitation-tracking-filters {
+  margin-top: 13px;
+}
+.admin-invite-composition {
+  padding-top: 20px;
+  border-top: 1px solid var(--mare-line);
+}
+.settings-frame .admin-publication-status {
+  margin: 0 0 20px;
+  padding: 16px;
+  border: 1px solid var(--mare-line);
+  border-radius: 12px;
+  background: var(--mare-neutral);
+}
+.admin-publication-status a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mare-primary-ink);
+}
+.admin-publication-link {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.settings-frame .admin-publication-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-publication-revoke {
+  margin: 16px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--mare-line);
+}
+.admin-publication-revoke button + button {
+  margin-inline-start: 8px;
+}
+.settings-frame .admin-preview {
+  border: 1px solid var(--mare-line);
+  border-radius: 12px;
+  background: var(--mare-neutral);
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.admin-interop-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.admin-interop-disclosure {
+  margin-top: 16px;
+}
+.admin-interop-disclosure > summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--mare-primary-ink);
+  font-weight: 700;
+}
+.admin-integration-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 14px;
+}
+.settings-frame .admin-integration-grid > section,
+.settings-frame .admin-transfer-card,
+.settings-frame .admin-transfer-history {
+  min-width: 0;
+  background: var(--mare-surface);
+  border: 1px solid var(--mare-line);
+  border-radius: 14px;
+  padding: clamp(14px, 3cqi, 20px);
+}
+.settings-frame .admin-integration-grid > section {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+.settings-frame .admin-integration-grid .admin-interop-disclosure {
+  margin-top: auto;
+  padding-top: 12px;
+}
+.settings-frame .admin-integration-grid h2 {
+  margin-top: 10px;
+}
+.settings-frame .admin-integration-grid .empty-state {
+  padding: 11px 12px;
+  border-radius: 8px;
+  background: var(--mare-neutral);
+}
+.admin-ics-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mare-primary-ink);
+}
+.settings-frame .admin-transfer-grid {
+  align-items: stretch;
+  margin-block: 16px;
+}
+.settings-frame .admin-transfer-history {
+  margin-top: 0;
+}
+.settings-frame .admin-transfer-card input[type="file"] {
+  padding: 4px;
+  height: auto;
+}
+.settings-frame .admin-transfer-card input::file-selector-button {
+  padding: 7px 9px;
+  margin-inline-end: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.settings-frame .admin-transfer-card {
+  margin: 0;
+}
+.admin-transfer-card :is(h2, p, small) {
+  margin: 8px 0;
+}
+.admin-transfer-card small {
+  display: block;
+  color: var(--mare-muted);
+}
+.settings-frame .admin-transfer-card > button {
+  margin-block: 5px;
+}
+.settings-frame-content .o2-state-line {
+  border-radius: 10px;
+  background: var(--mare-neutral);
+  padding: 10px 12px;
+}
+.settings-frame .admin-progressive-settings .admin-settings {
+  padding: clamp(14px, 4cqi, 26px);
+  border: 1px solid var(--mare-line);
+  border-radius: 14px;
+  margin: 0;
+}
+.settings-frame .admin-progressive-settings .admin-settings + .admin-settings {
+  margin-top: 4px;
+}
+.settings-frame .admin-progressive-settings :is([aria-labelledby="credential-policy-title"], [aria-labelledby="upload-policy-title"]) > h2 {
+  font-size: clamp(23px, 4cqi, 30px);
+  letter-spacing: -.03em;
+}
+.settings-frame .admin-progressive-settings .admin-security .admin-setting-feature h3 {
+  margin-top: 0;
+}
+.settings-frame .admin-progressive-settings .admin-security .invitation-jump-links .primary {
+  margin-top: 0;
+}
+.settings-frame .admin-collection-row {
+  display: grid;
+  grid-template-columns: 37px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+}
+.admin-collection-row .admin-feature-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+.admin-collection-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+.settings-frame .admin-collection-meta small { margin: 0; }
+.admin-publication-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 16px;
+}
+
+@container (min-width: 820px) {
+  .admin-tool-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 590px) {
+  .settings-frame .invitation-jump-links .admin-invite-link-jump {
+    display: inline-flex;
+  }
+  .admin-preview-layout,
+  .admin-integration-grid,
+  .admin-invite-overview {
+    grid-template-columns: 1fr;
+  }
+  .admin-preview-pane {
+    position: static;
+    grid-row: 1;
+  }
+}
+@container (max-width: 470px) {
+  .admin-tool-card {
+    min-height: 166px;
+    padding: 14px;
+  }
+  .admin-directory-grid,
+  .admin-transfer-grid {
+    grid-template-columns: 1fr;
+  }
+  .settings-frame .admin-heading,
+  .settings-frame .o2-heading {
+    padding-bottom: 16px;
+  }
+}

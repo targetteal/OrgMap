@@ -1,3 +1,4 @@
+import { CalendarDays, Download, Plug } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import {interoperabilityMetadata} from './metadata';
@@ -287,20 +288,28 @@ function Integrations({ context: c }: { context: FeatureContext }) {
       setBusy(false);
     }
   }
+  const personalDestination = c.hash === "#personal";
+  const connectionsDestination = c.hash === "#connections";
   return (
     <section className="interop-page" aria-label="Integrações">
       <div className="page-heading">
-        <h1>Integrações</h1>
+        <h1>{personalDestination ? "Chaves pessoais" : "Integrações"}</h1>
         <p className="muted">
-          Gerencie o acesso de aplicativos e as conexões desta organização.
+          {personalDestination ? "As chaves pertencem à sua conta nesta organização." : "Gerencie o acesso de aplicativos e as conexões desta organização."}
         </p>
       </div>
+      {personalDestination && <Button onClick={() => c.navigate("/account/general")}>Voltar à minha conta</Button>}
+      {connectionsDestination && <nav className="admin-interop-nav" aria-label="Nesta página">
+        <Button onClick={() => document.getElementById("interop-connections")?.focus()}>Conexões</Button>
+        <Button onClick={() => document.getElementById("interop-calendar")?.focus()}>Calendário</Button>
+        <Button onClick={() => c.navigate("/interoperability#personal")}>Minhas chaves pessoais</Button>
+      </nav>}
       {error && <Notice>{error}</Notice>}
       {!state && !error && <p role="status">Carregando integrações…</p>}
       {state && (
         <>
-          <section aria-labelledby="interop-keys">
-            <h2 id="interop-keys">Chaves pessoais</h2>
+          {!connectionsDestination && <section aria-labelledby="interop-keys">
+            <h2 id="interop-keys" tabIndex={-1}>Chaves pessoais</h2>
             <p className="muted">
               As chaves têm prazo de validade e podem ser revogadas a qualquer
               momento.
@@ -429,9 +438,11 @@ function Integrations({ context: c }: { context: FeatureContext }) {
                 </button>
               </form>
             )}
-          </section>
+          </section>}
+          {!personalDestination && <div className={connectionsDestination ? "admin-integration-grid" : undefined}>
           <section aria-labelledby="interop-connections">
-            <h2 id="interop-connections">Conexões</h2>
+            {connectionsDestination && <span className="admin-feature-icon"><Plug size={22} aria-hidden="true" /></span>}
+            <h2 id="interop-connections" tabIndex={-1}>Conexões</h2>
             <p className="muted">
               Cada provedor exige cadastro e credenciais próprios antes da
               primeira sincronização.
@@ -474,6 +485,9 @@ function Integrations({ context: c }: { context: FeatureContext }) {
               </ul>
             )}
             {state.capabilities.manageConnections && (
+              <details className="admin-interop-disclosure mare-disclosure">
+              <summary>Registrar uma conexão</summary>
+              <p>Escolha um provedor. O cadastro cria a conexão no OrgMap. A sincronização depende das credenciais do provedor.</p>
               <form className="interop-form" onSubmit={addConnection}>
                 <Field
                   label="Nome da conexão"
@@ -494,17 +508,16 @@ function Integrations({ context: c }: { context: FeatureContext }) {
                   Registrar configuração
                 </button>
               </form>
+              </details>
             )}
           </section>
           <section aria-labelledby="interop-calendar">
-            <h2 id="interop-calendar">Calendário</h2>
+            {connectionsDestination && <span className="admin-feature-icon"><CalendarDays size={22} aria-hidden="true" /></span>}
+            <h2 id="interop-calendar" tabIndex={-1}>Calendário</h2>
             <p className="muted">
               Eventos locais e atualizações recebidas pelas conexões
               autorizadas.
             </p>
-            <a href={"/api/v1" + base + "/calendar.ics"} download="orgmap.ics">
-              Baixar calendário ICS
-            </a>
             {events.length === 0 ? (
               <p className="empty-state">Nenhum evento local registrado.</p>
             ) : (
@@ -532,7 +545,12 @@ function Integrations({ context: c }: { context: FeatureContext }) {
                 ))}
               </ul>
             )}
+            <a className="admin-ics-link" href={"/api/v1" + base + "/calendar.ics"} download="orgmap.ics">
+              <Download size={15} aria-hidden="true" /> Baixar calendário ICS
+            </a>
             {state.capabilities.manageConnections && (
+              <details className="admin-interop-disclosure mare-disclosure">
+              <summary>Criar evento local</summary>
               <form className="interop-form" onSubmit={createEvent}>
                 <Field
                   label="Nome do evento"
@@ -556,8 +574,10 @@ function Integrations({ context: c }: { context: FeatureContext }) {
                   Registrar evento
                 </button>
               </form>
+              </details>
             )}
           </section>
+          </div>}
         </>
       )}
     </section>

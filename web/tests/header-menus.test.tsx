@@ -15,21 +15,21 @@ test.after(async()=>{await vite.close();dom.window.close();});
 const target=document.querySelector('main')!;
 const button=(name:string)=>{const item=Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find(item=>item.getAttribute('aria-label')===name||item.textContent?.trim()===name);assert.ok(item,name);return item;};
 const context=(organizationId:string,api:any,navigate:any=()=>{})=>({organizationId,session:{account:{id:'account'}},bootstrap:{membership:{id:'member'},authorizationRevision:1},api,navigate});
-test('account menu separates organization switching and secondary resources without exposing the account identifier',async()=>{
- const root=createRoot(target);let chosen='';
+test('account menu distinguishes personal settings, switching and organization administration',async()=>{
+ const root=createRoot(target);let chosen='', destination='';
  try {
-  await act(async()=>root.render(<AccountMenu name="Ana" organizationId="A" organizationName="Organização A" organizations={[{id:'A',name:'Organização A'},{id:'B',name:'Organização B'}]} links={[{path:'/account/general',label:'Minha conta'},{path:'/platform/favorites',label:'Favoritos'},{path:'/interoperability',label:'Integrações'}]} guest={false} navigate={()=>{}} onClose={()=>{}} onCreate={()=>{}} onInvite={()=>{}} onLogout={()=>{}} onOrganization={(id:string)=>chosen=id}/>));
+  await act(async()=>root.render(<AccountMenu name="Ana" organizationId="A" organizationName="Organização A" organizations={[{id:'A',name:'Organização A'},{id:'B',name:'Organização B'}]} links={[{path:'/account/general',label:'Minha conta'},{path:'/platform/favorites',label:'Favoritos'},{path:'/interoperability',label:'Integrações'},{path:'/publications',label:'Publicações'}]} guest={false} navigate={path=>{destination=path;}} onClose={()=>{}} onCreate={()=>{}} onInvite={()=>{}} onLogout={()=>{}} onOrganization={(id:string)=>chosen=id}/>));
   assert.equal(document.activeElement,target.querySelector('.mare-account-menu'));
   assert.doesNotMatch(target.textContent!,/ID da conta|Organização B/);
-  await act(async()=>button('Integrações e recursos').click());assert.match(target.textContent!,/Integrações/);
-  assert.equal(document.activeElement,button('Voltar ao menu da conta'));
-  await act(async()=>button('Voltar ao menu da conta').click());
-  assert.equal(document.activeElement,button('Integrações e recursos'));
-  await act(async()=>target.querySelector<HTMLButtonElement>('.account-menu-organization')!.click());
+  await act(async()=>button('Configurações da organização').click());assert.equal(destination,'/administration');
+  await act(async()=>button('Minha conta').click());assert.equal(destination,'/account/general');
+  assert.doesNotMatch(target.textContent!,/Integrações e recursos|Publicações/);
+  assert.ok(button('Favoritos'));
+  await act(async()=>button('Trocar de organização').click());
   assert.equal(document.activeElement,button('Voltar ao menu da conta'));
   await act(async()=>target.querySelector('[role=dialog]')!.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
-  assert.equal(document.activeElement,target.querySelector('.account-menu-organization'));
-  await act(async()=>target.querySelector<HTMLButtonElement>('.account-menu-organization')!.click());
+  assert.equal(document.activeElement,button('Trocar de organização'));
+  await act(async()=>button('Trocar de organização').click());
   assert.match(target.textContent!,/Organização B/);
   await act(async()=>button('Organização B').click());assert.equal(chosen,'B');
  }finally{await act(async()=>root.unmount());}
@@ -68,7 +68,7 @@ test('account menu localizes actions and finds accented organization names witho
   await render('es-ES');
   assert.equal(target.querySelector('[role=dialog]')?.getAttribute('aria-label'),'Menú de la cuenta');
   assert.match(target.textContent!,/Configuración de la organización/);
-  await act(async()=>target.querySelector<HTMLButtonElement>('.account-menu-organization')!.click());
+  await act(async()=>button('Cambiar de organización').click());
   const search=target.querySelector<HTMLInputElement>('input[aria-label="Buscar organizaciones"]')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value')!.set!.call(search,'sin resultado');search.dispatchEvent(new dom.window.Event('input',{bubbles:true}));});
   assert.match(target.textContent!,/No se encontraron organizaciones/);
@@ -78,7 +78,7 @@ test('account menu localizes actions and finds accented organization names witho
   await render('ja-JP');
   assert.equal(target.querySelector('[role=dialog]')?.getAttribute('aria-label'),'アカウントメニュー');
   assert.match(target.textContent!,/組織設定/);
-  await act(async()=>target.querySelector<HTMLButtonElement>('.account-menu-organization')!.click());
+  await act(async()=>button('組織を切り替える').click());
   assert.match(target.textContent!,/あなたの組織/);
   assert.equal(chosen,'B');
  }finally{await act(async()=>root.unmount());}

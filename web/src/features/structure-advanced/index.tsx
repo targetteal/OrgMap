@@ -15,6 +15,7 @@ import { Button, Dialog, Field, Notice } from "../../ui";
 import { errorMessage, RequestError } from "../../api";
 import "./structure.css";
 import {SettingsFrame} from "../administration/SettingsFrame";
+import {modulesSettings} from "../administration/settings-navigation";
 type Item = Record<string, any>;
 type Catalog = {
   templates: Item[];
@@ -32,39 +33,6 @@ const flagLabels: Record<string, string> = {
   representative: "Representa no círculo pai",
   admin: "Administra este círculo",
 };
-function GoalsModuleSetting({ context: c }: { context: FeatureContext }) {
-  const [settings, setSettings] = useState<Item | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const path = `/organizations/${c.organizationId}/administration/settings`;
-  useEffect(() => {
-    const controller = new AbortController();
-    c.api<Item>(path, { signal: controller.signal }).then(r => setSettings(r.data)).catch(e => {
-      if (!controller.signal.aborted) setError(errorMessage(e));
-    });
-    return () => controller.abort();
-  }, [path, c.api]);
-  async function change(enabled: boolean) {
-    if (!settings) return;
-    setBusy(true); setError("");
-    try {
-      const current = await c.api<Item>(path);
-      const saved = await c.api<Item>(path, { method: "PUT", version: current.data.version,
-        body: { settings: { ...current.data.settings, modules: { ...current.data.settings.modules, goals: enabled } } } });
-      setSettings({ ...saved.data, capabilities: current.data.capabilities });
-      c.refresh();
-      c.notify(enabled ? "Objetivos habilitados." : "Objetivos desabilitados.");
-    } catch (e) { setError(errorMessage(e)); }
-    finally { setBusy(false); }
-  }
-  return <section className="sa-goals-setting">
-    <h2>Módulos da estrutura</h2>
-    <label><input type="checkbox" checked={settings?.settings.modules.goals === true}
-      disabled={!settings?.capabilities?.manage || busy} onChange={e => void change(e.target.checked)} /> Habilitar Objetivos</label>
-    <p className="muted">A desativação oculta o módulo e preserva os objetivos existentes.</p>
-    {error && <Notice>{error}</Notice>}
-  </section>;
-}
 function StructureAdvanced({ context: c }: { context: FeatureContext }) {
   const [templatePurpose, setTemplatePurpose] =
     useState<RichDocument>(emptyRichDocument);
@@ -78,7 +46,6 @@ function StructureAdvanced({ context: c }: { context: FeatureContext }) {
     [error, setError] = useState(""),
     [pending, setPending] = useState(false),
     [revision, setRevision] = useState(0),
-    [tab, setTab] = useState("models"),
     [selected, setSelected] = useState(""),
     [details, setDetails] = useState<EditorItem[] | null>(null),
     [detailsEntity, setDetailsEntity] = useState(""),
@@ -112,12 +79,14 @@ function StructureAdvanced({ context: c }: { context: FeatureContext }) {
     void load(controller.signal);
     return () => controller.abort();
   }, [load, revision]);
+  const tabHash = (c.hash || c.path.split("#")[1] || "").replace(/^#/, "");
+  const tab = ["fields", "indicators", "history"].includes(tabHash) ? tabHash : "models";
+  const loaded = Boolean(catalog && graph);
   useEffect(() => {
-    if (catalog && graph && (c.hash === "#role-templates" || c.path.endsWith("#role-templates"))) {
-      setTab("models");
-      requestAnimationFrame(() => document.getElementById("role-templates")?.scrollIntoView?.({block:"start"}));
-    }
-  }, [catalog, graph, c.hash, c.path]);
+    if (!loaded || tabHash !== "role-templates") return;
+    const frame = requestAnimationFrame(() => document.getElementById("role-templates")?.scrollIntoView?.({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [loaded, tabHash]);
   useEffect(() => {
     if (dialog !== "template") return;
     return c.registerNavigationGuard?.(() => pending ? "Aguarde o salvamento do modelo de papel." : "Salve ou feche o editor de modelo de papel antes de sair.");
@@ -343,7 +312,13 @@ function StructureAdvanced({ context: c }: { context: FeatureContext }) {
   return (
     <SettingsFrame context={c}><div className="sa-page">
       <div className="page-heading">
-        <h1>Estrutura avançada</h1>
+        <div className="admin-heading-copy">
+          <h1>{tab === "fields" ? "Campos da estrutura" : tab === "indicators" ? "Métricas e checklists" : tab === "history" ? "Histórico da estrutura" : "Modelos de papéis e ocupações"}</h1>
+          <p>{tab === "fields" ? "Escolha uma entidade para consultar e definir seus campos."
+            : tab === "indicators" ? "Consulte indicadores, medições e checklists da estrutura."
+            : tab === "history" ? "Consulte capturas e alterações de uma entidade ao longo do tempo."
+            : "Revise modelos reutilizáveis e as regras de ocupação dos papéis."}</p>
+        </div>
         <Button onClick={() => c.navigate("/structure")}>
           Abrir estrutura
         </Button>
@@ -351,23 +326,7 @@ function StructureAdvanced({ context: c }: { context: FeatureContext }) {
           Atualizar
         </Button>
       </div>
-      {c.bootstrap.governanceModel && <GoalsModuleSetting context={c} />}
-      <nav className="sa-tabs" aria-label="Áreas da estrutura">
-        {[
-          ["models", "Modelos e ocupações"],
-          ["fields", "Campos"],
-          ["indicators", "Métricas e checklists"],
-          ["history", "Histórico"],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            aria-current={tab === id ? "page" : undefined}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+      {c.bootstrap.governanceModel && <Button onClick={() => c.navigate(modulesSettings)}>Configurar módulos</Button>}
       {error && (
         <Notice>
           {error} Os dados digitados foram preservados. Revise a versão e tente

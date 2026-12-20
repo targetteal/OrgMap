@@ -3,6 +3,7 @@ import type { FeatureContext } from "../../feature-contract";
 import { Button, Field, Notice } from "../../ui";
 import { RequestError, errorMessage } from "../../api";
 import { useLocalization } from "../../localization";
+import { Paperclip } from "lucide-react";
 type Kind = "PNG" | "PDF" | "JSON" | "UTF8_TEXT";
 type Policy = {
   schemaVersion: 1;
@@ -12,7 +13,7 @@ type Policy = {
   allowedKinds: Kind[];
 };
 const modes = {
-  ANY: "Qualquer arquivo — somente download",
+  ANY: "Qualquer arquivo (download)",
   ALLOWLIST: "Somente classes permitidas",
   DISABLED: "Novos envios desativados",
 };
@@ -42,6 +43,7 @@ export function UploadPolicySettings({
 }) {
   const { formatInstant, formatNumber } = useLocalization();
   const [policy, setPolicy] = useState<Policy | null>(null),
+    [applied, setApplied] = useState<Policy | null>(null),
     [supported, setSupported] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -53,6 +55,7 @@ export function UploadPolicySettings({
   useEffect(() => {
     const controller = new AbortController();
     setPolicy(null);
+    setApplied(null);
     setSupported(false);
     setError("");
     setHidden(false);
@@ -64,6 +67,7 @@ export function UploadPolicySettings({
       .then((r) => {
         if (!controller.signal.aborted) {
           setPolicy(r.data.policy);
+          setApplied(r.data.policy);
           setSupported(r.data.supported);
         }
       })
@@ -88,6 +92,7 @@ export function UploadPolicySettings({
         version: policy.revision,
       });
       setPolicy(result.data.policy);
+      setApplied(result.data.policy);
       setSupported(result.data.supported);
       c.notify("Política de arquivos salva.");
     } catch (e) {
@@ -120,7 +125,12 @@ export function UploadPolicySettings({
               somente para consulta.
             </Notice>
           )}
-          <p>Versão {formatNumber(policy.revision)}</p>
+          {applied && <div className="admin-setting-feature admin-policy-summary">
+            <span className="admin-feature-icon"><Paperclip size={22} aria-hidden="true" /></span>
+            <div><h3>Regra para novos anexos</h3><p>{supported
+              ? applied.mode === "ALLOWLIST" ? applied.allowedKinds.map(kind => kinds[kind]).join(" · ") || modes.ALLOWLIST : modes[applied.mode]
+              : "Configuração do serviço necessária"}</p><small>Versão {formatNumber(applied.revision)}</small></div>
+          </div>}
           <form onSubmit={save}>
             <fieldset
               aria-label="Política de novos anexos"

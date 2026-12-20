@@ -1,3 +1,4 @@
+import type { AdmissionAvailability } from "./admission-settings";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import { Button, Field, Notice } from "../../ui";
@@ -93,14 +94,20 @@ function message(error: unknown) {
     : errorMessage(error);
 }
 export function InvitationManagement({
-  context: c,
+  context: c, onReviewAdmission, updatedAdmission,
 }: {
   context: FeatureContext;
+  onReviewAdmission?: () => void;
+  updatedAdmission?: AdmissionAvailability;
 }) {
   const { formatInstant, compareText } = useLocalization();
   const owner = c.bootstrap.membership.orgRole === "OWNER";
   const base = "/organizations/" + c.organizationId;
-  const advancedRequested = new URLSearchParams(c.path?.split("?")[1] ?? "").get("advanced") === "1";
+  const params = new URLSearchParams(c.path?.split("?")[1] ?? "");
+  const advancedRequested = params.get("advanced") === "1";
+  const requestedFocus = params.get("invite");
+  const followHeading = () => document.getElementById("invitation-tracking-title")?.focus();
+  const linkHeading = () => document.getElementById("invitation-link-heading")?.focus();
   const [trackingRevision, setTrackingRevision] = useState(0),
     [, setPending] = useState<Invite[]>([]),
     [ready, setReady] = useState(false),
@@ -118,9 +125,11 @@ export function InvitationManagement({
     [search, setSearch] = useState(""),
     [found, setFound] = useState<Resource[]>([]),
     [links, setLinks] = useState<any>(null),
-    [linkPolicy, setLinkPolicy] = useState<any>(null),
+    [loadedLinkPolicy, setLinkPolicy] = useState<AdmissionAvailability | null>(null),
     [oneTimeLink, setOneTimeLink] = useState(""),
     [unsupportedPlan, setUnsupportedPlan] = useState(false);
+  const linkPolicy = updatedAdmission && updatedAdmission.policy.revision >= (loadedLinkPolicy?.policy.revision ?? -1)
+    ? updatedAdmission : loadedLinkPolicy;
   const inFlight = useRef(false),
     commandKey = useRef<{ fingerprint: string; key: string } | null>(null);
   const load = async (signal?: AbortSignal) => {
@@ -134,7 +143,7 @@ export function InvitationManagement({
     if (owner) {
       const [metadata, policy] = await Promise.all([
         c.api<any>(base + "/invitation-links", { signal }),
-        c.api<any>(base + "/administration/admission-policy", { signal }),
+        c.api<AdmissionAvailability>(base + "/administration/admission-policy", { signal }),
       ]);
       if (!signal?.aborted) {
         setLinks(metadata.data);
@@ -168,6 +177,11 @@ export function InvitationManagement({
       });
     return () => controller.abort();
   }, [base, owner, advancedRequested]);
+  useEffect(() => {
+    if (!ready || !allowed || c.hash !== "#invitations") return;
+    if (requestedFocus === "tracking") followHeading();
+    if (requestedFocus === "link") linkHeading();
+  }, [ready, allowed, requestedFocus, c.hash]);
   useEffect(
     () =>
       c.registerNavigationGuard?.(() =>
@@ -347,15 +361,22 @@ export function InvitationManagement({
     setError("");
   };
   const hasGuest = owner && rows.some((row) => row.memberType === "GUEST");
+  const canIssueLink = linkPolicy?.supported === true &&
+    linkPolicy.policy.invitationLinkEnabled && linkPolicy.policy.registrationMode !== "DISABLED";
+  const issuedLink = links?.link;
+  const linkState = !issuedLink ? "Nenhum link emitido" : issuedLink.revokedAt ? "Link revogado"
+    : Date.parse(issuedLink.expiresAt) <= Date.now() ? "Link expirado"
+    : !canIssueLink ? "Bloqueado pela política" : "Válido até " + formatInstant(issuedLink.expiresAt);
   return (
     <section
       className="admin-settings admin-security"
       aria-labelledby="invitation-management-title"
     >
-      <h2 id="invitation-management-title">Convites para a organização</h2>
-      <p>
-        Envie convites e acompanhe quem ainda precisa entrar na organização.
-      </p>
+      <h2 id="invitation-management-title" className="mare-sr-only">Convites para a organização</h2>
+      {ready && allowed && <div className="invitation-jump-links">
+        <Button className="primary" onClick={() => document.getElementById("invitation-compose-title")?.focus()}>Enviar convites</Button>
+        {owner && links && <Button className="admin-invite-link-jump" onClick={linkHeading}>Ir para link de inscrição</Button>}
+      </div>}
       {error && <Notice>{error}</Notice>}
       {!ready ? (
         <p role="status">Carregando convites…</p>
@@ -366,11 +387,121 @@ export function InvitationManagement({
         </p>
       ) : (
         <>
+          <div className="admin-invite-overview">
+            <InvitationTracking context={c} revision={trackingRevision} onEdit={invitation => {
+              edit(invitation);
+              document.getElementById("invitation-compose-title")?.focus();
+            }}/>
+      {owner && links && (
+            <section className="admin-registration-card" aria-labelledby="invitation-link-heading">
+              <h3 id="invitation-link-heading" tabIndex={-1}>Link de inscrição</h3>
+              <p>
+                O link exige conta autenticada, prova de e-mail e a política atual.
+                Ele não cria associação ao ser aberto.
+              </p>
+              <p className="admin-state-label" data-tone={issuedLink && canIssueLink && !issuedLink.revokedAt && Date.parse(issuedLink.expiresAt) > Date.now() ? "success" : "neutral"}>
+                {linkState}
+              </p>
+              <Button
+                disabled={busy || !canIssueLink}
+                onClick={() =>
+                  void run(async () => {
+                    setOneTimeLink("");
+                    const result = await command<any>(
+                      base + "/invitation-links",
+                      {},
+                      links.version,
+                    );
+                    setLinks(result.data);
+                    if (result.data.linkToken)
+                      setOneTimeLink(result.data.linkToken);
+                  })
+                }
+              >
+                {links.link && !links.link.revokedAt
+                  ? "Gerar novo link e invalidar o anterior"
+                  : "Gerar link de inscrição"}
+              </Button>
+              {links.link && !links.link.revokedAt && (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      setOneTimeLink("");
+                      await command(
+                        base + "/invitation-links/" + links.link.id + "/revoke",
+                        {},
+                        links.version,
+                      );
+                      await load();
+                    })
+                  }
+                >
+                  Revogar link
+                </Button>
+              )}
+              {!canIssueLink && (
+                <div>
+                  <p>Habilite o link em uma política de cadastro operacional para emitir.</p>
+                  {onReviewAdmission && <Button onClick={onReviewAdmission}>Revisar política de cadastro</Button>}
+                </div>
+              )}
+              {oneTimeLink ? (
+                <>
+                  <Field
+                    label="Link gerado — disponível somente nesta sessão"
+                    name="one-time-invitation-link"
+                  >
+                    <input
+                      type="password"
+                      readOnly
+                      autoComplete="off"
+                      value={
+                        new URL(
+                          admissionLinkPath(c.organizationId, oneTimeLink),
+                          location.origin,
+                        ).href
+                      }
+                    />
+                  </Field>
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        if (!navigator.clipboard)
+                          throw new Error(
+                            "A cópia não está disponível neste navegador.",
+                          );
+                        await navigator.clipboard.writeText(
+                          new URL(
+                            admissionLinkPath(c.organizationId, oneTimeLink),
+                            location.origin,
+                          ).href,
+                        );
+                        c.notify("Link copiado.");
+                      })
+                    }
+                  >
+                    Copiar link gerado
+                  </Button>
+                </>
+              ) : links.link && !links.link.revokedAt ? (
+                <p>
+                  O segredo não pode ser recuperado após recarregar. Gere outro link
+                  se precisar substituí-lo.
+                </p>
+              ) : null}
+            </section>
+          )}
+          </div>
+          <section className="admin-invite-composition" aria-labelledby="invitation-compose-title">
+          <h3 id="invitation-compose-title" tabIndex={-1}>{editing ? "Editar convite" : "Enviar convites"}</h3>
           {!advanced && !editing ? (
             <InvitationComposer
               context={c}
               onComplete={() => { void load().catch((e) => setError(message(e))); }}
               onAdvanced={owner ? () => setAdvanced(true) : undefined}
+              onTrack={followHeading}
             />
           ) : (
           <>
@@ -643,122 +774,10 @@ export function InvitationManagement({
               </p>
             </div>
           )}
-          <InvitationTracking context={c} revision={trackingRevision} onEdit={edit}/>
+          </section>
         </>
       )}
-      {owner && links && (
-        <section aria-label="Link de inscrição">
-          <h3>Link de inscrição</h3>
-          <p>
-            O link exige conta autenticada, prova de e-mail e a política atual.
-            Ele não cria associação ao ser aberto.
-          </p>
-          <p>
-            {links.link
-              ? links.link.revokedAt
-                ? "Link revogado"
-                : "Link emitido; validade " +
-                  formatInstant(links.link.expiresAt)
-              : "Nenhum link emitido."}
-          </p>
-          <Button
-            disabled={
-              busy ||
-              !linkPolicy?.supported ||
-              !linkPolicy.policy.invitationLinkEnabled ||
-              linkPolicy.policy.registrationMode === "DISABLED"
-            }
-            onClick={() =>
-              void run(async () => {
-                setOneTimeLink("");
-                const result = await command<any>(
-                  base + "/invitation-links",
-                  {},
-                  links.version,
-                );
-                setLinks(result.data);
-                if (result.data.linkToken)
-                  setOneTimeLink(result.data.linkToken);
-              })
-            }
-          >
-            {links.link && !links.link.revokedAt
-              ? "Gerar novo link e invalidar o anterior"
-              : "Gerar link de inscrição"}
-          </Button>
-          {links.link && !links.link.revokedAt && (
-            <Button
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  setOneTimeLink("");
-                  await command(
-                    base + "/invitation-links/" + links.link.id + "/revoke",
-                    {},
-                    links.version,
-                  );
-                  await load();
-                })
-              }
-            >
-              Revogar link
-            </Button>
-          )}
-          {!linkPolicy?.supported ||
-          !linkPolicy.policy.invitationLinkEnabled ||
-          linkPolicy.policy.registrationMode === "DISABLED" ? (
-            <p>
-              Habilite o link em uma política de cadastro operacional para
-              emitir.
-            </p>
-          ) : null}
-          {oneTimeLink ? (
-            <>
-              <Field
-                label="Link gerado — disponível somente nesta sessão"
-                name="one-time-invitation-link"
-              >
-                <input
-                  type="password"
-                  readOnly
-                  autoComplete="off"
-                  value={
-                    new URL(
-                      admissionLinkPath(c.organizationId, oneTimeLink),
-                      location.origin,
-                    ).href
-                  }
-                />
-              </Field>
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    if (!navigator.clipboard)
-                      throw new Error(
-                        "A cópia não está disponível neste navegador.",
-                      );
-                    await navigator.clipboard.writeText(
-                      new URL(
-                        admissionLinkPath(c.organizationId, oneTimeLink),
-                        location.origin,
-                      ).href,
-                    );
-                    c.notify("Link copiado.");
-                  })
-                }
-              >
-                Copiar link gerado
-              </Button>
-            </>
-          ) : links.link && !links.link.revokedAt ? (
-            <p>
-              O segredo não pode ser recuperado após recarregar. Gere outro link
-              se precisar substituí-lo.
-            </p>
-          ) : null}
-        </section>
-      )}
+
     </section>
   );
 }

@@ -1,6 +1,8 @@
 import { createMessageTranslator, SUPPORTED_LOCALES, type Locale } from '../../packages/i18n/index.js';
 
 const rows = {
+  myAccount: ['Minha conta','My account','Mi cuenta','Mon compte','Mein Konto','Il mio account','マイアカウント','Mijn account'],
+  switchOrganization: ['Trocar de organização','Switch organization','Cambiar de organización','Changer d’organisation','Organisation wechseln','Cambia organizzazione','組織を切り替える','Van organisatie wisselen'],
   menu: ['Menu da conta','Account menu','Menú de la cuenta','Menu du compte','Kontomenü','Menu account','アカウントメニュー','Accountmenu'],
   manageAccount: ['Gerenciar minha conta','Manage my account','Gestionar mi cuenta','Gérer mon compte','Mein Konto verwalten','Gestisci il mio account','アカウントを管理','Mijn account beheren'],
   closeMenu: ['Fechar menu da conta','Close account menu','Cerrar menú de la cuenta','Fermer le menu du compte','Kontomenü schließen','Chiudi menu account','アカウントメニューを閉じる','Accountmenu sluiten'],
