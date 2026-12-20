@@ -5,6 +5,7 @@ import { RoomBoundary } from "./RoomBoundary";
 import { isFluxerResource, restrictFluxerResources } from "./FluxerResources";
 import { announceChannelSession, channelGrant, resumeCatalog } from "./FluxerSession";
 import { useFluxerOutlet } from "./FluxerMount";
+import { takeChannelOpening } from "./ChannelOpening";
 import { fluxerAnchor, fluxerDestination } from "./FluxerRoutes";
 import { Fluxer, fluxerAvailable } from "./Fluxer";
 import { LibraryDivider } from "./LibraryDivider";
@@ -210,7 +211,9 @@ function Workspace({ context: c }: { context: FeatureContext }) {
         ? await resumeCatalog(c, signal, () => {
           if (seq.current === n) outletRef.current?.discardFrame();
         })
-        : await api.get<Catalog>(plugin === "chat" ? "" : "?scope=resources", signal);
+        : plugin === "chat"
+          ? await (takeChannelOpening(c) ?? api.get<Catalog>("", signal))
+          : await api.get<Catalog>("?scope=resources", signal);
       if (signal.aborted || seq.current !== n) return;
       if (!data) {
         outletRef.current?.checkResources();
