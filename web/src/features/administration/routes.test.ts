@@ -64,7 +64,8 @@ test("previous settings bookmarks retain the corresponding destination and param
 test("configuration search locates canonical destinations for common synonyms", () => {
   const find = (query: string) => findSettings(query, settingsAreas, 0).map(result => result.page.path);
   assert.deepEqual(find("plugins"), ["/administration/settings#modules"]);
-  assert.deepEqual(find("link de inscrição"), ["/administration/settings#invitations"]);
+  assert.equal(find("link de inscrição")[0], "/administration/settings?invite=link#invitations");
+  assert.deepEqual(find("convites pendentes"), ["/administration/settings?invite=tracking#invitations"]);
   assert.deepEqual(find("circulos autoenergizacao"), ["/settings/governance-model#circle-options"]);
   assert.deepEqual(find("lumê"), ["/assistant#instructions"]);
   assert.deepEqual(find(" "), []);

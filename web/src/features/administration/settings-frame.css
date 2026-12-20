@@ -63,6 +63,7 @@
 .settings-frame-content .sa-page>section,.settings-frame-content .sa-goals-setting{background:var(--mare-surface);border:1px solid var(--mare-line);border-radius:14px;padding:24px;margin:0 0 20px}
 .settings-frame-content .sa-node:hover,.settings-frame-content .sa-node.sa-selected{background:var(--mare-subtle);border-color:var(--mare-line)}
 .settings-frame-content button:focus-visible,.settings-frame-content input:focus-visible,.settings-frame-content select:focus-visible,.settings-frame-content summary:focus-visible{outline:2px solid var(--mare-primary-ink);outline-offset:3px}
+.settings-frame-content .settings-search input:focus-visible{outline:none}
 
 /* Barra de ações do formulário da organização */
 .admin-settings-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin:16px -32px -28px;padding:16px 32px;border-top:1px solid var(--mare-line);background:var(--mare-surface);border-radius:0 0 14px 14px}
@@ -164,3 +165,15 @@
 .admin-progressive-settings .admin-security h3{font-size:14px;font-weight:650;margin:20px 0 6px}
 .settings-frame-content .admin-progressive-settings .admin-security .primary{margin:16px 10px 0 0}
 .settings-frame-content .admin-progressive-settings .admin-security form~button,.settings-frame-content .admin-progressive-settings .admin-security .primary+button{margin-top:16px}
+
+.app-shell button.settings-main-link,.app-shell button.settings-overview-toggle{
+  width:100%;justify-content:flex-start;text-align:left;border:0;box-shadow:none;
+  background:transparent;color:var(--mare-ink);font:inherit;font-weight:650;
+}
+.app-shell button.settings-main-link{display:flex;padding:8px 9px;font-size:13px}
+.app-shell button.settings-main-link.current-area,.app-shell button.settings-main-link:hover{background:var(--mare-subtle);color:var(--mare-primary-ink)}
+.app-shell button.settings-overview-toggle{display:flex;align-items:center;gap:6px;padding:0;min-height:28px;font-size:16px}
+.settings-overview-toggle svg{color:var(--mare-muted);flex:none}
+.settings-subnav[hidden]{display:none}
+.admin-other-drafts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin:0 0 12px;border:1px solid var(--mare-line);border-radius:10px;background:var(--mare-surface);font-size:13px;color:var(--mare-muted)}
+.invitation-jump-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}

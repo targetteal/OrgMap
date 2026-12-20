@@ -29,6 +29,8 @@ export function organizationSection(path: string, hash = ""): OrganizationSectio
 
 export function usesOrganizationSettingsFrame(path: string): boolean {
   const pathname = path.split(/[?#]/, 1)[0];
+  if ((pathname === "/assistant" && path.endsWith("#preferences")) ||
+      (pathname === "/interoperability" && path.endsWith("#personal"))) return false;
   return pathname === "/platform/jobs" || pathname === "/assistant" ||
     pathname === "/interoperability" || pathname.startsWith("/interoperability/");
 }

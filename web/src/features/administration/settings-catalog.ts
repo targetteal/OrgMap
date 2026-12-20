@@ -15,6 +15,7 @@ export type SettingsArea = {
   description: LocalText;
   Icon: LucideIcon;
   pages: SettingsDestination[];
+  tasks?: SettingsDestination[];
 };
 
 const organization = "/administration/settings";
@@ -39,6 +40,9 @@ export const settingsAreas: SettingsArea[] = [
       {path:organization+"#security",title:["Segurança de acesso","Sign-in security"],aliases:"senha MFA 2FA expiração password"},
       {path:"/administration/grants",title:["Permissões administrativas","Administrative permissions"],aliases:"delegação delegar revogar"},
       {path:organization+"#privacy",title:["Supervisão e privacidade","Oversight and privacy"],aliases:"reuniões privadas indicadores exportação consentimento"},
+    ], tasks:[
+      {path:organization+"?invite=tracking#invitations",title:["Acompanhar convites pendentes","Track pending invitations"],aliases:"acompanhar envio aceites convites pendentes histórico pending invitation status"},
+      {path:organization+"?invite=link#invitations",title:["Gerar link de inscrição","Issue a registration link"],aliases:"gerar novo emitir link de inscrição convite cadastro join enrollment"}
     ] },
   { id:"governance", title:["Governança e estrutura","Governance and structure"],
     description:["Políticas, papéis, regras e círculos.","Policies, roles, rules and circles."], Icon:Network, pages:[
@@ -77,7 +81,7 @@ function normalize(text: string) {
 export function findSettings(query: string, areas: SettingsArea[], language: 0 | 1) {
   const tokens = normalize(query).trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return [];
-  return areas.flatMap(area => area.pages
+  return areas.flatMap(area => [...(area.tasks ?? []), ...area.pages]
     .filter(page => tokens.every(token => normalize([area.title[language], page.title[language], page.aliases].join(" ")).includes(token)))
     .map(page => ({ area, page })));
 }

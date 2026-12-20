@@ -96,7 +96,7 @@ function Tracking({context:c,onEdit,revision}:Props) {
   const visible=items.filter(invite=>all||(invite.status??"PENDING")==="PENDING");
   if(c.bootstrap.membership.memberType==="GUEST")return null;
   return <section className="invitation-tracking" aria-labelledby="invitation-tracking-title" aria-busy={!!busy||loading}>
-    <header><div><h2 id="invitation-tracking-title">{t("title")}</h2><p>{t("intro")}</p>{c.bootstrap.membership.orgRole!=="OWNER"&&<p className="muted">{t("own")}</p>}</div><Button disabled={!!busy||loading} onClick={()=>{setError(null);setOutcome(null);setConfirm(null);void load().catch(()=>setError("unavailable"));}}>{t("refresh")}</Button></header>
+    <header><div><h2 id="invitation-tracking-title" tabIndex={-1}>{t("title")}</h2><p>{t("intro")}</p>{c.bootstrap.membership.orgRole!=="OWNER"&&<p className="muted">{t("own")}</p>}</div><Button disabled={!!busy||loading} onClick={()=>{setError(null);setOutcome(null);setConfirm(null);void load().catch(()=>setError("unavailable"));}}>{t("refresh")}</Button></header>
     <div className="invitation-tracking-filters" role="group" aria-label={t("title")}><Button disabled={!!busy} pressed={!all} onClick={()=>setAll(false)}>{t("pending")}</Button><Button disabled={!!busy} pressed={all} onClick={()=>setAll(true)}>{t("all")}</Button></div>
     {error&&<Notice>{t(error)}</Notice>}{outcome&&<p role="status">{t(outcome)}</p>}
     {loading&&!ready?<p role="status">{t("loading")}</p>:ready&&!visible.length?<p>{t("empty")}</p>:null}

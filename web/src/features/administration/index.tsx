@@ -11,6 +11,7 @@ import { createBrandingTransport } from "./branding-transport";
 import { CollaborationPluginSettings } from "../collaboration/Settings";
 import { organizationSection, settingsHome, type OrganizationSection } from "./settings-navigation";
 import { settingsAreas } from "./settings-catalog";
+import { changedSettings, settingsFields, settingsWithSections } from "./settings-drafts";
 import { InvitationManagement } from "./invitation-management";
 import { useLocalization, createMessageTranslator } from "../../localization";
 import { administrationMessages, settingsMessages, type SettingsMessageKey } from "./messages";
@@ -314,7 +315,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
   const base = "/organizations/" + c.organizationId + "/administration";
   const section = organizationSection(c.path, c.hash);
   const appearanceMode = tab === "settings" && section === "appearance";
-  const showSettingsForm = ["organization", "appearance", "welcome", "profile-display", "modules", "notifications", "privacy"].includes(section);
+  const showSettingsForm = Boolean(settingsFields[section]);
   const owner = c.bootstrap.membership.orgRole === "OWNER";
   const [updatedAdmission, setUpdatedAdmission] = useState<AdmissionAvailability>();
   const [visited, setVisited] = useState<ReadonlySet<OrganizationSection>>(() => new Set());
@@ -322,7 +323,12 @@ function Administration({ context: c }: { context: FeatureContext }) {
     setVisited(current => current.has(section) ? current : new Set([...current, section]));
   }, [section]);
   const opened = (target: OrganizationSection) => section === target || visited.has(target);
-  const focusAdmission = () => document.getElementById("admission-mode")?.focus();
+  const [returnToLink, setReturnToLink] = useState(false);
+  const focusAdmission = () => {
+    setReturnToLink(true);
+    document.getElementById("admission-mode")?.focus();
+  };
+  const focusRegistrationLink = () => document.getElementById("invitation-link-heading")?.focus();
   const sectionPath = "/administration/settings" + (section === "organization" ? "" : "#" + section);
   const sectionTitle = settingsAreas.flatMap(area => area.pages).find(page => page.path === sectionPath)?.title[locale === "pt-BR" ? 0 : 1];
   const brandingTransport = useMemo(() => createBrandingTransport(c.organizationId, c.api), [c.organizationId, c.api]);
@@ -384,13 +390,18 @@ function Administration({ context: c }: { context: FeatureContext }) {
       });
     return () => controller.abort();
   }, [c.organizationId, tab, stamp]);
-  const settingsDirty = tab === "settings" && settings && savedSettings.current && JSON.stringify(settings.settings) !== JSON.stringify(savedSettings.current);
+  const dirtySections = tab === "settings" && settings && savedSettings.current
+    ? changedSettings(settings.settings, savedSettings.current) : [];
+  const hasSettingsDraft = dirtySections.length > 0;
+  const settingsDirty = dirtySections.includes(section);
+  const otherDrafts = dirtySections.filter(item => item !== section);
+  const [oversightConfirmed, setOversightConfirmed] = useState(false);
   const currentLocale = settings?.settings?.locale ?? "";
   const currentTimeZone = settings?.settings?.timezone ?? "";
   const localeChoices = useMemo(() => localeOptions(locale, currentLocale), [locale, currentLocale]);
   const timeZoneChoices = useMemo(() => timeZoneGroups(locale, currentTimeZone, ts("tzOther")), [locale, currentTimeZone]);
   const savedColorTheme=savedSettings.current?.branding?.colorTheme??"mare";
-  const previewColorTheme=tab==="settings"&&cap.manageTheme===true&&settings?.settings.branding.colorTheme!==savedColorTheme?settings?.settings.branding.colorTheme??null:null;
+  const previewColorTheme=appearanceMode&&cap.manageTheme===true&&settings?.settings.branding.colorTheme!==savedColorTheme?settings?.settings.branding.colorTheme??null:null;
   const cancelThemePreview=()=>setSettings((current:any)=>current?{...current,settings:{...current.settings,branding:{...current.settings.branding,colorTheme:savedSettings.current?.branding?.colorTheme??"mare"}}}:current);
   useEffect(()=>{
     previewOrganizationTheme(c.organizationId,c.session.account.id,previewColorTheme);
@@ -403,12 +414,16 @@ function Administration({ context: c }: { context: FeatureContext }) {
     return()=>window.removeEventListener('keydown',escape);
   },[previewColorTheme]);
   useEffect(() => {
-    if (!settingsDirty && !busy) return;
-    const unregister = c.registerNavigationGuard?.(() => busy ? "Aguarde a confirmação da alteração antes de sair." : "Há alterações das configurações ainda não salvas.");
+    if (!hasSettingsDraft && !busy) return;
+    const unregister = c.registerNavigationGuard?.(destination => {
+      if (busy) return "Aguarde a confirmação da alteração antes de sair.";
+      if (destination?.split(/[?#]/, 1)[0].replace(/\/$/, "") === "/administration/settings") return null;
+      return "Há rascunhos nas configurações da organização. Salve ou descarte as alterações antes de sair.";
+    });
     const beforeUnload = (event:BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", beforeUnload);
     return () => { unregister?.(); window.removeEventListener("beforeunload", beforeUnload); };
-  }, [settingsDirty, busy, c.registerNavigationGuard]);
+  }, [hasSettingsDraft, busy, c.registerNavigationGuard]);
   const edit = (row?: Row) => {
     setContentConflict(false);
     setSelected(row ?? null);
@@ -449,16 +464,25 @@ function Administration({ context: c }: { context: FeatureContext }) {
     e.preventDefault();
     void run(async () => {
       if (tab === "settings") {
+        if (!settingsDirty || (section === "privacy" && !oversightConfirmed)) return;
+        const draft = settings.settings;
         const res = await c.api<any>(base + "/settings", {
           method: "PUT",
-          body: { settings: settings.settings, oversightAcknowledged: true },
+          body: {
+            settings: settingsWithSections(savedSettings.current, draft, [section]),
+            ...(section === "privacy" ? { oversightAcknowledged: true } : {}),
+          },
           version: settings.version,
         });
         savedSettings.current = structuredClone(res.data.settings);
-        setSettings(res.data);
-        window.dispatchEvent(new Event('orgmap:branding-changed'));
-        c.notify("Configurações salvas.");
-        c.refresh();
+        setSettings({ ...res.data, settings: settingsWithSections(res.data.settings, draft, otherDrafts) });
+        if (section === "privacy") setOversightConfirmed(false);
+        if (section === "appearance") window.dispatchEvent(new Event("orgmap:branding-changed"));
+        c.notify("Alterações desta seção salvas.");
+        if (c.refreshOrganizationSettings) {
+          try { await c.refreshOrganizationSettings(); }
+          catch { c.notify("Alterações salvas. A navegação ainda pode estar desatualizada."); }
+        } else if (!otherDrafts.length) c.refresh();
         return;
       }
       const response = await c.api<Row>(
@@ -597,9 +621,17 @@ function Administration({ context: c }: { context: FeatureContext }) {
       ) : tab === "settings" && settings ? (
         <>
           {!cap.manage && showSettingsForm && !appearanceMode && <p className="admin-readonly-note">Você está consultando as configurações. A edição está disponível para quem administra esta organização.</p>}
+          {otherDrafts.length > 0 && <div className="admin-other-drafts">
+            <span>{locale === "pt-BR" ? "Rascunhos em outras seções" : "Drafts in other sections"}</span>
+            {otherDrafts.map(item => {
+              const path = "/administration/settings" + (item === "organization" ? "" : "#" + item);
+              const title = settingsAreas.flatMap(area => area.pages).find(page => page.path === path)?.title[locale === "pt-BR" ? 0 : 1];
+              return <Button key={item} onClick={() => c.navigate(path)}>{title}</Button>;
+            })}
+          </div>}
           {section === "modules" && <CollaborationPluginSettings key={c.organizationId + c.bootstrap.membership.id} context={c} />}
           <form hidden={!showSettingsForm} className="admin-settings" onSubmit={save} onInvalidCapture={event=>{let parent=(event.target as HTMLElement).parentElement;while(parent && parent!==event.currentTarget){if(parent.tagName === "DETAILS")(parent as HTMLDetailsElement).open=true;parent=parent.parentElement;}}}>
-            <fieldset className="admin-settings-group" hidden={section !== "organization"} disabled={section !== "organization"}>
+            <fieldset className="admin-settings-group" hidden={section !== "organization"} disabled={busy || section !== "organization"}>
             <section className="admin-form-section" aria-labelledby="admin-org-data-title">
             <header><h3 id="admin-org-data-title">Dados da organização</h3><p>{ts("orgDataHint")}</p></header>
             <div className="admin-form-grid">
@@ -696,7 +728,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
             </div>
             </section>
             </fieldset>
-            <fieldset id="settings-appearance" className="admin-settings-group" hidden={!appearanceMode} disabled={!appearanceMode}>
+            <fieldset id="settings-appearance" className="admin-settings-group" hidden={!appearanceMode} disabled={busy || !appearanceMode}>
             <p className="muted">Cores compartilhadas pela organização, com a mesma tipografia e os mesmos componentes.</p>
             <OrganizationColorTheme preview={!!previewColorTheme} onCancelPreview={cancelThemePreview} value={settings.settings.branding.colorTheme ?? "mare"} disabled={cap.manageTheme !== true} onChange={colorTheme=>setSettings({...settings,settings:{...settings.settings,branding:{...settings.settings.branding,colorTheme}}})}/>
             <details className="admin-brand-identity mare-disclosure"><summary>Identidade e logotipo</summary>
@@ -762,7 +794,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
             </label>
             </details>
             </fieldset>
-            <fieldset className="admin-settings-group" hidden={section !== "welcome"} disabled={section !== "welcome"}>
+            <fieldset className="admin-settings-group" hidden={section !== "welcome"} disabled={busy || section !== "welcome"}>
             <label className="admin-check">
               <input
                 type="checkbox"
@@ -915,7 +947,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
               abertos somente por ação da pessoa.
             </p>
             </fieldset>
-            <fieldset className="admin-settings-group" hidden={section !== "organization"} disabled={section !== "organization"}>
+            <fieldset className="admin-settings-group" hidden={section !== "organization"} disabled={busy || section !== "organization"}>
             <h3>Informações legais</h3>
             {[
               "name",
@@ -970,7 +1002,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
               </Field>
             ))}
             </fieldset>
-            <fieldset className="admin-settings-group" hidden={section !== "profile-display"} disabled={section !== "profile-display"}>
+            <fieldset className="admin-settings-group" hidden={section !== "profile-display"} disabled={busy || section !== "profile-display"}>
             <p className="muted">
               Escolha até dois campos para o diretório e três para o cartão de
               perfil. Campos privados não podem ser exibidos.
@@ -1014,7 +1046,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
               </Field>
             ))}
             </fieldset>
-            <fieldset className="admin-settings-group" hidden={section !== "modules"} disabled={section !== "modules"}>
+            <fieldset className="admin-settings-group" hidden={section !== "modules"} disabled={busy || section !== "modules"}>
             <h3>{locale === "pt-BR" ? "Módulos da organização" : "Organization modules"}</h3>
             {Object.entries(settings.settings.modules).map(([key, val]) => (
               <label className="admin-check" key={key}>
@@ -1044,7 +1076,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
               </label>
             ))}
             </fieldset>
-            <fieldset className="admin-settings-group" hidden={section !== "notifications"} disabled={section !== "notifications"}>
+            <fieldset className="admin-settings-group" hidden={section !== "notifications"} disabled={busy || section !== "notifications"}>
             <label className="admin-check">
               <input type="checkbox" disabled={!cap.manage}
                 checked={settings.settings.notifications?.emailEnabled !== false}
@@ -1055,7 +1087,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
             <p className="muted">Esta opção não interrompe convites, recuperação de acesso ou confirmação de e-mail.</p>
             <Button onClick={() => c.navigate("/platform/preferences")}>{locale === "pt-BR" ? "Minhas preferências de notificações" : "My notification preferences"}</Button>
             </fieldset>
-            <fieldset className="admin-settings-group" hidden={section !== "privacy"} disabled={section !== "privacy"}>
+            <fieldset className="admin-settings-group" hidden={section !== "privacy"} disabled={busy || section !== "privacy"}>
             <p className="muted">
               A supervisão permite leitura explícita de conteúdo privado. Ela
               não permite edição e não substitui restrições do recurso. A
@@ -1067,7 +1099,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   type="checkbox"
                   disabled={!cap.manage}
                   checked={val as boolean}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setOversightConfirmed(false);
                     setSettings({
                       ...settings,
                       settings: {
@@ -1077,17 +1110,33 @@ function Administration({ context: c }: { context: FeatureContext }) {
                           [key]: e.target.checked,
                         },
                       },
-                    })
-                  }
+                    });
+                  }}
                 />
                 {key === "readMeeting"
                   ? "Permitir supervisão de reuniões"
                   : "Permitir exportação operacional privada"}
               </label>
             ))}
+            {section === "privacy" && settingsDirty && <label className="admin-check">
+              <input type="checkbox" checked={oversightConfirmed} onChange={event => setOversightConfirmed(event.target.checked)} />
+              {locale === "pt-BR" ? "Revisei o efeito desta alteração na supervisão de conteúdo privado." : "I reviewed how this change affects oversight of private content."}
+            </label>}
             <Button onClick={() => c.navigate("/my-indicator-permissions")}>{locale === "pt-BR" ? "Permissões dos meus indicadores" : "My indicator permissions"}</Button>
             </fieldset>
-            {cap.manage && <div className={"admin-settings-actions" + (settingsDirty ? " dirty" : "")}><span role="status">{settingsDirty ? ts("unsaved") : ts("noChanges")}</span><Button disabled={busy || !settingsDirty} onClick={() => {setSettings({...settings,settings:structuredClone(savedSettings.current)});setContentConflict(false);setError("");}}>Descartar</Button><button className="primary" disabled={busy || contentConflict || !settingsDirty}>{busy ? translate("saving") : translate("save")}</button></div>}
+            {cap.manage && <div className={"admin-settings-actions" + (settingsDirty ? " dirty" : "")}>
+              <span role="status">{settingsDirty ? ts("unsaved") : ts("noChanges")}</span>
+              <Button disabled={busy || !settingsDirty} onClick={() => {
+                setSettings({ ...settings, settings: settingsWithSections(settings.settings, savedSettings.current, [section]) });
+                if (section === "privacy") setOversightConfirmed(false);
+                setContentConflict(false);
+                setError("");
+              }}>{locale === "pt-BR" ? "Descartar nesta seção" : "Discard in this section"}</Button>
+              <button className="primary" disabled={busy || contentConflict || !settingsDirty || (section === "privacy" && !oversightConfirmed)}>
+                {busy ? translate("saving") : locale === "pt-BR" ? "Salvar esta seção" : "Save this section"}
+              </button>
+            </div>}
+
           </form>
           {opened("appearance") && cap.manage && <div hidden={!appearanceMode} className="admin-appearance-assets">
             <BrandingSettings key={c.organizationId} organizationId={c.organizationId} transport={brandingTransport} locale={locale} />
@@ -1095,7 +1144,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
           <div className="admin-progressive-settings" hidden={showSettingsForm}>
             {opened("invitations") && <div hidden={section !== "invitations"}>
               {cap.manage && <InvitationManagement context={c} onReviewAdmission={focusAdmission} updatedAdmission={updatedAdmission} />}
-              <AdmissionPolicySettings context={c} onSaved={setUpdatedAdmission} />
+              <AdmissionPolicySettings context={c} onSaved={setUpdatedAdmission}
+                onReturnToLink={returnToLink ? focusRegistrationLink : undefined} />
             </div>}
             {opened("security") && <div hidden={section !== "security"}><CredentialPolicySettings key={c.organizationId} context={c} /></div>}
             {opened("uploads") && <div hidden={section !== "uploads"}><UploadPolicySettings key={c.organizationId} context={c} /></div>}

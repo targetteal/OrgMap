@@ -289,26 +289,21 @@ function Integrations({ context: c }: { context: FeatureContext }) {
   }
   const personalDestination = c.hash === "#personal";
   const connectionsDestination = c.hash === "#connections";
-  const hasState = Boolean(state);
-  useEffect(() => {
-    if (!hasState || (!personalDestination && !connectionsDestination)) return;
-    const id = personalDestination ? "interop-keys" : "interop-connections";
-    document.getElementById(id)?.focus();
-  }, [hasState, personalDestination, connectionsDestination]);
-
   return (
     <section className="interop-page" aria-label="Integrações">
       <div className="page-heading">
-        <h1>Integrações</h1>
+        <h1>{personalDestination ? "Chaves pessoais" : "Integrações"}</h1>
         <p className="muted">
-          Gerencie o acesso de aplicativos e as conexões desta organização.
+          {personalDestination ? "As chaves pertencem à sua conta nesta organização." : "Gerencie o acesso de aplicativos e as conexões desta organização."}
         </p>
       </div>
+      {personalDestination && <Button onClick={() => c.navigate("/account/general")}>Voltar à minha conta</Button>}
+      {connectionsDestination && <Button onClick={() => c.navigate("/interoperability#personal")}>Minhas chaves pessoais</Button>}
       {error && <Notice>{error}</Notice>}
       {!state && !error && <p role="status">Carregando integrações…</p>}
       {state && (
         <>
-          <section aria-labelledby="interop-keys">
+          {!connectionsDestination && <section aria-labelledby="interop-keys">
             <h2 id="interop-keys" tabIndex={-1}>Chaves pessoais</h2>
             <p className="muted">
               As chaves têm prazo de validade e podem ser revogadas a qualquer
@@ -438,7 +433,8 @@ function Integrations({ context: c }: { context: FeatureContext }) {
                 </button>
               </form>
             )}
-          </section>
+          </section>}
+          {!personalDestination && <>
           <section aria-labelledby="interop-connections">
             <h2 id="interop-connections" tabIndex={-1}>Conexões</h2>
             <p className="muted">
@@ -567,6 +563,7 @@ function Integrations({ context: c }: { context: FeatureContext }) {
               </form>
             )}
           </section>
+          </>}
         </>
       )}
     </section>

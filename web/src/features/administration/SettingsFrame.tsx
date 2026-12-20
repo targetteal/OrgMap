@@ -28,11 +28,14 @@ export function SettingsFrame({ context, children }: { context: FeatureContext; 
   const { locale } = useLocalization();
   const language = locale === "pt-BR" ? 0 : 1;
   const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState<string>();
+  const [overviewArea, setOverviewArea] = useState<string>();
   const mobile = useRef<HTMLDetailsElement>(null);
   const active = selectedPath(context);
   const owner = context.bootstrap.membership.orgRole === "OWNER";
   const areas = settingsAreas.map(area => ({ ...area, pages: area.pages.filter(page => !page.owner || owner) }));
   const area = areas.find(item => item.pages.some(page => page.path === active));
+  const expandedArea = expanded ?? area?.id;
   const results = findSettings(search, areas, language);
   const overview = language ? "Overview" : "Visão geral";
   const navLabel = language ? "Organization settings" : "Configurações da organização";
@@ -41,12 +44,14 @@ export function SettingsFrame({ context, children }: { context: FeatureContext; 
   useEffect(() => {
     if (mobile.current) mobile.current.open = false;
     setSearch("");
-  }, [active, context.organizationId]);
+    setExpanded(undefined);
+    setOverviewArea(undefined);
+  }, [active, context.organizationId, context.path]);
 
   function go(event: MouseEvent<HTMLAnchorElement>, target: string) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (target === active) {
+    if (target === active && target === context.path + (context.hash ?? "")) {
       setSearch("");
       if (mobile.current) mobile.current.open = false;
       return;
@@ -59,19 +64,20 @@ export function SettingsFrame({ context, children }: { context: FeatureContext; 
       onClick={event => go(event, path)}>{content}</a>;
   }
 
-  function menu(mobileMenu = false) {
+  function menu(prefix: string) {
     return <>
       {anchor(settingsHome, <><House size={17} /><span>{overview}</span></>, "settings-main-link")}
       {areas.map(group => (
         <div key={group.id} className="settings-area">
-          {anchor(group.pages[0].path, <><group.Icon size={17} /><span>{group.title[language]}</span>
-            {area?.id === group.id ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</>,
-            "settings-main-link" + (area?.id === group.id ? " current-area" : ""), false)}
-          {(area?.id === group.id || mobileMenu) && (
-            <ul className="settings-subnav">
-              {group.pages.map(page => <li key={page.path}>{anchor(page.path, page.title[language])}</li>)}
-            </ul>
-          )}
+          <button type="button" className={"settings-main-link" + (area?.id === group.id ? " current-area" : "")}
+            aria-expanded={expandedArea === group.id} aria-controls={prefix + group.id}
+            onClick={() => setExpanded(expandedArea === group.id ? "" : group.id)}>
+            <group.Icon size={17} aria-hidden="true" /><span>{group.title[language]}</span>
+            {expandedArea === group.id ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+          </button>
+          <ul className="settings-subnav" id={prefix + group.id} hidden={expandedArea !== group.id}>
+            {group.pages.map(page => <li key={page.path}>{anchor(page.path, page.title[language])}</li>)}
+          </ul>
         </div>
       ))}
       {anchor("/account/general", <><UserRound size={17} /><span>{language ? "My account" : "Minha conta"}</span></>, "settings-main-link settings-account-link")}
@@ -79,10 +85,10 @@ export function SettingsFrame({ context, children }: { context: FeatureContext; 
   }
 
   return <div className="settings-frame"><div className="settings-frame-wrap"><div className="settings-frame-layout">
-    <nav className="settings-frame-nav" aria-label={navLabel}>{menu()}</nav>
+    <nav className="settings-frame-nav" aria-label={navLabel}>{menu("settings-desktop-")}</nav>
     <details ref={mobile} className="settings-mobile-menu">
       <summary><span>{area?.title[language] ?? overview}</span><ChevronDown size={17} /></summary>
-      <nav aria-label={navLabel}>{menu(true)}</nav>
+      <nav aria-label={navLabel}>{menu("settings-mobile-")}</nav>
     </details>
     <div className="settings-frame-content">
       <form className="settings-search" role="search" onSubmit={event => {
@@ -101,9 +107,12 @@ export function SettingsFrame({ context, children }: { context: FeatureContext; 
         <header><h1>{navLabel}</h1><p>{context.bootstrap.organization.name}</p></header>
         <div className="settings-area-grid">{areas.map(group => <section key={group.id} className="settings-overview-card">
           <header><span className="settings-overview-icon"><group.Icon size={19} /></span><div>
-            <h2>{anchor(group.pages[0].path, group.title[language])}</h2><p>{group.description[language]}</p>
+            <h2><button type="button" className="settings-overview-toggle" aria-expanded={overviewArea === group.id}
+              onClick={() => setOverviewArea(overviewArea === group.id ? undefined : group.id)}>{group.title[language]}
+              {overviewArea === group.id ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            </button></h2><p>{group.description[language]}</p>
           </div></header>
-          <ul>{group.pages.slice(0, 3).map(page => <li key={page.path}>{anchor(page.path, page.title[language])}</li>)}</ul>
+          <ul>{(overviewArea === group.id ? group.pages : group.pages.slice(0, 3)).map(page => <li key={page.path}>{anchor(page.path, page.title[language])}</li>)}</ul>
         </section>)}</div>
       </div> : children}
     </div>

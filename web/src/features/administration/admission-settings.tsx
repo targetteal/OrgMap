@@ -46,10 +46,11 @@ function message(error: unknown) {
     : errorMessage(error);
 }
 export function AdmissionPolicySettings({
-  context: c, onSaved,
+  context: c, onSaved, onReturnToLink,
 }: {
   context: FeatureContext;
   onSaved?: (value: AdmissionAvailability) => void;
+  onReturnToLink?: () => void;
 }) {
   const { formatInstant, formatNumber } = useLocalization();
   const [policy, setPolicy] = useState<Policy | null>(null),
@@ -227,6 +228,7 @@ export function AdmissionPolicySettings({
               >
                 {busy ? "Salvando…" : "Salvar política de admissão"}
               </button>
+              {onReturnToLink && <Button onClick={onReturnToLink}>Voltar ao link de inscrição</Button>}
             </fieldset>
           </form>
           <Button
