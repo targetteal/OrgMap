@@ -50,6 +50,7 @@ function boot({
       initialize: mark("session"),
     } },
     AuthRoot: { AuthRoot: "auth" },
+    LibFluxcore: { ensureLibfluxcoreReady: mark("gatewayCodec") },
     ThemeProfileMigration: { migrateThemeProfiles: mark("theme") },
     SetupHttp: http.promise,
     CaptchaInterceptor: { default: { setI18n: mark("captcha") } },
@@ -130,6 +131,7 @@ test("standalone, unrelated frames, existing sessions and handoffs keep eager in
     await new Promise(setImmediate);
     assert.ok(calls.includes("EmojiProviderSetup") && calls.includes("DomainMigrationDeviceRemap"));
     assert.ok(!calls.includes("instance") && !calls.includes("firstScreen"));
+    if (!scenario.account) assert.ok(!calls.includes("LibFluxcore"));
     allowHttp();
     await mounted;
     assert.ok(calls.indexOf("voice") < calls.indexOf("http"));

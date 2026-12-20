@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { addGovernanceCommands, governanceComposer } from "./governance-composer.mjs";
 import { friendSelector, friendSelectorStyle, showFriendHandles, styleFriendHandles } from "./friend-identities.mjs";
 import { localOrigins, bindOrigins, forkRoot, standalone } from "./local-origins.mjs";
+import { patchPreLogin } from "./pre-login.mjs";
+import { patchConversationStart } from "./conversation-start.mjs";
 import { patchEmbeddedBoot } from "./embedded-boot.mjs";
 // ORGMAP_FLUXER_SHELL_ORIGIN optionally pins the production shell origin;
 // without it, QA keeps the legacy local coordinates.
@@ -55,6 +57,8 @@ if (process.env.ORGMAP_FLUXER_DEFER_BOOT === "1") {
 } else if (readFileSync(new URL("fluxer_app/src/app/AppBootstrap.tsx", root), "utf8").includes("function loadMessagingAndVoice()")) {
   throw Error("Use um checkout limpo do Fluxer para desativar ORGMAP_FLUXER_DEFER_BOOT.");
 }
+patchPreLogin(amend, standalone);
+patchConversationStart(amend, standalone);
 copyFileSync(
   new URL("../../packages/contracts/fluxer-bridge.ts", import.meta.url),
   new URL("fluxer_app/src/orgmap-bridge.ts", root),
