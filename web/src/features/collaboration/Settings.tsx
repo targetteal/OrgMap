@@ -6,7 +6,7 @@ import {
   MessagesSquare,
   PanelsTopLeft,
 } from "lucide-react";
-import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
+import type { FeatureContext } from "../../feature-contract";
 import { ids, pluginNames, paths } from "./metadata";
 import { service, type Catalog } from "./model";
 import { Dialog } from "../../ui";
@@ -25,7 +25,7 @@ const impact = {
 };
 type Plugin = (typeof ids)[number];
 const icons = { chat: MessagesSquare, pages: BookOpen, boards: PanelsTopLeft };
-function Settings({ context: c }: { context: FeatureContext }) {
+export function CollaborationPluginSettings({ context: c }: { context: FeatureContext }) {
   const [confirmation, ask] = useState<Plugin>();
   const [status, announce] = useState("");
   const [enabled, set] = useState<Catalog["enabled"]>(),
@@ -109,7 +109,7 @@ function Settings({ context: c }: { context: FeatureContext }) {
   }
   return (
     <section className="om-plugins">
-      <h2>Plugins de {c.bootstrap.organization.name}</h2>
+      <h2>Plugins de colaboração</h2>
       <span className="plugin-announcement" role="status">
         {status}
       </span>
@@ -213,15 +213,3 @@ function Settings({ context: c }: { context: FeatureContext }) {
     </section>
   );
 }
-export const feature: FeatureDefinition = {
-  id: "plugins",
-  module: "platform",
-  matches: (path) => path === "/plugins",
-  label: "Plugins",
-  Component: ({ context }) => (
-    <Settings
-      key={context.organizationId + context.bootstrap.membership.id}
-      context={context}
-    />
-  ),
-};

@@ -16,12 +16,15 @@ const target=document.querySelector('main')!;
 const button=(name:string)=>{const item=Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find(item=>item.getAttribute('aria-label')===name||item.textContent?.trim()===name);assert.ok(item,name);return item;};
 const context=(organizationId:string,api:any,navigate:any=()=>{})=>({organizationId,session:{account:{id:'account'}},bootstrap:{membership:{id:'member'},authorizationRevision:1},api,navigate});
 test('account menu separates organization switching and secondary resources without exposing the account identifier',async()=>{
- const root=createRoot(target);let chosen='';
+ const root=createRoot(target);let chosen='', destination='';
  try {
-  await act(async()=>root.render(<AccountMenu name="Ana" organizationId="A" organizationName="Organização A" organizations={[{id:'A',name:'Organização A'},{id:'B',name:'Organização B'}]} links={[{path:'/account/general',label:'Minha conta'},{path:'/platform/favorites',label:'Favoritos'},{path:'/interoperability',label:'Integrações'}]} guest={false} navigate={()=>{}} onClose={()=>{}} onCreate={()=>{}} onInvite={()=>{}} onLogout={()=>{}} onOrganization={(id:string)=>chosen=id}/>));
+  await act(async()=>root.render(<AccountMenu name="Ana" organizationId="A" organizationName="Organização A" organizations={[{id:'A',name:'Organização A'},{id:'B',name:'Organização B'}]} links={[{path:'/account/general',label:'Minha conta'},{path:'/platform/favorites',label:'Favoritos'},{path:'/interoperability',label:'Integrações'},{path:'/publications',label:'Publicações'}]} guest={false} navigate={path=>{destination=path;}} onClose={()=>{}} onCreate={()=>{}} onInvite={()=>{}} onLogout={()=>{}} onOrganization={(id:string)=>chosen=id}/>));
   assert.equal(document.activeElement,target.querySelector('.mare-account-menu'));
   assert.doesNotMatch(target.textContent!,/ID da conta|Organização B/);
-  await act(async()=>button('Integrações e recursos').click());assert.match(target.textContent!,/Integrações/);
+  await act(async()=>button('Configurações da organização').click());assert.equal(destination,'/administration');
+  await act(async()=>button('Integrações e recursos').click());
+  assert.ok(button('Publicações'));
+  assert.ok(![...target.querySelectorAll('button')].some(item=>item.textContent?.trim()==='Integrações'));
   assert.equal(document.activeElement,button('Voltar ao menu da conta'));
   await act(async()=>button('Voltar ao menu da conta').click());
   assert.equal(document.activeElement,button('Integrações e recursos'));

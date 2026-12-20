@@ -1,58 +1,111 @@
-import {Building2, Network, ShieldCheck, CircleDot, Palette, SlidersHorizontal, ChevronRight, ChevronDown, LayoutGrid, ListTree, Target, Megaphone, ArrowLeftRight, LayoutTemplate, ScrollText, TextCursorInput, ClipboardList, UsersRound, IdCard, Globe, KeyRound, type LucideIcon} from 'lucide-react';
-import type {ReactNode} from 'react';
-import type {FeatureContext} from '../../feature-contract';
-import {useLocalization, createMessageTranslator} from '../../localization';
-import {administrationMessages, settingsMessages, type SettingsMessageKey} from './messages';
-import './settings-frame.css';
-type AdminKey=keyof (typeof administrationMessages)['pt-BR'];
-type Section={id:string;label:SettingsMessageKey|`admin:${AdminKey}`;path:string;Icon:LucideIcon};
-const groups:{id:string;title:SettingsMessageKey;sections:Section[]}[]=[
- {id:'general',title:'groupGeneral',sections:[
-  {id:'organization',label:'navOrganization',path:'/administration/settings',Icon:Building2},
-  {id:'appearance',label:'navAppearance',path:'/administration/settings#appearance',Icon:Palette},
- ]},
- {id:'governance',title:'groupGovernance',sections:[
-  {id:'governance',label:'navStructure',path:'/settings/governance-model',Icon:Network},
-  {id:'essential',label:'navEssential',path:'/settings/governance-model#essential',Icon:ShieldCheck},
-  {id:'role-templates',label:'navRoleTemplates',path:'/structure/advanced#role-templates',Icon:LayoutTemplate},
-  {id:'circle-options',label:'navCircleOptions',path:'/settings/governance-model#circle-options',Icon:CircleDot},
- ]},
- {id:'tools',title:'groupTools',sections:[
-  {id:'advanced',label:'navAdvanced',path:'/structure/advanced',Icon:SlidersHorizontal},
-  {id:'tools',label:'navAppTools',path:'/administration/settings#tools',Icon:LayoutGrid},
- ]},
- {id:'administration',title:'groupAdministration',sections:[
-  {id:'admin-policies',label:'admin:policies',path:'/administration/policies',Icon:ScrollText},
-  {id:'admin-fields',label:'admin:fields',path:'/administration/fields',Icon:TextCursorInput},
-  {id:'admin-templates',label:'admin:templates',path:'/administration/templates',Icon:ClipboardList},
-  {id:'admin-groups',label:'admin:groups',path:'/administration/groups',Icon:UsersRound},
-  {id:'admin-profiles',label:'admin:profiles',path:'/administration/profiles',Icon:IdCard},
-  {id:'admin-pages',label:'admin:pages',path:'/administration/pages',Icon:Globe},
-  {id:'admin-grants',label:'admin:grants',path:'/administration/grants',Icon:KeyRound},
- ]},
-];
-function SettingsTools({context:c}:{context:FeatureContext}){
- const goalsDisabled=c.bootstrap.modules?.goals===false;
- const tools=[
-  {label:'Hierarquia da estrutura',description:'Consulte círculos e papéis em ordem hierárquica.',path:c.bootstrap.governanceModel?'/structure/directory':'/structure?view=hierarchy',Icon:ListTree},
-  {label:'Objetivos',description:goalsDisabled?'Módulo desativado nesta organização.':'Objetivos, resultados e acompanhamento.',path:'/goals',Icon:Target,disabled:goalsDisabled},
-  {label:'Publicações',description:'Publicações e conteúdos da organização.',path:'/publications',Icon:Megaphone},
-  {label:'Importação e exportação',description:'Transferências de dados e acompanhamento dos arquivos.',path:'/platform/jobs',Icon:ArrowLeftRight},
- ];
- return <section className="settings-tools" aria-labelledby="settings-tools-heading"><h2 id="settings-tools-heading">Ferramentas do app</h2><p>Outras visualizações e recursos da organização.</p><div className="settings-tools-list">{c.bootstrap.membership.memberType!=='GUEST'&&tools.map(({label,description,path,Icon,disabled})=><button type="button" key={path} disabled={disabled} onClick={()=>c.navigate(path)}><span className="settings-tool-icon"><Icon size={20}/></span><span><strong>{label}</strong><small>{description}</small></span>{!disabled&&<ChevronRight size={17}/>}</button>)}</div></section>;
+import { ChevronDown, ChevronRight, House, Search, UserRound } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import type { FeatureContext } from "../../feature-contract";
+import { useLocalization } from "../../localization";
+import { findSettings, settingsAreas } from "./settings-catalog";
+import { organizationSection, settingsHome } from "./settings-navigation";
+import "./settings-frame.css";
+
+function selectedPath(context: FeatureContext) {
+  const path = context.path.split(/[?#]/, 1)[0].replace(/\/$/, "");
+  if (path === "/administration/settings") {
+    const section = organizationSection(context.path, context.hash);
+    return path + (section === "organization" ? "" : "#" + section);
+  }
+  if (path === "/structure/advanced") {
+    const hash = (context.hash || "#role-templates").replace(/^#/, "");
+    return path + "#" + (["fields", "indicators", "history"].includes(hash) ? hash : "role-templates");
+  }
+  if (path === "/settings/governance-model") {
+    return path + (["#essential", "#circle-options"].includes(context.hash ?? "") ? context.hash : "");
+  }
+  if (path === "/interoperability" || path.startsWith("/interoperability/")) return "/interoperability#connections";
+  if (path === "/assistant") return "/assistant#instructions";
+  return path;
 }
-export function SettingsFrame({context:c,children}:{context:FeatureContext;children:ReactNode}){
- const {locale}=useLocalization();
- const t=createMessageTranslator(locale,settingsMessages);
- const ta=createMessageTranslator(locale,administrationMessages);
- const label=(key:Section['label'])=>key.startsWith('admin:')?ta(key.slice(6) as AdminKey):t(key as SettingsMessageKey);
- const path=c.path.split(/[?#]/,1)[0],hash=(c.hash||c.path.split('#')[1]||'').replace(/^#/,'');
- const adminTab=/^\/administration\/(policies|fields|templates|groups|profiles|pages|grants)\/?$/.exec(path)?.[1];
- const active=adminTab?'admin-'+adminTab:path==='/structure/advanced'?(hash==='role-templates'?'role-templates':'advanced'):path==='/settings/governance-model'?(hash==='essential'?'essential':hash==='circle-options'?'circle-options':'governance'):path==='/administration/settings'||path==='/administration'?(hash==='appearance'?'appearance':hash==='tools'?'tools':'organization'):'';
- const selectedSection=groups.flatMap(group=>group.sections).find(section=>section.id===active)?.path??path;
- return <div className="settings-frame"><div className="settings-frame-wrap"><div className="settings-frame-layout">
-  <label className="settings-frame-mobile-section"><span>{t('navMobile')}</span><span className="settings-frame-select"><select value={selectedSection} onChange={event=>c.navigate(event.target.value)}>{groups.map(group=><optgroup key={group.id} label={t(group.title)}>{group.sections.map(section=><option key={section.id} value={section.path}>{label(section.label)}</option>)}</optgroup>)}</select><ChevronDown size={16} aria-hidden="true"/></span></label>
-  <nav className="settings-frame-nav" aria-label={t('navLabel')}>{groups.map(group=><div className="settings-frame-group" key={group.id} role="group" aria-labelledby={'settings-group-'+group.id}><div className="settings-frame-group-title" id={'settings-group-'+group.id}>{t(group.title)}</div>{group.sections.map(({id,label:key,path:target,Icon})=><button type="button" key={id} className={active===id?'active':''} aria-current={active===id?'page':undefined} onClick={()=>c.navigate(target)}><Icon size={16} strokeWidth={1.75} aria-hidden="true"/><span>{label(key)}</span></button>)}</div>)}</nav>
-  <div className="settings-frame-content">{active==='tools'&&<SettingsTools context={c}/>}<div className="settings-frame-existing" hidden={active==='tools'}>{children}</div></div>
- </div></div></div>;
+
+export function SettingsFrame({ context, children }: { context: FeatureContext; children?: ReactNode }) {
+  const { locale } = useLocalization();
+  const language = locale === "pt-BR" ? 0 : 1;
+  const [search, setSearch] = useState("");
+  const mobile = useRef<HTMLDetailsElement>(null);
+  const active = selectedPath(context);
+  const owner = context.bootstrap.membership.orgRole === "OWNER";
+  const areas = settingsAreas.map(area => ({ ...area, pages: area.pages.filter(page => !page.owner || owner) }));
+  const area = areas.find(item => item.pages.some(page => page.path === active));
+  const results = findSettings(search, areas, language);
+  const overview = language ? "Overview" : "Visão geral";
+  const navLabel = language ? "Organization settings" : "Configurações da organização";
+  const searchLabel = language ? "Search settings" : "Buscar configuração";
+
+  useEffect(() => {
+    if (mobile.current) mobile.current.open = false;
+    setSearch("");
+  }, [active, context.organizationId]);
+
+  function go(event: MouseEvent<HTMLAnchorElement>, target: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (target === active) {
+      setSearch("");
+      if (mobile.current) mobile.current.open = false;
+      return;
+    }
+    context.navigate(target);
+  }
+
+  function anchor(path: string, content: ReactNode, className?: string, trackCurrent = true) {
+    return <a href={path} className={className} aria-current={trackCurrent && active === path ? "page" : undefined}
+      onClick={event => go(event, path)}>{content}</a>;
+  }
+
+  function menu(mobileMenu = false) {
+    return <>
+      {anchor(settingsHome, <><House size={17} /><span>{overview}</span></>, "settings-main-link")}
+      {areas.map(group => (
+        <div key={group.id} className="settings-area">
+          {anchor(group.pages[0].path, <><group.Icon size={17} /><span>{group.title[language]}</span>
+            {area?.id === group.id ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</>,
+            "settings-main-link" + (area?.id === group.id ? " current-area" : ""), false)}
+          {(area?.id === group.id || mobileMenu) && (
+            <ul className="settings-subnav">
+              {group.pages.map(page => <li key={page.path}>{anchor(page.path, page.title[language])}</li>)}
+            </ul>
+          )}
+        </div>
+      ))}
+      {anchor("/account/general", <><UserRound size={17} /><span>{language ? "My account" : "Minha conta"}</span></>, "settings-main-link settings-account-link")}
+    </>;
+  }
+
+  return <div className="settings-frame"><div className="settings-frame-wrap"><div className="settings-frame-layout">
+    <nav className="settings-frame-nav" aria-label={navLabel}>{menu()}</nav>
+    <details ref={mobile} className="settings-mobile-menu">
+      <summary><span>{area?.title[language] ?? overview}</span><ChevronDown size={17} /></summary>
+      <nav aria-label={navLabel}>{menu(true)}</nav>
+    </details>
+    <div className="settings-frame-content">
+      <form className="settings-search" role="search" onSubmit={event => {
+        event.preventDefault();
+        if (results[0]) context.navigate(results[0].page.path);
+      }}>
+        <label><Search size={17} aria-hidden="true" /><input type="search" aria-label={searchLabel}
+          placeholder={searchLabel} value={search} onChange={event => setSearch(event.target.value)} /></label>
+        {search.trim() && <div className="settings-search-results">
+          {results.length ? <ul>{results.map(({ area: group, page }) =>
+            <li key={page.path}>{anchor(page.path, <><strong>{page.title[language]}</strong><small>{group.title[language]}</small></>)}</li>)}</ul>
+            : <p role="status">{language ? "No settings found." : "Nenhuma configuração encontrada."}</p>}
+        </div>}
+      </form>
+      {active === settingsHome ? <div className="settings-overview">
+        <header><h1>{navLabel}</h1><p>{context.bootstrap.organization.name}</p></header>
+        <div className="settings-area-grid">{areas.map(group => <section key={group.id} className="settings-overview-card">
+          <header><span className="settings-overview-icon"><group.Icon size={19} /></span><div>
+            <h2>{anchor(group.pages[0].path, group.title[language])}</h2><p>{group.description[language]}</p>
+          </div></header>
+          <ul>{group.pages.slice(0, 3).map(page => <li key={page.path}>{anchor(page.path, page.title[language])}</li>)}</ul>
+        </section>)}</div>
+      </div> : children}
+    </div>
+  </div></div></div>;
 }

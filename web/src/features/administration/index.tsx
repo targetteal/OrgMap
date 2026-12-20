@@ -3,12 +3,14 @@ import {administrationMetadata} from './metadata';
 import {OrganizationColorTheme} from "./OrganizationColorTheme";
 import {SettingsFrame} from "./SettingsFrame";
 import { CredentialPolicySettings } from "./security-settings";
-import { AdmissionPolicySettings } from "./admission-settings";
+import { AdmissionPolicySettings, type AdmissionAvailability } from "./admission-settings";
 import { UploadPolicySettings } from "./upload-settings";
 import { BrandingSettings } from "./branding-settings";
 import { CloseOrganization } from "../../organization-deletion/CloseOrganization";
 import { createBrandingTransport } from "./branding-transport";
-import { MemberIndicatorConsentSettings } from "./member-indicator-consents";
+import { CollaborationPluginSettings } from "../collaboration/Settings";
+import { organizationSection, settingsHome, type OrganizationSection } from "./settings-navigation";
+import { settingsAreas } from "./settings-catalog";
 import { InvitationManagement } from "./invitation-management";
 import { useLocalization, createMessageTranslator } from "../../localization";
 import { administrationMessages, settingsMessages, type SettingsMessageKey } from "./messages";
@@ -310,7 +312,19 @@ function Administration({ context: c }: { context: FeatureContext }) {
     [search, setSearch] = useState("");
   const tab = resolveAdministrationRoute(c.path) ?? "settings";
   const base = "/organizations/" + c.organizationId + "/administration";
-  const appearanceMode=tab === "settings" && (c.hash || c.path.split("#")[1] || "").replace(/^#/, "") === "appearance";
+  const section = organizationSection(c.path, c.hash);
+  const appearanceMode = tab === "settings" && section === "appearance";
+  const showSettingsForm = ["organization", "appearance", "welcome", "profile-display", "modules", "notifications", "privacy"].includes(section);
+  const owner = c.bootstrap.membership.orgRole === "OWNER";
+  const [updatedAdmission, setUpdatedAdmission] = useState<AdmissionAvailability>();
+  const [visited, setVisited] = useState<ReadonlySet<OrganizationSection>>(() => new Set());
+  useEffect(() => {
+    setVisited(current => current.has(section) ? current : new Set([...current, section]));
+  }, [section]);
+  const opened = (target: OrganizationSection) => section === target || visited.has(target);
+  const focusAdmission = () => document.getElementById("admission-mode")?.focus();
+  const sectionPath = "/administration/settings" + (section === "organization" ? "" : "#" + section);
+  const sectionTitle = settingsAreas.flatMap(area => area.pages).find(page => page.path === sectionPath)?.title[locale === "pt-BR" ? 0 : 1];
   const brandingTransport = useMemo(() => createBrandingTransport(c.organizationId, c.api), [c.organizationId, c.api]);
   const savedSettings = useRef<any>(null);
   const [rows, setRows] = useState<Row[]>([]),
@@ -533,19 +547,18 @@ function Administration({ context: c }: { context: FeatureContext }) {
   const mayEdit =
     (selected ? (selected.capabilities?.update ?? cap.manage) : cap.create) &&
     !(tab === "policies" && !operationalPolicy);
-  useEffect(() => {
-    if (!loading && settings && appearanceMode) document.getElementById("settings-appearance")?.scrollIntoView?.({block:"start"});
-  }, [loading, Boolean(settings), appearanceMode]);
   const visibleRows = rows.filter((row) =>
     JSON.stringify(row.value ?? row)
       .toLocaleLowerCase(locale)
       .includes(search.toLocaleLowerCase(locale)),
   );
+  const sectionOwnsHeading = tab === "settings" && !loading && Boolean(settings) &&
+    (section === "security" || section === "uploads" || (section === "closure" && owner));
   return (
     <SettingsFrame context={c}><section className="admin-surface" aria-busy={loading || busy}>
-      {!(tab === "pages" && draft) && (
+      {!sectionOwnsHeading && !(tab === "pages" && draft) && (
         <header className="admin-heading">
-          <h2>{tab === "settings" && appearanceMode ? "Aparência" : translate(tab)}</h2>
+          <h2>{tab === "settings" ? sectionTitle ?? translate(tab) : translate(tab)}</h2>
           {tab === "pages" && !draft && !loading && rows.length > 0 && (
         <div className="admin-search">
           {searchOpen && (
@@ -583,9 +596,10 @@ function Administration({ context: c }: { context: FeatureContext }) {
         </div>
       ) : tab === "settings" && settings ? (
         <>
-          {!cap.manage && !appearanceMode && <p className="admin-readonly-note">Você está consultando as configurações. A edição está disponível para quem administra esta organização.</p>}
-          <form className="admin-settings" onSubmit={save} onInvalidCapture={event=>{let parent=(event.target as HTMLElement).parentElement;while(parent && parent!==event.currentTarget){if(parent.tagName === "DETAILS")(parent as HTMLDetailsElement).open=true;parent=parent.parentElement;}}}>
-            <fieldset className="admin-settings-group" hidden={appearanceMode} disabled={appearanceMode}>
+          {!cap.manage && showSettingsForm && !appearanceMode && <p className="admin-readonly-note">Você está consultando as configurações. A edição está disponível para quem administra esta organização.</p>}
+          {section === "modules" && <CollaborationPluginSettings key={c.organizationId + c.bootstrap.membership.id} context={c} />}
+          <form hidden={!showSettingsForm} className="admin-settings" onSubmit={save} onInvalidCapture={event=>{let parent=(event.target as HTMLElement).parentElement;while(parent && parent!==event.currentTarget){if(parent.tagName === "DETAILS")(parent as HTMLDetailsElement).open=true;parent=parent.parentElement;}}}>
+            <fieldset className="admin-settings-group" hidden={section !== "organization"} disabled={section !== "organization"}>
             <section className="admin-form-section" aria-labelledby="admin-org-data-title">
             <header><h3 id="admin-org-data-title">Dados da organização</h3><p>{ts("orgDataHint")}</p></header>
             <div className="admin-form-grid">
@@ -748,9 +762,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
             </label>
             </details>
             </fieldset>
-            <fieldset className="admin-settings-group" hidden={appearanceMode} disabled={appearanceMode}>
-            <details className="admin-settings-progressive mare-disclosure"><summary>Boas-vindas e página inicial</summary>
-            <h3>Boas-vindas</h3>
+            <fieldset className="admin-settings-group" hidden={section !== "welcome"} disabled={section !== "welcome"}>
             <label className="admin-check">
               <input
                 type="checkbox"
@@ -902,8 +914,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
               Convidados entram nos recursos compartilhados. Links externos são
               abertos somente por ação da pessoa.
             </p>
-            </details>
-            <details className="admin-settings-progressive mare-disclosure"><summary>Informações legais e contatos</summary>
+            </fieldset>
+            <fieldset className="admin-settings-group" hidden={section !== "organization"} disabled={section !== "organization"}>
             <h3>Informações legais</h3>
             {[
               "name",
@@ -957,8 +969,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 />
               </Field>
             ))}
-            </details>
-            <details className="admin-settings-progressive mare-disclosure"><summary>Exibição de perfis</summary>
+            </fieldset>
+            <fieldset className="admin-settings-group" hidden={section !== "profile-display"} disabled={section !== "profile-display"}>
             <p className="muted">
               Escolha até dois campos para o diretório e três para o cartão de
               perfil. Campos privados não podem ser exibidos.
@@ -1001,10 +1013,9 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 </select>
               </Field>
             ))}
-            </details>
-            {c.bootstrap.membership.orgRole==="OWNER"&&<button type="button" onClick={()=>c.navigate("/plugins")}>Gerenciar plugins de canais, conhecimento e quadros</button>}
-            <details className="admin-settings-progressive mare-disclosure"><summary>Módulos e notificações</summary>
-            <h3>Módulos</h3>
+            </fieldset>
+            <fieldset className="admin-settings-group" hidden={section !== "modules"} disabled={section !== "modules"}>
+            <h3>{locale === "pt-BR" ? "Módulos da organização" : "Organization modules"}</h3>
             {Object.entries(settings.settings.modules).map(([key, val]) => (
               <label className="admin-check" key={key}>
                 <input
@@ -1032,7 +1043,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 }[key] ?? key}
               </label>
             ))}
-            <h3>Notificações</h3>
+            </fieldset>
+            <fieldset className="admin-settings-group" hidden={section !== "notifications"} disabled={section !== "notifications"}>
             <label className="admin-check">
               <input type="checkbox" disabled={!cap.manage}
                 checked={settings.settings.notifications?.emailEnabled !== false}
@@ -1041,8 +1053,9 @@ function Administration({ context: c }: { context: FeatureContext }) {
               Enviar notificações por e-mail
             </label>
             <p className="muted">Esta opção não interrompe convites, recuperação de acesso ou confirmação de e-mail.</p>
-            </details>
-            <details className="admin-settings-progressive mare-disclosure"><summary>Supervisão de conteúdo privado</summary>
+            <Button onClick={() => c.navigate("/platform/preferences")}>{locale === "pt-BR" ? "Minhas preferências de notificações" : "My notification preferences"}</Button>
+            </fieldset>
+            <fieldset className="admin-settings-group" hidden={section !== "privacy"} disabled={section !== "privacy"}>
             <p className="muted">
               A supervisão permite leitura explícita de conteúdo privado. Ela
               não permite edição e não substitui restrições do recurso. A
@@ -1072,38 +1085,23 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   : "Permitir exportação operacional privada"}
               </label>
             ))}
-            </details>
+            <Button onClick={() => c.navigate("/my-indicator-permissions")}>{locale === "pt-BR" ? "Permissões dos meus indicadores" : "My indicator permissions"}</Button>
             </fieldset>
             {cap.manage && <div className={"admin-settings-actions" + (settingsDirty ? " dirty" : "")}><span role="status">{settingsDirty ? ts("unsaved") : ts("noChanges")}</span><Button disabled={busy || !settingsDirty} onClick={() => {setSettings({...settings,settings:structuredClone(savedSettings.current)});setContentConflict(false);setError("");}}>Descartar</Button><button className="primary" disabled={busy || contentConflict || !settingsDirty}>{busy ? translate("saving") : translate("save")}</button></div>}
           </form>
-          <div hidden={!appearanceMode} className="admin-appearance-assets">{cap.manage && <BrandingSettings key={'branding-' + c.organizationId} organizationId={c.organizationId} transport={brandingTransport} locale={locale} />}</div>
-          <div hidden={appearanceMode} className="admin-progressive-settings">
-          <details className="admin-settings-progressive mare-disclosure"><summary>Acesso, segurança e arquivos</summary>
-          <CredentialPolicySettings key={c.organizationId} context={c} />
-          <AdmissionPolicySettings
-            key={"admission-" + c.organizationId}
-            context={c}
-          />
-          <UploadPolicySettings
-            key={"upload-" + c.organizationId}
-            context={c}
-          />
-          </details>
-          <details className="admin-settings-progressive mare-disclosure"><summary>Indicadores e privacidade</summary>
-          <MemberIndicatorConsentSettings
-            key={"indicator-consents-" + c.organizationId}
-            context={c}
-          />
-          </details>
-          {cap.manage && <details className="admin-settings-progressive mare-disclosure" open={new URLSearchParams(c.path.split('?')[1]??'').get('section')==='invitations' || undefined}><summary>Convites</summary>
-            <InvitationManagement
-              key={"invitations-" + c.organizationId}
-              context={c}
-            />
-          </details>}
-          <details className="admin-settings-progressive mare-disclosure"><summary>Encerrar organização</summary>
-          <CloseOrganization key={"closure-"+c.organizationId} context={c} />
-          </details>
+          {opened("appearance") && cap.manage && <div hidden={!appearanceMode} className="admin-appearance-assets">
+            <BrandingSettings key={c.organizationId} organizationId={c.organizationId} transport={brandingTransport} locale={locale} />
+          </div>}
+          <div className="admin-progressive-settings" hidden={showSettingsForm}>
+            {opened("invitations") && <div hidden={section !== "invitations"}>
+              {cap.manage && <InvitationManagement context={c} onReviewAdmission={focusAdmission} updatedAdmission={updatedAdmission} />}
+              <AdmissionPolicySettings context={c} onSaved={setUpdatedAdmission} />
+            </div>}
+            {opened("security") && <div hidden={section !== "security"}><CredentialPolicySettings key={c.organizationId} context={c} /></div>}
+            {opened("uploads") && <div hidden={section !== "uploads"}><UploadPolicySettings key={c.organizationId} context={c} /></div>}
+            {section === "closure" && (owner
+              ? <CloseOrganization key={c.organizationId} context={c} />
+              : <Notice>{locale === "pt-BR" ? "Somente pessoas proprietárias podem solicitar o encerramento." : "Only organization owners can request closure."}</Notice>)}
           </div>
         </>
       ) : draft ? (
@@ -1822,6 +1820,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
 }
 export const feature: FeatureDefinition = {
   ...administrationMetadata,
-  Component: Administration,
+  Component: ({ context }) => context.path.split(/[?#]/, 1)[0].replace(/\/$/, "") === settingsHome
+    ? <SettingsFrame context={context} />
+    : <Administration context={context} />,
   sidebar: Navigation,
 };

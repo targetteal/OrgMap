@@ -5,7 +5,7 @@ import {JSDOM} from 'jsdom';
 import {createServer} from 'vite';
 import {defaults} from '../../server/modules/administration/domain.js';
 
-test('appearance waits for data and focuses identity; organization keeps required groups, drafts and versions across hash changes',async()=>{
+test('focused settings keep required fields, policy drafts and versions across sections',async()=>{
  const dom=new JSDOM('<!doctype html><main></main>',{url:'http://qa.localhost/administration/settings#appearance'});
  for(const key of ['window','document','navigator','HTMLElement','HTMLInputElement','HTMLTextAreaElement','HTMLSelectElement','HTMLDialogElement','Element','Node','Event','FormData','MutationObserver','DOMParser','DocumentFragment','Range'])Object.defineProperty(globalThis,key,{value:key==='window'?dom.window:(dom.window as any)[key],configurable:true});
  Object.defineProperty(globalThis,'getComputedStyle',{value:dom.window.getComputedStyle.bind(dom.window),configurable:true});
@@ -40,42 +40,37 @@ test('appearance waits for data and focuses identity; organization keeps require
  try{
   await render('#appearance');assert.deepEqual(scrolled,[]);
   await act(async()=>resolveSettings({data:structuredClone(settings)}));
-  assert.deepEqual(scrolled,['settings-appearance']);
-  assert.equal(container.querySelector('.admin-heading h2')?.textContent,'Aparência');
+  assert.deepEqual(scrolled,[]);
+  assert.equal(container.querySelector('.admin-heading h2')?.textContent,'Marca');
   assert.equal((container.querySelector('#settings-appearance') as HTMLElement).hidden,false);
   const name=[...container.querySelectorAll('label')].find(label=>label.textContent?.startsWith('Nome da organização'))!.querySelector('input')!;
   assert.equal(name.required,true);assert.equal(name.matches(':disabled'),true);
   assert.equal(container.querySelector('.admin-progressive-settings')?.hasAttribute('hidden'),true);
   const radio=container.querySelector('input[name="organizationColorTheme"][value="argila"]') as HTMLInputElement;
-  await act(async()=>radio.click());assert.deepEqual(scrolled,['settings-appearance'],'changing a draft must not jump the page');
+  await act(async()=>radio.click());assert.deepEqual(scrolled,[],'changing a draft must not jump the page');
   await render('');
-  assert.equal(container.querySelector('.admin-heading h2')?.textContent,'Organização');
+  assert.equal(container.querySelector('.admin-heading h2')?.textContent,'Dados da organização');
   assert.equal(name.matches(':disabled'),false);assert.equal(radio.checked,true);
   await textInput(name,'Organização com rascunho');
-  const securityDetails=[...container.querySelectorAll('details')].find(d=>d.querySelector('summary')?.textContent==='Acesso, segurança e arquivos')!;
-  securityDetails.open=true;
-  const securityToggle=securityDetails.querySelector('input[type="checkbox"]') as HTMLInputElement;
+  await render('#security');
+  const securityPolicy=container.querySelector('[aria-labelledby="credential-policy-title"]')!;
+  const securityToggle=securityPolicy.querySelector('input[type="checkbox"]') as HTMLInputElement;
   await act(async()=>securityToggle.click());assert.equal(securityToggle.checked,true);
-  let toolPath='';context.navigate=(path:string)=>{toolPath=path;};
-  await render('#tools');
-  assert.equal(container.querySelector('.settings-frame-existing')?.hasAttribute('hidden'),true);
-  assert.deepEqual([...container.querySelectorAll('.settings-tools-list strong')].map(item=>item.textContent),['Hierarquia da estrutura','Objetivos','Publicações','Importação e exportação']);
-  assert.ok(name.isConnected&&container.contains(name),'opening tools preserves the live settings form');
+  assert.ok(name.isConnected&&container.contains(name),'switching sections preserves the live settings form');
   assert.equal(name.value,'Organização com rascunho');
-  await act(async()=>container.querySelector<HTMLButtonElement>('.settings-tools-list>button')!.click());
-  assert.equal(toolPath,'/structure?view=hierarchy');
+  assert.equal(name.matches(':disabled'),true);
   await render('#appearance');
-  assert.deepEqual(scrolled,['settings-appearance','settings-appearance']);
-  assert.equal(name.value,'Organização com rascunho');assert.equal(securityToggle.checked,true);assert.equal(securityDetails.open,true);
+  assert.deepEqual(scrolled,[]);
+  assert.equal(name.value,'Organização com rascunho');assert.equal(securityToggle.checked,true);
   const mainForm=container.querySelector('form.admin-settings')!;
   await act(async()=>mainForm.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
   const saved=calls.filter(call=>call.options?.method==='PUT');assert.equal(saved.length,1);assert.equal(saved[0].options.version,7);assert.equal(saved[0].options.body.settings.branding.colorTheme,'argila');assert.equal(saved[0].options.body.settings.name,'Organização com rascunho');
   assert.deepEqual(saved[0].options.body.settings.modules,defaults('x').modules);
   assert.equal(calls.filter(call=>call.path.endsWith('/administration/settings')&&!call.options?.method).length,1,'hash navigation preserves the loaded form and version');
-  await render('');assert.equal(securityToggle.checked,true);
-  const welcome=[...container.querySelectorAll('details')].find(d=>d.querySelector('summary')?.textContent==='Boas-vindas e página inicial')!;
-  const title=welcome.querySelector('textarea') as HTMLTextAreaElement;assert.equal(title.required,true);assert.equal(welcome.open,false);
-  await act(async()=>title.dispatchEvent(new dom.window.Event('invalid',{bubbles:false,cancelable:true})));assert.equal(welcome.open,true,'invalid required fields reveal their progressive group');
+  await render('#security');assert.equal(securityToggle.checked,true);
+  await render('#welcome');
+  const welcome=container.querySelector('fieldset:not([disabled]) textarea') as HTMLTextAreaElement;
+  assert.equal(welcome.required,true);
   assert.equal(document.querySelectorAll('main').length,1);
  }finally{await act(async()=>root.unmount());await vite.close();dom.window.close();}
 });

@@ -1,3 +1,5 @@
+import { SettingsFrame } from "./features/administration/SettingsFrame";
+import { settingsHome, usesOrganizationSettingsFrame } from "./features/administration/settings-navigation";
 import { AvatarProvider, PersonAvatar, PHOTO_CHANGED } from "./PersonAvatar";
 import {lazy,Suspense} from "react";
 import { watchWorkspaceReturn } from "./workspace-access";
@@ -569,7 +571,8 @@ export function App() {
   const feature = features.find((f) => f.matches(matchPath));
   const globalSearchFeature = features.find((f) => f.GlobalSearch);
   const focusedSurface = !!feature?.collapseSidebar?.(matchPath);
-  const settingsSurface = matchPath === "/structure/advanced" || /^\/(administration|settings)(?:\/|$)/.test(matchPath);
+  const contextualSettings = usesOrganizationSettingsFrame(matchPath);
+  const settingsSurface = contextualSettings || matchPath === "/structure/advanced" || /^\/(administration|settings)(?:\/|$)/.test(matchPath);
   const rail = useRailPreference(session?.account.id,orgId,focusedSurface);
   const secondaryCollapsed = !rail.expanded;
   useEffect(()=>{if(!mobileNavigation.narrow)setMobile(false)},[mobileNavigation.narrow]);
@@ -1296,7 +1299,7 @@ export function App() {
   const dialog = form === 'invite' ? featureContext && (
     <Dialog title={formTitle.invite} onClose={()=>{if(!navigationGuards.current.reason())setForm(null);}}>
       <InvitationComposer context={featureContext} onTrack={()=>{setForm(null);navigate("/organization-invitations");}}
-        onAdvanced={bootstrap?.membership.orgRole==='OWNER'?()=>{setForm(null);navigate('/administration/settings?section=invitations&advanced=1');}:undefined}/>
+        onAdvanced={bootstrap?.membership.orgRole==='OWNER'?()=>{setForm(null);navigate('/administration/settings?advanced=1#invitations');}:undefined}/>
       <div className="form-actions"><Button onClick={()=>{if(!navigationGuards.current.reason())setForm(null);}}>Fechar</Button></div>
     </Dialog>
   ) : form && (
@@ -1635,7 +1638,7 @@ export function App() {
 
             </div>
           </nav>
-          {!isGuest && <Button className={"nav-item settings-link" + (settingsSurface ? " selected" : "")} title={shellText('settings')} ariaCurrent={settingsSurface ? "page" : undefined} onClick={() => { navigate("/administration/settings"); setMobile(false); }}><Settings2 size={16}/><span>{shellText('settings')}</span></Button>}
+          {!isGuest && <Button className={"nav-item settings-link" + (settingsSurface ? " selected" : "")} title={shellText('settings')} ariaCurrent={settingsSurface ? "page" : undefined} onClick={() => { navigate(settingsHome); setMobile(false); }}><Settings2 size={16}/><span>{shellText('settings')}</span></Button>}
         </>}
       </aside>
       {secondaryCollapsed&&!mobileNavigation.narrow&&<RailHint/>}
@@ -1809,7 +1812,7 @@ export function App() {
           ) : isGuest && path === "/structure" && !guestModuleAvailable(bootstrap,"structure") ? (
             <div className="empty-state"><h2>Recursos compartilhados</h2><p>Escolha um dos módulos disponíveis para abrir os recursos compartilhados com você.</p></div>
           ) : feature && featureContext ? (
-            <feature.Component key={orgId} context={featureContext} />
+            contextualSettings ? <SettingsFrame context={featureContext}><feature.Component key={orgId} context={featureContext} /></SettingsFrame> : <feature.Component key={orgId} context={featureContext} />
           ) : isUnavailable ? (
             <div className="unavailable">
               <h2>{unavailable[isUnavailable]}</h2>

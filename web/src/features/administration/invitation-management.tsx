@@ -1,3 +1,4 @@
+import type { AdmissionAvailability } from "./admission-settings";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import { Button, Field, Notice } from "../../ui";
@@ -93,9 +94,11 @@ function message(error: unknown) {
     : errorMessage(error);
 }
 export function InvitationManagement({
-  context: c,
+  context: c, onReviewAdmission, updatedAdmission,
 }: {
   context: FeatureContext;
+  onReviewAdmission?: () => void;
+  updatedAdmission?: AdmissionAvailability;
 }) {
   const { formatInstant, compareText } = useLocalization();
   const owner = c.bootstrap.membership.orgRole === "OWNER";
@@ -118,9 +121,11 @@ export function InvitationManagement({
     [search, setSearch] = useState(""),
     [found, setFound] = useState<Resource[]>([]),
     [links, setLinks] = useState<any>(null),
-    [linkPolicy, setLinkPolicy] = useState<any>(null),
+    [loadedLinkPolicy, setLinkPolicy] = useState<AdmissionAvailability | null>(null),
     [oneTimeLink, setOneTimeLink] = useState(""),
     [unsupportedPlan, setUnsupportedPlan] = useState(false);
+  const linkPolicy = updatedAdmission && updatedAdmission.policy.revision >= (loadedLinkPolicy?.policy.revision ?? -1)
+    ? updatedAdmission : loadedLinkPolicy;
   const inFlight = useRef(false),
     commandKey = useRef<{ fingerprint: string; key: string } | null>(null);
   const load = async (signal?: AbortSignal) => {
@@ -134,7 +139,7 @@ export function InvitationManagement({
     if (owner) {
       const [metadata, policy] = await Promise.all([
         c.api<any>(base + "/invitation-links", { signal }),
-        c.api<any>(base + "/administration/admission-policy", { signal }),
+        c.api<AdmissionAvailability>(base + "/administration/admission-policy", { signal }),
       ]);
       if (!signal?.aborted) {
         setLinks(metadata.data);
@@ -707,10 +712,10 @@ export function InvitationManagement({
           {!linkPolicy?.supported ||
           !linkPolicy.policy.invitationLinkEnabled ||
           linkPolicy.policy.registrationMode === "DISABLED" ? (
-            <p>
-              Habilite o link em uma política de cadastro operacional para
-              emitir.
-            </p>
+            <div>
+              <p>Habilite o link em uma política de cadastro operacional para emitir.</p>
+              {onReviewAdmission && <Button onClick={onReviewAdmission}>Revisar política de cadastro</Button>}
+            </div>
           ) : null}
           {oneTimeLink ? (
             <>
