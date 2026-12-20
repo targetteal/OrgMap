@@ -1,3 +1,4 @@
+import { ChannelLoading } from "./ChannelLoading";
 import { listenForInlineSso } from "./FluxerInlineSso";
 import { fromFluxer, toFluxer } from "../../../../packages/contracts/fluxer-bridge";
 import { useFluxerSession } from "./FluxerSession";
@@ -620,8 +621,8 @@ export function Fluxer({
   }, [verification, attempt]);
 
   const showBootOverlay =
-    active &&
-    status === "ready" &&
+    active && !!url &&
+    (status === "checking" || status === "ready") &&
     (access === "visible" || access === "checking") &&
     (verification === "checking" || verification === "login");
 
@@ -1022,10 +1023,9 @@ export function Fluxer({
         />
       )}
       {showBootOverlay && (
-        <div className="fluxer-boot-overlay" role="status" aria-live="polite">
+        <div className="fluxer-boot-overlay">
           <div className="fluxer-status">
-            <MessagesSquare size={26} aria-hidden />
-            <strong>Abrindo Canais…</strong>
+            <ChannelLoading />
             {loginSlow && (
               <button type="button" onClick={reconnect}>
                 <RefreshCw size={14} /> Reiniciar entrada
@@ -1120,7 +1120,7 @@ export function Fluxer({
           }
         />
       ) : (
-        verification !== "unavailable" && access === "visible" && (
+        verification !== "unavailable" && access === "visible" && !showBootOverlay && (
           <div className="fluxer-status" role="status">
             <MessagesSquare size={30} aria-hidden />
             <strong>

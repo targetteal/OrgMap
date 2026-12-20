@@ -1,3 +1,4 @@
+import { ChannelLoading } from "./ChannelLoading";
 import { PageAutomationLaunch } from "./PageAutomationLaunch";
 import { ResponseOnlyForm } from "./ResponseOnlyForm";
 import { resourceLocations } from "./RoomVisits";
@@ -417,7 +418,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
             </button>
           </>
         ) : (
-          "Carregando…"
+          plugin === "chat" ? <ChannelLoading /> : "Carregando…"
         )}
       </div>
     );
