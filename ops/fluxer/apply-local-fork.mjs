@@ -49,7 +49,12 @@ const modal = "fluxer_app/src/features/channel/components/modals/ChannelCreateMo
 const sidebar = "fluxer_app/src/features/app/components/layout/ChannelListContent.tsx";
 const links = "fluxer_app/src/features/channel/commands/LinkChannelCommands.ts";
 const licenseHeader = "// SPDX-License-Identifier: AGPL-3.0-or-later";
-patchEmbeddedBoot(amend, standalone);
+// The deferred boot remains experimental until paired first-editor timings improve.
+if (process.env.ORGMAP_FLUXER_DEFER_BOOT === "1") {
+  patchEmbeddedBoot(amend, standalone);
+} else if (readFileSync(new URL("fluxer_app/src/app/AppBootstrap.tsx", root), "utf8").includes("function loadMessagingAndVoice()")) {
+  throw Error("Use um checkout limpo do Fluxer para desativar ORGMAP_FLUXER_DEFER_BOOT.");
+}
 copyFileSync(
   new URL("../../packages/contracts/fluxer-bridge.ts", import.meta.url),
   new URL("fluxer_app/src/orgmap-bridge.ts", root),

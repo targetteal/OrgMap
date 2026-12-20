@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { patchEmbeddedBoot } from "./embedded-boot.mjs";
+import { standalone } from "./local-origins.mjs";
 
 const upstream = process.env.ORGMAP_FLUXER_UPSTREAM
   ? pathToFileURL(process.env.ORGMAP_FLUXER_UPSTREAM.replace(/\/$/, "") + "/")
@@ -18,7 +20,15 @@ function boot({
   frameName = "orgmap-guild-12345678901234567",
   pathname = "/channels/12345678901234567",
 } = {}) {
-  const source = readFileSync(bootstrapFile, "utf8");
+  let source = readFileSync(bootstrapFile, "utf8");
+  // Exercise the opt-in adapter in memory even on the default checkout.
+  if (!source.includes("function loadMessagingAndVoice()")) {
+    patchEmbeddedBoot((path, match, replacement) => {
+      assert.equal(path, "fluxer_app/src/app/AppBootstrap.tsx");
+      assert.equal(source.split(match).length, 2);
+      source = source.replace(match, () => replacement);
+    }, standalone);
+  }
   const functions = source.slice(
     source.indexOf("function loadMessagingAndVoice()"),
     source.indexOf("export async function runApp("),
