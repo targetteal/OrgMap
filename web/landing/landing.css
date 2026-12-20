@@ -411,6 +411,18 @@ h2 span {
   letter-spacing: -0.035em;
   line-height: 1.08;
 }
+.about {
+  max-width: 72rem;
+  padding-block: clamp(56px, 8vw, 112px) 0;
+}
+.about h2 {
+  margin-bottom: 20px;
+}
+.about p {
+  max-width: 52rem;
+  font-size: clamp(18px, 2vw, 24px);
+  line-height: 1.5;
+}
 .forms {
   padding-block: clamp(40px, 6vw, 96px) clamp(72px, 10vw, 150px);
   text-align: center;
