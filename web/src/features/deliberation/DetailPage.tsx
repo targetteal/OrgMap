@@ -106,6 +106,13 @@ export function DetailPage({
         </div>
       </header>
       {shareUrl && <label className="delib-field">{t("Link da deliberação")}<input readOnly value={shareUrl} onFocus={event => event.currentTarget.select()}/></label>}
+      {round?.channelCardStatus === "PENDING" && <p className="delib-meta" role="status">{t("Publicando no canal…")}</p>}
+      {round?.channelCardStatus === "UNCONFIRMED" && <p className="delib-meta" role="status">
+        {t("A publicação no canal não foi confirmada.")}
+      </p>}
+      {round?.channelCardHref && <p className="delib-meta">
+        <a href={round.channelCardHref}>{t("Ver card no canal")}</a>
+      </p>}
       <div className="delib-detail-grid">
       <div className="delib-maincol">
       {round?.outcome && <section className="delib-outcome"><h2>{t("Resultado publicado")}</h2>

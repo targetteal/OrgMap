@@ -31,14 +31,26 @@ deliberação. O iframe do Fluxer já envia mensagens de controle à janela pai 
 verificação de origem e de frame. A abertura de um painel por clique em embed
 exigiria uma extensão do cliente Fluxer e uma interação validada sob SSO.
 
-**Decisão para esta entrega:** usar a entrada **Criar deliberação a partir desta
-mensagem** no menu de Canais quando a mensagem está aberta por link. O cliente
-do fork também recebe `/deliberacao` em resposta à mensagem. A consulta usa o
-mesmo leitor autenticado. A origem fica vinculada à deliberação e a unidade do
-canal vem preenchida quando disponível. O resultado pode ser levado à conversa
-com **Copiar link** e colagem no canal. Card automático, edição de card e painel
-embutido dependem de uma concessão de escrita específica e de verificação em
-uma instalação Fluxer isolada. Esta entrega não registra publicação remota.
+**Publicação ao abrir a votação.** Uma deliberação iniciada pelo `+`, por
+`/deliberacao` ou a partir de uma mensagem atende ao mesmo fluxo de publicação.
+Em canais autorizados, o formulário informa que **Abrir votação** envia o
+título e o link ao canal. Salvar rascunho guarda o destino para abertura
+posterior. O dispatcher publica um embed nativo e confirma o ID retornado pelo
+Fluxer. O link abre a votação no OrgMap. Contexto, votos e resultado ficam
+protegidos pelas permissões da deliberação no OrgMap.
+
+A instalação opta em cada canal no objeto `deliberationCards` do arquivo
+privado `ORGMAP_INTEGRATION_CONFIG`. O objeto contém `apiOrigin`,
+`publicOrigin` (OrgMap) e `channels`. Cada entrada informa `organizationId`,
+`roomId`, `guildId`, `channelId`, `webhookId` e `webhookToken` de um webhook
+dedicado. O OrgMap verifica o vínculo local e o destino do próprio webhook
+antes de escrever. O envio usa o mesmo nonce nas tentativas dentro da janela
+de deduplicação e fica pendente até haver confirmação. **Copiar link** segue
+disponível para outros canais ou para um envio sem confirmação.
+
+O card guarda o título publicado e o link. Edição automática no fechamento,
+card de resultado e gaveta de votação dentro do canal permanecem fora deste
+incremento.
 
 [API de mensagens do Fluxer](https://docs.fluxer.com/http-api/messages/) ·
 [API de webhooks do Fluxer](https://docs.fluxer.com/http-api/webhooks/)
@@ -49,6 +61,8 @@ uma instalação Fluxer isolada. Esta entrega não registra publicação remota.
 | --- | --- | --- |
 | 955 | 956 | `bde440c4615a64ae4b67a0154814214d3b73c5b79ba5cb31f90fc0eb7aa1833c` |
 | 957 | 958 | `9d8845919882ab101b78f8ef5426479998ff7bedc84ecb0577060e94880ccc37` |
+| 959 | 960 | `7365c3b7b21eb8737ab7747beb3d31b6636b6910cd2e240d448b0cd996e36c79` |
+| 961 | 962 | `60043d1899d98e85730bdb6a4075cdbc961d5b32b2f0f76b6e055f17d7f2901c` |
 
 Cada fingerprint foi medido em dois bancos descartáveis. Os pares têm manifests
 em `server/migrations/reviewed` e digests no plano de migração. A base 954 é o
@@ -61,8 +75,8 @@ O fluxo passou pelo catálogo, prévia interativa dos nove formatos, composer, l
 voto, comentários, encerramento, outcome, observador, link e retorno pós-login.
 O dispatcher consolidou um prazo real, gerou um único aviso à pessoa responsável
 e lembrou uma pessoa que ainda não tinha votado. O sino abriu o detalhe e o
-coletor SMTP recebeu o deep link. A prova de Fluxer é de documentação e código
-do contrato de integração. O QA de navegador não anexou uma instância Fluxer.
+coletor SMTP recebeu o deep link. O QA de Canais usa uma instância Fluxer isolada
+na porta `18982` e um webhook de teste vinculado a `#operacoes`.
 
 As verificações incluíram typecheck, build, 32 testes de servidor nas áreas de
 Deliberações, plano de migrações, deleção e apresentação de notificações, 5 testes

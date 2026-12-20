@@ -1,7 +1,8 @@
 import { deliberationFormats, type DeliberationFormat } from "../../../packages/contracts/deliberation.js";
 import { createPlatformScheduling, type ScopeSchedulingPort } from "../platform/scheduling.js";
 import { lockRound, persistResult, finalizeRound, scheduleDeadline, managerRecipients } from "./lifecycle.js";
-import type { DeliberationUnitPort, DeliberationSourcePort } from "./ports.js";
+import { channelCardScheduling } from "./channel-cards.js";
+import type { DeliberationUnitPort, DeliberationSourcePort, DeliberationChannelPort } from "./ports.js";
 import type { FastifyRequest } from "fastify";
 import type { Ctx, OrgMapModule, TenantOptions } from "../../src/runtime.js";
 import {
@@ -82,10 +83,12 @@ function readBody(
 export function createDeliberationModule({
   units,
   source,
+  channels,
   scheduling = createPlatformScheduling("deliberation"),
 }: {
   units?: DeliberationUnitPort;
   source?: DeliberationSourcePort;
+  channels?: DeliberationChannelPort;
   scheduling?: ScopeSchedulingPort;
 } = {}): OrgMapModule {
   return async (app, core) => {
@@ -240,6 +243,9 @@ export function createDeliberationModule({
       const sourceRef = row.source_room_id && source && await source(ctx, row.source_room_id)
         ? "/channels/" + row.source_room_id + "?fluxerMessage=" + row.source_message_id
         : null;
+      const publication = row.publication_room_id && canManage
+        ? await channels?.resolve(ctx, row.publication_room_id)
+        : null;
       const roundViews = [];
       for (const round of rounds) {
         const effectiveClosed =
@@ -285,6 +291,11 @@ export function createDeliberationModule({
           updatedAt: iso(round.updated_at),
           version: round.version,
           expired: round.expired === true,
+          ...(canManage && round.channel_card_status ? {
+            channelCardStatus: round.channel_card_status,
+            channelCardHref: publication && round.channel_card_target_id === publication.channelId && round.channel_card_message_id
+              ? "/channels/" + row.publication_room_id + "?fluxerMessage=" + round.channel_card_message_id : null,
+          } : {}),
           effectiveClosed,
           voterCount: roster.length,
           eligibleCount: roster.length,
@@ -329,6 +340,7 @@ export function createDeliberationModule({
           targetId: row.target_entity_id,
           includeChildren: row.include_children,
           sourceHref: sourceRef,
+          ...(publication ? { publicationChannel: publication.name } : {}),
           publishedAt: iso(row.published_at),
           archivedAt: iso(row.archived_at),
           createdAt: iso(row.created_at),
@@ -344,6 +356,14 @@ export function createDeliberationModule({
       core.tenant(request, scope("read"), async (ctx) => ({
         enabled: await enabled(ctx),
       })),
+    );
+
+    app.get(base + "/channels/:roomId/card", (request) =>
+      core.tenant(request, scope("read"), async ctx => {
+        await requireEnabled(ctx);
+        const roomId = id((request.params as { roomId: string }).roomId);
+        return { channel: (await channels?.resolve(ctx, roomId))?.name ?? null };
+      }),
     );
 
     app.post(base + "/settings", (request) =>
@@ -490,7 +510,7 @@ export function createDeliberationModule({
           "descriptionRich",
           "method",
           "config",
-          "options","format","targetId","includeChildren","source","open","closesAt",
+          "options","format","targetId","includeChildren","source","open","closesAt","publicationRoomId",
         ]);
         const title = text(input.title, 200);
         let description = plainDescription(input.description);
@@ -518,10 +538,13 @@ export function createDeliberationModule({
             fail(404, "RESOURCE_NOT_FOUND");
           origin = { roomId, messageId };
         }
+        const publicationRoomId = input.publicationRoomId === undefined ? null : id(input.publicationRoomId);
+        if (publicationRoomId && (origin && origin.roomId !== publicationRoomId ||
+            !await channels?.resolve(ctx, publicationRoomId))) fail(403, "ACTION_DENIED");
         await ctx.c.query(
           `INSERT INTO deliberations(organization_id,id,title,description,description_rich,created_by,
-                                      target_entity_id,include_children,source_room_id,source_message_id)
-           VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10)`,
+                                      target_entity_id,include_children,source_room_id,source_message_id,publication_room_id)
+           VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11)`,
           [
             ctx.org.id,
             did,
@@ -530,6 +553,7 @@ export function createDeliberationModule({
             descriptionRich === null ? null : JSON.stringify(descriptionRich),
             ctx.member.id,
             destination.targetId, destination.includeChildren, origin?.roomId ?? null, origin?.messageId ?? null,
+            publicationRoomId,
           ],
         );
         await ctx.c.query(
@@ -697,6 +721,16 @@ export function createDeliberationModule({
         [ctx.org.id, did],
       );
       await scheduleDeadline(ctx, scheduling, round.created_by, closesAt ? new Date(closesAt) : null);
+      const publication = deliberation.publication_room_id &&
+        await channels?.resolve(ctx, deliberation.publication_room_id);
+      if (publication) {
+        await ctx.c.query(
+          `UPDATE deliberation_rounds SET channel_card_status='PENDING',channel_card_target_id=$3,
+                   channel_card_due_at=clock_timestamp() WHERE organization_id=$1 AND id=$2`,
+          [ctx.org.id, rid, publication.channelId],
+        );
+        await channelCardScheduling.schedule(ctx);
+      }
       await notifyVoters(
         ctx,
         "DeliberationOpened",
@@ -806,11 +840,14 @@ export function createDeliberationModule({
         );
         const { rows: updated } = await ctx.c.query(
           `UPDATE deliberation_rounds SET created_by=$3,version=version+1,updated_at=clock_timestamp()
-            WHERE organization_id=$1 AND deliberation_id=$2 RETURNING state,closes_at`,
+            WHERE organization_id=$1 AND deliberation_id=$2 RETURNING state,closes_at,channel_card_status,channel_card_due_at`,
           [ctx.org.id,did,next],
         );
-        for (const round of updated) if (round.state === "OPEN")
-          await scheduleDeadline(ctx,scheduling,next,round.closes_at);
+        for (const round of updated) {
+          if (round.state === "OPEN") await scheduleDeadline(ctx,scheduling,next,round.closes_at);
+          if (round.channel_card_status === "PENDING")
+            await channelCardScheduling.schedule(ctx, { memberId: next, availableAt: round.channel_card_due_at });
+        }
         await core.changed(ctx,request,did,"Deliberation.transferred");
         return detail(ctx,did);
       }),

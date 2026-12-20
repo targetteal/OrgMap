@@ -3,10 +3,12 @@ import { open, readFile, stat } from 'node:fs/promises';
 import type { LocalFluxerConfig } from './fluxer-client.js';
 import { Ajv } from 'ajv';
 import type { IntegrationOptions } from './index.js';
+import type { FluxerDeliberationCardsConfig } from '../modules/collaboration/fluxer-deliberation-cards.js';
 
 type HostConfiguration = Pick<IntegrationOptions, 'blobsDirectory' | 'smtp' | 'oidc' | 'saml' | 'deliveries' | 'enrollment'> & {
   localFluxer?: LocalFluxerConfig;
   webhookSecrets?: Record<string, string>;
+  deliberationCards?: FluxerDeliberationCardsConfig;
 };
 
 const text = { type: 'string', minLength: 1 };
@@ -30,6 +32,17 @@ const validate = new Ajv({ allErrors: false }).compile<HostConfiguration>(object
     recipients:{type:'array', minItems:1,items:object({memberId:uuid,accountId:uuid,subject:snowflake,subjectToken:text},['memberId','accountId','subject','subjectToken'])}
   },['api','org','guild','channels','recipients']),
   blobsDirectory: text,
+  deliberationCards: object({
+    apiOrigin: text,
+    publicOrigin: text,
+    channels: {
+      type: 'array', maxItems: 500,
+      items: object({
+        organizationId: uuid, roomId: uuid, guildId: snowflake, channelId: snowflake,
+        webhookId: snowflake, webhookToken: {type:'string',pattern:'^[A-Za-z0-9_.-]{16,256}$'},
+      }, ['organizationId','roomId','guildId','channelId','webhookId','webhookToken']),
+    },
+  }, ['apiOrigin','publicOrigin','channels']),
   smtp: object({ host: text, port: { type: 'integer', minimum: 1, maximum: 65535 } }, ['port']),
   oidc: providers(object({
     issuer: text, clientId: text, clientSecret: text, authorizationEndpoint: text,

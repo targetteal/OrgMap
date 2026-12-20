@@ -153,6 +153,7 @@ export function Fluxer({
     if (!deliberationsEnabled || !sourceChannel || match?.[1] !== sourceChannel.id ||
         (match[2] && !fluxerAnchor(link, routes))) return;
     const query = new URLSearchParams();
+    query.set("channel", sourceChannel.id);
     if (match[2]) {
       query.set("room", sourceChannel.id);
       query.set("message", match[2]);

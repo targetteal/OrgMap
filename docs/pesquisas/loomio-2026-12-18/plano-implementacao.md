@@ -92,7 +92,7 @@ Pode ser feita em paralelo com F2/F3 depois de F0.
 - Server: port/adapter de publicação no módulo de colaboração/integração (sem rede na transação; outbox/retry; erros classificados), postar card ao abrir, atualizar ou postar resultado conforme decisão; testes com duplo do Fluxer; não vazar conteúdo se Canais/Deliberações estiver desligado.
 - Web: ação “Criar deliberação a partir desta mensagem” (reaproveitar padrão de `FluxerGovernanceDraft.tsx`/`prepareMessageDraft`), composer com origem citada, card/link; estados de canal desligado.
 
-Com o plugin ativo, o compositor de Canais oferece **Nova deliberação** no menu `+` e aceita `/deliberacao`. Ambos abrem a escolha de formato com a unidade do canal pré-selecionada. Uma resposta explícita com o comando pode usar a mensagem respondida como origem. Para compartilhar a votação no canal, copie e cole o link da deliberação.
+Com o plugin ativo, o compositor de Canais oferece **Nova deliberação** no menu `+` e aceita `/deliberacao`. Ambos abrem a escolha de formato com a unidade do canal pré-selecionada. Uma resposta explícita com o comando pode usar a mensagem respondida como origem. Em canais com webhook dedicado, **Abrir votação** publica o card nativo com título e link. **Copiar link** permite compartilhar a votação quando o canal não tem essa autorização.
 
 ### F5 — P1 aprovado (depois do ciclo P0)
 

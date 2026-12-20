@@ -28,6 +28,9 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
   const params = new URLSearchParams(c.path.split("?")[1]);
   const roomId = params.get("room");
   const messageId = params.get("message");
+  const channelId = params.get("channel");
+  const publicationRoomId = !existing && channelId && /^[a-f0-9-]{36}$/i.test(channelId)
+    ? channelId : undefined;
   const origin = roomId && /^[a-f0-9-]{36}$/i.test(roomId) && messageId && /^[1-9][0-9]{15,19}$/.test(messageId)
     ? {roomId,messageId} : null;
   const [title,setTitle] = useState(existing?.deliberation.title ?? "");
@@ -48,6 +51,7 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
   const [audienceError,setAudienceError] = useState("");
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
+  const [publication,setPublication] = useState<{ channel: string | null }>();
   const [expanded,setExpanded] = useState(false);
   useEffect(() => {
     let active = true;
@@ -66,6 +70,14 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
       .catch(() => { if (!controller.signal.aborted) setSourceError(true); });
     return () => controller.abort();
   },[c.organizationId,c.api,roomId,messageId]);
+  useEffect(() => {
+    if (!publicationRoomId) return;
+    const controller = new AbortController();
+    void service.get<{ channel: string | null }>("/channels/" + publicationRoomId + "/card", controller.signal)
+      .then(value => { if (!controller.signal.aborted) setPublication(value); })
+      .catch(() => { if (!controller.signal.aborted) setPublication({ channel: null }); });
+    return () => controller.abort();
+  }, [c.organizationId, c.api, publicationRoomId]);
 
   const config = method === "CHOOSE" ? {min,max} : method === "SCORE" ? {min,max}
     : method === "ALLOCATE" ? {budget} : method === "POSITION" ? {reason:saved?.config.reason ?? "OPTIONAL"} : {};
@@ -86,7 +98,11 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
         ...(saved?.format === "custom" ? {} : {format})};
       const result = existing
         ? await service.patch<DeliberationDetail>("/"+existing.deliberation.id,payload,existing.deliberation.version)
-        : await service.post<DeliberationDetail>("",{...payload,open,...(origin && !sourceError ? {source:origin} : {})});
+        : await service.post<DeliberationDetail>("", {
+            ...payload, open,
+            ...(origin && !sourceError ? { source: origin } : {}),
+            ...(publicationRoomId && publication?.channel ? { publicationRoomId } : {}),
+          });
       if (existing && open) await service.post("/"+result.deliberation.id + "/rounds/" + saved!.id + "/open",{});
       c.navigate("/deliberations/" + result.deliberation.id);
     } catch (reason) { setError(errorText(reason,t,formatError)); }
@@ -96,6 +112,8 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
     (node.entityId === unit || node.name.toLocaleLowerCase().includes(unitQuery.toLocaleLowerCase())));
   const preservedOrigin = new URLSearchParams(params);
   preservedOrigin.delete("format");
+  const publicationChannel = existing?.deliberation.publicationChannel ?? publication?.channel;
+  const checkingPublication = !!publicationRoomId && !publication;
   return <div className="delib-shell">
     <button className="delib-back" onClick={() => c.navigate(existing ? "/deliberations/" + existing.deliberation.id : "/deliberations/new?" + preservedOrigin)}>
       <ArrowLeft size={15}/>{t(existing ? "Voltar" : "Trocar formato")}
@@ -166,9 +184,12 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
         <section className="delib-block"><label className="delib-field">{t("Prazo de votação (opcional)")}
           <input type="datetime-local" value={deadline} onChange={e => setDeadline(e.target.value)}/></label></section>
         {error && <p role="alert" className="delib-alert">{error}</p>}
+        {publicationChannel && <p className="delib-meta">
+          {t("Ao abrir a votação, o título e o link serão publicados em #{channel}.", { channel: publicationChannel })}
+        </p>}
         <footer className="delib-composer-footer">
-          <button type="submit" className="delib-secondary" disabled={!canSave || busy}>{t("Salvar rascunho")}</button>
-          <button type="button" className="delib-primary" disabled={!canSave || busy || !audience?.eligibleCount}
+          <button type="submit" className="delib-secondary" disabled={!canSave || busy || checkingPublication}>{t("Salvar rascunho")}</button>
+          <button type="button" className="delib-primary" disabled={!canSave || busy || checkingPublication || !audience?.eligibleCount}
             onClick={() => void save(true)}>{t("Abrir votação")}</button>
         </footer>
       </form>

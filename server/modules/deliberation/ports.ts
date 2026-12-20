@@ -7,6 +7,14 @@ export type DeliberationUnitPort = (ctx: Ctx, id: string, includeChildren: boole
 /** With messageId, resolve that exact message using the caller's channel authority. */
 export type DeliberationSourcePort = (ctx: Ctx, roomId: string, messageId?: string) => Promise<boolean>;
 
+export interface DeliberationChannelPort {
+  resolve(ctx: Ctx, roomId: string): Promise<{
+    channelId: string;
+    name: string;
+    publish(card: { title: string; deliberationId: string; roundId: string }): Promise<string>;
+  } | null>;
+}
+
 const likeEscape = (value: string) =>
   value.replace(/[\\%_]/g, (char) => "\\" + char);
 

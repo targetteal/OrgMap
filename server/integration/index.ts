@@ -1,5 +1,7 @@
 import { createDeliberationUnitPort } from '../modules/structure/deliberation-audience.js';
 import { createDeliberationSourcePort } from '../modules/collaboration/fluxer-events.js';
+import { createFluxerDeliberationCards, type FluxerDeliberationCardsConfig } from '../modules/collaboration/fluxer-deliberation-cards.js';
+import { channelCardParticipant, createDeliberationCardWorker } from '../modules/deliberation/channel-cards.js';
 import { createDeliberationWorker } from '../modules/deliberation/worker.js';
 import { baseDeliveries } from '../modules/interoperability/base-deliveries.js';
 import { presentBaseAutomation } from '../modules/collaboration/automation-payload.js';
@@ -106,6 +108,7 @@ export interface IntegrationOptions {
   collaborationAgents?: AgentRegistrations;
   fluxer?: import('../modules/collaboration/fluxer-bridge.js').FluxerBridge;
   fluxerAdmin?: import('../modules/collaboration/fluxer-admin-client.js').FluxerAdminClient;
+  deliberationCards?: FluxerDeliberationCardsConfig;
   fluxerOidc?: Omit<import('../modules/collaboration/fluxer-oidc.js').FluxerOidcOptions, 'client'>;
   externalBots?: BotRegistry;
   blobsDirectory?: string;
@@ -423,12 +426,15 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     worker.configureScopedDeliveries(new ScopedDeliveryWorker({ metadata, registry, transport, withReadResourceContext, notificationBranding: branding.emailInline }));
   };
   const deliveryScheduling = createPlatformScheduling('interoperability');
+  const channels = createFluxerDeliberationCards(options.deliberationCards, options.fluxer);
   const deliberation = {
     units: createDeliberationUnitPort(core),
     source: createDeliberationSourcePort(options.fluxer),
+    channels,
     scheduling: createPlatformScheduling('deliberation'),
   };
   const deliberationWorker = createDeliberationWorker(core);
+  const deliberationCardWorker = channels && createDeliberationCardWorker(core, channels);
   const consentScheduling = createPlatformScheduling('governance-consent');
   governance.scheduleConsent = (ctx,availableAt) => consentScheduling.schedule(ctx,{availableAt});
   governance.consentDistributionReady = async (ctx,input) => {
@@ -460,7 +466,7 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     presentBaseAutomation,
   });
 
-  return { deliberation, deliberationWorker, fluxer: fluxerConsumer(core,options.fluxer), structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
+  return { deliberation, deliberationWorker, deliberationCardWorker, fluxer: fluxerConsumer(core,options.fluxer), structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
 }
 
 /** Pass as the single composition plugin to buildApp([createOrgMapIntegration(...)], {migrationMaxPrefix:999}). */
@@ -547,7 +553,10 @@ export function createIntegratedDispatcher(scopes: PendingScopeDispatchPort, opt
   }, {
     name: 'deliberation',
     runDelivery: environment.deliberationWorker.runDelivery,
-  }], options.fluxer ? environment.fluxer.poll : undefined);
+  }, ...(environment.deliberationCardWorker ? [{
+    name: channelCardParticipant,
+    runDelivery: environment.deliberationCardWorker,
+  }] : [])], options.fluxer ? environment.fluxer.poll : undefined);
 }
 
 /** Only for the standalone worker process, never an HTTP handler. */

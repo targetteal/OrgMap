@@ -81,6 +81,8 @@ export type DeliberationRound = {
   myBallot: DeliberationBallot | null;
   result: DeliberationResult | null;
   outcome: DeliberationOutcome | null;
+  channelCardStatus?: "PENDING" | "SENT" | "UNCONFIRMED";
+  channelCardHref?: string | null;
 };
 
 export type Deliberation = {
@@ -92,6 +94,7 @@ export type Deliberation = {
   targetId: string | null;
   includeChildren: boolean;
   sourceHref?: string | null;
+  publicationChannel?: string;
   createdBy: string;
   publishedAt: string | null;
   archivedAt: string | null;

@@ -43,6 +43,11 @@ function DetailRoute({ c, id, edit }: { c: FeatureContext; id: string; edit: boo
   },[c.api,c.organizationId,id,revision,locale]);
   const round = detail?.rounds.at(-1);
   useEffect(() => {
+    if (round?.channelCardStatus !== "PENDING" || error) return;
+    const timer = window.setTimeout(() => reload(value => value + 1), 3000);
+    return () => clearTimeout(timer);
+  }, [round?.id, round?.channelCardStatus, revision, error]);
+  useEffect(() => {
     if (round?.state !== "OPEN" || round.effectiveClosed || !round.closesAt) return;
     const delay = Date.parse(round.closesAt) - Date.now();
     const timer = window.setTimeout(() => reload(value => value + 1), Math.max(250,Math.min(delay + 250,2_147_483_647)));
