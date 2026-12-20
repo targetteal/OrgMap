@@ -410,6 +410,8 @@ test("Marco 2: circle categories sync, nominal private channels with governance,
       const search = await get("/platform/search?q=estrategia-restrita");
       assert.equal(search.statusCode, 200);
       const detail = await get("/collaboration/rooms/" + privData.roomId);
+      const references = await get("/collaboration/rooms/" + privData.roomId + "/backlinks");
+      assert.equal(references.statusCode, allowed ? 200 : 404);
       const hasTitle = (rooms: {id: string; title: string}[]) =>
         rooms.some(room => room.id === privData.roomId && room.title === "estrategia-restrita");
       assert.deepEqual({
@@ -419,7 +421,7 @@ test("Marco 2: circle categories sync, nominal private channels with governance,
         detail: detail.statusCode,
       }, { catalog: allowed, resources: allowed, search: allowed, detail: allowed ? 200 : 404 });
       if (!allowed) {
-        for (const response of [full, resources, search, detail]) {
+        for (const response of [full, resources, search, detail, references]) {
           assert.ok(!response.body.includes(privData.roomId));
           assert.ok(!response.body.includes("estrategia-restrita"));
         }

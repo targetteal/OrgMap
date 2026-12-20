@@ -33,7 +33,7 @@ import { registerAgentJobs } from "./agent-jobs.js";
 import type { AgentDirectory } from "./agent-directory.js";
 import { createBoardPage } from "./board-page.js";
 import {changePresentation} from "./presentation-command.js";
-import {backlinks, connections, connectionRevision} from "./backlinks.js";
+import {backlinks, connections, connectionRevision, pageCitesChannel} from "./backlinks.js";
 import { createHash } from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import { body, fail, Failure, id, text, uuid } from "../../src/core.js";
@@ -857,12 +857,24 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
       const current = await room(ctx, pathRoomId(request));
       if (current.kind === "dm")
         return fail(422, "DOMAIN_INVARIANT");
-      const { after } = request.query as { after?: unknown };
+      const { after, viaPage, connections: graphMode } = request.query as {
+        after?: unknown; viaPage?: unknown; connections?: string;
+      };
       const active = await enabled(ctx);
+      if (viaPage !== undefined) {
+        if (current.kind !== "channel" || graphMode !== undefined)
+          return fail(400, "INVALID_REQUEST");
+        const page = id(viaPage).toLowerCase();
+        if (!active.includes("pages") || !(await pageCitesChannel(ctx, page, current.id)))
+          return fail(404, "RESOURCE_NOT_FOUND");
+        if (!active.includes("boards")) return { sources: [] };
+        return backlinks(ctx, { id: page, kind: "page" }, ["board"],
+          after === undefined ? undefined : id(after));
+      }
       const types = (["page", "board"] as const).filter(
         (kind) => active.includes(kinds[kind]) && (current.kind !== "channel" || kind === "page"),
       );
-      if ((request.query as { connections?: string }).connections === "1") {
+      if (graphMode === "1") {
         const visible = (["channel", "page", "board"] as const).filter(
           (kind) => active.includes(kinds[kind]),
         );

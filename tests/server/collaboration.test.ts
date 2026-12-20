@@ -2682,6 +2682,51 @@ test("collaboration protects archived conversations and persists shared document
       referenceDoc.destroy();
       assert.ok((await links(unrelated)).includes(privatePage));
       assert.ok(!(await links(owner)).includes(privatePage));
+      await t.test("channel references resolve only active, authorized pages and board occurrences", async () => {
+        const path = base + channel + "/backlinks?viaPage=";
+        const note = await createRoom(unrelated, {
+          kind: "page", title: "Nota da conversa", personal: true,
+          channelLink: "/channels/" + channel.slice(7),
+        });
+        const list = async (reader: Actor) => {
+          const found: string[] = [];
+          let cursor = "";
+          do {
+            const result = data(await call("GET", base + channel + "/backlinks" + cursor, reader));
+            found.push(...result.sources.map((r: { id: string }) => r.id));
+            cursor = result.after ? "?after=" + result.after : "";
+          } while (cursor);
+          return found;
+        };
+        assert.ok((await list(unrelated)).includes(note));
+        assert.ok(!(await list(owner)).includes(note));
+        const boardId = await createRoom(unrelated, {
+          kind: "board", title: "Ocorrências pessoais", personal: true,
+        });
+        const doc = new Y.Doc(), card = randomUUID();
+        const cards = doc.getMap<Y.Map<unknown>>("cards");
+        cards.set(card, new Y.Map<unknown>([["x", 20], ["y", 30], ["pageId", note]]));
+        data(await call("POST", base + "/rooms/" + boardId + "/updates", unrelated, {
+          update: Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64"),
+        }), 201);
+        doc.destroy();
+        const via = path + note;
+        const result = data(await call("GET", via, unrelated));
+        assert.deepEqual(result.sources.find((r: { id: string }) => r.id === boardId), {
+          id: boardId, title: "Ocorrências pessoais", kind: "board", personal: true,
+          hits: [{ cardId: card }],
+        });
+        for (const url of [via, via + "&after=" + boardId]) {
+          const denied = await call("GET", url, owner);
+          assert.equal(denied.statusCode, 404);
+          assert.ok(!denied.body.includes(boardId));
+        }
+        assert.equal((await call("GET", path + privateChild, unrelated)).statusCode, 404);
+        assert.equal((await call("GET", via + "&connections=1", unrelated)).statusCode, 400);
+        data(await call("POST", base + "/rooms/" + note + "/archive", unrelated, { archived: true }));
+        assert.equal((await call("GET", via + "&after=" + boardId, unrelated)).statusCode, 404);
+        data(await call("POST", base + "/rooms/" + note + "/archive", unrelated, { archived: false }));
+      });
       const graphPath = "/backlinks?connections=1";
       const graph = data(await call("GET", base + privatePath + graphPath, unrelated));
       assert.equal(graph.center.personal, true);
