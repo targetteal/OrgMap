@@ -386,6 +386,9 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
   );
 
   app.get(base, async (request) => {
+    // Base, boards and search need authorized room titles (including channel
+    // references), never a remote chat grant or provisioning side effects.
+    const resourcesOnly = (request.query as { scope?: string }).scope === "resources";
     let verify: Awaited<ReturnType<typeof prepareFluxerCatalog>>;
     let verifyMultiOrg: Awaited<ReturnType<typeof prepareMultiOrgFluxerCatalog>>;
     const result = await core.tenant(request, scope("read"), async (ctx) => {
@@ -412,6 +415,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
             : {}),
         }));
       const rooms = rows.filter((entry) => !entry.archived).map(roomView);
+      if (resourcesOnly) return { enabled: active, rooms, ...(archived.length ? { archived } : {}) };
       if (fluxer && active.includes("chat")) verify = await prepareFluxerCatalog(ctx, rooms, fluxer);
       else if (fluxerAdmin && active.includes("chat")) verifyMultiOrg = await prepareMultiOrgFluxerCatalog(ctx, fluxerAdmin);
       return {
@@ -432,7 +436,11 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
           return !!(await prepareFluxerCatalog(ctx, result.data.rooms, fluxer));
         });
         if (current.data && current.meta.authorizationRevision === result.meta.authorizationRevision)
-          Object.assign(result.data, checked, fluxer.origin ? { fluxerOrigin: fluxer.origin } : {});
+          Object.assign(result.data, checked, {
+            fluxerCreation: fluxer.channelAdmission
+              ? (fluxerAdmin ? "both" : "channels")
+              : (fluxerAdmin ? "spaces" : "none"),
+          }, fluxer.origin ? { fluxerOrigin: fluxer.origin } : {});
       }
     } else if (verifyMultiOrg && fluxerAdmin) {
       const provisioned = await verifyMultiOrg();
@@ -456,6 +464,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
         if (refreshed.data && refreshed.meta.authorizationRevision === result.meta.authorizationRevision) {
           result.data.rooms = refreshed.data;
           Object.assign(result.data, {
+            fluxerCreation: "spaces",
             fluxerRoutes: provisioned.fluxerRoutes,
             fluxerViewer: provisioned.fluxerViewer,
             fluxerOrigin: provisioned.fluxerOrigin,
