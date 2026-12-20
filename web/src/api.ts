@@ -198,6 +198,15 @@ const messages: Record<string, string> = {
     "Este módulo foi desativado pela organização. Uma pessoa administradora pode reativá-lo nas configurações.",
   MODULE_CONFIGURATION_UNAVAILABLE:
     "A configuração deste módulo ainda não está disponível. Tente novamente após a integração da organização.",
+  HIERARCHY_CYCLE: "O vínculo criaria um ciclo de reporte. Escolha outra unidade ou posição.",
+  INVALID_HIERARCHY_LEVEL: "A unidade superior precisa estar em um nível acima.",
+  IMPORT_PREVIEW_STALE: "O organograma mudou desde a prévia. Abra o lote e atualize a prévia.",
+  IMPORT_UNRESOLVED_CONFLICTS: "Resolva os conflitos do lote antes de publicar.",
+  IMPORT_LEVEL_CONFLICT: "A ordem dos níveis do lote conflita com os níveis já cadastrados.",
+  GOAL_MODE_DISABLED: "Esta forma de vincular objetivos está desativada nas configurações.",
+  GOAL_KIND_FIXED_MEASURES: "Este tipo de meta usa as medições definidas na criação.",
+  NO_ELIGIBLE_PARTICIPANTS: "Vincule pessoas a posições desse cargo antes de abrir o ciclo.",
+  PROPOSAL_REVISION_NOT_ADOPTED: "A revisão vinculada ainda não foi adotada e aplicada em Governança.",
   STRUCTURE_CYCLE:
     "O destino criaria um ciclo na estrutura. Escolha outro círculo.",
   ANCHOR_PROTECTED:

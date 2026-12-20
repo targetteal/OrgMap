@@ -2,11 +2,16 @@ import { useState } from "react";
 import { CalendarDays, Flag, Network, Target } from "lucide-react";
 import { Button, Dialog } from "../../ui";
 import { ToolCard } from "./ToolCard";
+import { formalStructureModules } from "../formal/metadata";
+
+const [organogram, positions] = formalStructureModules;
 
 const modules = {
+  organogram,
+  positions,
   goals: {
     name: ["Objetivos", "Goals"], icon: Target, path: "/goals",
-    description: ["Acompanhe metas, indicadores e o progresso de cada objetivo.", "Track goals, metrics and progress."],
+    description: ["Acompanhe OKRs, metas tradicionais, marcos e listas de entregas.", "Track OKRs, traditional goals, milestones and deliverables."],
     impact: ["A área de Objetivos e seus indicadores ficam indisponíveis no módulo. Objetivos também deixam de ser uma opção de destino em fluxos como o de tensões.", "Goals and their metrics become unavailable in the module. Workflows such as tensions can no longer target goals."],
   },
   work: {

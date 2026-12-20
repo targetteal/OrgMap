@@ -41,7 +41,7 @@ async function pauseRunnerOutsideLedgerLock(child:ChildProcess,ledgerDirectory:s
  throw Error('SAFE_CRASH_POINT_NOT_REACHED');
 }
 
-test('real private runner processes accepted closure, preserves B and replays receipt',async()=>{
+test('real private runner removes formal records in an accepted closure, preserves B and replays receipt',async()=>{
  const op=new URL(process.env.MIGRATION_DATABASE_URL??'postgres://orgmap_migrator:orgmap_local_only@127.0.0.1:55432/orgmap'),app=new URL(process.env.DATABASE_URL??'postgres://orgmap_app:orgmap_app_local_only@127.0.0.1:55432/orgmap');
  if(!['postgres:','postgresql:'].includes(op.protocol)||!['127.0.0.1','localhost','[::1]'].includes(op.hostname)||op.host!==app.host||op.pathname!==app.pathname||op.search!==app.search)throw Error('MATCHING_LOCAL_DATABASE_SOURCES_REQUIRED');
  const previous=process.env.ORGMAP_INTEGRATION_CONFIG,dir=await mkdtemp(join(tmpdir(),'orgmap-runner-')),ledger=await OrganizationLedger.initialize(join(dir,'ledger'));
@@ -78,6 +78,23 @@ test('real private runner processes accepted closure, preserves B and replays re
   await source.query("INSERT INTO administration_branding_assets(organization_id,purpose,revision,origin,asset_id,blob_key,sha256,size,mime,width,height) VALUES($1,'EMAIL_LOGO',1,'UPLOADED',$2,$3,$4,$5,'image/png',8,8)",[org,randomUUID(),blob,sha,bytes.length]);
   await source.query("INSERT INTO work_projects(organization_id,id,title,visibility,creator_id) SELECT $1,gen_random_uuid(),'Synthetic','PUBLIC',$2 FROM generate_series(1,12000)",[org,member]);
   const effect=randomUUID();await source.query("INSERT INTO organization_effects(organization_id,id,owner,effect_key,lifecycle_fence,source_lease_token,effect_token) VALUES($1,$2,'INTEROP','synthetic:effect',1,$3,$4)",[org,effect,randomUUID(),randomUUID()]);
+  const successor=randomUUID(), predecessor=randomUUID(), level=randomUUID(), lowerLevel=randomUUID();
+  const unit=randomUUID(), childUnit=randomUUID(), chief=randomUUID(), seat=randomUUID();
+  const period=randomUUID(), formalGoal=randomUUID(), pattern=randomUUID(), cycle=randomUUID();
+  await source.query("INSERT INTO position_profiles(organization_id,id,title,family,definition) VALUES($1,$2,'Current','Operations','{}'),($3,$2,'Other current','Operations','{}')",[org,successor,other]);
+  await source.query("INSERT INTO position_profiles(organization_id,id,title,family,definition) SELECT $1,gen_random_uuid(),'Profile '||n,'Operations','{}' FROM generate_series(1,501) AS n",[org]);
+  await source.query("INSERT INTO position_profiles(organization_id,id,title,family,definition,archived,successor_id) VALUES($1,$2,'Legacy','Operations','{}',true,$3)",[org,predecessor,successor]);
+  await source.query("INSERT INTO position_profile_revisions(organization_id,profile_id,version,actor_id,data) VALUES($1,$2,1,$3,'{}')",[org,successor,member]);
+  await source.query("INSERT INTO position_practice_cycles(organization_id,id,profile_id,profile_version,title,questions,eligible) VALUES($1,$2,$3,1,'Practice','[]',ARRAY[$4]::uuid[])",[org,cycle,successor,member]);
+  await source.query("INSERT INTO position_practice_answers(organization_id,cycle_id,member_id,answers) VALUES($1,$2,$3,'{}')",[org,cycle,member]);
+  await source.query("INSERT INTO organogram_levels(organization_id,id,name,depth) VALUES($1,$2,'Diretoria',0),($1,$3,'Gerência',1)",[org,level,lowerLevel]);
+  await source.query("INSERT INTO organogram_units(organization_id,id,level_id,parent_id,name) VALUES($1,$2,$3,NULL,'Operações'),($1,$4,$5,$2,'Equipe')",[org,unit,level,childUnit,lowerLevel]);
+  await source.query("INSERT INTO organogram_positions(organization_id,id,unit_id,profile_id,reports_to,label) VALUES($1,$2,$3,$4,NULL,'Titular'),($1,$5,$6,$4,$2,'Analista')",[org,chief,unit,successor,seat,childUnit]);
+  await source.query("INSERT INTO organogram_occupancies(organization_id,id,position_id,member_id) VALUES($1,gen_random_uuid(),$2,$3)",[org,seat,member]);
+  await source.query("INSERT INTO goal_periods(organization_id,id,title,starts_on,ends_on) VALUES($1,$2,'Cycle','2026-01-01','2026-12-31')",[org,period]);
+  await source.query("INSERT INTO goals(organization_id,id,title,owner_type,owner_id,goal_kind,formal_unit_id) VALUES($1,$2,'Coverage','MEMBER',$3,'METRIC',$4)",[org,formalGoal,member,childUnit]);
+  await source.query("INSERT INTO goal_patterns(organization_id,id,profile_id,title,measure) VALUES($1,$2,$3,'Coverage','{}')",[org,pattern,successor]);
+  await source.query("INSERT INTO goal_pattern_instances(organization_id,pattern_id,member_id,period_id,goal_id) VALUES($1,$2,$3,$4,$5)",[org,pattern,member,period,formalGoal]);
   const joinClient=await acceptance.connect();let writer:Awaited<ReturnType<typeof enterManagedWriter>>;try{writer=await enterManagedWriter({ledger,token:lease.token,client:joinClient});}finally{joinClient.release();}assert.ok(writer);
   let cut:Awaited<ReturnType<typeof acceptOrganizationDeletion>>;try{cut=await acceptOrganizationDeletion(acceptance,{organizationId:org,sessionToken:token,csrfToken:'fixture',expectedVersion:1,confirmationName:'A',credentials:{currentPassword:pw},idempotencyKey:randomUUID()},createRuntime(),createLifecycleAuthMethodsPort(()=>false));}finally{await writer.release();}
   await lease.release();lease=undefined;
@@ -114,6 +131,11 @@ test('real private runner processes accepted closure, preserves B and replays re
   assert.equal((await source.query('SELECT state FROM organization_lifecycle WHERE organization_id=$1',[other])).rows[0].state,'ACTIVE');
   assert.equal((await source.query('SELECT count(*)::int n FROM members WHERE organization_id=$1 AND id=$2',[other,otherMember])).rows[0].n,1);
   assert.equal((await source.query('SELECT count(*)::int n FROM accounts WHERE id=$1',[account])).rows[0].n,1);
+  const formalSets = ["position_profiles","position_profile_revisions","position_practice_cycles","position_practice_answers","organogram_levels","organogram_units","organogram_positions","organogram_occupancies","goal_patterns","goal_pattern_instances","goals","goal_periods"];
+  for (const table of formalSets) {
+    assert.equal((await source.query(`SELECT count(*)::int n FROM ${table} WHERE organization_id=$1`,[org])).rows[0].n,0,table);
+  }
+  assert.equal((await source.query("SELECT title FROM position_profiles WHERE organization_id=$1 AND id=$2",[other,successor])).rows[0].title,"Other current");
   assert.deepEqual(await processStoppedOrganizationDeletion(input),result);
   // Exercise the actual operator CLI on a completed job with the host lease released.
   await lease.release(); lease=undefined;

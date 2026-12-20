@@ -16,6 +16,7 @@ export type Room = {
   studioV2?: boolean;
   inlineReview?: boolean;
   locked?: boolean;
+  managedBy?: "positions";
   id: string;
   kind: RoomKind;
   forum?: boolean;
