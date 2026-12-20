@@ -409,9 +409,10 @@ function Administration({ context: c }: { context: FeatureContext }) {
     setPublicUrl("");
     setPlan(null);
     setHistory([]);
+    const section = c.api<any>(base + "/" + tab, { signal: controller.signal });
     Promise.all([
-      c.api<any>(base + "/" + tab, { signal: controller.signal }),
-      c.api<any>(base + "/fields", { signal: controller.signal }),
+      section,
+      tab === "fields" ? section : c.api<any>(base + "/fields", { signal: controller.signal }),
     ])
       .then(([res, fs]) => {
         if (controller.signal.aborted) return;

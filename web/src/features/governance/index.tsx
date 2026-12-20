@@ -556,9 +556,10 @@ function GovernanceFeature({ context: c }: { context: FeatureContext }) {
           }
           return;
         }
+        const rows = listGovernanceRows(c.api, apiRoot + "/" + resource, abort.signal);
         const [list, agreements, documentTypes] = await Promise.all([
-          listGovernanceRows(c.api, apiRoot + "/" + resource, abort.signal),
-          listGovernanceRows(c.api, apiRoot + "/documents", abort.signal),
+          rows,
+          resource === "documents" ? rows : listGovernanceRows(c.api, apiRoot + "/documents", abort.signal),
           guest ? Promise.resolve([] as Row[]) : listGovernanceRows(c.api, apiRoot + "/document-types", abort.signal),
         ]);
         if (abort.signal.aborted) return;
