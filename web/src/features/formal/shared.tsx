@@ -97,18 +97,28 @@ export function Form({
   onSubmit,
   busy,
   label,
+  onChange,
 }: {
   children: ReactNode;
   onSubmit: (data: FormData) => void;
   busy?: boolean;
   label: string;
+  onChange?: (data: FormData) => void;
 }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onSubmit(new FormData(event.currentTarget));
   }
   return (
-    <form className="formal-form" onSubmit={submit}>
+    <form
+      className="formal-form"
+      onSubmit={submit}
+      onChange={
+        onChange
+          ? (event) => onChange(new FormData(event.currentTarget))
+          : undefined
+      }
+    >
       <fieldset disabled={busy}>
         {children}
         <button className="primary">{label}</button>
@@ -138,6 +148,7 @@ export function Select({
       {label}
       <select
         name={name}
+        aria-label={label}
         value={value}
         defaultValue={value === undefined ? initial : undefined}
         required={required}

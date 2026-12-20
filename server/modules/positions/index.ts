@@ -64,6 +64,7 @@ const profileInput = z.strictObject({
     .nullable()
     .optional(),
   archived: z.boolean().default(false),
+  successorId: ref.nullable().optional(),
   basePageId: ref.nullable().optional(),
 });
 const fieldInput = z
@@ -79,6 +80,49 @@ const fieldInput = z
         new Set(field.options).size === field.options.length
       : !field.options.length,
   );
+const fieldChange = z.strictObject({
+  definition: fieldInput,
+  clearInvalid: z.boolean().default(false),
+});
+type FieldDefinition = z.output<typeof fieldInput>;
+function fieldAccepts(
+  field: Pick<FieldDefinition, "type" | "options">,
+  value: unknown,
+) {
+  if (value == null) return true;
+  switch (field.type) {
+    case "TEXT":
+      return typeof value === "string";
+    case "NUMBER":
+      return typeof value === "number";
+    case "BOOLEAN":
+      return typeof value === "boolean";
+    case "DATE":
+      return z.iso.date().safeParse(value).success;
+    case "CHOICE":
+      return typeof value === "string" && field.options.includes(value);
+  }
+}
+function convertField(
+  field: FieldDefinition,
+  value: string | number | boolean,
+) {
+  if (fieldAccepts(field, value)) return value;
+  if (field.type === "TEXT") return String(value);
+  if (
+    field.type === "NUMBER" &&
+    typeof value === "string" &&
+    /^-?\d+(?:[.,]\d+)?$/.test(value.trim())
+  ) {
+    const numeric = Number(value.trim().replace(",", "."));
+    if (Number.isFinite(numeric)) return numeric;
+  }
+  if (field.type === "BOOLEAN" && typeof value === "string") {
+    if (/^(sim|true|1)$/i.test(value.trim())) return true;
+    if (/^(não|nao|false|0)$/i.test(value.trim())) return false;
+  }
+  return null;
+}
 const cycleInput = z.strictObject({
   profileId: ref,
   title: short,
@@ -217,9 +261,19 @@ async function recordRevision(ctx: Ctx, profile: any) {
 export function createPositions(options: Options): OrgMapModule {
   return async (app, core) => {
     const root = "/api/v1/organizations/:organizationId/positions";
+    async function lockCatalog(ctx: Ctx) {
+      await ctx.c.query(
+        "SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",
+        ["position-base-catalog", ctx.org.id],
+      );
+    }
     const manage = {
       mode: "write" as const,
-      authorize: (ctx: Ctx) => options.can(ctx, "positions.manage"),
+      async authorize(ctx: Ctx) {
+        const allowed = await options.can(ctx, "positions.manage");
+        if (allowed) await lockCatalog(ctx);
+        return allowed;
+      },
     };
     const practice = {
       mode: "write" as const,
@@ -244,10 +298,6 @@ export function createPositions(options: Options): OrgMapModule {
       };
     }
     async function syncCatalog(ctx: Ctx, initialize = false) {
-      await ctx.c.query(
-        "SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",
-        ["position-base-catalog", ctx.org.id],
-      );
       if (!initialize && !(await options.catalog.status(ctx)).pages.length)
         return [];
       const rows = await read(
@@ -295,9 +345,10 @@ export function createPositions(options: Options): OrgMapModule {
       core.tenant(r, false, (ctx) => options.catalog.status(ctx)),
     );
     app.post(root + "/base-catalog", (r) =>
-      core.tenant(r, true, async (ctx) => ({
-        pages: await syncCatalog(ctx, true),
-      })),
+      core.tenant(r, true, async (ctx) => {
+        await lockCatalog(ctx);
+        return { pages: await syncCatalog(ctx, true) };
+      }),
     );
     async function validateFields(
       ctx: Ctx,
@@ -312,17 +363,8 @@ export function createPositions(options: Options): OrgMapModule {
         const field = index.get(key);
         if (!field) return fail(422, "UNKNOWN_POSITION_FIELD");
         if (value === null) continue;
-        const valid =
-          field.type === "TEXT"
-            ? typeof value === "string"
-            : field.type === "NUMBER"
-              ? typeof value === "number"
-              : field.type === "BOOLEAN"
-                ? typeof value === "boolean"
-                : field.type === "DATE"
-                  ? z.iso.date().safeParse(value).success
-                  : field.options.includes(value);
-        if (!valid) fail(422, "INVALID_POSITION_FIELD");
+        if (!fieldAccepts({ type: field.type, options: field.options }, value))
+          fail(422, "INVALID_POSITION_FIELD");
       }
     }
     app.get(root, (r) =>
@@ -384,6 +426,83 @@ export function createPositions(options: Options): OrgMapModule {
         return { id: field, ...data };
       }),
     );
+    async function fieldPlan(ctx: Ctx, id: string, data: FieldDefinition) {
+      const [prior] = await read(
+        ctx,
+        "SELECT * FROM position_profile_fields WHERE organization_id=$1 AND id=$2",
+        [id],
+      );
+      if (!prior) fail(404, "RESOURCE_NOT_FOUND");
+      const profiles = await read(
+        ctx,
+        "SELECT id,title,version,field_values FROM position_profiles WHERE organization_id=$1 AND (field_values ? $2 OR $3)",
+        [id, data.required],
+      );
+      return profiles
+        .map((profile) => {
+          const before = profile.fieldValues[id] ?? null;
+          const after = before === null ? null : convertField(data, before);
+          return {
+            id: profile.id,
+            title: profile.title,
+            version: profile.version,
+            before,
+            after,
+          };
+        })
+        .filter(
+          (row) =>
+            row.before !== row.after || (data.required && row.after === null),
+        );
+    }
+    const fieldPreview = (items: Awaited<ReturnType<typeof fieldPlan>>) => ({
+      items,
+      incompatible: items.filter(
+        (row) => row.before !== null && row.after === null,
+      ).length,
+    });
+    app.post(root + "/fields/:itemId/preview", (r) =>
+      core.tenant(r, manage, async (ctx) =>
+        fieldPreview(
+          await fieldPlan(ctx, rid(r), parse(fieldChange, r.body).definition),
+        ),
+      ),
+    );
+    app.patch(root + "/fields/:itemId", (r) =>
+      core.tenant(r, manage, async (ctx) => {
+        const request = parse(fieldChange, r.body),
+          id = rid(r),
+          data = request.definition;
+        const items = await fieldPlan(ctx, id, data);
+        if (!request.clearInvalid && fieldPreview(items).incompatible)
+          fail(409, "POSITION_FIELD_CONVERSION_REVIEW");
+        for (const row of items.filter((item) => item.before !== item.after)) {
+          const [updated] = await read(
+            ctx,
+            `UPDATE position_profiles SET field_values=jsonb_set(field_values,ARRAY[$3],$4::jsonb),version=version+1
+           WHERE organization_id=$1 AND id=$2 AND version=$5 RETURNING *`,
+            [row.id, id, JSON.stringify(row.after), row.version],
+          );
+          if (!updated) fail(409, "VERSION_CONFLICT");
+          await recordRevision(ctx, updated);
+        }
+        await ctx.c.query(
+          `UPDATE position_profile_fields SET label=$3,type=$4,required=$5,options=$6
+        WHERE organization_id=$1 AND id=$2`,
+          [
+            ctx.org.id,
+            id,
+            data.label,
+            data.type,
+            data.required,
+            JSON.stringify(data.options),
+          ],
+        );
+        await syncCatalog(ctx);
+        await core.changed(ctx, r, id, "position.profile.field.changed");
+        return { id, ...data };
+      }),
+    );
     for (const method of ["POST", "PATCH"] as const) {
       const create = method === "POST";
       app.route({
@@ -410,13 +529,24 @@ export function createPositions(options: Options): OrgMapModule {
               fail(404, "RESOURCE_NOT_FOUND");
             const basePageId =
               data.basePageId === undefined ? oldPage : data.basePageId;
+            const successorId = data.archived
+              ? data.successorId === undefined
+                ? (before?.successorId ?? null)
+                : data.successorId
+              : null;
+            if (
+              successorId &&
+              (successorId === profileId ||
+                (await current(ctx, successorId)).archived)
+            )
+              fail(422, "INVALID_POSITION_SUCCESSOR");
             const [profile] = await read(
               ctx,
-              `INSERT INTO position_profiles(organization_id,id,title,family,grade,definition,field_values,salary,template,archived)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+              `INSERT INTO position_profiles(organization_id,id,title,family,grade,definition,field_values,salary,template,archived,successor_id)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
           ON CONFLICT (organization_id,id) DO UPDATE SET title=excluded.title,family=excluded.family,grade=excluded.grade,
           definition=excluded.definition,field_values=excluded.field_values,salary=excluded.salary,template=excluded.template,
-          archived=excluded.archived,version=position_profiles.version+1 RETURNING *`,
+          archived=excluded.archived,successor_id=excluded.successor_id,version=position_profiles.version+1 RETURNING *`,
               [
                 profileId,
                 data.title,
@@ -429,6 +559,7 @@ export function createPositions(options: Options): OrgMapModule {
                   : data.salary,
                 data.template,
                 data.archived,
+                successorId,
               ],
             );
             await recordRevision(ctx, profile);

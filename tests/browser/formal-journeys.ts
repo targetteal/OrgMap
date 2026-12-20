@@ -1,0 +1,1202 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import pg from "pg";
+import PDFDocument from "pdfkit";
+import { fromPlainText } from "../../packages/content/index.js";
+import {
+  createPlatformWorker,
+  closePlatformWorker,
+} from "../../server/integration/index.js";
+
+const origin = process.env.ORGMAP_BROWSER_ORIGIN ?? "http://127.0.0.1:5369";
+const connectionString = process.env.MIGRATION_DATABASE_URL;
+const local = (raw: string) =>
+  ["127.0.0.1", "localhost"].includes(new URL(raw).hostname);
+assert(
+  connectionString && local(connectionString) && local(origin),
+  "Use um banco de QA e uma URL de teste locais.",
+);
+const executablePath = process.env.ORGMAP_BROWSER_CHROMIUM;
+const modulePath = process.env.ORGMAP_BROWSER_PLAYWRIGHT;
+assert(
+  modulePath,
+  "Informe o caminho do módulo Playwright pela variável ORGMAP_BROWSER_PLAYWRIGHT.",
+);
+const { chromium } = await import(pathToFileURL(resolve(modulePath)).href);
+const output = resolve(
+  process.env.ORGMAP_BROWSER_OUTPUT ?? ".orgmap/qa/formal-journeys/evidence",
+);
+await mkdir(output, { recursive: true });
+const source = await readFile(
+  resolve(".orgmap/organograma-cargos-objetivos/jornadas.md"),
+  "utf8",
+);
+const journeys = new Map<string, { name: string; steps: string[] }>();
+for (const match of source.matchAll(
+  /^### (J\d+) — (.+)\n([\s\S]*?)(?=^### |^## |(?![\s\S]))/gm,
+)) {
+  const steps = [...match[3].matchAll(/^\| ([^|]+) \| \*\*/gm)]
+    .map((row) => row[1].trim())
+    .filter((step) => step !== "Passo da pessoa");
+  journeys.set(match[1], { name: match[2], steps });
+}
+assert.equal(journeys.size, 13);
+const browser = await chromium.launch({ headless: true, executablePath });
+const admin = new pg.Pool({ connectionString });
+const worker = await createPlatformWorker({
+  blobsDirectory: resolve(output, "../blobs"),
+});
+const secret = "only-synthetic-formal-journeys-1259!";
+const evidence: {
+  journey: string;
+  step: number;
+  task: string;
+  image: string;
+  observed: string;
+}[] = [];
+const failures: { journey: string; error: string; image?: string }[] = [];
+const filter = new Set(process.argv.slice(2));
+for (const id of filter)
+  assert(journeys.has(id), "Jornada desconhecida: " + id);
+
+async function actor(displayName: string) {
+  const context = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 1440, height: 1120 },
+    timezoneId: "America/Sao_Paulo",
+    locale: "pt-BR",
+  });
+  const email = randomUUID() + "@example.test";
+  const signUp = await context.request.post("/api/v1/auth/register", {
+    headers: { origin },
+    data: { email, displayName, password: secret },
+  });
+  assert.equal(signUp.status(), 201, await signUp.text());
+  const registered = (await signUp.json()).data;
+  async function api(
+    method: string,
+    path: string,
+    data?: unknown,
+    version?: number | string,
+  ) {
+    const result = await context.request.fetch("/api/v1" + path, {
+      method,
+      headers: {
+        origin,
+        "x-csrf-token": registered.csrfToken,
+        "idempotency-key": randomUUID(),
+        ...(version === undefined ? {} : { "if-match": '"' + version + '"' }),
+      },
+      ...(data === undefined ? {} : { data }),
+    });
+    assert(
+      result.ok(),
+      method + " " + path + " " + result.status() + " " + (await result.text()),
+    );
+    return (await result.json()).data;
+  }
+  const page = await context.newPage();
+  page.setDefaultTimeout(5500);
+  let firstVisit = true;
+  async function go(path: string) {
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    const welcome = page.getByRole("button", {
+      name: "Continuar",
+      exact: true,
+    });
+    const shell = page.getByRole("link", { name: "Ir para o conteúdo" });
+    if (firstVisit) {
+      firstVisit = false;
+      await welcome
+        .waitFor({ state: "visible", timeout: 4500 })
+        .catch(() => {});
+    }
+    if (await welcome.isVisible()) await welcome.click();
+    await shell.waitFor({ state: "visible" });
+  }
+  return { displayName, email, context, page, api, go };
+}
+
+const owner = await actor("Lia Moreira");
+const people: Awaited<ReturnType<typeof actor>>[] = [];
+for (const name of ["Rui Castro", "Nina Barros", "Bia Dias", "Leo Lima"])
+  people.push(await actor(name));
+const org = await owner.api("POST", "/organizations", {
+  name: "Instituto Horizonte · homologação",
+});
+const base = "/organizations/" + org.organization.id;
+const id = org.membership.id;
+const root = org.rootCircle.id;
+const api = (
+  method: string,
+  path: string,
+  data?: unknown,
+  version?: number | string,
+) => owner.api(method, base + path, data, version);
+const get = (path: string) => api("GET", path);
+const post = (path: string, data: unknown, revision?: number | string) =>
+  api("POST", path, data, revision);
+const rev = async () => (await get("/organogram")).revision;
+async function modules(values: Record<string, boolean>) {
+  const conf = await get("/administration/settings");
+  await api(
+    "PUT",
+    "/administration/settings",
+    {
+      settings: {
+        ...conf.settings,
+        modules: { ...conf.settings.modules, ...values },
+      },
+    },
+    conf.version,
+  );
+}
+async function grantPeople() {
+  return Promise.all(
+    people.map(async (person) => {
+      const memberId = randomUUID();
+      await admin.query(
+        "INSERT INTO members(organization_id,id,account_id,org_role) SELECT $1,$2,id,'MEMBER' FROM accounts WHERE email=$3",
+        [org.organization.id, memberId, person.email],
+      );
+      return { ...person, memberId };
+    }),
+  );
+}
+await modules({
+  organogram: true,
+  positions: true,
+  goals: true,
+  meetings: true,
+  governance: true,
+});
+await post("/collaboration/settings", { enabled: ["pages"] });
+const participants = await grantPeople();
+const level = await post("/organogram/levels", { name: "Diretoria", depth: 0 });
+const office = await post("/organogram/levels", { name: "Gerência", depth: 1 });
+const operations = await post("/organogram/units", {
+  name: "Operações",
+  levelId: level.id,
+});
+const service = await post("/organogram/units", {
+  name: "Atendimento",
+  levelId: office.id,
+  parentId: operations.id,
+});
+const support = await post("/organogram/units", {
+  name: "Suporte",
+  levelId: office.id,
+  parentId: operations.id,
+});
+const definition = {
+  purpose: fromPlainText("Organizar solicitações com agilidade."),
+  requirements: fromPlainText("Conhecer o fluxo de atendimento."),
+  responsibilities: [{ id: randomUUID(), text: "Acompanhar solicitações" }],
+};
+const field = await post("/positions/fields", {
+  label: "Jornada semanal",
+  type: "TEXT",
+  required: true,
+});
+const profile = await post("/positions/profiles", {
+  title: "Analista de operações",
+  family: "Atendimento",
+  grade: "G2",
+  definition,
+  fields: { [field.id]: "36" },
+  salary: { minimum: 4300, maximum: 6500, currency: "BRL" },
+});
+const chief = await post("/organogram/positions", {
+  label: "Gerente de atendimento",
+  unitId: service.id,
+  head: true,
+});
+const seat = await post("/organogram/positions", {
+  label: "Analista de atendimento",
+  unitId: service.id,
+  profileId: profile.id,
+  reportsTo: chief.id,
+});
+const free = await post("/organogram/positions", {
+  label: "Analista de suporte",
+  unitId: support.id,
+  reportsTo: chief.id,
+});
+await post(
+  "/organogram/positions/" + chief.id + "/occupancy",
+  { memberId: participants[0].memberId },
+  await rev(),
+);
+await post(
+  "/organogram/positions/" + seat.id + "/occupancy",
+  { memberId: id },
+  await rev(),
+);
+for (const [index, member] of participants.entries()) {
+  const position = await post("/organogram/positions", {
+    label: "Apoio " + (index + 1),
+    unitId: support.id,
+    profileId: profile.id,
+  });
+  await post(
+    "/organogram/positions/" + position.id + "/occupancy",
+    { memberId: member.memberId },
+    await rev(),
+  );
+}
+const role = (
+  await post("/roles", {
+    mode: "DIRECT",
+    name: "Acolher solicitações",
+    circleId: root,
+  })
+).role;
+await post("/roles/" + role.id + "/occupancies", {
+  memberId: id,
+  kind: "DIRECT",
+  scope: "Atendimento",
+});
+const year = new Date().getFullYear();
+const period = await post("/goal-periods", {
+  title: "Período de homologação",
+  startsOn: year + "-01-01",
+  endsOn: year + "-12-31",
+});
+const defaults = { ownerType: "MEMBER", ownerId: id, periodIds: [period.id] };
+const okr = await post("/goals", {
+  ...defaults,
+  title: "Melhorar a experiência de atendimento",
+});
+const metric = await post("/goals", {
+  ...defaults,
+  title: "Reduzir tempo de resposta",
+  formalUnitId: service.id,
+  goalKind: "METRIC",
+  measure: {
+    indicator: "Tempo de resposta",
+    unit: "horas",
+    initialValue: "10",
+    targetValue: "4",
+  },
+  parentId: okr.id,
+});
+const { page, go } = owner;
+const main = () => page.locator("main");
+const button = (label: string | RegExp) =>
+  main()
+    .getByRole("button", { name: label, exact: typeof label === "string" })
+    .first();
+const text = (label: string | RegExp) =>
+  main()
+    .getByText(label, { exact: typeof label === "string" })
+    .first();
+const heading = (label: string | RegExp) =>
+  main()
+    .getByRole("heading", { name: label, exact: typeof label === "string" })
+    .first();
+const label = (name: string | RegExp) =>
+  main()
+    .getByLabel(name, { exact: typeof name === "string" })
+    .first();
+const visible = (target: any) => target.waitFor({ state: "visible" });
+const fill = (name: string | RegExp, value: string) => label(name).fill(value);
+const pick = (name: string | RegExp, item: string) =>
+  label(name).selectOption(item);
+const click = (value: string | RegExp) => button(value).click();
+const expand = async (name: string) => {
+  const summary = main().locator("summary").filter({ hasText: name }).first();
+  if (
+    !(await summary.evaluate(
+      (node: HTMLElement) => (node.parentElement as HTMLDetailsElement).open,
+    ))
+  )
+    await summary.click();
+};
+const waitFor = async (test: () => Promise<boolean>, message: string) => {
+  for (let attempt = 0; attempt < 35; attempt++) {
+    if (await test()) return;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw Error(message);
+};
+let current = "";
+async function shot(
+  step: number,
+  target: any,
+  observed: string,
+  activePage = page,
+  suffix = "",
+) {
+  await visible(target);
+  try {
+    await target.scrollIntoViewIfNeeded();
+  } catch (error) {
+    if (!String(error).includes("not attached")) throw error;
+    await visible(target);
+    await target.scrollIntoViewIfNeeded();
+  }
+  const folder = resolve(output, current);
+  await mkdir(folder, { recursive: true });
+  const image = current + "/" + String(step).padStart(2, "0") + suffix + ".png";
+  await activePage.screenshot({
+    path: resolve(output, image),
+    animations: "disabled",
+  });
+  const task = journeys.get(current)?.steps[step - 1];
+  assert(task, current + " passo " + step + " não localizado no mapa original");
+  evidence.push({ journey: current, step, task, image, observed });
+}
+async function run(name: string, fn: () => Promise<void>) {
+  if (filter.size && !filter.has(name)) return;
+  current = name;
+  try {
+    await fn();
+    console.log(name + " OK");
+  } catch (error) {
+    const image = name + "/falha.png";
+    await mkdir(resolve(output, name), { recursive: true });
+    await page
+      .screenshot({ path: resolve(output, image), timeout: 2500 })
+      .catch(() => {});
+    await writeFile(
+      resolve(output, name, "falha.txt"),
+      await page
+        .locator("body")
+        .innerText()
+        .catch(() => ""),
+    );
+    failures.push({ journey: name, error: String(error), image });
+    console.error(name, error);
+  }
+}
+
+async function levelsPanel() {
+  await go("/organograma");
+  await expand("Configurar níveis, unidades e posições");
+}
+async function check(name: string, checked = true) {
+  await label(name).setChecked(checked);
+}
+const areas = "/organograma?view=peers";
+const personal = "/organograma?view=me";
+const comparison = "/organograma?view=history";
+const cargos = "/cargos/" + profile.id;
+const importPath = "/organograma?view=import";
+
+await run("J01", async () => {
+  await go("/plugins");
+  const toggle = main().getByRole("switch", {
+    name: "Organograma",
+    exact: true,
+  });
+  await toggle.click();
+  await page.getByRole("button", { name: "Desativar", exact: true }).click();
+  await waitFor(
+    async () => (await toggle.getAttribute("aria-checked")) === "false",
+    "Organograma não desativou",
+  );
+  await toggle.click();
+  await waitFor(
+    async () => (await toggle.getAttribute("aria-checked")) === "true",
+    "Organograma não reativou",
+  );
+  await shot(
+    1,
+    toggle,
+    "A pessoa proprietária desativou e reativou Organograma pela página de plugins.",
+  );
+  await levelsPanel();
+  await fill("Nome do nível", "Nível temporário");
+  await click("Criar nível");
+  await visible(button("Subir Nível temporário"));
+  await click("Subir Nível temporário");
+  await visible(text("Ordem dos níveis atualizada."));
+  await click("Revisar remoção de Gerência");
+  await shot(
+    2,
+    text("Mova as unidades que usam este nível antes de removê-lo."),
+    "O nível novo foi ordenado e a revisão de remoção lista unidades afetadas.",
+  );
+  await go("/goals/settings");
+  await check("Desdobrar objetivos");
+  await check("Vincular a unidades formais");
+  await check("Criar padrões de meta por cargo");
+  await click("Salvar configuração");
+  await waitFor(
+    async () => (await get("/goals/configuration")).patterns === true,
+    "O modo por cargo não foi salvo",
+  );
+  await shot(
+    3,
+    heading("Formas de vincular objetivos"),
+    "Desdobramento, vínculo formal e padrões por cargo foram salvos.",
+  );
+  await go("/administration/grants");
+  const add = main()
+    .getByRole("button", { name: /adicionar|conceder|nova permissão|delegar/i })
+    .first();
+  await add.click();
+  const selectMember = page.locator("select").filter({
+    has: page.locator('option[value="' + participants[0].memberId + '"]'),
+  });
+  const selectGrant = page
+    .locator("select")
+    .filter({ has: page.locator('option[value="organogram.manage"]') });
+  await selectMember.selectOption(participants[0].memberId);
+  await selectGrant.selectOption("organogram.manage");
+  await page
+    .getByRole("button", { name: "Salvar alterações", exact: true })
+    .click();
+  await waitFor(
+    async () =>
+      (await participants[0].api("GET", base + "/organogram")).capabilities
+        .manage,
+    "Grant não entrou na sessão do membro.",
+  );
+  await shot(
+    4,
+    text(/organogram.manage|Manter o organograma/),
+    "O grant de manutenção foi concedido e reconhecido na sessão do membro.",
+  );
+  const member = participants[1];
+  await member.go("/organograma");
+  await shot(
+    5,
+    member.page.getByRole("heading", { name: "Unidades", exact: true }),
+    "Um membro sem grant de manutenção abriu o recorte organizacional.",
+    member.page,
+  );
+});
+
+await run("J02", async () => {
+  await go(importPath);
+  const csv = Buffer.from(
+    "Camada;Time;Papel formal;Identificador\nGerência;Atendimento;Atendimento Especial;E1\nGerência;Atendimento;Atendimento Especial;E1\n",
+  );
+  await main().locator("input[type=file]").first().setInputFiles({
+    name: "recorte-externo.csv",
+    mimeType: "text/csv",
+    buffer: csv,
+  });
+  await click("Mapear colunas do CSV");
+  await pick("Nível · obrigatório", "0");
+  await pick("Unidade · obrigatório", "1");
+  await pick("Posição · obrigatório", "2");
+  await pick("Chave · obrigatório", "3");
+  await shot(
+    1,
+    main().locator("summary").filter({ hasText: "Mapeamento das colunas" }),
+    "As colunas com nomes externos foram associadas às entidades do Organograma.",
+  );
+  const chunks: Buffer[] = [];
+  const doc = new PDFDocument();
+  doc.on("data", (part) => chunks.push(part));
+  doc
+    .text("Nível: Gerência")
+    .text("Unidade: Atendimento")
+    .text("Posição: Atendimento Especial")
+    .text("Chave: E1")
+    .end();
+  await new Promise<void>((resolve) => doc.on("end", resolve));
+  await main()
+    .locator("input[type=file]")
+    .nth(1)
+    .setInputFiles({
+      name: "manual.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.concat(chunks),
+    });
+  await visible(text("1 posição sugerida para conferir."));
+  await click("Gerar rascunho");
+  await visible(heading("Conciliação"));
+  await expand("Documentos de origem");
+  await expand("Página 1");
+  await shot(
+    2,
+    text(/Posição: Atendimento Especial/),
+    "A prévia mantém a evidência e sua página de origem.",
+  );
+  await click(/Remover 1 linhas idênticas/);
+  await fill("Unidade da linha 1", "Atendimento legado");
+  await shot(
+    3,
+    button("Desfazer edições da prévia"),
+    "A deduplicação e a correção deixam rastro visível e podem ser desfeitas antes da publicação.",
+  );
+  await check("Lembrar correções de nível e unidade para esse nome de arquivo");
+  await click("Atualizar prévia");
+  await waitFor(
+    async () => await button("Enviar para publicação").isEnabled(),
+    "Rascunho revisto não ficou pronto",
+  );
+  await shot(
+    4,
+    label("Lembrar correções de nível e unidade para esse nome de arquivo"),
+    "A revisão foi salva com a opção de preservar as correções da fonte.",
+  );
+  await click("Enviar para publicação");
+  await visible(heading("Publicação da estrutura"));
+  await shot(
+    5,
+    heading("Publicação da estrutura"),
+    "A publicação passou pela prévia da Plataforma e entrou na fila.",
+  );
+  assert.equal(await worker.runJob(org.organization.id, id), true);
+  await click(/Atualizar andamento|Consultar andamento/i);
+  await shot(
+    6,
+    button("Abrir estrutura publicada"),
+    "O worker concluiu a publicação e a interface ofereceu abrir o mapa atualizado.",
+  );
+  assert(
+    (await get("/organogram")).positions.some(
+      (p: any) => p.label === "Atendimento Especial",
+    ),
+  );
+});
+
+await run("J03", async () => {
+  await go("/cargos");
+  await pick("Família", "Atendimento");
+  const grade = label("Filtrar por grade");
+  if (await grade.isVisible()) await grade.selectOption("G2");
+  await pick(
+    "Visualização",
+    (await label("Visualização").locator('option[value="matrix"]').count())
+      ? "matrix"
+      : "table",
+  );
+  await shot(
+    1,
+    heading("Catálogo de cargos"),
+    "A pessoa encontra a ficha no recorte de família e grade.",
+  );
+  await expand("Propriedades da ficha");
+  await expand("Editar Jornada semanal");
+  await pick("Tipo da propriedade", "NUMBER");
+  await click("Revisar alteração da propriedade");
+  await shot(
+    2,
+    text("Impacto em 1 fichas"),
+    "A troca de tipo foi precedida pela revisão dos dados afetados.",
+  );
+  await click(/Aplicar altera.*propriedade/i);
+  await go(cargos);
+  await click("Editar ficha");
+  const drawer = main().locator("aside.formal-drawer");
+  await drawer
+    .locator('textarea[name="purpose"]:visible')
+    .fill("Organizar solicitações e facilitar a passagem ao suporte.");
+  await shot(
+    3,
+    drawer.locator('textarea[name="purpose"]:visible'),
+    "A edição contextual da ficha preserva as demais responsabilidades e campos.",
+  );
+  await drawer
+    .getByRole("button", { name: "Salvar ficha", exact: true })
+    .click();
+  await waitFor(
+    async () => (await get("/positions/profiles/" + profile.id)).version >= 3,
+    "Ficha não gravada.",
+  );
+  await shot(
+    4,
+    button(/Analista de atendimento · Ocupada/),
+    "Posições, vagas e pessoas estão acessíveis a partir da ficha.",
+  );
+  await go("/cargos");
+  await expand("Coleções na Base de conhecimento");
+  await click("Publicar catálogo na Base");
+  const projected = await get("/positions/base-catalog");
+  await click(/Catálogo de cargos · \d+ cargo/);
+  await shot(
+    5,
+    button("Automações"),
+    "A coleção publicada oferece o controle de automações da Base.",
+  );
+  assert(
+    projected.pages.length ||
+      (await get("/positions/base-catalog")).pages.length,
+  );
+  await click("Automações");
+  await shot(
+    5,
+    page.getByText(/Nova automação|Automações da base de dados/i).first(),
+    "O editor de regras nativas abriu pela coleção.",
+    page,
+    "-automacoes",
+  );
+});
+
+await run("J04", async () => {
+  await levelsPanel();
+  await fill("Nome", "Pesquisa aplicada");
+  await pick("Nível", office.id);
+  await pick("Unidade superior", operations.id);
+  await click("Criar unidade");
+  const created = (await get("/organogram")).units.find(
+    (u: any) => u.name === "Pesquisa aplicada",
+  );
+  assert.equal(created.parentId, operations.id);
+  await shot(
+    1,
+    heading("Pesquisa aplicada"),
+    "A unidade criada recebeu nível de gerência e unidade superior.",
+  );
+  await fill("Título da posição", "Pessoa analista de pesquisa");
+  await pick("Unidade", created.id);
+  await pick("Cargo", profile.id);
+  await pick("Reporta para", chief.id);
+  await click("Criar posição");
+  const position = (await get("/organogram")).positions.find(
+    (p: any) => p.label === "Pessoa analista de pesquisa",
+  );
+  assert.equal(position.profileId, profile.id);
+  assert.equal(position.reportsTo, chief.id);
+  await shot(
+    2,
+    heading("Pessoa analista de pesquisa"),
+    "A posição criada está vaga e vinculada à unidade, ao cargo e ao reporte escolhidos.",
+  );
+  await go("/organograma?item=" + free.id);
+  await pick("Pessoa ocupante", participants[1].memberId);
+  const future = new Date(Date.now() + 86_400_000);
+  const timestamp = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+    .format(future)
+    .replace(" ", "T");
+  await fill("Data e hora efetivas", timestamp);
+  await shot(
+    3,
+    label("Data e hora efetivas"),
+    "A ocupação recebeu vigência futura explícita.",
+  );
+  await click("Revisar ocupação");
+  await visible(heading("Revisar efeitos da ocupação"));
+  await shot(
+    4,
+    heading("Revisar efeitos da ocupação"),
+    "Os efeitos foram exibidos antes de confirmar a movimentação.",
+  );
+  await click("Confirmar movimentação");
+  await visible(text("Movimentação agendada."));
+  const saved = await get("/organogram/positions/" + free.id + "/occupancies");
+  assert.equal(saved.items[0].memberId, participants[1].memberId);
+  assert.equal(
+    (await get("/organogram")).positions.find((row: any) => row.id === free.id)
+      .memberId,
+    null,
+  );
+});
+
+await run("J05", async () => {
+  await go("/organograma");
+  await shot(
+    1,
+    heading("Unidades"),
+    "A pessoa abre a estrutura formal com navegação e busca disponíveis.",
+  );
+  await click("Pessoas");
+  await pick("Nível visível", office.id);
+  await shot(
+    2,
+    heading("Linhas de reporte por posição"),
+    "A lente Pessoas abre sobre o recorte de nível escolhido.",
+  );
+  await click("Estrutura");
+  await pick("Apresentação", "circles");
+  await pick("Detalhe", "map");
+  await pick("Realçar", "vacant");
+  await expand("Minimapa dos níveis");
+  await shot(
+    3,
+    main().locator("summary").filter({ hasText: "Minimapa dos níveis" }),
+    "O mapa foi simplificado, com vagas realçadas e minimapa por nível.",
+  );
+  await main()
+    .locator(".formal-minimap")
+    .getByRole("button", { name: "Atendimento", exact: true })
+    .click();
+  await shot(
+    4,
+    button(/Gerente de atendimento/),
+    "A unidade selecionada abriu seu detalhe sem fechar a leitura do mapa.",
+  );
+});
+
+await run("J06", async () => {
+  await go(areas);
+  await pick("Nível comparado", office.id);
+  await shot(
+    1,
+    heading("Comparar unidades"),
+    "Gerências do mesmo nível foram selecionadas para comparação.",
+  );
+  await pick("Ordenar por", "span");
+  await shot(
+    2,
+    main().getByRole("columnheader", { name: "Reportes diretos" }),
+    "A comparação diferencia pessoas, vagas e reportes diretos.",
+  );
+  await expand("O que se destaca");
+  await shot(
+    3,
+    main().locator("summary").filter({ hasText: "O que se destaca" }),
+    "O destaque informa proporção, denominador e unidade de comparação.",
+  );
+  await click("Examinar unidade");
+  await owner.context.grantPermissions(["clipboard-read", "clipboard-write"], {
+    origin,
+  });
+  await click("Copiar link deste recorte");
+  await shot(
+    4,
+    text("Link copiado."),
+    "O recorte aberto pode ser compartilhado pelo link de navegação.",
+  );
+});
+
+await run("J07", async () => {
+  await go("/organograma?item=" + service.id);
+  await click("Criar objetivo para esta unidade");
+  const dialog = page.getByRole("dialog");
+  await visible(dialog);
+  await shot(
+    1,
+    dialog.getByLabel("Unidade formal"),
+    "A criação aberta a partir da unidade traz o contexto formal preenchido.",
+  );
+  await dialog
+    .getByLabel("Título obrigatório")
+    .fill("Qualificar a experiência");
+  await dialog
+    .getByLabel("Proprietário obrigatório")
+    .selectOption("MEMBER:" + id);
+  await dialog.locator(".goals-period-picker > button").click();
+  await dialog.getByText("Período de homologação", { exact: true }).click();
+  await shot(
+    2,
+    dialog.getByLabel("Tipo de objetivo"),
+    "O formulário reúne tipo, proprietário, período e visibilidade.",
+  );
+  await dialog.getByLabel("Objetivo superior").selectOption(okr.id);
+  await shot(
+    3,
+    dialog.getByLabel("Objetivo superior"),
+    "O objetivo tem vínculo de unidade e desdobramento definidos separadamente.",
+  );
+  await dialog.getByRole("button", { name: "Revisar objetivo" }).click();
+  await shot(
+    4,
+    dialog.getByRole("heading", { name: "Revise antes de criar" }),
+    "A revisão mostra o compromisso e o objetivo superior antes da criação.",
+  );
+  await dialog.getByRole("button", { name: "Criar", exact: true }).click();
+  await waitFor(
+    async () =>
+      (await get("/goals?formalUnitId=" + service.id)).items.some(
+        (item: any) => item.title === "Qualificar a experiência",
+      ),
+    "Objetivo de unidade não persistido.",
+  );
+});
+
+await run("J08", async () => {
+  await go("/goals");
+  await pick("Agrupar objetivos", "unit");
+  await shot(
+    1,
+    heading("Atendimento"),
+    "A leitura por unidade reúne os objetivos autorizados do recorte.",
+  );
+  await click(/Reduzir tempo de resposta/);
+  await shot(
+    2,
+    heading("Indicador da meta"),
+    "A meta tradicional mostra indicador, progresso e vínculos.",
+  );
+  await click("Atualizar progresso");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Valor atual").fill("7");
+  await dialog
+    .getByLabel("Comentário")
+    .fill("Amostra da semana revisada em homologação.");
+  await shot(
+    3,
+    dialog.getByLabel("Comentário"),
+    "Foi registrada uma medição com comentário e trilha.",
+  );
+  await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+  await waitFor(
+    async () =>
+      Number((await get("/goals/" + metric.id)).progress.display) === 50,
+    "Medição não refletiu 50%.",
+  );
+  await go("/organograma?item=" + service.id);
+  await shot(
+    4,
+    button(/Reduzir tempo de resposta.*50/),
+    "O Organograma refletiu a medição do mesmo objetivo.",
+  );
+});
+
+await run("J09", async () => {
+  await go("/members/" + id);
+  await click("A partir de mim");
+  await shot(
+    1,
+    heading("A partir de mim"),
+    "A leitura pessoal abriu pelo perfil da própria pessoa.",
+  );
+  await shot(
+    2,
+    button(/Ficha · Analista de operações/),
+    "A posição está ligada à ficha e à leitura de metas e papéis da pessoa.",
+  );
+  await shot(
+    3,
+    heading("A quem recorrer"),
+    "Gestão formal, pares e time são apresentados com a origem do vínculo.",
+  );
+  await pick("Pessoa", participants[0].memberId);
+  await shot(
+    4,
+    button("Voltar ao perfil"),
+    "A mesma sessão consulta a posição de outra pessoa e permite retornar ao perfil.",
+  );
+});
+
+async function consent(proposal: string) {
+  const path = "/proposals/" + proposal;
+  await post(path + "/actions/submit", {}, 1);
+  await post(path + "/votes", { choice: "CONSENT" }, 2);
+  for (const step of ["CLARIFY", "REACT", "OBJECT", "DECIDE"])
+    await post(path + "/actions/step", { step }, 2);
+  await post(
+    path + "/actions/decide",
+    { verdict: "ADOPT", reason: "Consentimento em homologação." },
+    2,
+  );
+  await post(path + "/actions/apply", {}, 3);
+}
+
+await run("J10", async () => {
+  await go("/organograma?item=" + service.id);
+  await click("Examinar vínculos com círculos");
+  await shot(
+    1,
+    label("Unidade de origem"),
+    "A passagem de Formal para Vivo preserva a unidade escolhida.",
+  );
+  const flow = main()
+    .locator("summary")
+    .filter({ hasText: /Atendimento →/ })
+    .first();
+  await flow.click();
+  await shot(
+    2,
+    flow,
+    "O cruzamento agrupa pessoas distintas da unidade formal por círculo.",
+  );
+  await shot(
+    3,
+    button("Acolher solicitações"),
+    "O fluxo aberto expõe a pessoa e seu papel com links de origem.",
+  );
+  await expand("Registrar questão em Governança");
+  await fill("Título da questão", "Melhorar a passagem para o círculo");
+  await fill(
+    "O que precisa ser investigado?",
+    "Identificar onde a solicitação deixa o atendimento e entra no trabalho do círculo.",
+  );
+  await click("Registrar tensão");
+  await shot(
+    4,
+    page
+      .getByText("Melhorar a passagem para o círculo", { exact: true })
+      .first(),
+    "A questão chegou à Governança com a unidade e o círculo de origem.",
+  );
+});
+
+await run("J11", async () => {
+  await go(comparison);
+  await fill("Nome da captura", "Antes do ajuste");
+  await click("Capturar estrutura");
+  await waitFor(
+    async () =>
+      (await get("/organogram/captures")).items.some(
+        (x: any) => x.label === "Antes do ajuste",
+      ),
+    "Captura não gravada",
+  );
+  await shot(
+    1,
+    heading("Comparar capturas"),
+    "Uma captura formal foi registrada pelo Histórico.",
+  );
+  await api(
+    "PATCH",
+    "/organogram/units/" + support.id,
+    { name: "Suporte integrado", levelId: office.id, parentId: operations.id },
+    await rev(),
+  );
+  await fill("Nome da captura", "Depois do ajuste");
+  await click("Capturar estrutura");
+  await waitFor(
+    async () =>
+      (await get("/organogram/captures")).items.some(
+        (x: any) => x.label === "Depois do ajuste",
+      ),
+    "Segunda captura não gravada",
+  );
+  const { items } = await get("/organogram/captures");
+  await pick("Antes", items.find((x: any) => x.label === "Antes do ajuste").id);
+  await pick(
+    "Depois",
+    items.find((x: any) => x.label === "Depois do ajuste").id,
+  );
+  await expand("Suporte integrado");
+  await shot(
+    2,
+    text("Nome: Suporte → Suporte integrado"),
+    "A comparação mostra o campo renomeado usando IDs estáveis.",
+  );
+  await expand("Planejar uma mudança");
+  await fill("Nome do cenário", "Liderança de relacionamento");
+  await fill("Data prevista", year + 1 + "-02-10");
+  await pick("Círculo que decide", root);
+  await pick("Posição atual", chief.id);
+  await fill("Novo nome ou título", "Liderança de relacionamento");
+  await fill(
+    "Motivo da proposta",
+    "Explicitar a responsabilidade de conduzir o relacionamento entre times.",
+  );
+  await click("Criar cenário e proposta");
+  const openProposal = button("Abrir proposta em Governança");
+  await shot(
+    3,
+    openProposal,
+    "O cenário é exibido separadamente do mapa vigente e tem proposta vinculada.",
+  );
+  const planned = (await get("/organogram/scenarios")).items.find(
+    (item: any) => item.label === "Liderança de relacionamento",
+  );
+  assert(planned);
+  await consent(planned.proposal.id);
+  await page.reload();
+  await pick("Cenário", planned.id);
+  await click("Aplicar cenário ao mapa vigente");
+  await waitFor(
+    async () =>
+      (await get("/organogram")).positions.some(
+        (p: any) => p.label === "Liderança de relacionamento",
+      ),
+    "Cenário não aplicado",
+  );
+  await shot(
+    4,
+    text(/Aplicado/),
+    "A versão adotada por consentimento foi aplicada ao mapa vigente.",
+  );
+});
+
+async function openPractice(title: string) {
+  return post("/positions/practice", {
+    profileId: profile.id,
+    title,
+    topics: ["Organizar repasses"],
+  });
+}
+const answerData = {
+  answers: { [definition.responsibilities[0].id]: 2 },
+  otherTopics: ["Orientar colegas"],
+};
+await run("J12", async () => {
+  const cycle = await openPractice("Escuta de dezembro");
+  const meeting = await post("/meeting-series", {
+    title: "Check-in do atendimento",
+    circleId: root,
+    localStart: year + "-12-20T10:00",
+    timeZone: "UTC",
+    durationMinutes: 45,
+    recurrence: { frequency: "ONCE" },
+    sections: [
+      { id: "checkin", title: "Check-in", kind: "CHECKIN" },
+      { id: "agenda", title: "Agenda", kind: "AGENDA" },
+    ],
+    startNow: true,
+  });
+  await go("/meetings/" + meeting.occurrenceIds[0] + "?step=checkin");
+  await click("Abrir escuta da prática");
+  await pick("Ciclo", cycle.id);
+  await shot(
+    1,
+    text(
+      "Ficha v" +
+        (await get("/positions/profiles/" + profile.id)).version +
+        " · Aberta",
+    ),
+    "O convite pela reunião levou ao ciclo, à versão da ficha e à explicação de privacidade.",
+  );
+  await pick("Acompanhar solicitações", "2");
+  await shot(
+    2,
+    label("Acompanhar solicitações"),
+    "A frequência foi marcada na pergunta vinculada à ficha.",
+  );
+  await fill("O que você faz que a ficha não descreve?", "Orientar colegas");
+  await page.reload();
+  await pick("Ciclo", cycle.id);
+  assert.equal(await label("Acompanhar solicitações").inputValue(), "2");
+  assert.equal(
+    await main().locator('textarea[name="otherTopics"]').inputValue(),
+    "Orientar colegas",
+  );
+  await shot(
+    3,
+    text("Rascunho recuperado nesta aba."),
+    "O tópico livre e a frequência reaparecem ao retomar o rascunho da aba.",
+  );
+  await pick(/Organizar repasses/, "1");
+  await click("Enviar resposta");
+  await shot(
+    4,
+    text("Resposta recebida."),
+    "A tela confirmou a resposta após a persistência.",
+  );
+});
+
+await run("J13", async () => {
+  const cycle = await openPractice("Escuta de revisão da ficha");
+  const projected = (await get("/positions/practice")).items.find(
+    (item: any) => item.id === cycle.id,
+  );
+  const answer = {
+    ...answerData,
+    answers: Object.fromEntries(projected.questions.map((q: any) => [q.id, 2])),
+  };
+  await post("/positions/practice/" + cycle.id + "/answer", answer);
+  for (const member of participants)
+    await member.api(
+      "POST",
+      base + "/positions/practice/" + cycle.id + "/answer",
+      answer,
+    );
+  await post("/positions/practice/" + cycle.id + "/close", {});
+  await go("/cargos/escuta");
+  await pick("Ciclo", cycle.id);
+  await shot(
+    1,
+    heading("Resultado agregado"),
+    "O ciclo encerrado mostra somente o resultado agrupado.",
+  );
+  await shot(
+    2,
+    text(/Orientar colegas/i),
+    "A atividade recorrente adicional aparece sem identificar quem respondeu.",
+  );
+  await click("Preparar proposta");
+  await pick("Círculo que decide", root);
+  await fill(
+    "Justificativa com evidência agregada",
+    "O grupo informou a prática recorrente de orientar colegas.",
+  );
+  await shot(
+    3,
+    button("Criar rascunho em Governança"),
+    "A mudança de ficha é preparada com justificativa agregada e versão do ciclo.",
+  );
+  await click("Criar rascunho em Governança");
+  await visible(button("Abrir proposta em Governança"));
+  const proposal = (await get("/positions/practice/" + cycle.id + "/result"))
+    .proposals[0];
+  assert(proposal);
+  await consent(proposal.proposalId);
+  await page.reload();
+  await pick("Ciclo", cycle.id);
+  await click("Aplicar revisão da ficha");
+  await shot(
+    4,
+    text("Aplicada à ficha"),
+    "Depois do consentimento, a revisão foi aplicada à ficha oficial.",
+  );
+});
+
+for (const [key, journey] of journeys) {
+  if (
+    (filter.size && !filter.has(key)) ||
+    failures.some((failure) => failure.journey === key)
+  )
+    continue;
+  const recorded = new Set(
+    evidence.filter((item) => item.journey === key).map((item) => item.step),
+  );
+  if (recorded.size !== journey.steps.length)
+    failures.push({
+      journey: key,
+      error: `Cobertura incompleta: ${recorded.size} de ${journey.steps.length} passos.`,
+    });
+}
+const html = (value: unknown) =>
+  String(value).replace(
+    /[&<>"']/g,
+    (ch) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        ch
+      ]!,
+  );
+const sections = [...journeys]
+  .map(([key, journey]) => {
+    const imgs = evidence.filter((item) => item.journey === key);
+    const fail = failures.find((item) => item.journey === key);
+    return `<section id="${key}"><h2>${key} · ${html(journey.name)}</h2><p>${new Set(imgs.map((item) => item.step)).size} de ${journey.steps.length} passos com evidência.</p>
+    ${journey.steps
+      .map(
+        (task, index) =>
+          `<article><h3>${index + 1}. ${html(task)}</h3>${
+            imgs
+              .filter((item) => item.step === index + 1)
+              .map(
+                (item) =>
+                  `<figure><a href="${item.image}"><img loading="lazy" src="${item.image}" alt="${html(item.observed)}"></a><figcaption>${html(item.observed)}</figcaption></figure>`,
+              )
+              .join("") || "<p>Sem captura confirmada.</p>"
+          }</article>`,
+      )
+      .join("")}
+    ${fail ? `<p>${fail.image ? `<a href="${fail.image}">Tela da falha</a> · ` : ""}${html(fail.error)}</p>` : ""}</section>`;
+  })
+  .join("");
+await writeFile(
+  resolve(output, "evidence.json"),
+  JSON.stringify({ evidence, failures }, null, 2),
+);
+await writeFile(
+  resolve(output, "index.html"),
+  `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OrgMap · Jornadas e evidências</title><style>body{margin:auto;padding:2rem;max-width:1320px;font:16px/1.5 system-ui;background:#f3f8f8;color:#183237}a{color:#0b7077}
+section{padding-top:2rem}nav{display:flex;flex-wrap:wrap;gap:.75rem}figure{margin:0 0 1.5rem}img{width:100%;border:1px solid #d5e1e2;border-radius:10px}figcaption{margin-top:.4rem}article{margin-block:2rem}
+</style><h1>Jornadas de Organograma, Cargos e Objetivos</h1><p>Execução no OrgMap com dados fictícios. Abra uma captura para ver seu tamanho original.</p>
+<nav aria-label="Jornadas">${[...journeys.keys()].map((key) => `<a href="#${key}">${key}</a>`).join("")}</nav>${sections}</html>`,
+);
+console.log(
+  evidence.length +
+    " capturas. " +
+    failures.length +
+    " jornadas com falhas. " +
+    output,
+);
+await browser.close();
+await admin.end();
+await closePlatformWorker();
+if (failures.length) process.exitCode = 1;

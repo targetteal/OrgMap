@@ -1,3 +1,4 @@
+import { PositionFieldEdit } from "./PositionFieldEdit";
 import { useState } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import {
@@ -11,6 +12,7 @@ import {
   Form,
   Select,
   Workspace,
+  nil,
   str,
   useResource,
   useSave,
@@ -40,8 +42,14 @@ type Profile = ProfileDigest & {
   definition: Definition;
   fieldValues: Record<string, Value>;
   salary?: Salary | null;
+  successorId?: string | null;
   basePage?: { id: string; title: string; destination: string } | null;
-  occupancy: { positions: number; occupied: number; members: string[] } | null;
+  occupancy: {
+    positions: number;
+    occupied: number;
+    members: string[];
+    seats?: { id: string; label: string; memberId: string | null }[];
+  } | null;
 };
 type Catalog = {
   fields: DefinitionField[];
@@ -245,6 +253,30 @@ function Practice({
     tick,
   );
   const selected = cycles.data?.items.find((cycle) => cycle.id === cycleId);
+  const draftKey =
+    selected?.eligibleMember && !selected.closed
+      ? [
+          "orgmap",
+          "practice",
+          c.organizationId,
+          c.bootstrap.membership.id,
+          selected.id,
+        ].join(":")
+      : "";
+  function readDraft(): Record<string, string> {
+    try {
+      return draftKey
+        ? JSON.parse(sessionStorage.getItem(draftKey) ?? "{}")
+        : {};
+    } catch {
+      return {};
+    }
+  }
+  const savedDraft = readDraft();
+  const originMeeting = new URLSearchParams(c.path.split("?")[1] ?? "").get(
+    "meeting",
+  );
+
   const result = useResource<{
     available: boolean;
     items: { id: string; frequency: string }[];
@@ -309,6 +341,16 @@ function Practice({
         </details>
       )}
       <Block title="Ciclos de escuta">
+        {originMeeting && /^[a-f0-9-]{36}$/i.test(originMeeting) && (
+          <button
+            onClick={() =>
+              c.navigate("/meetings/" + originMeeting + "?step=checkin")
+            }
+          >
+            Voltar à reunião
+          </button>
+        )}
+
         {cycles.data?.items.length ? (
           <Select
             label="Ciclo"
@@ -339,6 +381,17 @@ function Practice({
                 key={selected.id}
                 label="Enviar resposta"
                 busy={busy}
+                onChange={(form) => {
+                  try {
+                    if (draftKey)
+                      sessionStorage.setItem(
+                        draftKey,
+                        JSON.stringify(Object.fromEntries(form)),
+                      );
+                  } catch {
+                    /* A indisponibilidade de rascunho não impede o envio. */
+                  }
+                }}
                 onSubmit={async (form) => {
                   if (
                     await save(
@@ -356,20 +409,34 @@ function Practice({
                           .filter(Boolean),
                       },
                     )
-                  )
+                  ) {
                     setSent(selected.id);
+                    try {
+                      if (draftKey) sessionStorage.removeItem(draftKey);
+                    } catch {
+                      /* armazenamento indisponível */
+                    }
+                  }
                 }}
               >
                 <p>
                   Depois do encerramento, pessoas autorizadas veem frequências
                   aproximadas quando o ciclo tiver pelo menos cinco respostas.
+                  As respostas enviadas ficam vinculadas ao ciclo e à versão da
+                  ficha. As respostas individuais não aparecem no resultado
+                  coletivo.
                 </p>
+                {Object.keys(savedDraft).length > 0 && (
+                  <p role="status">Rascunho recuperado nesta aba.</p>
+                )}
+                <p>Antes de enviar, o rascunho é guardado apenas nesta aba.</p>
                 {selected.questions.map((q) => (
                   <Select
                     key={q.id}
                     label={q.text + (q.described ? "" : " · Fora da ficha")}
                     required
                     name={q.id}
+                    initial={savedDraft[q.id] ?? ""}
                     options={[
                       ["", "Selecione"],
                       ["0", "Não exerço"],
@@ -382,6 +449,7 @@ function Practice({
                   O que você faz que a ficha não descreve?
                   <textarea
                     name="otherTopics"
+                    defaultValue={savedDraft.otherTopics ?? ""}
                     maxLength={500}
                     placeholder="Até cinco tópicos, um por linha. Evite nomes e dados pessoais."
                   />
@@ -524,6 +592,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
   const [tick, setTick] = useState(0),
     [search, setSearch] = useState(""),
     [family, setFamily] = useState(""),
+    [grade, setGrade] = useState(""),
     [incomplete, setIncomplete] = useState(false),
     [view, setView] = useState("table"),
     [editing, setEditing] = useState(false),
@@ -564,6 +633,9 @@ function Positions({ context: c }: { context: FeatureContext }) {
     );
   const { items, fields, capabilities } = catalog.data;
   const families = [...new Set(items.map((x) => x.family))];
+  const grades = [...new Set(items.map((x) => x.grade).filter(Boolean))].sort(
+    (a, b) => a.localeCompare(b, "pt-BR", { numeric: true }),
+  );
   const missing = (p: Profile) =>
     fields.filter(
       (f) =>
@@ -575,6 +647,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
   const list = items.filter(
     (x) =>
       (!family || family === x.family) &&
+      (!grade || grade === x.grade) &&
       [x.title, x.family, x.grade]
         .join(" ")
         .toLocaleLowerCase("pt-BR")
@@ -624,6 +697,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
             definition: description(form, profile?.definition),
             fields: values,
             archived: form.has("archived"),
+            ...(profile ? { successorId: nil(form, "successorId") } : {}),
             ...(capabilities.salary ? { salary } : {}),
             ...(str(form, "basePage")
               ? { basePageId: str(form, "basePage").split("/").at(-1) }
@@ -719,14 +793,27 @@ function Positions({ context: c }: { context: FeatureContext }) {
         </details>
       )}
       {profile && (
-        <label>
-          <input
-            name="archived"
-            type="checkbox"
-            defaultChecked={profile.archived}
-          />{" "}
-          Arquivada
-        </label>
+        <>
+          <label>
+            <input
+              name="archived"
+              type="checkbox"
+              defaultChecked={profile.archived}
+            />{" "}
+            Arquivada
+          </label>
+          <Select
+            label="Cargo sucessor ao arquivar"
+            name="successorId"
+            initial={profile.successorId ?? ""}
+            options={[
+              ["", "Sem sucessor"],
+              ...items
+                .filter((item) => item.id !== profile.id && !item.archived)
+                .map((item): [string, string] => [item.id, item.title]),
+            ]}
+          />
+        </>
       )}
     </Form>
   );
@@ -776,11 +863,21 @@ function Positions({ context: c }: { context: FeatureContext }) {
               ]}
             />
             <Select
+              label="Filtrar por grade"
+              value={grade}
+              onChange={setGrade}
+              options={[
+                ["", "Todas"],
+                ...grades.map((item): [string, string] => [item, item]),
+              ]}
+            />
+            <Select
               label="Visualização"
               value={view}
               onChange={setView}
               options={[
                 ["table", "Tabela"],
+                ["matrix", "Matriz família × grade"],
                 ["cards", "Por família"],
               ]}
             />
@@ -826,6 +923,49 @@ function Positions({ context: c }: { context: FeatureContext }) {
                 )}
                 {list.length === 0 ? (
                   <p>Nenhum cargo neste recorte.</p>
+                ) : view === "matrix" ? (
+                  <div className="formal-responsive-table">
+                    <table aria-label="Matriz família por grade">
+                      <thead>
+                        <tr>
+                          <th scope="col">Família</th>
+                          {[...grades, ""].map((level) => (
+                            <th key={level} scope="col">
+                              {level || "Sem grade"}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {families
+                          .filter((group) =>
+                            list.some((p) => p.family === group),
+                          )
+                          .map((group) => (
+                            <tr key={group}>
+                              <th scope="row">{group}</th>
+                              {[...grades, ""].map((level) => (
+                                <td key={level}>
+                                  {list
+                                    .filter(
+                                      (p) =>
+                                        p.grade === level && p.family === group,
+                                    )
+                                    .map((p) => (
+                                      <button
+                                        key={p.id}
+                                        onClick={() => open("/cargos/" + p.id)}
+                                      >
+                                        {p.title}
+                                      </button>
+                                    ))}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
                 ) : view === "table" ? (
                   <div className="formal-responsive-table">
                     <table>
@@ -907,8 +1047,11 @@ function Positions({ context: c }: { context: FeatureContext }) {
                     <ul>
                       {fields.map((f) => (
                         <li key={f.id}>
-                          {f.label}
-                          {f.required ? " · Obrigatório" : ""}
+                          <PositionFieldEdit
+                            context={c}
+                            field={f}
+                            refresh={refresh}
+                          />
                         </li>
                       ))}
                     </ul>
@@ -1046,6 +1189,27 @@ function Positions({ context: c }: { context: FeatureContext }) {
                           {selected.salary.maximum} {selected.salary.currency}
                         </p>
                       )}
+                      {selected.successorId && (
+                        <button
+                          onClick={() =>
+                            open("/cargos/" + selected.successorId)
+                          }
+                        >
+                          Cargo sucessor ·{" "}
+                          {items.find(
+                            (item) => item.id === selected.successorId,
+                          )?.title ?? "Abrir ficha"}
+                        </button>
+                      )}
+                      {c.bootstrap.modules.goals && !selected.archived && (
+                        <button
+                          onClick={() =>
+                            c.navigate("/goals/patterns?profile=" + selected.id)
+                          }
+                        >
+                          Definir padrão de objetivo para este cargo
+                        </button>
+                      )}
                       {selected.occupancy && (
                         <>
                           <p>
@@ -1054,6 +1218,22 @@ function Positions({ context: c }: { context: FeatureContext }) {
                               selected.occupancy.occupied}{" "}
                             vagas
                           </p>
+                          {!!selected.occupancy.seats?.length && (
+                            <ul>
+                              {selected.occupancy.seats.map((seat) => (
+                                <li key={seat.id}>
+                                  <button
+                                    onClick={() =>
+                                      c.navigate("/organograma?item=" + seat.id)
+                                    }
+                                  >
+                                    {seat.label} ·{" "}
+                                    {seat.memberId ? "Ocupada" : "Vaga"}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                           <ul>
                             {selected.occupancy.members.map((id) => (
                               <li key={id}>

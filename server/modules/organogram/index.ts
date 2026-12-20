@@ -34,7 +34,8 @@ const positionInput = z.strictObject({
   reportsTo: nullable,
   head: z.boolean().default(false),
 });
-const occupationInput = z.strictObject({ memberId: nullable });
+const effectiveAt = z.iso.datetime({ offset: true }).optional();
+const occupationInput = z.strictObject({ memberId: nullable, effectiveAt });
 const captureInput = z.strictObject({ label: name });
 const rowInput = z.strictObject({
   level: name,
@@ -130,7 +131,12 @@ type Grant = (
 export type FormalPositionReader = (
   ctx: Ctx,
   profileId: string,
-) => Promise<{ positions: number; occupied: number; members: string[] } | null>;
+) => Promise<{
+  positions: number;
+  occupied: number;
+  members: string[];
+  seats: { id: string; label: string; memberId: string | null }[];
+} | null>;
 export type FormalUnitReader = (
   ctx: Ctx,
   id: string,
@@ -176,6 +182,40 @@ function entityId(r: FastifyRequest) {
 }
 async function values(ctx: Ctx, sql: string, args: unknown[] = []) {
   return (await ctx.c.query(sql, [ctx.org.id, ...args])).rows.map(camel);
+}
+async function changeOccupation(
+  ctx: Ctx,
+  positionId: string,
+  memberId: string | null,
+  date?: string,
+) {
+  const now = (
+    await ctx.c.query<{ now: Date }>("SELECT transaction_timestamp() AS now")
+  ).rows[0].now.toISOString();
+  const at = date ? new Date(date).toISOString() : now;
+  if (Date.parse(at) < Date.parse(now) - 60_000)
+    fail(422, "OCCUPANCY_DATE_PASSED");
+  const [last] = await values(
+    ctx,
+    `SELECT member_id, starts_at, ends_at FROM organogram_occupancies
+     WHERE organization_id=$1 AND position_id=$2 ORDER BY starts_at DESC LIMIT 1`,
+    [positionId],
+  );
+  if (last && (last.startsAt > at || (last.endsAt && last.endsAt > at)))
+    fail(409, "OCCUPANCY_SCHEDULE_CONFLICT");
+  const before = last && !last.endsAt ? (last.memberId as string) : null;
+  if (before === memberId) return { before, after: memberId, effectiveAt: at };
+  if (before)
+    await ctx.c.query(
+      "UPDATE organogram_occupancies SET ends_at=$3 WHERE organization_id=$1 AND position_id=$2 AND ends_at IS NULL",
+      [ctx.org.id, positionId, at],
+    );
+  if (memberId)
+    await ctx.c.query(
+      "INSERT INTO organogram_occupancies(organization_id,id,position_id,member_id,starts_at) VALUES($1,$2,$3,$4,$5)",
+      [ctx.org.id, uuid(), positionId, memberId, at],
+    );
+  return { before, after: memberId, effectiveAt: at };
 }
 async function lockMap(ctx: Ctx) {
   await ctx.c.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))", [
@@ -230,15 +270,16 @@ export function organogramPorts(core: ModuleRuntime) {
     if (!(await enabled(ctx))) return null;
     const rows = await values(
       ctx,
-      `SELECT p.id,m.id AS member_id FROM organogram_positions p
-      LEFT JOIN organogram_occupancies o ON o.organization_id=p.organization_id AND o.position_id=p.id AND o.ends_at IS NULL
+      `SELECT p.id,p.label,m.id AS member_id FROM organogram_positions p
+      LEFT JOIN organogram_occupancies o ON o.organization_id=p.organization_id AND o.position_id=p.id AND o.starts_at<=now() AND (o.ends_at IS NULL OR o.ends_at>now())
       LEFT JOIN members m ON m.organization_id=o.organization_id AND m.id=o.member_id AND m.status='ACTIVE' AND m.member_type<>'GUEST'
-      WHERE p.organization_id=$1 AND p.profile_id=$2`,
+      WHERE p.organization_id=$1 AND p.profile_id=$2 ORDER BY p.label,p.id`,
       [profileId],
     );
     return {
       positions: rows.length,
       occupied: rows.filter((row) => row.memberId).length,
+      seats: rows as { id: string; label: string; memberId: string | null }[],
       members: [
         ...new Set<string>(
           rows.flatMap((row) => (row.memberId ? [row.memberId] : [])),
@@ -358,7 +399,12 @@ async function sourceBindings(ctx: Ctx, sourceName: string): Promise<Bindings> {
   );
   return prior?.bindings ?? {};
 }
-async function reviewedImport(ctx: Ctx, sourceName: string, rows: SourceRow[]) {
+async function reviewedImport(
+  ctx: Ctx,
+  sourceName: string,
+  rows: SourceRow[],
+  readProfile: Options["readProfile"],
+) {
   const inherited = await sourceBindings(ctx, sourceName);
   const draft = plan(rows, new Set(Object.keys(inherited)));
   const claimed = new Set(Object.values(inherited));
@@ -407,6 +453,37 @@ async function reviewedImport(ctx: Ctx, sourceName: string, rows: SourceRow[]) {
   const touched = rows.filter((row) =>
     bindings.has(normalizeImportKey(row.positionKey)),
   );
+  const requestedMembers = [
+    ...new Set(rows.flatMap((row) => (row.memberId ? [row.memberId] : []))),
+  ];
+  const members = new Set(
+    requestedMembers.length
+      ? (
+          await values(
+            ctx,
+            `SELECT id FROM members WHERE organization_id=$1 AND id=ANY($2::uuid[]) AND status='ACTIVE' AND member_type='MEMBER'`,
+            [requestedMembers],
+          )
+        ).map((row) => row.id)
+      : [],
+  );
+  const profiles = new Set<string>();
+  for (const id of new Set(
+    rows.flatMap((row) => (row.profileId ? [row.profileId] : [])),
+  )) {
+    const profile = await readProfile(ctx, id);
+    if (profile && !profile.archived) profiles.add(id);
+  }
+  for (const [index, row] of rows.entries()) {
+    if (row.memberId && !members.has(row.memberId))
+      draft.conflicts.push(
+        `Linha ${index + 1}: pessoa indisponível. Escolha uma pessoa ativa ou deixe a posição vaga.`,
+      );
+    if (row.profileId && !profiles.has(row.profileId))
+      draft.conflicts.push(
+        `Linha ${index + 1}: ficha indisponível. Escolha uma ficha ativa ou publique a posição sem cargo.`,
+      );
+  }
   return {
     ...draft,
     bindings: Object.fromEntries(bindings),
@@ -447,7 +524,7 @@ async function publishDraft(
   const existingSeats = await values(
     ctx,
     `SELECT p.id,p.unit_id,p.reports_to,p.profile_id,p.head,o.member_id FROM organogram_positions p
-    LEFT JOIN organogram_occupancies o ON o.organization_id=p.organization_id AND o.position_id=p.id AND o.ends_at IS NULL
+    LEFT JOIN organogram_occupancies o ON o.organization_id=p.organization_id AND o.position_id=p.id AND o.starts_at<=now() AND (o.ends_at IS NULL OR o.ends_at>now())
     WHERE p.organization_id=$1`,
   );
   const known = new Map(existingSeats.map((row) => [row.id, row]));
@@ -571,15 +648,7 @@ async function publishDraft(
       ).length
     )
       fail(404, "RESOURCE_NOT_FOUND");
-    await ctx.c.query(
-      "UPDATE organogram_occupancies SET ends_at=now() WHERE organization_id=$1 AND position_id=$2 AND ends_at IS NULL",
-      [ctx.org.id, positionId],
-    );
-    if (p.memberId)
-      await ctx.c.query(
-        "INSERT INTO organogram_occupancies(organization_id,id,position_id,member_id) VALUES($1,$2,$3,$4)",
-        [ctx.org.id, uuid(), positionId, p.memberId],
-      );
+    await changeOccupation(ctx, positionId, p.memberId);
   }
   for (const positionId of seats.values())
     await ctx.c.query(
@@ -752,7 +821,12 @@ export function createOrganogram(options: Options): OrgMapModule {
     ) {
       await ctx.c.query(
         "INSERT INTO organogram_journal(organization_id,actor_id,kind,data) VALUES($1,$2,$3,$4)",
-        [ctx.org.id, ctx.member.id, kind, JSON.stringify(data)],
+        [
+          ctx.org.id,
+          ctx.member.id,
+          kind,
+          JSON.stringify({ target, ...(data as object) }),
+        ],
       );
       await core.changed(ctx, r, target, kind);
     }
@@ -770,7 +844,7 @@ export function createOrganogram(options: Options): OrgMapModule {
         `SELECT p.id,p.label,p.unit_id,p.profile_id,p.reports_to,p.head,
         m.id AS member_id,a.display_name AS member_name
         FROM organogram_positions p LEFT JOIN organogram_occupancies o
-        ON o.organization_id=p.organization_id AND o.position_id=p.id AND o.ends_at IS NULL
+        ON o.organization_id=p.organization_id AND o.position_id=p.id AND o.starts_at<=now() AND (o.ends_at IS NULL OR o.ends_at>now())
         LEFT JOIN members m ON m.organization_id=o.organization_id AND m.id=o.member_id AND m.status='ACTIVE'
         LEFT JOIN accounts a ON a.id=m.account_id
         WHERE p.organization_id=$1 ORDER BY p.label,p.id`,
@@ -792,6 +866,74 @@ export function createOrganogram(options: Options): OrgMapModule {
         })),
       };
     }
+    app.post(root + "/levels/order", (r) =>
+      core.tenant(r, manage, async (ctx) => {
+        await assertRevision(ctx, r);
+        const { ids } = input(
+          z.strictObject({ ids: z.array(ref).min(1).max(16) }),
+          r.body,
+        );
+        const levels = await values(
+          ctx,
+          "SELECT id,depth FROM organogram_levels WHERE organization_id=$1 ORDER BY depth",
+        );
+        const ranks = new Map(
+          ids.map((id, index) => [id, levels[index]?.depth as number]),
+        );
+        if (
+          levels.length !== ids.length ||
+          ranks.size !== ids.length ||
+          levels.some((level) => !ranks.has(level.id))
+        )
+          fail(422, "INVALID_LEVEL_ORDER");
+        const links = await values(
+          ctx,
+          `SELECT child.level_id AS child_level,parent.level_id AS parent_level FROM organogram_units child
+         JOIN organogram_units parent ON parent.organization_id=child.organization_id AND parent.id=child.parent_id
+         WHERE child.organization_id=$1`,
+        );
+        if (
+          links.some(
+            (link) =>
+              ranks.get(link.parentLevel)! >= ranks.get(link.childLevel)!,
+          )
+        )
+          fail(422, "INVALID_HIERARCHY_LEVEL");
+        await ctx.c.query("SET CONSTRAINTS organogram_level_order DEFERRED");
+        await ctx.c.query(
+          `UPDATE organogram_levels level SET depth=changes.depth FROM unnest($2::uuid[],$3::int[]) changes(id,depth)
+         WHERE level.organization_id=$1 AND level.id=changes.id`,
+          [ctx.org.id, ids, [...ranks.values()]],
+        );
+        await change(ctx, r, ids[0], "organogram.levels.reordered", {
+          before: levels,
+          order: ids,
+        });
+        return { ids };
+      }),
+    );
+    app.delete(root + "/levels/:itemId", (r) =>
+      core.tenant(r, manage, async (ctx) => {
+        await assertRevision(ctx, r);
+        const rid = entityId(r);
+        const units = await values(
+          ctx,
+          "SELECT id FROM organogram_units WHERE organization_id=$1 AND level_id=$2 LIMIT 1",
+          [rid],
+        );
+        if (units.length) fail(409, "ORGANOGRAM_LEVEL_IN_USE");
+        const [removed] = await values(
+          ctx,
+          "DELETE FROM organogram_levels WHERE organization_id=$1 AND id=$2 RETURNING id,name,depth",
+          [rid],
+        );
+        if (!removed) fail(404, "RESOURCE_NOT_FOUND");
+        await change(ctx, r, rid, "organogram.level.removed", {
+          before: removed,
+        });
+        return { id: rid };
+      }),
+    );
     app.get(root, (r) =>
       core.tenant(r, false, async (ctx) => {
         regular(ctx);
@@ -957,11 +1099,32 @@ export function createOrganogram(options: Options): OrgMapModule {
           }),
       });
     }
+    app.get(root + "/positions/:itemId/occupancies", (r) =>
+      core.tenant(
+        r,
+        {
+          mode: "read",
+          authorize: (ctx) => options.can(ctx, "organogram.manage"),
+        },
+        async (ctx) => {
+          const id = entityId(r);
+          const items = await values(
+            ctx,
+            `SELECT o.id,o.member_id,o.starts_at,o.ends_at,a.display_name FROM organogram_occupancies o
+         JOIN members m ON m.organization_id=o.organization_id AND m.id=o.member_id
+         JOIN accounts a ON a.id=m.account_id WHERE o.organization_id=$1 AND o.position_id=$2
+         ORDER BY o.starts_at DESC LIMIT 100`,
+            [id],
+          );
+          return { items };
+        },
+      ),
+    );
     app.post(root + "/positions/:itemId/occupancy", (r) =>
       core.tenant(r, manage, async (ctx) => {
         await assertRevision(ctx, r);
         const rid = entityId(r),
-          { memberId } = input(occupationInput, r.body);
+          { memberId, effectiveAt } = input(occupationInput, r.body);
         if (
           !(
             await values(
@@ -983,66 +1146,91 @@ export function createOrganogram(options: Options): OrgMapModule {
           ).length
         )
           fail(404, "RESOURCE_NOT_FOUND");
-        const [current] = await values(
-          ctx,
-          "SELECT member_id FROM organogram_occupancies WHERE organization_id=$1 AND position_id=$2 AND ends_at IS NULL",
-          [rid],
-        );
-        if ((current?.memberId ?? null) === memberId)
-          return { id: rid, memberId };
-        await ctx.c.query(
-          "UPDATE organogram_occupancies SET ends_at=now() WHERE organization_id=$1 AND position_id=$2 AND ends_at IS NULL",
-          [ctx.org.id, rid],
-        );
-        if (memberId)
-          await ctx.c.query(
-            "INSERT INTO organogram_occupancies(organization_id,id,position_id,member_id) VALUES($1,$2,$3,$4)",
-            [ctx.org.id, uuid(), rid, memberId],
-          );
-        await change(ctx, r, rid, "organogram.occupancy.changed", {
-          before: current?.memberId ?? null,
-          after: memberId,
-        });
-        return { id: rid, memberId };
+        const result = await changeOccupation(ctx, rid, memberId, effectiveAt);
+        if (result.before !== result.after)
+          await change(ctx, r, rid, "organogram.occupancy.changed", {
+            positionId: rid,
+            ...result,
+          });
+        return { id: rid, memberId, effectiveAt: result.effectiveAt };
       }),
     );
     app.post(root + "/positions/:itemId/transfer", (r) =>
       core.tenant(r, manage, async (ctx) => {
         await assertRevision(ctx, r);
         const target = entityId(r);
-        const { source } = input(z.strictObject({ source: ref }), r.body);
-        if (source === target) fail(422, "DOMAIN_INVARIANT");
+        const data = input(
+          z.strictObject({ source: ref, effectiveAt }),
+          r.body,
+        );
+        if (data.source === target) fail(422, "DOMAIN_INVARIANT");
         const [from] = await values(
           ctx,
           `SELECT o.member_id FROM organogram_occupancies o JOIN members m
-        ON m.organization_id=o.organization_id AND m.id=o.member_id AND m.status='ACTIVE'
-        WHERE o.organization_id=$1 AND o.position_id=$2 AND o.ends_at IS NULL`,
-          [source],
+           ON m.organization_id=o.organization_id AND m.id=o.member_id AND m.status='ACTIVE'
+           WHERE o.organization_id=$1 AND o.position_id=$2 AND o.starts_at<=coalesce($3::timestamptz,now())
+           AND (o.ends_at IS NULL OR o.ends_at>coalesce($3::timestamptz,now()))`,
+          [data.source, data.effectiveAt ?? null],
         );
         const [to] = await values(
           ctx,
           `SELECT p.id,o.member_id FROM organogram_positions p LEFT JOIN organogram_occupancies o
-        ON o.organization_id=p.organization_id AND o.position_id=p.id AND o.ends_at IS NULL
-        WHERE p.organization_id=$1 AND p.id=$2`,
-          [target],
+           ON o.organization_id=p.organization_id AND o.position_id=p.id AND o.starts_at<=coalesce($3::timestamptz,now())
+           AND (o.ends_at IS NULL OR o.ends_at>coalesce($3::timestamptz,now()))
+           WHERE p.organization_id=$1 AND p.id=$2`,
+          [target, data.effectiveAt ?? null],
         );
         if (!from || !to) fail(404, "RESOURCE_NOT_FOUND");
         if (to.memberId) fail(409, "STATE_CONFLICT");
-        await ctx.c.query(
-          "UPDATE organogram_occupancies SET ends_at=now() WHERE organization_id=$1 AND position_id=$2 AND ends_at IS NULL",
-          [ctx.org.id, source],
+        const vacant = await changeOccupation(
+          ctx,
+          data.source,
+          null,
+          data.effectiveAt,
         );
-        await ctx.c.query(
-          "INSERT INTO organogram_occupancies(organization_id,id,position_id,member_id) VALUES($1,$2,$3,$4)",
-          [ctx.org.id, uuid(), target, from.memberId],
-        );
+        await changeOccupation(ctx, target, from.memberId, vacant.effectiveAt);
         await change(ctx, r, target, "organogram.occupancy.transferred", {
-          from: source,
+          from: data.source,
           to: target,
           memberId: from.memberId,
+          effectiveAt: vacant.effectiveAt,
         });
-        return { id: target, memberId: from.memberId };
+        return {
+          id: target,
+          memberId: from.memberId,
+          effectiveAt: vacant.effectiveAt,
+        };
       }),
+    );
+    app.get(root + "/history/events", (r) =>
+      core.tenant(
+        r,
+        {
+          mode: "read",
+          authorize: (ctx) => options.can(ctx, "organogram.manage"),
+        },
+        async (ctx) => {
+          const { from, to } = input(
+            z.strictObject({
+              from: z.string().regex(/^\d{1,18}$/),
+              to: z.string().regex(/^\d{1,18}$/),
+            }),
+            r.query,
+          );
+          if (BigInt(from) > BigInt(to)) fail(422, "INVALID_REQUEST");
+          const rows = await values(
+            ctx,
+            `SELECT j.revision::text,j.at,j.kind,j.data->>'target' AS target,j.data->>'effectiveAt' AS effective_at,
+                j.data->>'proposalId' AS proposal_id,a.display_name AS author
+         FROM organogram_journal j LEFT JOIN members m ON m.organization_id=j.organization_id AND m.id=j.actor_id
+         LEFT JOIN accounts a ON a.id=m.account_id
+         WHERE j.organization_id=$1 AND j.revision>$2 AND j.revision<=$3
+         ORDER BY j.revision DESC LIMIT 101`,
+            [from, to],
+          );
+          return { items: rows.slice(0, 100), truncated: rows.length > 100 };
+        },
+      ),
     );
     app.get(root + "/captures", (r) =>
       core.tenant(r, false, async (ctx) => {
@@ -1246,6 +1434,25 @@ export function createOrganogram(options: Options): OrgMapModule {
         }),
       ),
     );
+    app.post(root + "/imports/columns", { bodyLimit: 1_000_000 }, (r) =>
+      core.tenant(r, imports, async () => {
+        const { workbookBase64 } = input(
+          z.strictObject({
+            workbookBase64: z
+              .string()
+              .max(900_000)
+              .regex(/^[a-zA-Z0-9+/]+={0,2}$/),
+          }),
+          r.body,
+        );
+        const [headers, ...rows] = decodeWorkbookRows(
+          Buffer.from(workbookBase64, "base64"),
+        );
+        if (!headers?.length || headers.length > 100 || rows.length > 750)
+          fail(422, "INVALID_XLSX");
+        return { headers, rows };
+      }),
+    );
     app.post(root + "/imports", { bodyLimit: 1_500_000 }, (r) =>
       core.tenant(r, imports, async (ctx) => {
         const source = input(importInput, r.body);
@@ -1262,7 +1469,12 @@ export function createOrganogram(options: Options): OrgMapModule {
         );
         const suggestions = (previous?.mappings ?? []) as Mapping[];
         const draft = {
-            ...(await reviewedImport(ctx, source.sourceName, rows)),
+            ...(await reviewedImport(
+              ctx,
+              source.sourceName,
+              rows,
+              options.readProfile,
+            )),
             originalRows: rows,
             suggestions,
             ...("evidence" in source && source.evidence
@@ -1307,7 +1519,12 @@ export function createOrganogram(options: Options): OrgMapModule {
         version(r, row.version);
         if (row.stage !== "DRAFT") fail(409, "STATE_CONFLICT");
         const draft = {
-          ...(await reviewedImport(ctx, row.sourceName, rows)),
+          ...(await reviewedImport(
+            ctx,
+            row.sourceName,
+            rows,
+            options.readProfile,
+          )),
           originalRows: row.plan.originalRows ?? row.sourceRows,
           suggestions: row.plan.suggestions ?? [],
           ...(row.plan.evidence ? { evidence: row.plan.evidence } : {}),

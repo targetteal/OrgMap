@@ -55,7 +55,7 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
     return {
       email,
       async call(
-        method: "GET" | "POST" | "PATCH" | "PUT",
+        method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
         url: string,
         payload?: any,
         version?: number,
@@ -86,7 +86,7 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
     );
     const base = "/organizations/" + org.organization.id;
     const call = (
-      method: "GET" | "POST" | "PATCH" | "PUT",
+      method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
       path: string,
       payload?: any,
       version?: number,
@@ -752,6 +752,31 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
       );
       participants.push({ person, memberId });
     }
+    const delegation = ok(
+      await call("POST", "/administration/grants", {
+        memberId: participants[1].memberId,
+        action: "organogram.manage",
+      }),
+      201,
+    );
+    assert.equal(
+      ok(await participants[1].person.call("GET", base + "/organogram"))
+        .capabilities.manage,
+      true,
+    );
+    ok(
+      await call(
+        "POST",
+        "/administration/grants/" + delegation.id + "/revoke",
+        {},
+        delegation.version,
+      ),
+    );
+    assert.equal(
+      ok(await participants[1].person.call("GET", base + "/organogram"))
+        .capabilities.manage,
+      false,
+    );
     assert.equal(
       ok(
         await participants[1].person.call(
@@ -980,6 +1005,122 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
     const stale = await call("POST", alternativePath + "/apply", {});
     assert.equal(stale.statusCode, 409);
     assert.equal(stale.json().error.code, "ORGANOGRAM_SCENARIO_STALE");
+
+    const levelsBefore = ok(await call("GET", "/organogram")).levels;
+    const spare = ok(
+      await call("POST", "/organogram/levels", {
+        name: "Núcleo auxiliar",
+        depth: 15,
+      }),
+    );
+    const order = [spare.id, ...levelsBefore.map((item: any) => item.id)];
+    ok(
+      await call(
+        "POST",
+        "/organogram/levels/order",
+        { ids: order },
+        await currentRevision(),
+      ),
+    );
+    assert.deepEqual(
+      ok(await call("GET", "/organogram")).levels.map((item: any) => item.id),
+      order,
+    );
+    assert.equal(
+      (
+        await call(
+          "DELETE",
+          "/organogram/levels/" + level.id,
+          undefined,
+          await currentRevision(),
+        )
+      ).statusCode,
+      409,
+    );
+    ok(
+      await call(
+        "DELETE",
+        "/organogram/levels/" + spare.id,
+        undefined,
+        await currentRevision(),
+      ),
+    );
+
+    const scheduledSeat = ok(
+      await call("POST", "/organogram/positions", {
+        label: "Apoio previsto",
+        unitId: unit.id,
+      }),
+    );
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    ok(
+      await call(
+        "POST",
+        "/organogram/positions/" + scheduledSeat.id + "/occupancy",
+        {
+          memberId: org.membership.id,
+          effectiveAt: future,
+        },
+        await currentRevision(),
+      ),
+    );
+    assert.equal(
+      ok(await call("GET", "/organogram")).positions.find(
+        (p: any) => p.id === scheduledSeat.id,
+      ).memberId,
+      null,
+    );
+    assert.equal(
+      ok(
+        await call(
+          "GET",
+          "/organogram/positions/" + scheduledSeat.id + "/occupancies",
+        ),
+      ).items[0].startsAt,
+      future,
+    );
+    const conflicting = await call(
+      "POST",
+      "/organogram/positions/" + scheduledSeat.id + "/occupancy",
+      {
+        memberId: participants[1].memberId,
+      },
+      await currentRevision(),
+    );
+    assert.equal(conflicting.json().error.code, "OCCUPANCY_SCHEDULE_CONFLICT");
+
+    const numericField = ok(
+      await call("POST", "/positions/fields", {
+        label: "Jornada semanal",
+        type: "TEXT",
+      }),
+    );
+    const legacy = ok(
+      await call("POST", "/positions/profiles", {
+        title: "Apoio legado",
+        family: "Atendimento",
+        definition,
+        fields: { [numericField.id]: "24,5" },
+      }),
+    );
+    const fieldPath = "/positions/fields/" + numericField.id;
+    const changeField = {
+      definition: { label: "Horas semanais", type: "NUMBER" },
+    };
+    const fieldPreview = ok(
+      await call("POST", fieldPath + "/preview", changeField),
+    );
+    assert.deepEqual(
+      fieldPreview.items.map((row: any) => [row.before, row.after]),
+      [["24,5", 24.5]],
+    );
+    ok(await call("PATCH", fieldPath, changeField));
+    assert.equal(
+      ok(await call("GET", "/positions/profiles/" + legacy.id)).fieldValues[
+        numericField.id
+      ],
+      24.5,
+    );
   } finally {
     await admin.end();
     await app.close();

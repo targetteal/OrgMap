@@ -314,6 +314,12 @@ function Goals({ context: c }: {
     const [goalKind,setGoalKind]=useState(""),[unitId,setUnitId]=useState("");
 
     const [modal, setModal] = useState(""), [draft, setDraft] = useState<Goal>({});
+    const [reviewing, setReviewing] = useState(false);
+    useEffect(() => { if (modal !== "new") setReviewing(false); }, [modal]);
+    const [grouping, setGrouping] = useState("");
+    const patternCatalog = useResource<{ items: { id: string; profile: { id: string; title: string } }[] }>(
+      c, grouping === "position" && !guest && c.bootstrap.modules?.positions ? "/goals/patterns" : null);
+    const openedContext = useRef("");
     const modalExit=useRef<(next?:()=>void)=>void>(()=>{});
     const modalState=useRef({dirty:false,busy:false});
     useEffect(()=>{modalState.current.dirty=false;},[modal]);
@@ -522,6 +528,20 @@ function Goals({ context: c }: {
             });
         setModal(g ? "edit" : "new");
     }
+    useEffect(() => {
+        const params = new URLSearchParams(c.path.split("?")[1] ?? "");
+        if (guest || !caps.create || !params.has("new") || c.path === openedContext.current || loading) return;
+        const unit = params.get("unit");
+        if (unit && (!formal.data || !goalModes.data)) return;
+        openedContext.current = c.path;
+        const member = params.get("member");
+        edit();
+        setDraft(previous => ({
+            ...previous,
+            ...(member && c.members.some(m => m.id === member && m.status === "ACTIVE") ? { ownerType: "MEMBER", ownerId: member } : {}),
+            ...(goalModes.data?.formalUnit && formal.data?.units.some(u => u.id === unit) ? { formalUnitId: unit } : {}),
+        }));
+    }, [c.path, caps.create, loading, guest, c.members, formal.data, goalModes.data]);
     const update = (key: string, value: any) => setDraft((d) => ({ ...d, [key]: value }));
     const activeOccupancies = (mid: string) => c.structure.occupancies.filter((o) => o.memberId === mid &&
         Date.parse(o.startsAt) <= Date.now() &&
@@ -549,6 +569,21 @@ function Goals({ context: c }: {
         ? goals.filter((g) => g.ownerId === ownMember ||
             g.assignments.some((a: Goal) => a.memberId === ownMember))
         : goals;
+    const grouped = new Map<string, { title: string; items: Goal[] }>();
+    if (grouping) for (const goal of visible) {
+        const origin = patternCatalog.data?.items.find(pattern => pattern.id === goal.patternOrigin?.id ||
+          pattern.id === goal.patternOrigin?.patternId);
+        const profile = goal.patternOrigin?.profileId;
+        const group = grouping === "unit"
+            ? { id: goal.formalUnitId ?? "", title: goal.formalUnit?.name ?? formal.data?.units.find(u => u.id === goal.formalUnitId)?.name ?? "Sem unidade formal" }
+            : grouping === "person"
+              ? goal.ownerType === "MEMBER" ? { id: goal.ownerId, title: c.members.find(m => m.id === goal.ownerId)?.displayName ?? "Pessoa" }
+                : { id: "", title: "Responsabilidade de papel ou círculo" }
+              : { id: origin?.profile.id ?? profile ?? "", title: origin?.profile.title ?? patternCatalog.data?.items.find(p=>p.profile.id===profile)?.profile.title ?? (goal.patternOrigin ? "Padrão indisponível" : "Sem padrão de cargo") };
+        const previous = grouped.get(group.id);
+        if (previous) previous.items.push(goal);
+        else grouped.set(group.id, { title: group.title, items: [goal] });
+    }
     function openConfig() {
         if (!selected)
             return;
@@ -586,6 +621,10 @@ function Goals({ context: c }: {
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (modal === "new" || modal === "edit") {
+            if (modal === "new" && (draft.formalUnitId || draft.parentId || c.path.includes("new=1")) && !reviewing) {
+                setReviewing(true);
+                return;
+            }
             const payload = { ...draft };
             if(modal==="new"&&draft.goalKind!=="METRIC") delete payload.measure;
             if(modal==="new"&&draft.goalKind==="CHECKLIST")payload.steps=String(draft.steps??"").split("\n").map(line=>line.trim()).filter(Boolean);
@@ -681,7 +720,7 @@ function Goals({ context: c }: {
             <ProgressBar value={g.progress.display}/>
           </span>
         </button>
-        {view === "hierarchy" &&
+        {view === "hierarchy" && !grouping &&
                 visible
                     .filter((ch) => ch.parentId === g.id)
                     .map((ch) => row(ch, depth + 1))}
@@ -924,11 +963,17 @@ function Goals({ context: c }: {
                 ["list", t("Lista"), List],
                 ["timeline", t("Linha do tempo"), GanttChart],
                 ["hierarchy", t("Hierarquia"), GitBranch],
-            ].map(([key, label, Icon]: any) => (<button key={key} aria-label={label} title={label} aria-pressed={view === key} className={view === key ? "active" : ""} onClick={() => setView(key)}>
+            ].map(([key, label, Icon]: any) => (<button key={key} aria-label={label} title={label} aria-pressed={view === key} className={view === key ? "active" : ""} onClick={() => { setGrouping(""); setView(key); }}>
                   <Icon size={16}/>
                   <span className="goals-view-label">{label}</span>
                 </button>))}
             </div>
+            {!guest && <Field label="Agrupar objetivos">
+              <Select value={grouping} onChange={setGrouping} options={[
+                ...(formal.data ? [["unit", "Por unidade"]] : []), ["person", "Por pessoa"],
+                ...(c.bootstrap.modules?.positions && goalModes.data?.patterns ? [["position", "Por cargo"]] : []),
+              ]} empty="Sem agrupamento" />
+            </Field>}
             <span className="goals-count">
               {t(visible.length === 1 ? "goalCountOne" : "goalCountOther", { count: formatNumber(visible.length) })}
             </span>
@@ -989,7 +1034,13 @@ function Goals({ context: c }: {
               </div>
               {filtered ? <button onClick={clearFilters}>{t("Limpar filtros")}</button> : caps.create && (<button onClick={() => edit()}>
                   <Plus size={16}/>{t("Adicionar objetivo")}</button>)}
-            </div>) : view === "timeline" ? (<Timeline items={visible} periods={periods} navigate={c.navigate}/>) : (<div className="goals-list">
+            </div>) : grouping ? <div className="goals-list">
+              {patternCatalog.error && <p role="alert">{patternCatalog.error}</p>}
+              {grouping === "position" && !patternCatalog.data && !patternCatalog.error ? <p role="status">Carregando padrões de cargo…</p>
+                : [...grouped.entries()].sort(([,a],[,b])=>a.title.localeCompare(b.title,"pt-BR")).map(([id, group]) =>
+                  <section key={id} aria-label={group.title}><h3>{group.title}</h3>{group.items.map(goal => row(goal))}</section>)}
+              {grouping === "position" && <button onClick={() => c.navigate("/goals/patterns")}>Ver padrões por cargo</button>}
+            </div> : view === "timeline" ? (<Timeline items={visible} periods={periods} navigate={c.navigate}/>) : (<div className="goals-list">
               {(view === "hierarchy"
                     ? visible.filter((g) => !g.parentId || !visible.some((p) => p.id === g.parentId))
                     : visible).map((g) => row(g))}
@@ -1016,12 +1067,19 @@ function Goals({ context: c }: {
             {error && (<div className="notice" role="alert">
                 {error}
               </div>)}
-            {(modal === "new" || modal === "edit") && (<>
+            {modal === "new" && reviewing && <section aria-label="Revisão do objetivo">
+              <h3>Revise antes de criar</h3>
+              <p>{draft.title} · {ownerOptions.find(([id]) => id === draft.ownerType + ":" + draft.ownerId)?.[1]}</p>
+              <p>{periods.filter(p => draft.periodIds?.includes(p.id)).map(p => p.title).join(" · ")}</p>
+              <p>{draft.privacy === "PRIVATE" ? "Visibilidade privada" : "Visibilidade da organização"}</p>
+              {draft.formalUnitId && <p>Unidade formal: {formal.data?.units.find(u => u.id === draft.formalUnitId)?.name}</p>}
+              {draft.parentId && <p>Desdobramento de {optionsGoals.find(([id]) => id === draft.parentId)?.[1]}.</p>}
+              {draft.goalKind === "METRIC" && <p>{draft.measure?.indicator}: {draft.measure?.initialValue} → {draft.measure?.targetValue} {draft.measure?.unit}</p>}
+              <button type="button" onClick={() => setReviewing(false)}>Voltar ao objetivo</button>
+            </section>}
+            {(modal === "new" || modal === "edit") && !reviewing && (<>
                 <Field label="Título obrigatório">
                   <input autoFocus required placeholder={t("Adicionar t\u00EDtulo")} maxLength={200} value={draft.title} onChange={(e) => update("title", e.target.value)}/>
-                </Field>
-                <Field label="Objetivo pai">
-                  <Select value={draft.parentId ?? ""} onChange={(v) => update("parentId", v || null)} options={optionsGoals} empty={t("Sem objetivo pai")}/>
                 </Field>
                   <RichEditor placeholder={t("Clique para adicionar uma descri\u00E7\u00E3o\u2026")} value={draft.descriptionRich ?? draft.description ?? ""} onChange={(value) => update("descriptionRich", value)} pending={busy} error={error || undefined}/>
                 {modal==="new"&&<>
@@ -1251,7 +1309,7 @@ function Goals({ context: c }: {
                     (!draft.title?.trim() ||
                         !draft.ownerId ||
                         !draft.periodIds?.length))}>
-                {busy ? t("Salvando\u2026") : modal === "new" ? t("Criar") : t("Salvar")}
+                {busy ? t("Salvando\u2026") : modal === "new" ? (!reviewing && (draft.formalUnitId || draft.parentId || c.path.includes("new=1")) ? "Revisar objetivo" : t("Criar")) : t("Salvar")}
               </button>
             </div>
           </form>

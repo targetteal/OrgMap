@@ -42,7 +42,18 @@ export function GoalPatterns({ context: c }: { context: FeatureContext }) {
   const periods = useResource<{
     items: { id: string; title: string; archived: boolean }[];
   }>(c, "/goal-periods");
+  const profileId = new URLSearchParams(c.path.split("?")[1] ?? "").get(
+    "profile",
+  );
   const selected = patterns.data?.items.find((p) => p.id === id);
+  const [pending, setPending] = useState<{
+    memberId: string;
+    periodId: string;
+    parentId: string | null;
+    privacy: string;
+  }>();
+  const validPending = id && pending;
+
   const { save, error, busy } = useSave(c, () => setTick((t) => t + 1));
   const owner = c.bootstrap.membership.orgRole === "OWNER";
   return (
@@ -71,7 +82,10 @@ export function GoalPatterns({ context: c }: { context: FeatureContext }) {
                 ]),
               ]}
               value={id}
-              onChange={select}
+              onChange={(id) => {
+                setPending(undefined);
+                select(id);
+              }}
             />
             {owner && (
               <Form
@@ -107,6 +121,7 @@ export function GoalPatterns({ context: c }: { context: FeatureContext }) {
                   <Select
                     label="Cargo"
                     name="profile"
+                    initial={profileId ?? undefined}
                     required
                     options={[
                       ["", "Selecione"],
@@ -167,58 +182,99 @@ export function GoalPatterns({ context: c }: { context: FeatureContext }) {
                 A meta recebe uma cópia da versão {selected.version} e continua
                 independente quando o padrão mudar.
               </p>
-              <Form
-                key={selected.id}
-                label="Criar meta individual"
-                busy={busy}
-                onSubmit={async (form) => {
-                  const created = await save<{ id: string }>(
-                    "/goals/patterns/" + selected.id + "/instantiate",
+              {validPending ? (
+                <section aria-label="Revisar meta derivada">
+                  <h3>Revisar meta derivada</h3>
+                  <p>
+                    {selected.title} · padrão v{selected.version}
+                  </p>
+                  <p>
                     {
+                      c.members.find((m) => m.id === pending.memberId)
+                        ?.displayName
+                    }{" "}
+                    ·{" "}
+                    {
+                      periods.data?.items.find((p) => p.id === pending.periodId)
+                        ?.title
+                    }
+                  </p>
+                  <p>
+                    {selected.measure.indicator}:{" "}
+                    {selected.measure.initialValue} →{" "}
+                    {selected.measure.targetValue} {selected.measure.unit}
+                  </p>
+                  <p>
+                    Os valores são copiados. Revisões futuras do padrão não
+                    alteram esta meta.
+                  </p>
+                  <button onClick={() => setPending(undefined)}>
+                    Voltar à seleção
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={async () => {
+                      const created = await save<{ id: string }>(
+                        "/goals/patterns/" + selected.id + "/instantiate",
+                        pending,
+                      );
+                      if (created) c.navigate("/goals/" + created.id);
+                    }}
+                  >
+                    Criar meta individual
+                  </button>
+                </section>
+              ) : (
+                <Form
+                  key={selected.id}
+                  label="Revisar meta individual"
+                  busy={busy}
+                  onSubmit={(form) =>
+                    setPending({
                       memberId: str(form, "member"),
                       periodId: str(form, "period"),
                       parentId: nil(form, "parent"),
                       privacy: str(form, "privacy"),
-                    },
-                  );
-                  if (created) c.navigate("/goals/" + created.id);
-                }}
-              >
-                <Select
-                  label="Pessoa ocupante"
-                  name="member"
-                  required
-                  options={[
-                    ["", "Selecione"],
-                    ...(selected.occupancy?.members ?? []).map(
-                      (id): [string, string] => [
-                        id,
-                        c.members.find((m) => m.id === id)?.displayName ??
-                          "Pessoa",
-                      ],
-                    ),
-                  ]}
-                />
-                <Select
-                  label="Período"
-                  name="period"
-                  required
-                  options={[
-                    ["", "Selecione"],
-                    ...(periods.data?.items ?? [])
-                      .filter((p) => !p.archived)
-                      .map((p): [string, string] => [p.id, p.title]),
-                  ]}
-                />
-                <Select
-                  label="Visibilidade"
-                  name="privacy"
-                  options={[
-                    ["PRIVATE", "Privada"],
-                    ["PUBLIC", "Organização"],
-                  ]}
-                />
-              </Form>
+                    })
+                  }
+                >
+                  <Select
+                    label="Pessoa ocupante"
+                    name="member"
+                    required
+                    options={[
+                      ["", "Selecione"],
+                      ...(selected.occupancy?.members ?? []).map(
+                        (id): [string, string] => [
+                          id,
+                          c.members.find((m) => m.id === id)?.displayName ??
+                            "Pessoa",
+                        ],
+                      ),
+                    ]}
+                  />
+                  <Select
+                    label="Período"
+                    name="period"
+                    required
+                    options={[
+                      ["", "Selecione"],
+                      ...(periods.data?.items ?? [])
+                        .filter((p) => !p.archived)
+                        .map((p): [string, string] => [p.id, p.title]),
+                    ]}
+                  />
+                  <Select
+                    label="Visibilidade"
+                    name="privacy"
+                    options={[
+                      ["PRIVATE", "Privada"],
+                      ["PUBLIC", "Organização"],
+                    ]}
+                  />
+                </Form>
+              )}
             </Block>
           )}
         </>

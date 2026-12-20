@@ -1,3 +1,5 @@
+import { LevelSettings } from "./LevelSettings";
+import { OccupancyChange } from "./OccupancyChange";
 import {
   type OrganogramEvidence,
   type DocumentRow,
@@ -5,7 +7,7 @@ import {
 import { OrganogramScenarios } from "./OrganogramScenarios";
 import { ResourcePanel } from "../platform";
 import { hierarchy, pack } from "d3-hierarchy";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import {
   Block,
@@ -114,7 +116,7 @@ const modes = [
 ] as const;
 const format = (value: number | null) =>
   value === null ? "Sem medição" : Math.round(value) + "%";
-function parseCsv(raw: string): DraftRow[] {
+function csvTable(raw: string): Sheet {
   const separator = raw.split(/\r?\n/)[0].includes(";") ? ";" : ",";
   const rows: string[][] = [];
   let line: string[] = [],
@@ -139,17 +141,48 @@ function parseCsv(raw: string): DraftRow[] {
   if (quoted) throw Error("Confira as aspas no arquivo CSV.");
   line.push(cell.trim());
   if (line.some(Boolean)) rows.push(line);
-  const header = rows
-    .shift()
-    ?.map((x) => x.replace(/^\uFEFF/, "").toLowerCase());
-  const required = ["nivel", "unidade", "posicao", "chave"];
-  if (!header || required.some((key) => !header.includes(key)))
-    throw Error("O CSV precisa das colunas nivel, unidade, posicao e chave.");
-  return rows.map((row, index) => {
-    const get = (x: string) => row[header.indexOf(x)] ?? "";
-    if (required.some((key) => !get(key)))
+  const [headers = [], ...records] = rows;
+  return {
+    headers: headers.map((x) => x.replace(/^\uFEFF/, "")),
+    rows: records,
+  };
+}
+const sourceFields = [
+  ["nivel", "Nível", true],
+  ["unidade", "Unidade", true],
+  ["unidade_pai", "Unidade superior", false],
+  ["posicao", "Posição", true],
+  ["chave", "Chave", true],
+  ["reporte", "Reporte", false],
+  ["membro_id", "Pessoa (ID)", false],
+  ["cargo_id", "Ficha de cargo (ID)", false],
+] as const;
+type Sheet = { headers: string[]; rows: string[][] };
+function guessColumns(sheet: Sheet): Record<string, string> {
+  return Object.fromEntries(
+    sourceFields.map(([key]) => {
+      const index = sheet.headers.findIndex(
+        (header) => header.trim().toLowerCase() === key,
+      );
+      return [key, index < 0 ? "" : String(index)];
+    }),
+  );
+}
+function mappedRows(sheet: Sheet, columns: Record<string, string>): DraftRow[] {
+  const taken = Object.values(columns).filter(Boolean);
+  if (taken.length !== new Set(taken).size)
+    throw Error("Associe cada coluna a um único campo.");
+  const required = sourceFields.filter(([, , needed]) => needed);
+  if (required.some(([key]) => !columns[key]))
+    throw Error("Associe todas as colunas obrigatórias.");
+  if (!sheet.rows.length || sheet.rows.length > 750)
+    throw Error("Use uma planilha com 1 a 750 linhas de dados.");
+  return sheet.rows.map((row, index) => {
+    const get = (key: string) =>
+      (row[Number.parseInt(columns[key], 10)] ?? "").trim();
+    if (required.some(([key]) => !get(key)))
       throw Error(
-        "Preencha as colunas obrigatórias na linha " + (index + 2) + ".",
+        "Preencha os campos obrigatórios na linha " + (index + 2) + ".",
       );
     return {
       level: get("nivel"),
@@ -157,16 +190,13 @@ function parseCsv(raw: string): DraftRow[] {
       parent: get("unidade_pai"),
       position: get("posicao"),
       positionKey: get("chave"),
-      ...(header.includes("reporte") ? { reportsTo: get("reporte") } : {}),
-      ...(header.includes("membro_id")
-        ? { memberId: get("membro_id") || null }
-        : {}),
-      ...(header.includes("cargo_id")
-        ? { profileId: get("cargo_id") || null }
-        : {}),
+      ...(columns.reporte ? { reportsTo: get("reporte") } : {}),
+      ...(columns.membro_id ? { memberId: get("membro_id") || null } : {}),
+      ...(columns.cargo_id ? { profileId: get("cargo_id") || null } : {}),
     };
   });
 }
+
 function EvidenceReadout({ source }: { source: OrganogramEvidence }) {
   return (
     <div className="formal-stack">
@@ -222,7 +252,8 @@ function ImportView({
   );
   const [file, setFile] = useState(""),
     [filename, setFilename] = useState("Estrutura.csv"),
-    [workbook, setWorkbook] = useState<File | null>(null),
+    [sheet, setSheet] = useState<Sheet | null>(null),
+    [columns, setColumns] = useState<Record<string, string>>({}),
     [error, setError] = useState("");
   const active = data?.items.find((d) => d.id === selected);
   const { save, busy, error: writeError } = useSave(c, refresh);
@@ -271,7 +302,7 @@ function ImportView({
           <input
             type="file"
             accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            onChange={(event) => {
+            onChange={async (event) => {
               const f = event.target.files?.[0];
               if (!f) return;
               if (f.size > 1024 * 1024) {
@@ -284,12 +315,23 @@ function ImportView({
                   return;
                 }
                 setFilename(f.name);
-                setWorkbook(f);
                 setFile("");
+                setSheet(null);
                 setError("");
+                const bytes = new Uint8Array(await f.arrayBuffer());
+                let binary = "";
+                for (const byte of bytes) binary += String.fromCharCode(byte);
+                const loaded = await save<Sheet>(
+                  "/organogram/imports/columns",
+                  { workbookBase64: btoa(binary) },
+                );
+                if (loaded) {
+                  setSheet(loaded);
+                  setColumns(guessColumns(loaded));
+                }
                 return;
               }
-              setWorkbook(null);
+              setSheet(null);
               setFilename(f.name);
               void f
                 .text()
@@ -303,7 +345,7 @@ function ImportView({
             className="formal-import"
             value={file}
             onChange={(event) => {
-              setWorkbook(null);
+              setSheet(null);
               setFile(event.target.value);
             }}
             placeholder={
@@ -311,6 +353,48 @@ function ImportView({
             }
           />
         </label>
+        {file.trim() && !sheet && (
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                const next = csvTable(file);
+                setSheet(next);
+                setColumns(guessColumns(next));
+                setError("");
+              } catch (error) {
+                setError(
+                  error instanceof Error ? error.message : "CSV inválido.",
+                );
+              }
+            }}
+          >
+            Mapear colunas do CSV
+          </button>
+        )}
+        {sheet && (
+          <details open>
+            <summary>Mapeamento das colunas</summary>
+            <div className="formal-toolbar">
+              {sourceFields.map(([key, label, required]) => (
+                <Select
+                  key={key}
+                  label={label + (required ? " · obrigatório" : "")}
+                  value={columns[key] ?? ""}
+                  options={[
+                    ["", "Sem coluna"],
+                    ...sheet.headers.map((header, index): [string, string] => [
+                      String(index),
+                      index + 1 + " · " + (header || "Sem título"),
+                    ]),
+                  ]}
+                  onChange={(value) => setColumns({ ...columns, [key]: value })}
+                />
+              ))}
+            </div>
+            <p>{sheet.rows.length} linhas na origem.</p>
+          </details>
+        )}
         <label>
           Extrair evidências de PDF ou apresentação PPTX
           <input
@@ -377,7 +461,7 @@ function ImportView({
         )}
         <button
           className="primary"
-          disabled={(!file.trim() && !workbook && !evidence) || busy || reading}
+          disabled={(!file.trim() && !sheet && !evidence) || busy || reading}
           onClick={async () => {
             setError("");
             try {
@@ -387,15 +471,16 @@ function ImportView({
                 workbookBase64?: string;
                 evidence?: OrganogramEvidence;
               };
-              if (workbook) {
-                const bytes = new Uint8Array(await workbook.arrayBuffer());
-                let binary = "";
-                for (const byte of bytes) binary += String.fromCharCode(byte);
-                body = { sourceName: filename, workbookBase64: btoa(binary) };
-              } else
-                body = file.trim()
-                  ? { sourceName: filename, rows: parseCsv(file) }
-                  : { sourceName: evidence!.name, rows: sampleRows };
+              const source = sheet ?? (file.trim() ? csvTable(file) : null);
+              body = source
+                ? {
+                    sourceName: filename,
+                    rows: mappedRows(
+                      source,
+                      sheet ? columns : guessColumns(source),
+                    ),
+                  }
+                : { sourceName: evidence!.name, rows: sampleRows };
               if (evidence) body.evidence = evidence;
               const saved = await save<{ id: string; rows: DraftRow[] }>(
                 "/organogram/imports",
@@ -480,6 +565,11 @@ function ImportView({
               {!!active.plan.suggestions?.length && (
                 <details>
                   <summary>Mapeamentos salvos para essa origem</summary>
+                  <p>
+                    As sugestões correspondem a grafias já revisadas e
+                    publicadas para este nome de arquivo. Confira se a origem
+                    continua representando as mesmas unidades.
+                  </p>
                   <ul>
                     {active.plan.suggestions.map((rule) => (
                       <li key={rule.field + rule.from}>
@@ -788,38 +878,158 @@ function History({
       x.label + " · " + new Date(x.capturedAt).toLocaleString("pt-BR"),
     ]),
   ];
-  function compare<T extends { id: string }>(
-    old: T[],
-    recent: T[],
-    label: (row: T) => string,
-  ) {
-    const previous = new Map(old.map((entry) => [entry.id, entry])),
-      next = new Map(recent.map((entry) => [entry.id, entry]));
+  const [onlyChanged, setOnlyChanged] = useState(true);
+  const from = a.data?.data.revision,
+    to = b.data?.data.revision;
+  const events = useResource<{
+    items: {
+      revision: string;
+      at: string;
+      kind: string;
+      target: string | null;
+      author: string | null;
+      effectiveAt: string | null;
+      proposalId: string | null;
+    }[];
+    truncated: boolean;
+  }>(
+    c,
+    manage && from && to && BigInt(from) <= BigInt(to)
+      ? "/organogram/history/events?from=" + from + "&to=" + to
+      : null,
+    tick,
+  );
+  function changes(old: OrganogramData, recent: OrganogramData) {
+    type Difference = {
+      id: string;
+      title: string;
+      descriptions: string[];
+      current: boolean;
+    };
+    const list = <T extends { id: string }>(
+      before: T[],
+      after: T[],
+      title: (row: T) => string,
+      describe: (previous: T, next: T) => string[],
+    ): Difference[] => {
+      const prior = new Map(before.map((row) => [row.id, row]));
+      const next = new Set(after.map((row) => row.id));
+      return [
+        ...after.map((row) => ({
+          id: row.id,
+          title: title(row),
+          current: true,
+          descriptions: prior.has(row.id)
+            ? describe(prior.get(row.id)!, row)
+            : ["Adicionada à captura"],
+        })),
+        ...before
+          .filter((row) => !next.has(row.id))
+          .map((row) => ({
+            id: row.id,
+            title: title(row),
+            current: false,
+            descriptions: ["Ausente na captura posterior"],
+          })),
+      ];
+    };
+    const field = (label: string, previous: string, next: string) =>
+      previous === next ? [] : [label + ": " + previous + " → " + next];
+    const unit = (model: OrganogramData, id: string | null) =>
+      model.units.find((u) => u.id === id)?.name ?? "Sem unidade superior";
+    const report = (model: OrganogramData, id: string | null) =>
+      model.positions.find((p) => p.id === id)?.label ?? "Sem reporte";
     return [
-      ...recent.flatMap((entry) => {
-        const prior = previous.get(entry.id);
-        return !prior
-          ? [label(entry) + " · adicionada"]
-          : JSON.stringify(prior) !== JSON.stringify(entry)
-            ? [label(prior) + " → " + label(entry) + " · alterada"]
-            : [];
-      }),
-      ...old
-        .filter((entry) => !next.has(entry.id))
-        .map((entry) => label(entry) + " · removida"),
+      ...list(
+        old.units,
+        recent.units,
+        (u) => u.name,
+        (prior, next) => [
+          ...field("Nome", prior.name, next.name),
+          ...(prior.parentId !== next.parentId
+            ? field(
+                "Unidade superior",
+                unit(old, prior.parentId),
+                unit(recent, next.parentId),
+              )
+            : []),
+          ...(prior.levelId !== next.levelId
+            ? field(
+                "Nível",
+                old.levels.find((l) => l.id === prior.levelId)?.name ?? "—",
+                recent.levels.find((l) => l.id === next.levelId)?.name ?? "—",
+              )
+            : []),
+          ...field(
+            "Sigla",
+            prior.abbreviation || "—",
+            next.abbreviation || "—",
+          ),
+          ...field(
+            "Staff",
+            prior.staff ? "Sim" : "Não",
+            next.staff ? "Sim" : "Não",
+          ),
+        ],
+      ),
+      ...list(
+        old.positions,
+        recent.positions,
+        (p) => p.label,
+        (prior, next) => [
+          ...field("Título", prior.label, next.label),
+          ...(prior.unitId !== next.unitId
+            ? field(
+                "Unidade",
+                unit(old, prior.unitId),
+                unit(recent, next.unitId),
+              )
+            : []),
+          ...(prior.reportsTo !== next.reportsTo
+            ? field(
+                "Reporte",
+                report(old, prior.reportsTo),
+                report(recent, next.reportsTo),
+              )
+            : []),
+          ...(prior.memberId !== next.memberId
+            ? field(
+                "Ocupação",
+                prior.memberName ?? "Vaga",
+                next.memberName ?? "Vaga",
+              )
+            : []),
+          ...field(
+            "Cargo",
+            prior.profileTitle ?? "Sem ficha visível",
+            next.profileTitle ?? "Sem ficha visível",
+          ),
+          ...field(
+            "Titular",
+            prior.head ? "Sim" : "Não",
+            next.head ? "Sim" : "Não",
+          ),
+        ],
+      ),
     ];
   }
   const diff =
     a.data && b.data
-      ? [
-          ...compare(a.data.data.units, b.data.data.units, (item) => item.name),
-          ...compare(
-            a.data.data.positions,
-            b.data.data.positions,
-            (item) => item.label + " · " + (item.memberName ?? "Vaga"),
-          ),
-        ]
+      ? changes(a.data.data, b.data.data).filter(
+          (row) => !onlyChanged || row.descriptions.length,
+        )
       : null;
+  const eventLabel: Record<string, string> = {
+    "organogram.level.changed": "Edição de nível",
+    "organogram.levels.reordered": "Reordenação de níveis",
+    "organogram.level.removed": "Remoção de nível",
+    "organogram.unit.changed": "Edição de unidade",
+    "organogram.position.changed": "Edição de posição",
+    "organogram.occupancy.changed": "Alteração de ocupação",
+    "organogram.occupancy.transferred": "Transferência de ocupação",
+    "organogram.scenario.applied": "Aplicação de cenário por consentimento",
+    "organogram.import.published": "Publicação de importação",
+  };
   return (
     <Block title="Comparar capturas">
       <Feedback error={error || list.error || a.error || b.error} busy={busy} />
@@ -851,16 +1061,96 @@ function History({
           onChange={setAfter}
         />
       </div>
-      {diff &&
-        (diff.length ? (
-          <ul>
-            {diff.map((text, i) => (
-              <li key={i}>{text}</li>
-            ))}
-          </ul>
-        ) : (
-          <p>Nenhuma diferença entre as capturas.</p>
-        ))}
+      {diff && (
+        <>
+          <p>
+            Antes: {a.data?.data.units.length} unidades e{" "}
+            {a.data?.data.positions.length} posições. Depois:{" "}
+            {b.data?.data.units.length} unidades e{" "}
+            {b.data?.data.positions.length} posições.
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={onlyChanged}
+              onChange={(e) => setOnlyChanged(e.target.checked)}
+            />{" "}
+            Só o que mudou
+          </label>
+          {diff.length ? (
+            <div className="formal-stack">
+              {diff.map((row) => (
+                <details key={row.id}>
+                  <summary>
+                    {row.title} ·{" "}
+                    {row.descriptions.length
+                      ? row.descriptions.length + " mudança(s)"
+                      : "Sem mudança"}
+                  </summary>
+                  <ul>
+                    {row.descriptions.map((text) => (
+                      <li key={text}>{text}</li>
+                    ))}
+                  </ul>
+                  {row.current && (
+                    <button
+                      onClick={() => c.navigate("/organograma?item=" + row.id)}
+                    >
+                      Abrir no mapa vigente
+                    </button>
+                  )}
+                </details>
+              ))}
+            </div>
+          ) : (
+            <p>Nenhuma diferença entre as capturas.</p>
+          )}
+          <Feedback error={events.error} />
+          {events.data && (
+            <details>
+              <summary>Origem das mudanças registradas</summary>
+              {!!events.data.items.length ? (
+                <ul>
+                  {events.data.items.map((event) => (
+                    <li key={event.revision}>
+                      {eventLabel[event.kind] ?? "Alteração registrada"} ·{" "}
+                      {new Date(event.at).toLocaleString("pt-BR")}
+                      {event.author ? " · " + event.author : ""}
+                      {event.effectiveAt
+                        ? " · Vigência " +
+                          new Date(event.effectiveAt).toLocaleString("pt-BR")
+                        : ""}
+                      {event.proposalId && c.bootstrap.modules.governance && (
+                        <button
+                          onClick={() =>
+                            c.navigate(
+                              "/structure/proposals/" + event.proposalId,
+                            )
+                          }
+                        >
+                          Abrir proposta
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Nenhum evento registrado entre estas revisões.</p>
+              )}
+              {events.data.truncated && (
+                <p>
+                  Selecione capturas mais próximas para consultar os eventos
+                  anteriores.
+                </p>
+              )}
+              <p>
+                As capturas mostram o estado observado em dois momentos. A lista
+                acima mostra as operações registradas entre eles.
+              </p>
+            </details>
+          )}
+        </>
+      )}
     </Block>
   );
 }
@@ -966,21 +1256,31 @@ function Circles({
   );
 }
 function Organogram({ context: c }: { context: FeatureContext }) {
+  const url = new URL(c.path, "http://orgmap.local");
+  const query = url.searchParams;
+  const inputState = (key: string, fallback: string) =>
+    query.get(key) ?? fallback;
   const [tick, setTick] = useState(0),
-    [search, setSearch] = useState(""),
-    [level, setLevel] = useState(""),
-    [zoom, setZoom] = useState("detail"),
-    [shape, setShape] = useState("tree");
-  const [filter, setFilter] = useState("all"),
-    [person, setPerson] = useState(c.bootstrap.membership.id),
+    [search, setSearch] = useState(() => inputState("q", "")),
+    [level, setLevel] = useState(() => inputState("level", "")),
+    [zoom, setZoom] = useState(() => inputState("detail", "detail")),
+    [shape, setShape] = useState(() => inputState("shape", "tree"));
+  const [filter, setFilter] = useState(() => inputState("filter", "all")),
+    [person, setPerson] = useState(() =>
+      inputState("person", c.bootstrap.membership.id),
+    ),
     [editing, setEditing] = useState(false);
-  const [metric, setMetric] = useState("vacant");
+  useEffect(() => {
+    if (query.has("person"))
+      setPerson(query.get("person") || c.bootstrap.membership.id);
+  }, [c.path, c.bootstrap.membership.id]);
+  const [metric, setMetric] = useState(() => inputState("sort", "vacant"));
+  const [copied, setCopied] = useState(false);
   const focus = useRef<HTMLElement | null>(null);
   const refresh = () => setTick((i) => i + 1);
   const enabled = c.bootstrap.modules.organogram === true;
-  const url = new URL(c.path, "http://orgmap.local"),
-    mode =
-      modes.find(([key]) => key === url.searchParams.get("view"))?.[0] ?? "map";
+  const mode =
+    modes.find(([key]) => key === url.searchParams.get("view"))?.[0] ?? "map";
   const selected = url.searchParams.get("item");
   const model = useResource<OrganogramData>(
     c,
@@ -1023,6 +1323,31 @@ function Organogram({ context: c }: { context: FeatureContext }) {
     );
   const { units, levels, positions, capabilities, revision } = model.data;
   const currentRevision = Number(revision);
+  const activeRoles = c.structure.occupancies.filter(
+    (o) =>
+      o.roleId &&
+      Date.parse(o.startsAt) <= Date.now() &&
+      (!o.endsAt || Date.parse(o.endsAt) > Date.now()),
+  );
+  const relatedCircles = new Set(
+    activeRoles.filter((o) => o.memberId === person).map((o) => o.circleId),
+  );
+  const contacts = c.structure.roles.flatMap((role) => {
+    if (!role.responsibilities?.length) return [];
+    const people = [
+      ...new Set(
+        activeRoles
+          .filter(
+            (o) =>
+              o.roleId === role.id &&
+              o.memberId !== person &&
+              relatedCircles.has(o.circleId),
+          )
+          .map((o) => o.memberId),
+      ),
+    ];
+    return people.length ? [{ role, people }] : [];
+  });
   const unit = units.find((u) => u.id === selected),
     seat = positions.find((p) => p.id === selected);
   const manager = seat && positions.find((p) => p.id === seat.reportsTo);
@@ -1052,12 +1377,25 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       p.label + " · " + name(p.unitId),
     ]),
   ];
-  function open(nextMode: string, nextItem?: string | null) {
+  function location(nextMode: string, nextItem?: string | null, share = false) {
     const params = new URLSearchParams();
     if (nextMode !== "map") params.set("view", nextMode);
     if (nextItem) params.set("item", nextItem);
+    if (!share && search) params.set("q", search);
+    if (level) params.set("level", level);
+    if (zoom !== "detail") params.set("detail", zoom);
+    if (shape !== "tree") params.set("shape", shape);
+    if (filter !== "all") params.set("filter", filter);
+    if (metric !== "vacant") params.set("sort", metric);
+    if (!share && person !== c.bootstrap.membership.id)
+      params.set("person", person);
+    if (!share && query.get("from") === "profile")
+      params.set("from", "profile");
+    return "/organograma" + (params.size ? "?" + params : "");
+  }
+  function open(nextMode: string, nextItem?: string | null) {
     setEditing(false);
-    c.navigate("/organograma" + (params.size ? "?" + params : ""));
+    c.navigate(location(nextMode, nextItem));
   }
   function choose(id: string, node: HTMLElement) {
     focus.current = node;
@@ -1274,7 +1612,18 @@ function Organogram({ context: c }: { context: FeatureContext }) {
               objectives.length,
           )
         : null;
-      return { u, all: all.length, occupied, vacant, span, linked, progress };
+      return {
+        u,
+        all: all.length,
+        occupied,
+        people: new Set(all.flatMap((p) => (p.memberId ? [p.memberId] : [])))
+          .size,
+        vacant,
+        span,
+        linked,
+        progress,
+        goals: objectives.length,
+      };
     })
     .sort(
       (a, b) => (b[metric as "vacant"] ?? 0) - (a[metric as "vacant"] ?? 0),
@@ -1395,6 +1744,30 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                     planilha.
                   </p>
                 )}
+                {!!shown.length && (
+                  <details className="formal-minimap">
+                    <summary>Minimapa dos níveis</summary>
+                    {levels
+                      .filter((l) => l.depth <= maxDepth)
+                      .map((l) => (
+                        <div className="formal-layer" key={l.id}>
+                          <strong>{l.name}</strong>
+                          {shown
+                            .filter((u) => u.levelId === l.id)
+                            .map((u) => (
+                              <button
+                                key={u.id}
+                                aria-pressed={u.id === selected}
+                                onClick={() => open(mode, u.id)}
+                                title={u.name}
+                              >
+                                {u.abbreviation || u.name}
+                              </button>
+                            ))}
+                        </div>
+                      ))}
+                  </details>
+                )}
                 {shape === "circles" && (
                   <Circles
                     units={shown}
@@ -1472,11 +1845,70 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                   value={metric}
                   onChange={setMetric}
                 />
+                <p>
+                  Estrutura e ocupações vigentes ·{" "}
+                  {new Date().toLocaleDateString("pt-BR")}
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const href = new URL(
+                      location("peers", selected, true),
+                      window.location.origin,
+                    ).href;
+                    try {
+                      await navigator.clipboard.writeText(href);
+                      setCopied(true);
+                    } catch {
+                      c.navigate(location("peers", selected, true));
+                    }
+                  }}
+                >
+                  Copiar link deste recorte
+                </button>
+                {copied && <span role="status">Link copiado.</span>}
+                {level &&
+                  compare.length > 1 &&
+                  (() => {
+                    const candidates = compare.filter(
+                      (row) => match(row.u.name) && row.all > 0,
+                    );
+                    const first = candidates.reduce<
+                      (typeof candidates)[number] | undefined
+                    >(
+                      (best, row) =>
+                        !best || row.vacant / row.all > best.vacant / best.all
+                          ? row
+                          : best,
+                      undefined,
+                    );
+                    return (
+                      first && (
+                        <details>
+                          <summary>O que se destaca</summary>
+                          <p>
+                            {first.u.name}: {first.vacant} de {first.all}{" "}
+                            posições em aberto, a maior proporção das{" "}
+                            {candidates.length} unidades deste recorte.
+                          </p>
+                          <p>
+                            O percentual usa todas as posições da unidade e suas
+                            subordinadas. Posições ocupadas e pessoas são
+                            contadas separadamente.
+                          </p>
+                          <button onClick={() => open("peers", first.u.id)}>
+                            Examinar unidade
+                          </button>
+                        </details>
+                      )
+                    );
+                  })()}
                 <div className="formal-responsive-table">
                   <table>
                     <thead>
                       <tr>
                         <th>Unidade</th>
+                        <th>Pessoas</th>
                         <th>Ocupadas</th>
                         <th>Vagas</th>
                         <th>Reportes diretos</th>
@@ -1490,13 +1922,18 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                         .map((row) => (
                           <tr key={row.u.id}>
                             <th>{unitButton(row.u)}</th>
+                            <td>{row.people}</td>
                             <td>{row.occupied}</td>
                             <td>
                               {row.vacant} de {row.all}
                             </td>
                             <td>{row.span}</td>
                             <td>{row.linked}</td>
-                            <td>{format(row.progress)}</td>
+                            <td>
+                              {row.goals
+                                ? format(row.progress) + " · " + row.goals
+                                : "Sem dado comparável"}
+                            </td>
                           </tr>
                         ))}
                     </tbody>
@@ -1512,6 +1949,25 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                   onChange={setPerson}
                   options={memberOptions.slice(1)}
                 />
+                {query.get("from") === "profile" && (
+                  <button
+                    onClick={() =>
+                      c.navigate(
+                        "/members/" +
+                          (query.get("person") || c.bootstrap.membership.id),
+                      )
+                    }
+                  >
+                    Voltar ao perfil
+                  </button>
+                )}
+                {c.bootstrap.modules.goals && (
+                  <button
+                    onClick={() => c.navigate("/goals?new=1&member=" + person)}
+                  >
+                    Criar objetivo para esta pessoa
+                  </button>
+                )}
                 {positions
                   .filter((p) => p.memberId === person)
                   .map((p) => {
@@ -1526,9 +1982,24 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                     return (
                       <section className="formal-stack" key={p.id}>
                         {positionButton(p)}
+                        {p.profileId && (
+                          <button
+                            onClick={() => c.navigate("/cargos/" + p.profileId)}
+                          >
+                            Ficha · {p.profileTitle}
+                          </button>
+                        )}
                         <h3>A quem recorrer</h3>
                         {lead ? (
-                          positionButton(lead)
+                          <>
+                            <p>
+                              Gestão formal da posição
+                              {lead.memberId
+                                ? "."
+                                : " · posição de gestão vaga."}
+                            </p>
+                            {positionButton(lead)}
+                          </>
                         ) : (
                           <p>Sem reporte formal registrado.</p>
                         )}
@@ -1554,6 +2025,40 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                 {!positions.some((p) => p.memberId === person) && (
                   <p>Sem posição formal registrada.</p>
                 )}
+                {contacts.length > 0 && (
+                  <details>
+                    <summary>Contatos por responsabilidade de papel</summary>
+                    {contacts.map(({ role, people }) => (
+                      <section key={role.id}>
+                        <h3>
+                          <button
+                            onClick={() => c.navigate("/roles/" + role.id)}
+                          >
+                            {
+                              c.structure.nodes.find(
+                                (n) => n.entityId === role.id,
+                              )?.name
+                            }
+                          </button>
+                        </h3>
+                        <ul>
+                          {role.responsibilities?.map((item) => (
+                            <li key={item.id}>{item.text}</li>
+                          ))}
+                        </ul>
+                        {people.map((id) => (
+                          <button
+                            key={id}
+                            onClick={() => c.navigate("/members/" + id)}
+                          >
+                            {c.members.find((m) => m.id === id)?.displayName ??
+                              "Pessoa ocupante"}
+                          </button>
+                        ))}
+                      </section>
+                    ))}
+                  </details>
+                )}
                 {(goals.data?.items ?? [])
                   .filter(
                     (g) => g.ownerType === "MEMBER" && g.ownerId === person,
@@ -1577,12 +2082,16 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                     const role = c.structure.nodes.find(
                       (n) => n.entityId === o.roleId,
                     );
+                    const circle = c.structure.nodes.find(
+                      (n) => n.entityId === o.circleId,
+                    );
                     return role ? (
                       <button
                         key={o.roleId}
                         onClick={() => c.navigate("/roles/" + role.entityId)}
                       >
                         Papel · {role.name}
+                        {circle ? " · " + circle.name : ""}
                       </button>
                     ) : null;
                   })}
@@ -1590,91 +2099,144 @@ function Organogram({ context: c }: { context: FeatureContext }) {
             )}
             {mode === "live" && (
               <Block title="Da unidade formal ao círculo">
-                {!live.data?.items.length && (
-                  <p>
-                    Nenhum vínculo de ocupação entre os dois contextos neste
-                    recorte.
-                  </p>
-                )}
-                {[
-                  ...new Set(
-                    (live.data?.items ?? []).map(
-                      (row) => row.unitId + "/" + row.circleId,
-                    ),
-                  ),
-                ].map((key) => {
-                  const rows = live.data!.items.filter(
-                    (row) => row.unitId + "/" + row.circleId === key,
+                <Select
+                  label="Unidade de origem"
+                  value={unit?.id ?? ""}
+                  options={[["", "Todas as unidades"], ...unitOptions.slice(1)]}
+                  onChange={(id) => open("live", id)}
+                />
+                <button onClick={() => open("map", unit?.id)}>
+                  Voltar à estrutura formal
+                </button>
+                {(() => {
+                  const rows = (live.data?.items ?? []).filter(
+                    (row) => !unit || row.unitId === unit.id,
                   );
-                  const people = new Set(rows.map((row) => row.memberId));
+                  if (!rows.length)
+                    return (
+                      <p>
+                        Nenhum vínculo de ocupação entre os dois contextos neste
+                        recorte.
+                      </p>
+                    );
+                  const grouped = new Map<string, Live[]>();
+                  for (const row of rows) {
+                    const key = row.unitId + "/" + row.circleId;
+                    grouped.set(key, [...(grouped.get(key) ?? []), row]);
+                  }
                   return (
-                    <details key={key}>
-                      <summary>
-                        {name(rows[0].unitId)} → {rows[0].circle} ·{" "}
-                        {people.size} {people.size === 1 ? "pessoa" : "pessoas"}
-                      </summary>
-                      <ul>
-                        {rows.map((row) => (
-                          <li key={row.memberId + row.roleId}>
-                            {c.members.find((m) => m.id === row.memberId)
-                              ?.displayName ?? "Pessoa"}{" "}
-                            · {row.role}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
+                    <>
+                      <p>
+                        O destino é o círculo onde a pessoa energiza um papel. A
+                        mesma pessoa conta uma vez por fluxo.
+                      </p>
+                      {[...grouped.entries()].map(([key, items]) => {
+                        const first = items[0],
+                          people = new Set(items.map((item) => item.memberId));
+                        return (
+                          <details key={key}>
+                            <summary>
+                              {name(first.unitId)} → {first.circle} ·{" "}
+                              {people.size}{" "}
+                              {people.size === 1 ? "pessoa" : "pessoas"}
+                            </summary>
+                            <ul>
+                              {items.map((row) => (
+                                <li key={row.memberId + row.roleId}>
+                                  <button
+                                    onClick={() =>
+                                      c.navigate(
+                                        location("me", undefined, true) +
+                                          "&person=" +
+                                          row.memberId,
+                                      )
+                                    }
+                                  >
+                                    {c.members.find(
+                                      (m) => m.id === row.memberId,
+                                    )?.displayName ?? "Pessoa"}
+                                  </button>
+                                  {" · "}
+                                  <button
+                                    onClick={() =>
+                                      c.navigate("/roles/" + row.roleId)
+                                    }
+                                  >
+                                    {row.role}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                            {c.bootstrap.modules.governance && (
+                              <details>
+                                <summary>
+                                  Registrar questão em Governança
+                                </summary>
+                                <Form
+                                  label="Registrar tensão"
+                                  busy={busy}
+                                  onSubmit={async (form) => {
+                                    const result = await save<{ id: string }>(
+                                      "/tensions",
+                                      {
+                                        title: str(form, "title"),
+                                        circleId: first.circleId,
+                                        description:
+                                          str(form, "description") +
+                                          "\n\nOrigem: " +
+                                          name(first.unitId) +
+                                          " → " +
+                                          first.circle,
+                                      },
+                                    );
+                                    if (result)
+                                      c.navigate(
+                                        "/structure/tensions?tensionId=" +
+                                          result.id +
+                                          "&returnTo=" +
+                                          encodeURIComponent(
+                                            location("live", first.unitId),
+                                          ),
+                                      );
+                                  }}
+                                >
+                                  <label>
+                                    Título da questão
+                                    <input
+                                      name="title"
+                                      required
+                                      maxLength={180}
+                                    />
+                                  </label>
+                                  <label>
+                                    O que precisa ser investigado?
+                                    <textarea
+                                      name="description"
+                                      required
+                                      maxLength={1000}
+                                    />
+                                  </label>
+                                </Form>
+                              </details>
+                            )}
+                          </details>
+                        );
+                      })}
+                    </>
                   );
-                })}
+                })()}
               </Block>
             )}
             {capabilities.manage && mode === "map" && (
               <details className="formal-block">
                 <summary>Configurar níveis, unidades e posições</summary>
-                <Form
-                  label="Criar nível"
-                  busy={busy}
-                  onSubmit={(form) =>
-                    void save("/organogram/levels", {
-                      name: str(form, "name"),
-                      depth: Number(str(form, "depth")),
-                    })
-                  }
-                >
-                  <label>
-                    Nome do nível
-                    <input required name="name" />
-                  </label>
-                  <label>
-                    Ordem (começa em 0)
-                    <input
-                      required
-                      type="number"
-                      name="depth"
-                      min={0}
-                      max={15}
-                      defaultValue={levels.length}
-                    />
-                  </label>
-                </Form>
-                {levels.map((l) => (
-                  <Form
-                    key={l.id + l.name}
-                    label={"Renomear " + l.name}
-                    busy={busy}
-                    onSubmit={(data) =>
-                      void save(
-                        "/organogram/levels/" + l.id,
-                        { name: str(data, "name"), depth: l.depth },
-                        { method: "PATCH", version: currentRevision },
-                      )
-                    }
-                  >
-                    <label>
-                      Nível {l.depth}
-                      <input name="name" required defaultValue={l.name} />
-                    </label>
-                  </Form>
-                ))}
+                <LevelSettings
+                  context={c}
+                  levels={levels}
+                  units={units}
+                  revision={currentRevision}
+                  refresh={refresh}
+                />
                 {levels.length > 0 && unitForm()}
                 {units.length > 0 && seatForm()}
               </details>
@@ -1712,6 +2274,18 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                     <div className="formal-cards">
                       {unitSeats(unit.id).map(positionButton)}
                     </div>
+                    <button onClick={() => open("live", unit.id)}>
+                      Examinar vínculos com círculos
+                    </button>
+                    {c.bootstrap.modules.goals && (
+                      <button
+                        onClick={() =>
+                          c.navigate("/goals?new=1&unit=" + unit.id)
+                        }
+                      >
+                        Criar objetivo para esta unidade
+                      </button>
+                    )}
                     {(goals.data?.items ?? [])
                       .filter((g) => g.formalUnitId === unit.id)
                       .map((g) => (
@@ -1746,64 +2320,16 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                         Ficha · {seat.profileTitle}
                       </button>
                     )}
-                    {capabilities.manage &&
-                      !seat.memberId &&
-                      positions.some((p) => p.memberId) && (
-                        <details>
-                          <summary>
-                            Transferir ocupante de outra posição
-                          </summary>
-                          <Form
-                            key={seat.id}
-                            label="Transferir ocupação"
-                            busy={busy}
-                            onSubmit={(data) =>
-                              void save(
-                                "/organogram/positions/" +
-                                  seat.id +
-                                  "/transfer",
-                                { source: str(data, "source") },
-                                { version: currentRevision },
-                              )
-                            }
-                          >
-                            <Select
-                              label="Posição de origem"
-                              name="source"
-                              required
-                              options={[
-                                ["", "Selecione"],
-                                ...positions
-                                  .filter((p) => p.memberId && p.id !== seat.id)
-                                  .map((p): [string, string] => [
-                                    p.id,
-                                    (p.memberName ?? "") + " · " + p.label,
-                                  ]),
-                              ]}
-                            />
-                          </Form>
-                        </details>
-                      )}
                     {capabilities.manage && (
-                      <Form
-                        key={seat.id + seat.memberId}
-                        label="Salvar ocupação"
-                        busy={busy}
-                        onSubmit={(data) =>
-                          void save(
-                            "/organogram/positions/" + seat.id + "/occupancy",
-                            { memberId: nil(data, "memberId") },
-                            { version: currentRevision },
-                          )
-                        }
-                      >
-                        <Select
-                          label="Pessoa ocupante"
-                          name="memberId"
-                          options={memberOptions}
-                          initial={seat.memberId ?? ""}
-                        />
-                      </Form>
+                      <OccupancyChange
+                        key={seat.id}
+                        context={c}
+                        seat={seat}
+                        positions={positions}
+                        goals={goals.data?.items ?? []}
+                        revision={currentRevision}
+                        refresh={refresh}
+                      />
                     )}
                   </>
                 )}
