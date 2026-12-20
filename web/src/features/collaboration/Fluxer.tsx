@@ -13,6 +13,7 @@ import type { Catalog, Room } from "./model";
 import { useEffect, useState, useRef } from "react";
 import {
   Bot,
+  FilePlus2,
   LockKeyhole,
   WifiOff,
   Link2,
@@ -62,6 +63,7 @@ export function Fluxer({
   onResume,
   onVerifiedCatalog,
   onDiscard,
+  onNote,
   documentActive,
   initialRoute,
   route,
@@ -83,6 +85,7 @@ export function Fluxer({
   onResume: (path?: string) => void;
   onVerifiedCatalog: (catalog: Catalog) => void;
   onDiscard: () => void;
+  onNote?: (link: string) => void;
   documentActive: boolean;
   configuredOrigin?: string;
   creationMode?: Catalog["fluxerCreation"];
@@ -801,6 +804,15 @@ export function Fluxer({
                       ? "Tentar copiar novamente"
                       : copyLabel}
                 </span>
+              </button>
+            )}
+            {sharePath && onNote && (
+              <button onClick={() => {
+                setMenu(false);
+                onNote(sharePath);
+              }}>
+                <FilePlus2 size={15} />
+                Anotar na Base pessoal
               </button>
             )}
             {channel && (

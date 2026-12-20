@@ -64,7 +64,7 @@ import "./style.css";
 const Policy = lazy(() =>
   import("./ChannelPolicy").then((m) => ({ default: m.ChannelPolicy })),
 );
-type Create = { kind: Kind; personal: boolean; parent?: Room };
+type Create = { kind: Kind; personal: boolean; parent?: Room; channelLink?: string };
 function Workspace({ context: c }: { context: FeatureContext }) {
   const [catalog, set] = useState<Catalog>(),
     [dialog, show] = useState<Create>(),
@@ -293,6 +293,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
         kind,
         title,
         personal: dialog.personal,
+        channelLink: dialog.channelLink,
         parentId: data.get("parentId") || null,
         circleId: data.get("circleId") || null,
       });
@@ -300,6 +301,10 @@ function Workspace({ context: c }: { context: FeatureContext }) {
       show(undefined);
       find("");
       fold(new Set());
+      if (dialog.channelLink) {
+        c.navigate(paths.pages + "/" + result.id);
+        return;
+      }
       await load();
       if (signal.aborted) return;
       c.navigate(
@@ -375,6 +380,10 @@ function Workspace({ context: c }: { context: FeatureContext }) {
       onResume={(path) => c.navigate(path ?? base)}
       onVerifiedCatalog={restrictResources}
       onDiscard={retention.discard}
+      onNote={catalog?.enabled.includes("pages") ? (channelLink) => {
+        report("");
+        show({ kind: "page", personal: true, channelLink });
+      } : undefined}
       onBoard={(boardId) => {
         if (
           catalog?.enabled.includes("boards") &&
@@ -880,6 +889,9 @@ function Workspace({ context: c }: { context: FeatureContext }) {
                 <X size={18} />
               </button>
             </div>
+            {dialog.channelLink && (
+              <p>A página ficará na sua Base pessoal. Só o link da conversa será incluído.</p>
+            )}
             <label>
               Nome
               <input autoFocus name="title" required maxLength={120} />

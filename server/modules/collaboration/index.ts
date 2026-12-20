@@ -20,6 +20,8 @@ import { registerRecordPages } from "./record-pages.js";
 import { creation, registerChannelPolicy } from "./channel-policy.js";
 import { readArchivedMessages } from "./archived-messages.js";
 import { tableScope,readPreferences,updatePreferences } from "./table-preferences.js";
+import { conversationNote } from "./conversation-note.js";
+import { channelReturn } from "../../../packages/contracts/channel-link.js";
 import {captureMessages} from "./message-page.js";
 import {pagePreviews} from "./page-previews.js";
 import { recordSearch } from "./record-search.js";
@@ -580,6 +582,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
     };
     const response = await core.tenant(request, guard, async (ctx) => {
       const input = body(request, [
+        "channelLink",
         "kind",
         "title",
         "peerId",
@@ -611,11 +614,21 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
       const personal = input.personal ?? false;
       const context = position(input, true);
       await validatePosition(core, ctx, kind, personal, context);
+      let snapshot: Buffer | null = null;
+      if (input.channelLink !== undefined) {
+        const link = typeof input.channelLink === "string" && channelReturn(input.channelLink);
+        const origin = request.headers.origin;
+        if (kind !== "page" || !personal || !origin || !link || link !== input.channelLink)
+          return fail(400, "INVALID_REQUEST");
+        const source = await room(ctx, id(link.split("?")[0].split("/")[2]));
+        if (source.kind !== "channel") return fail(422, "DOMAIN_INVARIANT");
+        snapshot = conversationNote(ctx.member.id, source.id, new URL(link, origin));
+      }
       const roomId = uuid();
       await writeRoomPosition(
         ctx,
-        `INSERT INTO collaboration_rooms (organization_id,id,kind,title,personal_owner_id,parent_id,circle_id,sidebar_card)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+        `INSERT INTO collaboration_rooms (organization_id,id,kind,title,personal_owner_id,parent_id,circle_id,sidebar_card,snapshot)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [
           ctx.org.id,
           roomId,
@@ -625,6 +638,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
           context.parentId,
           context.circleId,
           sidebarCard,
+          snapshot,
         ],
       );
       return { id: roomId };
