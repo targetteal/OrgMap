@@ -42,7 +42,7 @@ unset ORGMAP_QA_EMAIL ORGMAP_QA_PASSWORD
 
 Sem caminho de saída, o JSON vai para a saída padrão. Arquivos existentes são preservados. A contagem aceita 1 a 100 rodadas e o padrão é 30. O relatório inclui os tempos por rodada em `rows` e o resumo em milissegundos em `summaryMs`. Para consolidar lotes, reúna as observações de cada métrica por versão e ordene-as. Calcule a mediana (média dos dois valores centrais se a quantidade for par) e o P95 (posição ⌈0,95 × n⌉, começando por 1). Evite tirar a média dos percentis dos lotes.
 
-Confira `complete`, `requested` e o tamanho de cada amostra. Uma falha registra a etapa e produz saída diferente de zero. Duas falhas consecutivas na mesma etapa encerram a coleta. Investigue e registre as falhas antes de comparar. Um lote incompleto pode conter tempos parciais.
+Confira `complete`, `requested` e o tamanho de cada amostra. Uma falha registra a etapa e produz saída diferente de zero. Uma resposta HTTP 429 interrompe o lote e registra `rate-limit`. Aguarde a janela de limitação terminar antes de retomar. Duas falhas consecutivas na mesma etapa encerram a coleta. Investigue e registre as falhas antes de comparar. Um lote incompleto pode conter tempos parciais.
 
 ## O que cada tempo representa
 
@@ -61,11 +61,18 @@ As saídas de Canais aguardam a área de destino aparecer e a conversa sumir ant
 
 A página e o iframe registram os próprios tempos em `requestAnimationFrame` com `performance.timeOrigin + performance.now()`. Em Canais conta o primeiro quadro com editor visível a partir do momento em que o iframe também está visível no OrgMap. O script verifica se essa visibilidade se manteve. O tempo de resposta do Playwright fica fora do cálculo. Isso aproxima a primeira oportunidade de interação, sem medir a entrega de mensagens, a sincronização completa nem o instante físico de exibição na tela.
 
-## Metas propostas para o teste local
+## Metas de mediana para o teste local
 
-- Reduzir a mediana de `firstClick` em 30% e de `freero` em 25% em relação à referência.
-- Manter cada retorno com mediana até 300 ms e P95 até 600 ms. Buscar zero trocas de iframe ou novas requisições de documento de Canais nos retornos (`reloadedReturns`).
-- Preservar mediana e P95 de `reload` e `base`. Investigar regressões repetíveis, inclusive nos P95 das outras etapas.
-- Obter zero falhas e zero pedidos observados à origem de Canais durante as entradas diretas até o sinal de uso (`chatRequestsDuringDirect`). O contador cobre requisições da página, sem medir tráfego interno entre servidores.
+| Jornada | Meta |
+| --- | ---: |
+| Primeira abertura de Canais | 600 ms |
+| Recarga autenticada | 300 ms |
+| Retorno pela Base ou por Quadros, medidos separadamente | 100 ms |
+| Base editável | 250 ms |
+| Freero pronto | 300 ms |
 
-Essas metas orientam a revisão. O script não reprova automaticamente uma versão por tempo.
+Compare também o P95 por jornada. Em lotes com menos de 20 amostras, ele corresponde ao pior tempo observado. Trate esses lotes como exploratórios. Registre falhas separadamente e investigue regressões repetíveis. Não compare estes números diretamente com medições que incluíam a espera do Playwright.
+
+Os retornos devem preservar o iframe e seu documento (`reloadedReturns` igual a zero). As entradas diretas na Base e no Freero devem chegar ao sinal de uso sem pedidos à origem de Canais (`chatRequestsDuringDirect` igual a zero). O contador cobre requisições da página e exclui tráfego interno entre servidores.
+
+O script sinaliza erros de jornada, remontagens e pedidos indevidos com código de saída 1. Os tempos orientam a revisão e não reprovam uma versão automaticamente.

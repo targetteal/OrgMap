@@ -10,13 +10,19 @@ export function canPrepare(connection?: Connection) {
     !["slow-2g", "2g"].includes(connection?.effectiveType ?? "");
 }
 
+// On a direct visit the rail has not mounted yet. The same single-use
+// probe can run alongside the shell's session and organization checks.
+export function prepareInitialChat(path: string) {
+  if (pluginOf(path) !== "chat" ||
+      !canPrepare((navigator as Navigator & { connection?: Connection }).connection)) return;
+  const origin = clientOrigin();
+  if (origin) readiness.warm(origin);
+}
+
 function prepare(path: string) {
   const plugin = pluginOf(path);
   if (!plugin || !canPrepare((navigator as Navigator & { connection?: Connection }).connection)) return;
-  if (plugin === "chat") {
-    const origin = clientOrigin();
-    if (origin) readiness.warm(origin);
-  }
+  if (plugin === "chat") prepareInitialChat(path);
   void import("./index").catch(() => {});
   if (plugin !== "chat" && path.split("/")[2])
     void import("./RoomView").then(m => m.preloadRoomEditor(path)).catch(() => {});

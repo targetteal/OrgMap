@@ -175,6 +175,9 @@ async function measure(browser, fixture, app, chat, row) {
     const p = await context.newPage();
     p.setDefaultTimeout(timeout);
     let documents = 0;
+    p.on("response", (response) => {
+      if (response.status() === 429) row.rateLimited = true;
+    });
     p.on("request", (r) => {
       if (new URL(r.url()).origin !== chat) return;
       if (r.resourceType() === "document") documents++;
@@ -313,12 +316,17 @@ async function main() {
       const row = { run: i, reloadedReturns: 0, chatRequestsDuringDirect: 0 };
       try {
         await measure(browser, fixture, app, chat, row);
+        if (row.rateLimited || row.reloadedReturns || row.chatRequestsDuringDirect) {
+          row.failure = row.rateLimited ? "rate-limit" : "isolation-or-retention";
+          process.exitCode = 1;
+        }
       } catch {
-        row.failure = phase;
+        row.failure = row.rateLimited ? "rate-limit" : phase;
         process.exitCode = 1;
       }
       rows.push(row);
       console.error(i + "/" + runs, row.failure || "ok");
+      if (row.rateLimited) break;
       if (i >= 2 && row.failure && row.failure === rows.at(-2).failure) break;
     }
     const summaryMs = Object.fromEntries(
