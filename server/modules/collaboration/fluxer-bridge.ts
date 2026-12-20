@@ -3,7 +3,7 @@ import type { Ctx, OrgMapModule } from "../../src/runtime.js";
 import { withWorkerContext } from "../../src/identity.js";
 import type { Room } from "../../../packages/contracts/collaboration.js";
 import {
-  authorizeFluxerChannel,
+  authorizeFluxerChannels,
   type FluxerChannelBinding,
   type FluxerAccessPort,
 } from "./fluxer-access.js";
@@ -79,13 +79,13 @@ export async function prepareFluxerCatalog(
       accountId: ctx.account.id,
       subject: identity.subject,
     };
-    if (!(await authorizeFluxerChannel(ctx, binding))) return;
     checks.push(binding);
   }
   // A single embedded client can switch among all of its channels. Deny the entire
   // integration on a mismatch rather than hiding a single link in the outer shell.
   const config = parseFluxerRoutes(bridge.routes, ctx.org.id, ctx.member.id);
   if (!config || checks.length !== Object.keys(config.channels).length) return;
+  if (!(await authorizeFluxerChannels(ctx, checks))) return;
   const canReadLinked = bridge.canReadLinkedChannel;
   const viewer = {
     organizationId: ctx.org.id, memberId: ctx.member.id, accountId: ctx.account.id,

@@ -20,7 +20,11 @@ const context = (visible = true) =>
       member_type: "MEMBER",
       status: "ACTIVE",
     },
-    c: { query: async () => ({ rowCount: visible ? 1 : 0 }) },
+    c: {
+      query: async (_sql: string, args: unknown[]) => ({
+        rowCount: visible ? (Array.isArray(args[1]) ? args[1].length : 1) : 0,
+      }),
+    },
   }) as unknown as Ctx;
 const routes = JSON.stringify({
   org: "o",
@@ -283,4 +287,27 @@ test("the platform reader keeps the other channel only for a confirmed masked de
     api.closeAllConnections();
     await new Promise<void>((resolve) => api.close(() => resolve()));
   }
+});
+
+test("a missing RLS row invalidates all routes on recheck after a successful remote probe", async () => {
+  const second = { ...room, id: "remaining" };
+  const other = "4234567890123456789";
+  const bridge = {
+    routes: JSON.stringify({
+      ...JSON.parse(routes),
+      channels: { r: channel, remaining: other },
+    }),
+    identity: () => mapped(),
+  };
+  const ctx = context();
+  const visible = [room, second];
+  const verify = await prepareFluxerCatalog(ctx, visible, bridge);
+  assert.ok(verify);
+  assert.equal(Object.keys((await verify())!.fluxerRoutes).length, 2);
+
+  // The previous list of room IDs is still in memory, but only one row is
+  // visible in the fresh tenant read. A cached grant would expose both.
+  const changed = context();
+  changed.c = { query: async () => ({ rowCount: 1 }) } as unknown as Ctx["c"];
+  assert.equal(await prepareFluxerCatalog(changed, visible, bridge), undefined);
 });
