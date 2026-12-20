@@ -20,7 +20,7 @@ export function patchNavigation(root, amend) {
   const guild = slot("app/components/layout/GuildHeader", "useOrgMapNavigation");
   const header = slot("channel/components/ChannelHeader", "ChannelMenu, MobileTools, useOrgMapNavigation");
   const members = slot("channel/components/MemberListContainer", "FoldPanel");
-  const thread = slot("threads/components/ThreadSidePanel", "FoldPanel");
+  const thread = slot("threads/components/ThreadSidePanel", "FoldPanel, useOrgMapNavigation, ForumCloseIcon");
   const activity = slot("channel/components/active_now/ActiveNowSidebar", "FoldPanel");
 
   const list = 'data-flx="app.channel-list-content.channel-list-body">';
@@ -53,5 +53,10 @@ export function patchNavigation(root, amend) {
   const title = 'data-flx="channel.active-now.active-now-sidebar.header">';
   activity(title, title + '\n<FoldPanel kind="activity"/>');
   const close = '{!mobile && (\n\t\t\t\t\t<ChannelHeaderIcon\n\t\t\t\t\t\ticon={XIcon}';
-  thread(close, '{!mobile && <FoldPanel kind="thread"/>}\n' + close);
+  // Forum cards already reopen their posts. Keep the native close action
+  // so navigation returns to the forum without leaving a floating toggle.
+  const post = "const post = thread ? getPostForum(thread) !== undefined : false;";
+  thread(post, post + "\n\tconst orgMapNavigation = useOrgMapNavigation();");
+  thread(close, '{!mobile && !post && <FoldPanel kind="thread"/>}\n' +
+    close.replace('icon={XIcon}', 'icon={post && orgMapNavigation ? ForumCloseIcon : XIcon}'));
 }

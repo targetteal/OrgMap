@@ -51,6 +51,8 @@ export function ConversationNavigation({direct, inbox}: {direct?: boolean; inbox
   </div>;
 }
 
+export const ForumCloseIcon = mare.PanelRightClose;
+
 const labels = {members: 'lista de membros', thread: 'painel do tópico', activity: 'atividade recente'};
 export function FoldPanel({kind}: {kind: keyof typeof labels}) {
   const active = useOrgMapNavigation();
