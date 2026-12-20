@@ -218,7 +218,7 @@ export function Fluxer({
   }, [menu, trigger, anchored]);
   const [started, start] = useState(active);
   const frame = useRef<HTMLIFrameElement>(null);
-  const { access, verifyAgain, restore } = useFluxerSession(
+  const { access, verifyAgain, refreshAfterCreation, restore } = useFluxerSession(
     context,
     started && active,
     routes,
@@ -1028,7 +1028,7 @@ export function Fluxer({
           onClose={closeCreation}
           onConfirmed={() => {
             closeCreation();
-            verifyAgain();
+            refreshAfterCreation();
             context.notify("Canal criado.");
           }}
         />
@@ -1093,7 +1093,7 @@ export function Fluxer({
                   );
                 }
                 frame.current?.focus();
-                verifyAgain();
+                refreshAfterCreation();
                 context.notify(
                   space.type === 998 && space.url?.startsWith(window.location.origin)
                     ? "Atalho adicionado aos Canais."

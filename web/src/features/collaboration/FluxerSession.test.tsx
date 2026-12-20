@@ -221,3 +221,60 @@ test("a quick tab return verifies once, while a peer or reconnect immediately bl
     dom.window.close();
   }
 });
+
+test("creation refreshes in place once and does not repeat when returning from Base", async () => {
+  const dom = new JSDOM("<main></main>", { pretendToBeVisual: true });
+  Object.assign(globalThis, {
+    window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const { createRoot } = await import("react-dom/client");
+  const host = document.querySelector("main")!;
+  const root = createRoot(host);
+  const viewer = "b".repeat(64);
+  let routes: Record<string, string> = { r: "/channels/12345678901234567/22345678901234567" };
+  const added = { ...routes, extra: "/channels/12345678901234567/32345678901234567" };
+  const calls: string[] = [];
+  let release!: () => void;
+  let create!: () => void;
+  let revoked = false;
+  const c = {
+    organizationId: "org",
+    session: { account: { id: "a" } },
+    bootstrap: { membership: { id: "m" } },
+    api: async (path: string) => {
+      calls.push(path);
+      if (path === "/me") return { data: {
+        account: { id: "a" }, organizations: [{ id: "org", memberId: "m" }],
+      } };
+      await new Promise<void>(resolve => { release = resolve; });
+      return { data: {
+        enabled: ["chat"], fluxerViewer: viewer, fluxerRoutes: revoked ? {} : added,
+      } };
+    },
+  } as unknown as FeatureContext;
+  const report = () => { routes = added; };
+  function View({ active }: { active: boolean }) {
+    const session = useFluxerSession(c, active, routes, viewer, undefined, report);
+    create = session.refreshAfterCreation;
+    return createElement("span", null, session.access);
+  }
+  const render = (active: boolean) => act(async () => root.render(createElement(View, { active })));
+  try {
+    await render(true);
+    await act(async () => create());
+    assert.equal(host.textContent, "visible");
+    await act(async () => release());
+    assert.equal(host.textContent, "visible");
+    await render(false);
+    await render(true);
+    assert.equal(host.textContent, "visible");
+    assert.deepEqual(calls, ["/me", "/organizations/org/collaboration"]);
+    revoked = true;
+    await act(async () => create());
+    await act(async () => release());
+    assert.equal(host.textContent, "denied");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
