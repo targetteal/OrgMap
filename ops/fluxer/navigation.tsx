@@ -13,6 +13,12 @@ export function useOrgMapNavigation() {
   return useSyncExternalStore(subscribe, enabled, () => false);
 }
 
+export function WorkspaceTab() {
+  return <button type="button" data-om-workspace="" aria-label="Opções do OrgMap">
+    <mare.Menu size={19}/><span>OrgMap</span>
+  </button>;
+}
+
 export function MobileTools() {
   return <button type="button" data-om-mobile="" aria-label="Opções do OrgMap"
     aria-expanded="false"><mare.Ellipsis size={20}/></button>;

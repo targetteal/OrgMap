@@ -48,6 +48,7 @@ const shell = {
     request: uuid, action: oneOf("accept", "cancel", "submit"), requestId: optional(uuid),
     space: optional(fields({ type: channelKind, name: text, url: optional(text), isPrivate: optional(bool) })),
   },
+  "orgmap:close-tools": {},
   "orgmap:restore-editor": {},
   "orgmap:toggle-right": {},
   "orgmap:switch-account": { previous: digest },
@@ -71,7 +72,7 @@ const shell = {
   },
 };
 const client = {
-  "orgmap:mobile-tools": { compact: bool },
+  "orgmap:mobile-tools": { compact: bool, list: optional(bool) },
   "orgmap:navigation-ready": { enabled: bool },
   "orgmap:action": {
     action: oneOf("menu", "direct", "channels", "create"), x: coordinate, y: coordinate,

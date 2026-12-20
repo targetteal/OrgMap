@@ -987,10 +987,44 @@
 /* The embedded header offers a way back to all workspace tools. Older
    clients, the channel list and document views keep their usual controls. */
 @media (max-width: 767px) {
-  .app-shell .workspace:has(.co-shell) > .topbar:has(.fluxer-switcher[data-reading]) {
+  .app-shell .workspace:has(.fluxer-panel[data-reading]) > .topbar {
     display: none;
   }
-  .workspace:has(.fluxer-switcher[data-reading]) .co-shell {
+  .workspace:has(.fluxer-panel[data-reading]) .co-shell {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+.fluxer-close-tools { display: none; }
+@media (max-width: 767px) {
+  .topbar .fluxer-close-tools {
+    display: grid;
+    place-items: center;
+    order: -2;
+    min-width: 44px;
+    height: 44px;
+    color: var(--mare-ink);
+    background: transparent;
+    border: 0;
+  }
+  .app-shell .workspace:has(.co-shell) > .topbar:has(#orgmap-page-tools > .fluxer-close-tools) {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 21;
+    height: calc(60px + env(safe-area-inset-bottom));
+    background: var(--mare-neutral);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0;
+    padding-inline: 2px;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-shell .workspace:has(.co-shell) > .topbar #orgmap-page-tools > button.fluxer-close-tools:first-child {
+    flex: 0 0 44px;
+    order: -2;
+  }
+  .workspace:has(.fluxer-close-tools) .co-shell {
     padding-bottom: env(safe-area-inset-bottom);
   }
 }

@@ -90,6 +90,20 @@ test("navigation activates only with a pinned host and a desktop lane, then scop
     send({...state, compact:true});
     assert.equal(compact(), false);
     assert.deepEqual(received.filter(x=>x.type==="orgmap:mobile-tools").map(x=>x.compact), [true,false,true,false]);
+    const workspace = document.createElement("button");
+    workspace.setAttribute("data-om-workspace", "");
+    document.querySelector("main").append(workspace);
+    send({...state, compact:true});
+    assert.equal(compact(), true);
+    workspace.click();
+    assert.deepEqual(received.at(-1), {type:"orgmap:mobile-tools", compact:false, list:true});
+    send({type:"orgmap:close-tools"});
+    assert.equal(compact(), true);
+    assert.equal(document.activeElement, workspace);
+    window.innerWidth = 1200;
+    send({...state, compact:true});
+    assert.equal(compact(), false);
+    assert.equal(enabled(), true);
     await new Promise(resolve => setImmediate(resolve));
   } finally {
     dom.window.close();

@@ -161,6 +161,7 @@ export function Fluxer({
   const [integratedNav, setIntegratedNav] = useState(false);
   const [trigger, setTrigger] = useState<Extract<FluxerMessage, {type: "orgmap:action"}>>();
   const optionsRef = useRef<HTMLDivElement>(null);
+  const [mobileList, setMobileList] = useState(false);
   const [compactMobile, setCompactMobile] = useState(false);
   const anchored = integratedNav && !documentActive;
   function channelCommand(action: "favorite" | "favorite-options" | "notifications" | "focus-menu") {
@@ -557,6 +558,7 @@ export function Fluxer({
     setStatus("checking");
     setIntegratedNav(false);
     setCompactMobile(false);
+    setMobileList(false);
     setTrigger(undefined);
     const timer = window.setTimeout(() => controller.abort(), 6000);
     void readiness.consume(url, controller.signal)
@@ -682,6 +684,7 @@ export function Fluxer({
       const data = fromFluxer(event, client?.contentWindow, origin);
       if (!client || !data) return;
       if (data.type === "orgmap:mobile-tools") {
+        setMobileList(!!data.list);
         setCompactMobile(data.compact);
         if (data.compact) setMenu(false);
         return;
@@ -735,7 +738,7 @@ export function Fluxer({
     (verification === "checking" || verification === "login" || (verification === "confirmed" && !painted));
 
   const navigation = (
-    <nav className="fluxer-switcher" data-reading={compactMobile && !documentActive || undefined} data-anchored={anchored || undefined} aria-label="Navegação das conversas">
+    <nav className="fluxer-switcher" data-anchored={anchored || undefined} aria-label="Navegação das conversas">
       {documentActive ? (
         <button
           className="fluxer-tab"
@@ -987,6 +990,7 @@ export function Fluxer({
   return (
     <section
       className="fluxer-panel"
+      data-reading={active && (visible || rechecking) && compactMobile && !documentActive || undefined}
       data-expanded="true"
       data-resource-blocked={
         documentActive && access !== "visible" ? true : undefined
@@ -994,6 +998,11 @@ export function Fluxer({
       hidden={!active}
       aria-label="Conversas da organização"
     >
+      {active && (visible || rechecking) && mobileList && !compactMobile && !documentActive && tools && url &&
+        createPortal(<button type="button" className="fluxer-close-tools" aria-label="Voltar aos atalhos de conversas"
+          onClick={() => toFluxer(frame.current?.contentWindow, {type:"orgmap:close-tools"}, new URL(url).origin)}>
+          <ChevronLeft size={20}/>
+        </button>, tools)}
       {((active && documentActive) ||
         ((visible || rechecking) &&
           status === "ready" &&

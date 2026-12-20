@@ -13,6 +13,8 @@ export function patchNavigation(root, amend) {
       (inbox ? "\nimport {InboxButton} from '@app/features/channel/components/channel_header_components/UtilityButtons';" : ""));
     return (before, after) => amend(file, before, after);
   }
+  const bottom = slot("app/components/layout/MobileBottomNav", "WorkspaceTab");
+  bottom("</nav>", "<WorkspaceTab/></nav>");
   const sidebar = slot("app/components/layout/ChannelListContent", "ConversationNavigation", true);
   const dm = slot("channel/components/direct_message/DirectMessageList", "ConversationNavigation", true);
   const guild = slot("app/components/layout/GuildHeader", "useOrgMapNavigation");
