@@ -89,7 +89,6 @@ services:
       ORGMAP_FLUXER_PUBLIC_URL: ${ORGMAP_FLUXER_PUBLIC_URL:-}
       ORGMAP_FLUXER_ISSUER: ${ORGMAP_FLUXER_ISSUER:-}
       ORGMAP_FLUXER_CREDENTIALS_FILE: ${ORGMAP_FLUXER_CREDENTIALS_FILE:-/var/lib/fluxer-orgmap/fluxer-service.json}
-      ORGMAP_DELIBERATION_CARDS_FILE: ${ORGMAP_DELIBERATION_CARDS_FILE:-}
     depends_on:
       postgres:
         condition: service_healthy

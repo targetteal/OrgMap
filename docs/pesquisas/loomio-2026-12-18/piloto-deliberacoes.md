@@ -1,9 +1,9 @@
 # Piloto de Deliberações em Canais
 
-O piloto habilita **Deliberações** em uma organização e concede publicação
-automática em um único canal de texto. As outras organizações começam com
-o plugin desativado. Na organização piloto, os membros ativos podem criar e
-participar conforme o eleitorado da rodada.
+O Owner ativa **Deliberações** uma vez por organização. O **+** de Canais
+abre o compositor nos canais de texto e anúncios vinculados. O OrgMap
+confere se a pessoa pode ver o canal e enviar mensagens antes de preparar o
+card. O resultado da rodada segue o eleitorado da deliberação.
 
 ## Versão e atualização
 
@@ -31,40 +31,21 @@ instruções do [Coolify](../../coolify.md). O mesmo commit deve fornecer o
 aplicativo, o dispatcher e o cliente Fluxer. O build do cliente é necessário
 para que o card abra a votação no painel de Canais.
 
-## Autorizar uma organização e um canal
+## Ativar em Canais
 
-1. Escolha a organização, seu Owner e um canal de teste no Fluxer vinculado ao
-   OrgMap. Confirme a audiência do canal antes de publicar títulos e
-   resultados agregados.
-2. Crie no Fluxer um webhook dedicado nesse canal. Registre o UUID da
-   organização e da sala OrgMap, os IDs do servidor, do canal e do webhook
-   Fluxer, e o token em um arquivo privado com modo `0600`, pertencente ao
-   usuário de execução. Use o formato abaixo com uma entrada. A origem
-   `apiOrigin` é o HTTPS público do Fluxer. `publicOrigin` é
-   exatamente a origem HTTPS do OrgMap.
-3. No recurso Coolify, aponte `ORGMAP_DELIBERATION_CARDS_FILE` para o arquivo
-   dentro do volume persistente, por exemplo
-   `/var/lib/orgmap/deliberation-cards.json`. A API e o dispatcher leem a
-   mesma configuração. Se a instalação já usa o bloco `deliberationCards`
-   no JSON de integração, mantenha uma única fonte de concessões.
-4. O Owner abre **Administração → Módulos e plugins** e ativa **Deliberações**
-   na organização piloto. O webhook autoriza a publicação apenas na sala
-   informada.
+1. Verifique a integração gerenciada de Canais no [Coolify](../../coolify.md).
+   A conta de serviço já usada pela instalação deve conseguir administrar
+   webhooks nos canais vinculados.
+2. O Owner abre **Administração → Módulos e plugins** e ativa **Deliberações**.
+   O mesmo controle vale para os canais vinculados daquela organização.
+3. Na primeira publicação em um canal, o OrgMap cria ou reaproveita o webhook
+   do canal. As rodadas seguintes reutilizam a mesma credencial. O rascunho
+   não cria um webhook. O resultado edita a mensagem publicada.
 
-```json
-{
-  "apiOrigin": "https://chat.orgmap.example",
-  "publicOrigin": "https://orgmap.example",
-  "channels": [{
-    "organizationId": "<UUID da organização>",
-    "roomId": "<UUID da sala no OrgMap>",
-    "guildId": "<ID do servidor Fluxer>",
-    "channelId": "<ID do canal Fluxer>",
-    "webhookId": "<ID do webhook dedicado>",
-    "webhookToken": "<token mantido no arquivo privado>"
-  }]
-}
-```
+Cada card aparece no canal de origem. Arquivar ou desvincular um canal
+interrompe novas publicações automáticas nesse canal. Uma mensagem existente
+só é editada se o Fluxer confirmar o vínculo com o mesmo canal, webhook e
+deliberação.
 
 ## Aceite do piloto
 
@@ -75,40 +56,35 @@ para que o card abra a votação no painel de Canais.
   membro ativo fora do eleitorado, que acompanha a rodada em leitura.
 - Encerre uma rodada manualmente e outra por prazo. Confira que o mesmo ID de
   mensagem recebeu o resumo e que o resultado completo abre pelo card.
-- Confira que um canal sem concessão pode abrir o compositor quando estiver
-  vinculado, mas o envio automático só aparece no canal piloto. O fallback é
-  **Copiar link**. Uma organização sem ativação recebe `MODULE_DISABLED`.
+- Repita o percurso em outro canal de texto e confira que cada mensagem
+  apareceu somente no seu canal. Confira que rodadas sucessivas reutilizam o
+  webhook. Uma organização com Deliberações desativado recebe `MODULE_DISABLED`.
 
 Registre o SHA de cada imagem, o resultado de `/api/ready`, os IDs dos cards
 e os responsáveis pelo aceite antes de ampliar a ativação.
 
-## Evidência do ensaio local
+## Piloto local
 
-A organização fictícia **Oficina de Operações · Piloto** tem um único canal
-Fluxer, **#operacoes**, com um webhook dedicado. O OrgMap responde em
-`http://core.orgmap.localhost:5233` (API na porta `3333`). O Fluxer usa
-`http://localhost:18984`. O banco de dados, a instância do Fluxer e o destino
-de e-mail são exclusivos do ensaio.
+O OrgMap responde em `http://core.orgmap.localhost:5233` (API na porta
+`3333`). O Fluxer responde em `http://localhost:18984`. O banco, a instância
+Fluxer e o destino de e-mail são exclusivos do ensaio.
 
-No Chrome, o Owner ativou o plugin em **Módulos e plugins**. A rodada criada
-pelo **+** de Canais publicou o card ao abrir a votação. Um voto registrado
-no painel persistiu. O fechamento atualizou a mensagem `1584222600798666752`
-com a contagem de votos. O card e o painel de resultado abriram também em
-390 px. Uma segunda rodada expirou no worker e o Fluxer confirmou a edição
-da mensagem `1584222907121270784` com o resultado sem votos.
+Na **Oficina de Operações · Piloto**, o Chrome abriu a votação pelo **+**,
+registrou um voto no painel e encerrou a rodada nos canais **#operacoes** e
+**#planejamento**. Em cada canal, a primeira publicação criou um webhook,
+o outro canal não recebeu a mensagem e o resultado atualizou o card original.
+Uma terceira rodada em **#operacoes** reutilizou o webhook do canal.
 
-O ensaio usa um vínculo local e verifica o comportamento de Canais. O aceite
-da organização real inclui o vínculo gerenciado, a conferência de um
-observador e a validação dos serviços no ambiente de destino.
+As mensagens confirmadas pelo Fluxer foram `1584239828910735360` em
+**#operacoes**, `1584239891888209920` em **#planejamento** e
+`1584239943197130752` na segunda rodada de **#operacoes**.
 
 ## Pausar e retomar
 
-Para pausar o plugin na organização piloto, use **Desativar Deliberações**.
-Para pausar apenas os cards do canal, revogue o webhook no Fluxer, retire sua
-entrada do arquivo privado e reinicie os processos pelo supervisor da
-instalação na janela autorizada. Os dados históricos do OrgMap são
-preservados. As mensagens já publicadas permanecem no Fluxer. A moderação
-do canal pode removê-las se a política da organização exigir.
+Para pausar Deliberações na organização, use **Desativar Deliberações**.
+A revogação administrativa de acesso ao canal impede novas publicações por
+quem perdeu essa permissão. Os dados históricos do OrgMap são preservados.
+As mensagens já publicadas permanecem no Fluxer.
 
 Se o piloto falhar, preserve o banco e os logs para diagnóstico. A reversão
 de versão deve usar um procedimento ensaiado com backup e volumes da mesma

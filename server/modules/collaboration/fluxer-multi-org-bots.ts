@@ -4,6 +4,7 @@ import { pool } from "../../src/db.js";
 import { withWorkerContext } from "../../src/identity.js";
 import type { ModuleRuntime } from "../../src/runtime.js";
 import type { FluxerAdminClient } from "./fluxer-admin-client.js";
+import { ensureChannelWebhook, readChannelWebhook } from "./fluxer-channel-webhooks.js";
 
 const BOT_BEARER = /^Bearer ombot_([a-f0-9-]{36})\.([0-9a-f]{64})$/;
 
@@ -14,26 +15,6 @@ type ResolvedBot = {
   memberId: string;
   label: string;
 };
-
-const webhookLocks = new Map<string, Promise<unknown>>();
-async function serialized<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const prev = webhookLocks.get(key) ?? Promise.resolve();
-  let release!: () => void;
-  const current = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const chained = prev.then(() => current);
-  webhookLocks.set(key, chained);
-  try {
-    await prev;
-    return await fn();
-  } finally {
-    release();
-    if (webhookLocks.get(key) === chained) {
-      webhookLocks.delete(key);
-    }
-  }
-}
 
 /**
  * Multi-organization bot message delivery to Fluxer channels.
@@ -122,79 +103,13 @@ export function registerMultiOrgFluxerBots(
         return fail(403, "ACTION_DENIED");
       }
 
-      const webhook = (
-        await ctx.c.query<{
-          fluxer_webhook_id: string;
-          fluxer_webhook_token: string;
-          fluxer_channel_id: string;
-        }>(
-          `SELECT fluxer_webhook_id, fluxer_webhook_token, fluxer_channel_id
-             FROM collaboration_fluxer_webhooks
-            WHERE organization_id = $1 AND room_id = $2 AND revoked_at IS NULL`,
-          [bot.organizationId, bot.roomId],
-        )
-      ).rows[0];
-
-      return {
-        guildId: chan.fluxer_guild_id,
-        channelId: chan.fluxer_channel_id,
-        webhook:
-          webhook && webhook.fluxer_channel_id === chan.fluxer_channel_id
-            ? { id: webhook.fluxer_webhook_id, token: webhook.fluxer_webhook_token }
-            : null,
-      };
+      const target = { roomId: bot.roomId, guildId: chan.fluxer_guild_id, channelId: chan.fluxer_channel_id };
+      return { target, webhook: await readChannelWebhook(ctx, target) };
     });
 
-    async function ensureChannelWebhook(forceRecreate = false): Promise<{ id: string; token: string }> {
-      return serialized(`webhook:${bot!.organizationId}:${bot!.roomId}`, async () => {
-        if (!forceRecreate) {
-          const existing = await withWorkerContext(bot!.organizationId, bot!.memberId, async (ctx) => {
-            const row = (
-              await ctx.c.query<{ fluxer_webhook_id: string; fluxer_webhook_token: string }>(
-                `SELECT fluxer_webhook_id, fluxer_webhook_token
-                   FROM collaboration_fluxer_webhooks
-                  WHERE organization_id = $1 AND room_id = $2 AND fluxer_channel_id = $3 AND revoked_at IS NULL`,
-                [bot!.organizationId, bot!.roomId, binding.channelId],
-              )
-            ).rows[0];
-            return row ? { id: row.fluxer_webhook_id, token: row.fluxer_webhook_token } : null;
-          });
-          if (existing) return existing;
-        }
-
-        const created = await client.createChannelWebhook(binding.channelId, "OrgMap Bot");
-        if (created.guildId !== binding.guildId || created.channelId !== binding.channelId) {
-          return fail(502, "FLUXER_WEBHOOK_MISMATCH");
-        }
-        await withWorkerContext(bot!.organizationId, bot!.memberId, async (ctx) => {
-          await ctx.c.query(
-            `INSERT INTO collaboration_fluxer_webhooks
-               (organization_id, room_id, fluxer_guild_id, fluxer_channel_id, fluxer_webhook_id, fluxer_webhook_token, label, revoked_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, now())
-             ON CONFLICT (organization_id, room_id) DO UPDATE
-               SET fluxer_guild_id = EXCLUDED.fluxer_guild_id,
-                   fluxer_channel_id = EXCLUDED.fluxer_channel_id,
-                   fluxer_webhook_id = EXCLUDED.fluxer_webhook_id,
-                   fluxer_webhook_token = EXCLUDED.fluxer_webhook_token,
-                   label = EXCLUDED.label,
-                   revoked_at = NULL,
-                   updated_at = now()`,
-            [
-              bot!.organizationId,
-              bot!.roomId,
-              binding.guildId,
-              binding.channelId,
-              created.id,
-              created.token,
-              created.name,
-            ],
-          );
-        });
-        return { id: created.id, token: created.token };
-      });
-    }
-
-    let target = binding.webhook ?? (await ensureChannelWebhook(false));
+    const ensure = (deletedWebhook?: string) => withWorkerContext(bot.organizationId, bot.memberId,
+      ctx => ensureChannelWebhook(ctx, client, binding.target, deletedWebhook));
+    let target = binding.webhook ?? await ensure();
     let delivered;
     try {
       delivered = await client.executeWebhook(target.id, target.token, {
@@ -204,7 +119,7 @@ export function registerMultiOrgFluxerBots(
     } catch (error) {
       // If the upstream webhook was deleted manually in Fluxer (404), recreate once.
       if (error instanceof Error && error.message.startsWith("FLUXER_EXECUTE_WEBHOOK_FAILED:404:")) {
-        target = await ensureChannelWebhook(true);
+        target = await ensure(target.id);
         delivered = await client.executeWebhook(target.id, target.token, {
           content,
           username: bot.label,

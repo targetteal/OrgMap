@@ -1,6 +1,6 @@
 import { createDeliberationUnitPort } from '../modules/structure/deliberation-audience.js';
 import { createDeliberationSourcePort } from '../modules/collaboration/fluxer-events.js';
-import { createFluxerDeliberationCards, type FluxerDeliberationCardsConfig } from '../modules/collaboration/fluxer-deliberation-cards.js';
+import { createFluxerDeliberationCards } from '../modules/collaboration/fluxer-deliberation-cards.js';
 import { createDeliberationCardWorker } from '../modules/deliberation/channel-cards.js';
 import { channelCardParticipant } from '../modules/deliberation/channel-card-result.js';
 import { createDeliberationWorker } from '../modules/deliberation/worker.js';
@@ -109,7 +109,6 @@ export interface IntegrationOptions {
   collaborationAgents?: AgentRegistrations;
   fluxer?: import('../modules/collaboration/fluxer-bridge.js').FluxerBridge;
   fluxerAdmin?: import('../modules/collaboration/fluxer-admin-client.js').FluxerAdminClient;
-  deliberationCards?: FluxerDeliberationCardsConfig;
   fluxerOidc?: Omit<import('../modules/collaboration/fluxer-oidc.js').FluxerOidcOptions, 'client'>;
   externalBots?: BotRegistry;
   blobsDirectory?: string;
@@ -427,7 +426,9 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     worker.configureScopedDeliveries(new ScopedDeliveryWorker({ metadata, registry, transport, withReadResourceContext, notificationBranding: branding.emailInline }));
   };
   const deliveryScheduling = createPlatformScheduling('interoperability');
-  const channels = createFluxerDeliberationCards(options.deliberationCards, options.fluxer);
+  const channels = options.fluxerAdmin && options.fluxerOidc
+    ? createFluxerDeliberationCards(core, options.fluxerAdmin, options.fluxerOidc.publicOrigin)
+    : undefined;
   const deliberation = {
     units: createDeliberationUnitPort(core),
     source: createDeliberationSourcePort(options.fluxer),

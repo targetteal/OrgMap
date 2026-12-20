@@ -1,6 +1,7 @@
 import type { DeliberationChannelCard, DeliberationChannelPort } from "../deliberation/ports.js";
-import type { FluxerBridge } from "./fluxer-bridge.js";
-import { eventSource } from "./fluxer-events.js";
+import type { Ctx, ModuleRuntime } from "../../src/runtime.js";
+import type { FluxerAdminClient } from "./fluxer-admin-client.js";
+import { ensureChannelWebhook, readChannelWebhook } from "./fluxer-channel-webhooks.js";
 
 const cardCopy = {
   "pt-BR": ["Votar no OrgMap", "Votação encerrada", "Votação cancelada", "Participação", "Sem votos", "Empate entre as primeiras opções", "Votos", "Pontos", "Nota média", "Ver resultado no OrgMap"],
@@ -46,19 +47,6 @@ function embedForCard(card: DeliberationChannelCard, url: string, locale: string
   };
 }
 
-export type FluxerDeliberationCardsConfig = {
-  apiOrigin: string;
-  publicOrigin: string;
-  channels: {
-    organizationId: string;
-    roomId: string;
-    guildId: string;
-    channelId: string;
-    webhookId: string;
-    webhookToken: string;
-  }[];
-};
-
 type FluxerCardReceipt = {
   id?: string;
   channel_id?: string;
@@ -75,64 +63,80 @@ function origin(value: string, allowedLocalHosts: string[]) {
   return url;
 }
 
+async function publishingChannel(ctx: Ctx, roomId: string) {
+  if (ctx.principal || ctx.member.member_type !== "MEMBER" || ctx.member.status !== "ACTIVE") return;
+  await ctx.c.query("SELECT set_config('orgmap.collaboration_member_id',$1,true)", [ctx.member.id]);
+  return (await ctx.c.query<{ name: string; guildId: string; channelId: string; userId: string }>(
+    `SELECT r.title AS name,c.fluxer_guild_id AS "guildId",c.fluxer_channel_id AS "channelId",
+            i.fluxer_user_id AS "userId"
+       FROM collaboration_rooms r
+       JOIN collaboration_settings s ON s.organization_id=r.organization_id AND 'chat'=ANY(s.enabled)
+       JOIN collaboration_fluxer_channels c ON c.organization_id=r.organization_id AND c.room_id=r.id
+       JOIN collaboration_fluxer_guilds g
+         ON g.organization_id=c.organization_id AND g.guild_id=c.fluxer_guild_id AND g.status='ACTIVE'
+       JOIN collaboration_fluxer_identities i
+         ON i.organization_id=r.organization_id AND i.member_id=$3 AND i.revoked_at IS NULL
+      WHERE r.organization_id=$1 AND r.id=$2 AND r.kind='channel'
+        AND NOT r.archived AND r.personal_owner_id IS NULL AND c.channel_type IN (0,5)
+        AND i.fluxer_user_id IS NOT NULL AND i.guild_member_synced_at IS NOT NULL
+        AND (NOT c.is_private OR $3=ANY(c.reader_member_ids))`,
+    [ctx.org.id, roomId, ctx.member.id],
+  )).rows[0];
+}
+
 export function createFluxerDeliberationCards(
-  config?: FluxerDeliberationCardsConfig,
-  localBridge?: FluxerBridge,
+  core: Pick<ModuleRuntime, "withWorkerContext">,
+  client: FluxerAdminClient,
+  publicOrigin: string,
   transport = fetch,
-): DeliberationChannelPort | undefined {
-  if (!config) return;
-  const api = origin(config.apiOrigin, ["localhost", "127.0.0.1", "[::1]"]);
-  const shell = origin(config.publicOrigin, [
+): DeliberationChannelPort {
+  const api = new URL(client.apiOrigin); // Operator-configured private Fluxer API.
+  const shell = origin(publicOrigin, [
     "localhost", "127.0.0.1", "[::1]", "orgmap.localhost", "qa.orgmap.localhost", "core.orgmap.localhost",
   ]);
-  const configured = new Map(config.channels.map(channel => [
-    channel.organizationId + ":" + channel.roomId, channel,
-  ]));
-  if (configured.size !== config.channels.length) throw Error("FLUXER_CARD_CHANNEL_DUPLICATED");
 
   return {
     async resolve(ctx, roomId) {
-      const grant = configured.get(ctx.org.id + ":" + roomId);
-      if (!grant || ctx.principal || ctx.member.member_type !== "MEMBER" || ctx.member.status !== "ACTIVE")
-        return null;
-      await ctx.c.query("SELECT set_config('orgmap.collaboration_member_id',$1,true)", [ctx.member.id]);
-      const room = (await ctx.c.query<{ name: string }>(
-        `SELECT r.title AS name FROM collaboration_rooms r
-         JOIN collaboration_settings s ON s.organization_id=r.organization_id AND 'chat'=ANY(s.enabled)
-         WHERE r.organization_id=$1 AND r.id=$2 AND r.kind='channel'
-           AND NOT r.archived AND r.personal_owner_id IS NULL`,
-        [ctx.org.id, roomId],
-      )).rows[0];
-      if (!room) return null;
-
-      if (localBridge) {
-        const source = await eventSource(ctx, localBridge, roomId);
-        if (!source || source.binding.guildId !== grant.guildId || source.binding.channelId !== grant.channelId ||
-            !(await source.port.canReadChannel(source.binding))) return null;
-      } else {
-        const matched = await ctx.c.query(
-          `SELECT 1 FROM collaboration_fluxer_channels c
-           JOIN collaboration_fluxer_guilds g
-             ON g.organization_id=c.organization_id AND g.guild_id=c.fluxer_guild_id AND g.status='ACTIVE'
-           WHERE c.organization_id=$1 AND c.room_id=$2 AND c.fluxer_guild_id=$3 AND c.fluxer_channel_id=$4
-             AND (NOT c.is_private OR $5=ANY(c.reader_member_ids))`,
-          [ctx.org.id, roomId, grant.guildId, grant.channelId, ctx.member.id],
-        );
-        if (!matched.rowCount) return null;
-      }
+      const channel = await publishingChannel(ctx, roomId);
+      if (!channel || !await client.canPostInChannel(channel.guildId, channel.channelId, channel.userId)) return null;
+      const binding = { roomId, guildId: channel.guildId, channelId: channel.channelId };
+      const getWebhook = (edit: boolean, deletedWebhook?: string) =>
+        core.withWorkerContext(ctx.org.id, ctx.member.id, async current => {
+          const active = await publishingChannel(current, roomId);
+          if (active?.guildId !== binding.guildId || active.channelId !== binding.channelId || active.userId !== channel.userId) {
+            throw Error("FLUXER_CARD_CHANNEL_UNAVAILABLE");
+          }
+          return edit ? readChannelWebhook(current, binding) : ensureChannelWebhook(current, client, binding, deletedWebhook);
+        });
 
       const deliver = async (card: DeliberationChannelCard, messageId?: string) => {
-        const endpoint = new URL("/api/v1/webhooks/" + grant.webhookId + "/" + grant.webhookToken, api);
-        const bound = await transport(endpoint, { redirect: "error", signal: AbortSignal.timeout(4000) });
+        let hook = await getWebhook(!!messageId);
+        if (!hook) throw Error("FLUXER_CARD_WEBHOOK_UNAVAILABLE");
+        const webhookUrl = ({ id, token }: { id: string; token: string }) => {
+          if (!/^[1-9][0-9]{15,19}$/.test(id) || !/^[A-Za-z0-9_.-]{16,256}$/.test(token)) {
+            throw Error("FLUXER_CARD_WEBHOOK_INVALID");
+          }
+          return new URL("/api/v1/webhooks/" + id + "/" + token, api);
+        };
+        let endpoint = webhookUrl(hook);
+        const verify = () => transport(endpoint, { redirect: "error", signal: AbortSignal.timeout(4000) });
+        let bound = await verify();
+        if (bound.status === 404 && !messageId) {
+          hook = await getWebhook(false, hook.id);
+          if (!hook) throw Error("FLUXER_CARD_WEBHOOK_UNAVAILABLE");
+          endpoint = webhookUrl(hook);
+          bound = await verify();
+        }
         if (!bound.ok) throw Error("FLUXER_CARD_WEBHOOK_UNAVAILABLE");
-        const hook = await bound.json();
-        if (hook.id !== grant.webhookId || hook.guild_id !== grant.guildId || hook.channel_id !== grant.channelId)
+        const remote = await bound.json();
+        if (remote.id !== hook.id || remote.guild_id !== binding.guildId || remote.channel_id !== binding.channelId)
           throw Error("FLUXER_CARD_WEBHOOK_MISMATCH");
+        const webhookId = hook.id;
         const destination = new URL("/deliberations/" + card.deliberationId, shell);
-        destination.searchParams.set("organizationId", grant.organizationId);
+        destination.searchParams.set("organizationId", ctx.org.id);
         const matchesReceipt = (message: FluxerCardReceipt): message is FluxerCardReceipt & { id: string } => {
           return typeof message.id === "string" && /^[1-9][0-9]{15,19}$/.test(message.id) &&
-            message.channel_id === grant.channelId && message.webhook_id === grant.webhookId &&
+            message.channel_id === binding.channelId && message.webhook_id === webhookId &&
             message.embeds?.[0]?.url === destination.href;
         };
         if (messageId) {
@@ -153,7 +157,7 @@ export function createFluxerDeliberationCards(
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             embeds: [embed],
-            ...(messageId ? {} : { nonce: card.roundId.replaceAll("-", "") }),
+            ...(messageId ? {} : { nonce: card.roundId.replaceAll("-", ""), username: "Deliberações" }),
             allowed_mentions: { parse: [] },
           }),
         });
@@ -167,8 +171,8 @@ export function createFluxerDeliberationCards(
       };
 
       return {
-        channelId: grant.channelId,
-        name: room.name,
+        channelId: binding.channelId,
+        name: channel.name,
         publish: card => deliver(card),
         async edit(messageId, card) { await deliver(card, messageId); },
       };
