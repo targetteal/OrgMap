@@ -470,7 +470,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
         if (refreshed.data && refreshed.meta.authorizationRevision === result.meta.authorizationRevision) {
           result.data.rooms = refreshed.data;
           // The nominal audience may have changed during provisioning.
-          const visible = new Set(refreshed.data.map(room => room.id));
+          const visible = new Set(refreshed.data.map((room: ReturnType<typeof roomView>) => room.id));
           const fluxerRoutes = Object.fromEntries(
             Object.entries(provisioned.fluxerRoutes).filter(([id]) => visible.has(id)),
           );
