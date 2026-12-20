@@ -7,7 +7,7 @@ import { summarizePage } from "../../../packages/content/page-preview.js";
 import { registerDrawing } from "./drawing.js";
 import { fluxerEvents } from "./fluxer-events.js";
 import { roomNotice } from "./room-notifications.js";
-import { prepareFluxerCatalog, type FluxerBridge } from "./fluxer-bridge.js";
+import { currentFixedFluxerViewer, prepareFixedFluxerAuthorization, prepareFluxerCatalog, type FluxerBridge } from "./fluxer-bridge.js";
 import type { FluxerAdminClient } from "./fluxer-admin-client.js";
 import {
   ensureOrganizationGuild,
@@ -398,6 +398,40 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
     });
   });
 
+  if (fluxer) {
+    app.get(base + "/fluxer-authorization", async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const started = performance.now();
+      let verify: Awaited<ReturnType<typeof prepareFluxerCatalog>>;
+      const initial = await core.tenant(request, scope("read"), async (ctx) => {
+        verify = await prepareFixedFluxerAuthorization(ctx, fluxer);
+        if (!verify) return fail(403, "ACTION_DENIED");
+        return { accountId: ctx.account.id, memberId: ctx.member.id };
+      });
+      const probeStarted = performance.now();
+      const checked = await verify?.();
+      if (!checked) return fail(403, "ACTION_DENIED");
+      const confirmStarted = performance.now();
+      const current = await core.tenant(request, scope("read"), async (ctx) => {
+        if (
+          ctx.account.id !== initial.data.accountId ||
+          ctx.member.id !== initial.data.memberId ||
+          currentFixedFluxerViewer(ctx, fluxer) !== checked.fluxerViewer ||
+          !(await prepareFixedFluxerAuthorization(ctx, fluxer))
+        ) return fail(403, "ACTION_DENIED");
+        return { accountId: ctx.account.id, memberId: ctx.member.id, fluxerViewer: checked.fluxerViewer };
+      });
+      if (current.meta.authorizationRevision !== initial.meta.authorizationRevision)
+        return fail(403, "ACTION_DENIED");
+      reply.header("Server-Timing", [
+        `orgmap-fluxer-resolve;dur=${(probeStarted - started).toFixed(1)}`,
+        `orgmap-fluxer-probe;dur=${(confirmStarted - probeStarted).toFixed(1)}`,
+        `orgmap-fluxer-confirm;dur=${(performance.now() - confirmStarted).toFixed(1)}`,
+      ].join(", "));
+      return current;
+    });
+  }
+
   app.get(base, async (request) => {
     // Base, boards and search need authorized room titles (including channel
     // references), never a remote chat grant or provisioning side effects.
@@ -447,7 +481,8 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
         // Re-read the caller under RLS after the remote probe, without holding
         // organization locks during network I/O.
         const current = await core.tenant(request, scope("read"), async (ctx) => {
-          return !!(await prepareFluxerCatalog(ctx, result.data.rooms, fluxer));
+          return currentFixedFluxerViewer(ctx, fluxer) === checked.fluxerViewer &&
+            !!(await prepareFixedFluxerAuthorization(ctx, fluxer));
         });
         if (current.data && current.meta.authorizationRevision === result.meta.authorizationRevision)
           Object.assign(result.data, checked, {

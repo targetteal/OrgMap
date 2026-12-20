@@ -275,53 +275,9 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
     const resources2A = await readResources(orgA, cookie2, [shared]);
     assert.equal(subjectToUser.size, 0);
 
-    // Fetch collaboration catalogs for User 1 in Org A and Org B, and User 2 in Org A
-    const cat1A = (await app.inject({
-      method: "GET",
-      url: `/api/v1/organizations/${orgA}/collaboration`,
-      headers: { cookie: cookie1 },
-    })).json().data;
-    const cat1B = (await app.inject({
-      method: "GET",
-      url: `/api/v1/organizations/${orgB}/collaboration`,
-      headers: { cookie: cookie1 },
-    })).json().data;
-    const cat2A = (await app.inject({
-      method: "GET",
-      url: `/api/v1/organizations/${orgA}/collaboration`,
-      headers: { cookie: cookie2 },
-    })).json().data;
-
-    assert.deepEqual(resources1A, cat1A.rooms);
-    assert.deepEqual(resources1B, cat1B.rooms);
-    assert.deepEqual(resources2A, cat2A.rooms);
-    assert.equal(cat1A.fluxerCreation, "spaces");
-    assert.deepEqual(await readResources(orgA, cookie2, [shared]), cat2A.rooms);
-
-    assert.equal(cat1A.fluxerOrigin, fluxerPublicOrigin);
-    assert.equal(cat1B.fluxerOrigin, fluxerPublicOrigin);
-    const route1A = Object.values(cat1A.fluxerRoutes as Record<string, string>)[0];
-    const route1B = Object.values(cat1B.fluxerRoutes as Record<string, string>)[0];
-    const guildA = route1A.split("/")[2];
-    const guildB = route1B.split("/")[2];
-    assert.notEqual(guildA, guildB, "Org A and Org B must map to distinct Fluxer guilds");
-
-    // Verify per-(org, member) identity isolation (D1)
-    const sub1A = fluxerOidcSubject(orgA, member1A);
-    const sub1B = fluxerOidcSubject(orgB, member1B);
-    const sub2A = fluxerOidcSubject(orgA, member2A);
-    const uid1A = subjectToUser.get(sub1A)!;
-    const uid1B = subjectToUser.get(sub1B)!;
-    const uid2A = subjectToUser.get(sub2A)!;
-    assert.ok(uid1A && uid1B && uid2A);
-    assert.notEqual(uid1A, uid1B, "Same OrgMap account in 2 orgs must have 2 isolated Fluxer identities");
-    assert.equal(cat1A.fluxerViewer, fluxerViewerFingerprint(guildA, uid1A));
-    assert.equal(cat1B.fluxerViewer, fluxerViewerFingerprint(guildB, uid1B));
-    assert.equal(cat2A.fluxerViewer, fluxerViewerFingerprint(guildA, uid2A));
-    assert.ok(guilds.get(guildA)!.members.has(uid1A));
-    assert.ok(guilds.get(guildA)!.members.has(uid2A));
-    assert.ok(guilds.get(guildB)!.members.has(uid1B));
-    assert.ok(!guilds.get(guildB)!.members.has(uid2A));
+    const guildA = [...guilds.values()].find((guild) => guild.name === "Organizacao Alpha")!.id;
+    const guildB = [...guilds.values()].find((guild) => guild.name === "Organizacao Beta")!.id;
+    assert.notEqual(guildA, guildB);
 
     // Verify native Fastify OIDC discovery & JWKS
     const discRes = await app.inject({ method: "GET", url: "/api/v1/fluxer-oidc/.well-known/openid-configuration" });
@@ -360,43 +316,85 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
     assert.equal(gateGet.statusCode, 200);
     assert.match(gateGet.body, /orgmap-guild-/);
 
-    // Cross-org isolation: User 2 (not in Org B) MUST be denied for Guild B
-    const crossOrgDeny = await app.inject({
+    const authorize = (cookie: string, guild: string) => app.inject({
       method: "POST",
       url: `/orgmap-oidc?${oidcQs}`,
       headers: {
         origin: shellOrigin,
         "sec-fetch-site": "same-origin",
         "sec-fetch-dest": "iframe",
-        cookie: cookie2,
+        cookie,
         "content-type": "application/x-www-form-urlencoded",
       },
-      payload: `guild_id=${guildB}`,
+      payload: `guild_id=${guild}`,
     });
-    assert.equal(crossOrgDeny.statusCode, 403);
+    assert.equal((await authorize(cookie2, guildB)).statusCode, 403);
 
-    // Legitimate POST /orgmap-oidc for User 1 entering Guild A -> 303 redirect with code
-    const gatePost = await app.inject({
-      method: "POST",
-      url: `/orgmap-oidc?${oidcQs}`,
-      headers: {
-        origin: shellOrigin,
-        "sec-fetch-site": "same-origin",
-        "sec-fetch-dest": "iframe",
-        cookie: cookie1,
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      payload: `guild_id=${guildA}`,
-    });
-    assert.equal(gatePost.statusCode, 303);
+    // The specialized issuer provisions the first account without a catalog read.
+    const gatePost = await authorize(cookie1, guildA);
+    assert.equal(gatePost.statusCode, 303, gatePost.body);
+    assert.match(String(gatePost.headers["server-timing"]), /desc="initial-or-repair"/);
+    assert.ok(subjectToUser.has(fluxerOidcSubject(orgA, member1A)));
+    const linked = await authorize(cookie1, guildA);
+    assert.equal(linked.statusCode, 303);
+    assert.match(String(linked.headers["server-timing"]), /desc="linked"/);
+    const laterCode = new URL(String(linked.headers.location)).searchParams.get("code")!;
+
     const redirect = new URL(String(gatePost.headers.location));
     assert.equal(redirect.origin + redirect.pathname, `${fluxerPublicOrigin}/auth/sso/callback`);
     assert.equal(redirect.searchParams.get("state"), state);
     const code = redirect.searchParams.get("code")!;
     assert.ok(code);
 
+    // Fetch collaboration catalogs for User 1 in Org A and Org B, and User 2 in Org A
+    const cat1A = (await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${orgA}/collaboration`,
+      headers: { cookie: cookie1 },
+    })).json().data;
+    const cat1B = (await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${orgB}/collaboration`,
+      headers: { cookie: cookie1 },
+    })).json().data;
+    const cat2A = (await app.inject({
+      method: "GET",
+      url: `/api/v1/organizations/${orgA}/collaboration`,
+      headers: { cookie: cookie2 },
+    })).json().data;
+
+    assert.deepEqual(resources1A, cat1A.rooms);
+    assert.deepEqual(resources1B, cat1B.rooms);
+    assert.deepEqual(resources2A, cat2A.rooms);
+    assert.equal(cat1A.fluxerCreation, "spaces");
+    assert.deepEqual(await readResources(orgA, cookie2, [shared]), cat2A.rooms);
+
+    assert.equal(cat1A.fluxerOrigin, fluxerPublicOrigin);
+    assert.equal(cat1B.fluxerOrigin, fluxerPublicOrigin);
+    const route1A = Object.values(cat1A.fluxerRoutes as Record<string, string>)[0];
+    const route1B = Object.values(cat1B.fluxerRoutes as Record<string, string>)[0];
+    assert.equal(route1A.split("/")[2], guildA);
+    assert.equal(route1B.split("/")[2], guildB);
+
+    // Verify per-(org, member) identity isolation (D1)
+    const sub1A = fluxerOidcSubject(orgA, member1A);
+    const sub1B = fluxerOidcSubject(orgB, member1B);
+    const sub2A = fluxerOidcSubject(orgA, member2A);
+    const uid1A = subjectToUser.get(sub1A)!;
+    const uid1B = subjectToUser.get(sub1B)!;
+    const uid2A = subjectToUser.get(sub2A)!;
+    assert.ok(uid1A && uid1B && uid2A);
+    assert.notEqual(uid1A, uid1B, "Same OrgMap account in 2 orgs must have 2 isolated Fluxer identities");
+    assert.equal(cat1A.fluxerViewer, fluxerViewerFingerprint(guildA, uid1A));
+    assert.equal(cat1B.fluxerViewer, fluxerViewerFingerprint(guildB, uid1B));
+    assert.equal(cat2A.fluxerViewer, fluxerViewerFingerprint(guildA, uid2A));
+    assert.ok(guilds.get(guildA)!.members.has(uid1A));
+    assert.ok(guilds.get(guildA)!.members.has(uid2A));
+    assert.ok(guilds.get(guildB)!.members.has(uid1B));
+    assert.ok(!guilds.get(guildB)!.members.has(uid2A));
+
     // Exchange code at /api/v1/fluxer-oidc/token with Basic auth + PKCE verifier
-    const tokenRes = await app.inject({
+    const exchange = (code: string) => app.inject({
       method: "POST",
       url: "/api/v1/fluxer-oidc/token",
       headers: {
@@ -410,7 +408,8 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
         code_verifier: verifier,
       }).toString(),
     });
-    assert.equal(tokenRes.statusCode, 200);
+    const tokenRes = await exchange(code);
+    assert.equal(tokenRes.statusCode, 200, tokenRes.body);
     const tokenPayload = tokenRes.json();
     const verified = await jwtVerify(tokenPayload.id_token, jwks, {
       issuer: `${shellOrigin}/api/v1/fluxer-oidc`,
@@ -419,11 +418,12 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
     assert.equal(verified.payload.sub, sub1A);
     assert.equal(verified.payload.nonce, nonce);
 
-    const userInfoRes = await app.inject({
+    const userInfo = () => app.inject({
       method: "GET",
       url: "/api/v1/fluxer-oidc/userinfo",
       headers: { authorization: `Bearer ${tokenPayload.access_token}` },
     });
+    const userInfoRes = await userInfo();
     assert.equal(userInfoRes.statusCode, 200);
     assert.equal(userInfoRes.json().sub, sub1A);
 
@@ -449,6 +449,20 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
     assert.equal(suspendRes.statusCode, 200);
     assert.ok(!guilds.get(guildA)!.members.has(uid2A), "Suspended member must be removed from Fluxer guild immediately");
     assert.deepEqual(kicks, [{ guildId: guildA, userId: uid2A }]);
+
+    // An outstanding code and the userinfo token must respect a tenant revocation.
+    const disabled = await app.inject({
+      method: "POST",
+      url: `/api/v1/organizations/${orgA}/collaboration/settings`,
+      headers: { origin: shellOrigin, cookie: cookie1, "x-csrf-token": csrf1, "idempotency-key": `disable-${suffix}` },
+      payload: { plugin: "chat", active: false },
+    });
+    assert.equal(disabled.statusCode, 200, disabled.body);
+    assert.equal((await authorize(cookie1, guildA)).statusCode, 403);
+    assert.equal((await exchange(laterCode)).json().error, "invalid_grant");
+    assert.equal((await userInfo()).statusCode, 401);
+    assert.equal((await authorize(cookie1, guildB)).statusCode, 303);
+
   } finally {
     await app.close();
     fakeFluxer.closeAllConnections();

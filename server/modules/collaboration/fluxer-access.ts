@@ -1,4 +1,5 @@
 import type { Ctx } from "../../src/runtime.js";
+import { visibleRoomAudience } from "./room-search.js";
 
 export type FluxerChannelBinding = {
   organizationId: string;
@@ -60,7 +61,8 @@ export async function authorizeFluxerChannels(
   const result = await ctx.c.query(
     `SELECT r.id FROM collaboration_rooms r JOIN collaboration_settings s ON s.organization_id=r.organization_id
      WHERE r.organization_id=$1 AND r.id=ANY($2::uuid[]) AND r.kind='channel'
-       AND r.personal_owner_id IS NULL AND NOT r.archived AND 'chat'=ANY(s.enabled)`,
+       AND r.personal_owner_id IS NULL AND NOT r.archived AND 'chat'=ANY(s.enabled)
+       AND ${visibleRoomAudience}`,
     [ctx.org.id, [...roomIds]],
   );
   return result.rowCount === roomIds.size;

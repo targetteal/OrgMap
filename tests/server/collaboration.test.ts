@@ -95,10 +95,18 @@ test("collaboration protects archived conversations and persists shared document
   close = () => pool.end();
   const gateway = isolatedAgentFixture();
   let externalRoom = "";
+  let fluxerRoutes = "";
+  let remoteChannelRead = async () => true;
+  const fluxerGuild = "1123456789012345678";
+  const fluxerSubject = "2123456789012345678";
   const requests: {commandId: string; instruction: string}[] = [];
   const app = await buildApp(
     [createOrgMapIntegration({
       collaborationAgents: gateway.directory,
+      fluxer: {
+        get routes() { return fluxerRoutes; },
+        identity: () => ({ subject: fluxerSubject, port: { canReadChannel: () => remoteChannelRead() } }),
+      },
       externalBots: (scope) => scope.roomId === externalRoom ? [{
         ...scope,
         id: "bot_escuta",
@@ -299,6 +307,42 @@ test("collaboration protects archived conversations and persists shared document
   const board = "/rooms/" + (await create("board", "Oficina"));
   const dmId = await historicalRoom("Bruno", memberId);
   const dm = "/rooms/" + dmId;
+
+  await t.test("fixed Fluxer authorization revalidates the tenant and channel bindings after the remote probe", async () => {
+    const path = base + "/fluxer-authorization";
+    const mappedRoomId = channel.split("/").at(-1)!;
+    fluxerRoutes = JSON.stringify({
+      org: organizationId,
+      guild: fluxerGuild,
+      members: [ownerId],
+      channels: { [mappedRoomId]: "3123456789012345678" },
+    });
+    const authorized = await call("GET", path, owner);
+    assert.equal(authorized.headers["cache-control"], "no-store");
+    assert.match(String(authorized.headers["server-timing"]), /orgmap-fluxer-probe;dur=/);
+    assert.deepEqual(data(authorized), {
+      accountId: owner.id,
+      memberId: ownerId,
+      fluxerViewer: createHash("sha256").update(`orgmap-fluxer-v1:${fluxerGuild}:${fluxerSubject}`).digest("hex"),
+    });
+    assert.equal((await call("GET", path, member)).statusCode, 403);
+    assert.equal((await call("GET", path, guest)).statusCode, 404);
+    assert.equal((await call("GET", otherBase + "/fluxer-authorization", owner)).statusCode, 404);
+    remoteChannelRead = async () => false;
+    assert.equal((await call("GET", path, owner)).statusCode, 403);
+
+    try {
+      remoteChannelRead = async () => {
+        data(await call("POST", base + "/settings", owner, { plugin: "chat", active: false }));
+        return true;
+      };
+      assert.equal((await call("GET", path, owner)).statusCode, 403);
+    } finally {
+      fluxerRoutes = "";
+      remoteChannelRead = async () => true;
+      data(await call("POST", base + "/settings", owner, { plugin: "chat", active: true }));
+    }
+  });
 
   await t.test("archived conversation reads retain cursor order and tenant privacy", async () => {
     const root = await historicalMessage(dmId, "Arquivo privado");

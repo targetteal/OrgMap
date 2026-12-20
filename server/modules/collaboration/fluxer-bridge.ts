@@ -8,6 +8,7 @@ import {
   type FluxerAccessPort,
 } from "./fluxer-access.js";
 import { fluxerCatalog, parseFluxerRoutes, readManagedFluxerLinks } from "./fluxer-catalog.js";
+import { fluxerLinkId } from "./fluxer-id.js";
 
 export interface FluxerBridge {
   routes: string;
@@ -33,7 +34,7 @@ export interface FluxerBridge {
     | undefined;
 }
 
-export function eligibleFluxerMember(ctx: Ctx) {
+export function eligibleFluxerMember(ctx: Pick<Ctx, "account" | "member" | "org" | "principal">) {
   return (
     !ctx.principal &&
     ctx.member.member_type === "MEMBER" &&
@@ -50,11 +51,23 @@ export function resolveFluxerIdentity(ctx: Ctx, bridge: FluxerBridge) {
     return;
   }
 }
+
+export function prepareFixedFluxerAuthorization(ctx: Ctx, bridge: FluxerBridge) {
+  if (!eligibleFluxerMember(ctx)) return;
+  const config = parseFluxerRoutes(bridge.routes, ctx.org.id, ctx.member.id);
+  if (!config) return;
+  const mappedRoomIds = Object.keys(config.channels);
+  if (!mappedRoomIds.length || !mappedRoomIds.every((id) => fluxerLinkId.test(id))) return;
+  // These are candidates from the server configuration. prepareFluxerCatalog
+  // requires every binding to pass the current OrgMap room and audience checks.
+  return prepareFluxerCatalog(ctx, mappedRoomIds.map((id) => ({ id, kind: "channel" })), bridge);
+}
+
 // Resolve only server-owned mappings under the current RLS tenant. The caller runs
 // the returned remote check after committing, outside OrgMap's account locks.
 export async function prepareFluxerCatalog(
   ctx: Ctx,
-  rooms: Room[],
+  rooms: Pick<Room, "id" | "kind" | "personal">[],
   bridge: FluxerBridge,
 ) {
   if (!eligibleFluxerMember(ctx)) return;
@@ -140,14 +153,20 @@ export async function prepareFluxerCatalog(
         return;
       // For detecting a different locally restored Fluxer login only. This
       // fingerprint is not a credential and cannot authorize any operation.
-      const fluxerViewer = createHash("sha256")
-        .update(
-          "orgmap-fluxer-v1:" + checks[0].guildId + ":" + identity.subject,
-        )
-        .digest("hex");
+      const fluxerViewer = fixedFluxerViewer(checks[0].guildId, identity.subject);
       return { fluxerRoutes, fluxerViewer };
     } catch {
       return;
     }
   };
+}
+
+function fixedFluxerViewer(guildId: string, subject: string) {
+  return createHash("sha256").update(`orgmap-fluxer-v1:${guildId}:${subject}`).digest("hex");
+}
+
+export function currentFixedFluxerViewer(ctx: Ctx, bridge: FluxerBridge) {
+  const config = parseFluxerRoutes(bridge.routes, ctx.org.id, ctx.member.id);
+  const identity = resolveFluxerIdentity(ctx, bridge);
+  if (config && identity) return fixedFluxerViewer(config.guild, identity.subject);
 }

@@ -86,7 +86,7 @@ export function qaAuthorization(env = process.env) {
                 env.PORT +
                 "/api/v1/organizations/" +
                 env.ORGMAP_FLUXER_ORG +
-                "/collaboration",
+                "/collaboration/fluxer-authorization",
               {
                 headers: { cookie, origin: shell },
                 redirect: "error",
@@ -95,11 +95,7 @@ export function qaAuthorization(env = process.env) {
             );
             if (!current.ok) return deny("access");
             const { data } = await current.json();
-            if (
-              !/^[a-f0-9]{64}$/.test(data?.fluxerViewer) ||
-              !Object.keys(data?.fluxerRoutes ?? {}).length
-            )
-              return deny("access");
+            if (!/^[a-f0-9]{64}$/.test(data?.fluxerViewer)) return deny("access");
           } catch {
             return deny("access");
           }

@@ -53,31 +53,16 @@ test("opt-in local host, private binding, TLS authorization, replay and revocati
     .digest("hex");
   let revoked = false,
     account = accountId;
+  const grantPath = "/api/v1/organizations/" + org + "/collaboration/fluxer-authorization";
+  const requests = [];
   const api = await listen(
     createServer((req, res) => {
+      requests.push(req.url);
       if (req.headers.cookie !== cookie) return res.writeHead(403).end();
-      if (req.url === "/api/v1/me")
-        return res.end(
-          JSON.stringify({
-            data: {
-              account: { id: account },
-              organizations: [{ id: org, memberId }],
-            },
-          }),
-        );
-      if (req.url === "/api/v1/organizations/" + org + "/collaboration")
-        return res.end(
-          JSON.stringify({
-            data: revoked
-              ? {}
-              : {
-                  fluxerViewer: grant,
-                  fluxerRoutes: {
-                    [room]: "/channels/" + guild + "/" + channel,
-                  },
-                },
-          }),
-        );
+      if (req.url === grantPath) {
+        if (revoked) return res.writeHead(403).end();
+        return res.end(JSON.stringify({ data: { accountId: account, memberId, fluxerViewer: grant } }));
+      }
       res.writeHead(404).end();
     }),
   );
@@ -252,8 +237,10 @@ test("opt-in local host, private binding, TLS authorization, replay and revocati
   account = randomUUID();
   assert.equal((await authorize()).status, 403);
   account = accountId;
+  const beforeLogin = requests.length;
   const login = await authorize();
   assert.equal(login.status, 303);
+  assert.deepEqual(requests.slice(beforeLogin), [grantPath, grantPath]);
   const code = new URL(login.location).searchParams.get("code");
   const token = (code, proof = verifier) =>
     call(
@@ -280,8 +267,10 @@ test("opt-in local host, private binding, TLS authorization, replay and revocati
   assert.equal((await token(inlineCode)).status, 400);
   assert.equal((await authorize({origin: client}, inlineUrl)).status, 403);
   assert.equal((await authorize({cookie: ""}, inlineUrl)).status, 403);
+  const beforeExchange = requests.length;
   const exchange = await token(code);
   assert.equal(exchange.status, 200);
+  assert.deepEqual(requests.slice(beforeExchange), [grantPath]);
   assert.equal((await token(code)).status, 400);
   const jwt = JSON.parse(exchange.text);
   const key = await importJWK(
@@ -296,7 +285,9 @@ test("opt-in local host, private binding, TLS authorization, replay and revocati
   assert.equal(payload.nonce, params.get("nonce"));
   const user = () =>
     call(issuer + "/userinfo", { authorization: "Bearer " + jwt.access_token });
+  const beforeUserInfo = requests.length;
   assert.equal((await user()).status, 200);
+  assert.deepEqual(requests.slice(beforeUserInfo), [grantPath]);
   const bad = new URL((await authorize()).location).searchParams.get("code");
   assert.equal((await token(bad, "x".repeat(43))).status, 400);
   const denied = new URL((await authorize()).location).searchParams.get("code");

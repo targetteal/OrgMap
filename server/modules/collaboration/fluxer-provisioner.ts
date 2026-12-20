@@ -79,30 +79,21 @@ export async function ensureOrganizationGuild(
 ): Promise<ProvisionedOrgGuild> {
   return serialized(`guild:${organizationId}`, async () => {
     const existing = await withWorkerContext(organizationId, memberId, async (ctx) => {
-      const guildRow = (
-        await ctx.c.query<{ guild_id: string; default_channel_id: string | null; status: string }>(
-          `SELECT guild_id, default_channel_id, status
-             FROM collaboration_fluxer_guilds
-            WHERE organization_id = $1`,
-          [organizationId],
-        )
-      ).rows[0];
-      if (!guildRow || guildRow.status !== "ACTIVE" || !guildRow.default_channel_id) {
-        return null;
-      }
       const chanRow = (
-        await ctx.c.query<{ room_id: string; fluxer_channel_id: string }>(
-          `SELECT room_id, fluxer_channel_id
-             FROM collaboration_fluxer_channels
-            WHERE organization_id = $1 AND fluxer_guild_id = $2
-            ORDER BY is_default DESC, created_at ASC
+        await ctx.c.query<{ guild_id: string; room_id: string; fluxer_channel_id: string }>(
+          `SELECT g.guild_id, c.room_id, c.fluxer_channel_id
+             FROM collaboration_fluxer_guilds g
+             JOIN collaboration_fluxer_channels c
+               ON c.organization_id = g.organization_id AND c.fluxer_guild_id = g.guild_id
+            WHERE g.organization_id = $1 AND g.status = 'ACTIVE' AND g.default_channel_id IS NOT NULL
+            ORDER BY c.is_default DESC, c.created_at ASC
             LIMIT 1`,
-          [organizationId, guildRow.guild_id],
+          [organizationId],
         )
       ).rows[0];
       if (!chanRow) return null;
       return {
-        guildId: guildRow.guild_id,
+        guildId: chanRow.guild_id,
         defaultChannelId: chanRow.fluxer_channel_id,
         defaultRoomId: chanRow.room_id,
       };
@@ -454,15 +445,11 @@ export async function syncOrganizationCircleCategories(
   });
 }
 
-/**
- * Ensures the active OrgMap member has a per-(org, member) Fluxer identity bound
- * to their deterministic OIDC subject, syncs circle categories, and returns
- * accessible Fluxer routes (filtering private nominal channels to authorized readers).
- */
-export async function prepareMultiOrgFluxerCatalog(
-  ctx: Ctx,
+/** Resolve the current policy inside RLS and run the repair/provisioning outside locks. */
+export async function prepareMultiOrgFluxerProvisioning(
+  ctx: Pick<Ctx, "c" | "account" | "member" | "org" | "principal">,
   client: FluxerAdminClient,
-): Promise<(() => Promise<MultiOrgFluxerState | undefined>) | undefined> {
+) {
   if (!eligibleFluxerMember(ctx)) return undefined;
   const organizationId = ctx.org.id;
   const organizationName = ctx.org.name;
@@ -486,28 +473,50 @@ export async function prepareMultiOrgFluxerCatalog(
   }
 
   return async () => {
+    const guild = await ensureOrganizationGuild(
+      organizationId,
+      memberId,
+      organizationName,
+      client,
+    );
+
+    // Sync active circles into Fluxer categories (cached by structure_revision).
+    await syncOrganizationCircleCategories(organizationId, memberId, client).catch(() => {});
+
+    const identity = await ensureMemberFluxerIdentity({
+      organizationId,
+      actorMemberId: memberId,
+      memberId,
+      accountId,
+      displayName,
+      guildId: guild.guildId,
+      canManageChannels,
+      client,
+    });
+
+    return { guildId: guild.guildId, ...identity };
+  };
+}
+
+// Parameters are organization, guild and member. Both callers set the
+// collaboration member scope before reading the channel's room under RLS.
+export const accessibleFluxerChannels = `FROM collaboration_fluxer_channels c
+  JOIN collaboration_rooms r
+    ON r.organization_id = c.organization_id AND r.id = c.room_id AND NOT r.archived
+ WHERE c.organization_id = $1 AND c.fluxer_guild_id = $2
+   AND (NOT c.is_private OR $3::uuid = ANY(c.reader_member_ids))`;
+
+export async function prepareMultiOrgFluxerCatalog(
+  ctx: Ctx,
+  client: FluxerAdminClient,
+): Promise<(() => Promise<MultiOrgFluxerState | undefined>) | undefined> {
+  const provision = await prepareMultiOrgFluxerProvisioning(ctx, client);
+  if (!provision) return;
+  const organizationId = ctx.org.id;
+  const memberId = ctx.member.id;
+  return async () => {
     try {
-      const guild = await ensureOrganizationGuild(
-        organizationId,
-        memberId,
-        organizationName,
-        client,
-      );
-
-      // Sync active circles into Fluxer categories (cached by structure_revision).
-      await syncOrganizationCircleCategories(organizationId, memberId, client).catch(() => {});
-
-      const identity = await ensureMemberFluxerIdentity({
-        organizationId,
-        actorMemberId: memberId,
-        memberId,
-        accountId,
-        displayName,
-        guildId: guild.guildId,
-        canManageChannels,
-        client,
-      });
-
+      const identity = await provision();
       const routes = await withWorkerContext(organizationId, memberId, async (wctx) => {
         if (!eligibleFluxerMember(wctx)) return null;
         await wctx.c.query("SELECT set_config('orgmap.collaboration_member_id',$1,true)", [memberId]);
@@ -516,23 +525,14 @@ export async function prepareMultiOrgFluxerCatalog(
             room_id: string;
             fluxer_guild_id: string;
             fluxer_channel_id: string;
-            is_private: boolean;
-            reader_member_ids: string[];
           }>(
-            `SELECT c.room_id, c.fluxer_guild_id, c.fluxer_channel_id, c.is_private, c.reader_member_ids
-               FROM collaboration_fluxer_channels c
-               JOIN collaboration_rooms r
-                 ON r.organization_id = c.organization_id AND r.id = c.room_id AND NOT r.archived
-              WHERE c.organization_id = $1 AND c.fluxer_guild_id = $2
+            `SELECT c.room_id, c.fluxer_guild_id, c.fluxer_channel_id ${accessibleFluxerChannels}
               ORDER BY c.is_default DESC, c.created_at ASC`,
-            [organizationId, guild.guildId],
+            [organizationId, identity.guildId, memberId],
           )
         ).rows;
         const map: Record<string, string> = {};
         for (const row of rows) {
-          if (row.is_private && !row.reader_member_ids.includes(memberId)) {
-            continue;
-          }
           map[row.room_id] = `/channels/${row.fluxer_guild_id}/${row.fluxer_channel_id}`;
         }
         return map;
@@ -541,11 +541,9 @@ export async function prepareMultiOrgFluxerCatalog(
       if (!routes || !Object.keys(routes).length) return undefined;
 
       return {
-        guildId: guild.guildId,
-        fluxerUserId: identity.fluxerUserId,
-        oidcSubject: identity.oidcSubject,
+        ...identity,
         fluxerOrigin: client.publicOrigin,
-        fluxerViewer: fluxerViewerFingerprint(guild.guildId, identity.fluxerUserId),
+        fluxerViewer: fluxerViewerFingerprint(identity.guildId, identity.fluxerUserId),
         fluxerRoutes: routes,
       };
     } catch {
