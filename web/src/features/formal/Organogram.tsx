@@ -1,3 +1,4 @@
+import { DetailDrawer } from "./DetailDrawer";
 import {
   ArrowLeft,
   Building2,
@@ -8,6 +9,8 @@ import {
   Ellipsis,
   History as HistoryIcon,
   Layers3,
+  Pencil,
+  ArrowUpRight,
   Search,
   Settings2,
   Target,
@@ -1516,11 +1519,20 @@ function Organogram({ context: c }: { context: FeatureContext }) {
     c.navigate(location(nextMode, nextItem));
   }
   function choose(id: string, node: HTMLElement) {
-    focus.current = node;
+    if (!node.closest(".formal-detail-drawer")) focus.current = node;
     open(mode, id);
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>("#formal-drawer-heading")?.focus(),
     );
+  }
+  function closeDetail() {
+    if (editing) {
+      setEditing(false);
+      document.getElementById("formal-drawer-heading")?.focus();
+      return;
+    }
+    open(mode);
+    requestAnimationFrame(() => focus.current?.focus());
   }
   const match = (s: string) =>
     s.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR"));
@@ -1578,6 +1590,13 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       <span className="formal-muted"> · {name(p.unitId)}</span>
     </button>
   );
+  const selectedUnitSeats = unit ? unitSeats(unit.id) : [];
+  const selectedUnitGoals = unit
+    ? (goals.data?.items ?? []).filter((goal) => goal.formalUnitId === unit.id)
+    : [];
+  const directOccupants = selectedUnitSeats.filter(
+    (position) => position.memberId,
+  ).length;
   const goalsFor = (id: string) =>
     (goals.data?.items ?? []).filter((goal) => goal.formalUnitId === id).length;
   const mapUnits = shown.filter(
@@ -2721,108 +2740,192 @@ function Organogram({ context: c }: { context: FeatureContext }) {
               )}
             </div>
             {(unit || seat) && (
-              <aside
-                className="formal-drawer"
-                aria-labelledby="formal-drawer-heading"
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    open(mode);
-                    requestAnimationFrame(() => focus.current?.focus());
-                  }
-                }}
+              <DetailDrawer
+                headingId="formal-drawer-heading"
+                title={unit?.name ?? seat?.label ?? ""}
+                kicker={
+                  unit
+                    ? [
+                        levels.find((level) => level.id === unit.levelId)?.name,
+                        unit.parentId && name(unit.parentId),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : name(seat?.unitId ?? null)
+                }
+                closeLabel="Fechar detalhe"
+                onClose={closeDetail}
+                action={
+                  capabilities.manage &&
+                  !editing && (
+                    <button
+                      type="button"
+                      className="formal-detail-icon"
+                      aria-label={unit ? "Editar unidade" : "Editar posição"}
+                      title={unit ? "Editar unidade" : "Editar posição"}
+                      onClick={() => setEditing(true)}
+                    >
+                      <Pencil size={16} aria-hidden="true" />
+                    </button>
+                  )
+                }
               >
-                <div className="formal-block">
-                  <button
-                    onClick={() => {
-                      open(mode);
-                      requestAnimationFrame(() => focus.current?.focus());
-                    }}
-                  >
-                    Fechar detalhe
-                  </button>
-                  <h2 id="formal-drawer-heading" tabIndex={-1}>
-                    {unit?.name ?? seat?.label}
-                  </h2>
-                  {unit && (
-                    <>
-                      <p>
-                        {levels.find((l) => l.id === unit.levelId)?.name}{" "}
-                        {unit.parentId && " · " + name(unit.parentId)}
-                      </p>
-                      <div className="formal-cards">
-                        {unitSeats(unit.id).map(positionButton)}
+                {editing ? (
+                  unit ? (
+                    unitForm(unit)
+                  ) : (
+                    seatForm(seat)
+                  )
+                ) : unit ? (
+                  <>
+                    <div
+                      className="formal-detail-stats"
+                      aria-label="Posições da unidade"
+                    >
+                      <div>
+                        <strong>{selectedUnitSeats.length}</strong>
+                        <span>Posições</span>
                       </div>
-                      <button onClick={() => open("live", unit.id)}>
-                        Examinar vínculos com círculos
-                      </button>
-                      {c.bootstrap.modules.goals && (
+                      <div>
+                        <strong>{directOccupants}</strong>
+                        <span>Ocupadas</span>
+                      </div>
+                      <div>
+                        <strong>
+                          {selectedUnitSeats.length - directOccupants}
+                        </strong>
+                        <span>Vagas</span>
+                      </div>
+                    </div>
+                    <section className="formal-detail-section">
+                      <h3>Posições e ocupantes</h3>
+                      {selectedUnitSeats.length ? (
+                        <div className="formal-detail-list">
+                          {selectedUnitSeats
+                            .slice()
+                            .sort((a, b) => Number(b.head) - Number(a.head))
+                            .map((position) => (
+                              <button
+                                type="button"
+                                className="formal-detail-row"
+                                key={position.id}
+                                onClick={(event) =>
+                                  choose(position.id, event.currentTarget)
+                                }
+                              >
+                                <span>
+                                  <strong>
+                                    {position.memberName ?? "Vaga"}
+                                  </strong>
+                                  <small>{position.label}</small>
+                                </span>
+                                {position.head && (
+                                  <small className="formal-detail-badge">
+                                    Titular
+                                  </small>
+                                )}
+                                <ArrowUpRight size={15} aria-hidden="true" />
+                              </button>
+                            ))}
+                        </div>
+                      ) : (
+                        <p>
+                          Nenhuma posição cadastrada diretamente nesta unidade.
+                        </p>
+                      )}
+                    </section>
+                    {c.bootstrap.modules.goals && (
+                      <section className="formal-detail-section">
+                        <h3>Objetivos</h3>
+                        {selectedUnitGoals.length > 0 && (
+                          <div className="formal-detail-list">
+                            {selectedUnitGoals.map((goal) => (
+                              <button
+                                className="formal-detail-row"
+                                key={goal.id}
+                                onClick={() => c.navigate("/goals/" + goal.id)}
+                              >
+                                <strong>{goal.title}</strong>
+                                <small>{format(goal.progress.display)}</small>
+                              </button>
+                            ))}
+                          </div>
+                        )}
                         <button
+                          className="formal-detail-link"
                           onClick={() =>
                             c.navigate("/goals?new=1&unit=" + unit.id)
                           }
                         >
                           Criar objetivo para esta unidade
                         </button>
-                      )}
-                      {(goals.data?.items ?? [])
-                        .filter((g) => g.formalUnitId === unit.id)
-                        .map((g) => (
-                          <button
-                            key={g.id}
-                            onClick={() => c.navigate("/goals/" + g.id)}
-                          >
-                            {g.title} · {format(g.progress.display)}
-                          </button>
-                        ))}
-                    </>
-                  )}
-                  {seat && (
-                    <>
-                      <button onClick={() => open(mode, seat.unitId)}>
-                        {name(seat.unitId)}
+                      </section>
+                    )}
+                    <section className="formal-detail-section">
+                      <h3>Estrutura viva</h3>
+                      <button
+                        className="formal-detail-link"
+                        onClick={() => open("live", unit.id)}
+                      >
+                        Examinar vínculos com círculos
                       </button>
-                      <p>
-                        {seat.memberName ?? "Vaga"}
-                        {seat.head ? " · Titular" : ""}
-                      </p>
-                      {manager && (
-                        <button onClick={() => open(mode, manager.id)}>
-                          Reporta para{" "}
-                          {manager.memberName ?? manager.label + " · vaga"}
-                        </button>
-                      )}
-                      {seat.profileId && (
+                    </section>
+                  </>
+                ) : (
+                  seat && (
+                    <>
+                      <section className="formal-detail-section">
+                        <h3>Ocupação</h3>
+                        <p>
+                          {seat.memberName ?? "Vaga"}
+                          {seat.head ? " · Titular" : ""}
+                        </p>
+                      </section>
+                      <section className="formal-detail-section">
+                        <h3>Vínculos da posição</h3>
                         <button
-                          onClick={() =>
-                            c.navigate("/cargos/" + seat.profileId)
-                          }
+                          className="formal-detail-link"
+                          onClick={() => open(mode, seat.unitId)}
                         >
-                          Ficha · {seat.profileTitle}
+                          {name(seat.unitId)}
                         </button>
-                      )}
+                        {manager && (
+                          <button
+                            className="formal-detail-link"
+                            onClick={() => open(mode, manager.id)}
+                          >
+                            Reporta para{" "}
+                            {manager.memberName ?? manager.label + " · vaga"}
+                          </button>
+                        )}
+                        {seat.profileId && (
+                          <button
+                            className="formal-detail-link"
+                            onClick={() =>
+                              c.navigate("/cargos/" + seat.profileId)
+                            }
+                          >
+                            Ficha · {seat.profileTitle}
+                          </button>
+                        )}
+                      </section>
                       {capabilities.manage && (
-                        <OccupancyChange
-                          key={seat.id}
-                          context={c}
-                          seat={seat}
-                          positions={positions}
-                          goals={goals.data?.items ?? []}
-                          revision={currentRevision}
-                          refresh={refresh}
-                        />
+                        <section className="formal-detail-section">
+                          <OccupancyChange
+                            key={seat.id}
+                            context={c}
+                            seat={seat}
+                            positions={positions}
+                            goals={goals.data?.items ?? []}
+                            revision={currentRevision}
+                            refresh={refresh}
+                          />
+                        </section>
                       )}
                     </>
-                  )}
-                  {capabilities.manage && (
-                    <button onClick={() => setEditing(!editing)}>
-                      {editing
-                        ? "Fechar edição"
-                        : "Editar " + (unit ? "unidade" : "posição")}
-                    </button>
-                  )}
-                  {editing && (unit ? unitForm(unit) : seatForm(seat))}
-                </div>
-              </aside>
+                  )
+                )}
+              </DetailDrawer>
             )}
           </div>
         )}

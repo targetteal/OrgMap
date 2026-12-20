@@ -377,7 +377,6 @@ export function CapacityMap({
   selected: string | null;
   onChoose: (id: string, source: HTMLElement) => void;
 }) {
-  const [scope, setScope] = useState<string | null>(null);
   const ids = new Set(units.map((unit) => unit.id));
   const children = new Map<string | null, Unit[]>();
   for (const unit of units) {
@@ -385,10 +384,7 @@ export function CapacityMap({
       unit.parentId && ids.has(unit.parentId) ? unit.parentId : null;
     children.set(parent, [...(children.get(parent) ?? []), unit]);
   }
-  const roots =
-    scope && ids.has(scope)
-      ? units.filter((unit) => unit.id === scope)
-      : (children.get(null) ?? []);
+  const roots = children.get(null) ?? [];
   const weights = new Map<string, number>();
   function weight(unit: Unit): number {
     const stored = weights.get(unit.id);
@@ -418,7 +414,7 @@ export function CapacityMap({
   const visibleLevels = levels.filter((level) =>
     slices.some(({ unit }) => unit.levelId === level.id),
   );
-  const visibleSeats = scope && ids.has(scope) ? rollup(scope) : positions;
+  const visibleSeats = positions;
   return (
     <section className="formal-capacity" aria-label="Capacidade por nível">
       <header className="formal-row">
@@ -429,9 +425,6 @@ export function CapacityMap({
           {visibleSeats.filter((seat) => !seat.memberId).length} vagas
         </span>
         <span>{slices.length} unidades</span>
-        {scope && (
-          <button onClick={() => setScope(null)}>Voltar à visão geral</button>
-        )}
       </header>
       {visibleLevels.map((level, index) => (
         <div className="formal-capacity-row" key={level.id}>
@@ -464,11 +457,7 @@ export function CapacityMap({
                       width: `${(100 * length) / total}%`,
                       background: `var(--mare-map-level-${Math.max(1, 5 - index)})`,
                     }}
-                    onClick={(event) =>
-                      scope === unit.id
-                        ? onChoose(unit.id, event.currentTarget)
-                        : setScope(unit.id)
-                    }
+                    onClick={(event) => onChoose(unit.id, event.currentTarget)}
                   >
                     <strong>{unit.name}</strong>
                     <span>
@@ -498,10 +487,7 @@ export function CapacityMap({
           </div>
         </div>
       )}
-      <footer>
-        Largura proporcional às posições. Selecione uma unidade para aproximar e
-        selecione novamente para abrir.
-      </footer>
+      <footer>Largura proporcional às posições de cada unidade.</footer>
     </section>
   );
 }

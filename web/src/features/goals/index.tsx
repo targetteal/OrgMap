@@ -1,9 +1,10 @@
+import { DetailDrawer } from "../formal/DetailDrawer";
 import {GoalModeSettings,type GoalModes} from "../formal/GoalModeSettings";
 import {GoalPatterns} from "../formal/GoalPatterns";
 import {useResource,type OrganogramData} from "../formal/shared";
 import { PersonAvatar } from "../../PersonAvatar";
 import {
-  BarChart3, BriefcaseBusiness, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronsUpDown, Circle, CircleCheck, CircleDot,
+  ArrowUpRight, BarChart3, BriefcaseBusiness, Building2, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronsUpDown, Circle, CircleCheck, CircleDot,
   Ellipsis, Filter, Flag, GanttChart, GitBranch, Globe, Heart, List, Lock, OctagonX, Plus,
   Search, Settings, Target, TriangleAlert, Users, X,
 } from "lucide-react";
@@ -323,6 +324,10 @@ function Goals({ context: c }: {
     const desktopViews = useRef<HTMLDivElement>(null);
     const filterMenu = useRef<HTMLDivElement>(null);
 
+    const [quickGoalId, setQuickGoalId] = useState<string | null>(null);
+    const quickHeadingId = useId();
+    const quickOrigin = useRef<{ id: string; element: HTMLButtonElement } | null>(null);
+    const quickReturn = useRef<{ id: string; path: string } | null>(null);
     const [grouping, setGrouping] = useState("");
     const [includeIndividuals, setIncludeIndividuals] = useState(false);
     const patternCatalog = useResource<{ items: { id: string; profile: { id: string; title: string } }[] }>(
@@ -374,6 +379,18 @@ function Goals({ context: c }: {
     const selectedKeyResultId = /^\/goals\/key-results\/([0-9a-f-]{36})/.exec(c.path)?.[1];
     const restricted = guest && (settings || statistics);
     const selectedId = /^\/goals\/([0-9a-f-]{36})/.exec(c.path)?.[1];
+    const returningFromQuickView = new URLSearchParams(c.path.split("?")[1] ?? "").get("from") === "hierarchy" &&
+        quickReturn.current?.id === selectedId;
+    function returnToGoals() {
+        if (returningFromQuickView && quickReturn.current) {
+            setQuickGoalId(quickReturn.current.id);
+            c.navigate(quickReturn.current.path);
+        } else {
+            setQuickGoalId(null);
+            c.navigate("/goals");
+        }
+    }
+
     const loadedSurface = useRef("");
     const [refreshing, setRefreshing] = useState(false);
     const [directUnavailable, setDirectUnavailable] = useState(false);
@@ -579,6 +596,22 @@ function Goals({ context: c }: {
             g.assignments.some((a: Goal) => a.memberId === ownMember))
         : goals;
     const cascade = visible.filter((goal) => includeIndividuals || goal.category !== "INDIVIDUAL");
+    const quickGoal = !guest && !grouping && view === "hierarchy" ? cascade.find((goal) => goal.id === quickGoalId) : undefined;
+    useEffect(() => {
+        if (!quickGoal || selectedId || loading) return;
+        const frame = requestAnimationFrame(() => document.getElementById(quickHeadingId)?.focus());
+        return () => cancelAnimationFrame(frame);
+    }, [quickGoal?.id, quickHeadingId, selectedId, loading]);
+    function closeQuickGoal() {
+        setQuickGoalId(null);
+        requestAnimationFrame(() => {
+            const origin = quickOrigin.current;
+            if (!origin) return;
+            const target = origin.element.isConnected ? origin.element
+                : document.querySelector<HTMLButtonElement>('[data-quick-goal="' + CSS.escape(origin.id) + '"]');
+            target?.focus();
+        });
+    }
     const goalIds = new Set(cascade.map((goal) => goal.id));
     const goalBranches = new Map<string, Goal[]>();
     for (const goal of cascade) {
@@ -605,6 +638,7 @@ function Goals({ context: c }: {
         desktopViews.current?.hidePopover();
     }
     function changeReadingMode(key: string) {
+        setQuickGoalId(null);
         const baseView = key === "hierarchy" || key === "list" || key === "timeline";
         setGrouping(baseView ? "" : key);
         if (baseView) setView(key);
@@ -786,12 +820,19 @@ function Goals({ context: c }: {
                     .map((ch) => row(ch, depth + 1))}
       </div>);
     }
-    function boardCard(goal: Goal, pillar = false) {
+    function boardCard(goal: Goal, pillar = false, inHierarchy = false) {
         const healthLabel = HEALTH.find(([key]) => key === goal.health)?.[1];
         const unit = goal.formalUnit?.name ?? formal.data?.units.find((item) => item.id === goal.formalUnitId)?.name;
         const measurement = goal.goalKind === "METRIC" ? goal.keyResults?.[0] : undefined;
         return <button className="goals-board-card" data-pillar={pillar} data-health={goal.health}
-            onClick={() => c.navigate("/goals/" + goal.id)}>
+            data-quick-goal={inHierarchy ? goal.id : undefined}
+            aria-expanded={inHierarchy ? quickGoal?.id === goal.id : undefined}
+            aria-controls={inHierarchy && quickGoal?.id === goal.id ? quickHeadingId + "-panel" : undefined}
+            onClick={(event) => {
+                if (!inHierarchy) { c.navigate("/goals/" + goal.id); return; }
+                quickOrigin.current = { id: goal.id, element: event.currentTarget };
+                setQuickGoalId(goal.id);
+            }}>
             <small>{unit || (goal.category === "COMPANY" ? t("Organização") : goal.ownerName || t("Objetivo"))}</small>
             <strong>{goal.title}</strong>
             <span className="goals-board-value">
@@ -806,9 +847,58 @@ function Goals({ context: c }: {
     }
     function branch(goal: Goal, root = false): ReactNode {
         const children = goalBranches.get(goal.id) ?? [];
-        return <li key={goal.id}>{boardCard(goal, root)}
+        return <li key={goal.id}>{boardCard(goal, root, true)}
             {!!children.length && <ul>{children.map((child) => branch(child))}</ul>}
         </li>;
+    }
+    function quickDetails(goal: Goal) {
+        const measurement = goal.goalKind === "METRIC" ? goal.keyResults?.[0] : undefined;
+        const parent = goal.parentId && visible.find((entry) => entry.id === goal.parentId);
+        const unit = goal.formalUnit?.name ?? formal.data?.units.find((item) => item.id === goal.formalUnitId)?.name;
+        const kind = goal.goalKind === "METRIC" ? "Meta tradicional"
+            : goal.goalKind === "MILESTONE" ? "Marco"
+            : goal.goalKind === "CHECKLIST" ? "Lista de entregas" : "OKR";
+        const healthLabel = HEALTH.find(([key]) => key === goal.health)?.[1];
+        const valueWithUnit = (value: string | number | null | undefined, unit: string | undefined) =>
+            value == null ? "—" : [formatNumber(Number(value)), unit].filter(Boolean).join(" ");
+        return <DetailDrawer headingId={quickHeadingId} panelId={quickHeadingId + "-panel"} title={goal.title} kicker={[kind, unit].filter(Boolean).join(" · ")}
+            closeLabel="Fechar consulta da meta" onClose={closeQuickGoal}>
+            {measurement ? <section className="formal-detail-section">
+                <h3>{measurement.title}</h3>
+                <dl className="goals-quick-values">
+                    <div><dt>Valor atual</dt><dd>{valueWithUnit(measurement.currentValue, measurement.unit)}</dd></div>
+                    <div><dt>Meta</dt><dd>{valueWithUnit(measurement.targetValue, measurement.unit)}</dd></div>
+                </dl>
+                <ProgressBar value={goal.progress.display} />
+                <HealthBadge health={goal.health} label={healthLabel} />
+            </section> : <section className="formal-detail-section">
+                <h3>{t("Progresso geral")}</h3>
+                <strong className="goals-quick-progress">{percent(goal.progress.display)}</strong>
+                <ProgressBar value={goal.progress.display} />
+                <HealthBadge health={goal.health} label={healthLabel} />
+            </section>}
+            {goal.parentId && <section className="formal-detail-section">
+                <h3>Objetivo superior</h3>
+                {parent ? <button className="formal-detail-link" onClick={() => setQuickGoalId(parent.id)}>{parent.title}</button>
+                    : <p>O objetivo superior está fora do recorte atual.</p>}
+            </section>}
+            {!!goalBranches.get(goal.id)?.length && <section className="formal-detail-section">
+                <h3>{t("Objetivos filhos")}</h3>
+                <div className="formal-detail-list">{goalBranches.get(goal.id)?.map((child) =>
+                    <button key={child.id} className="formal-detail-row" onClick={() => setQuickGoalId(child.id)}>
+                        <strong>{child.title}</strong><small>{percent(child.progress.display)}</small>
+                    </button>)}</div>
+            </section>}
+            {!measurement && !!goal.keyResults?.length && <section className="formal-detail-section">
+                <h3>{t("Resultados-chave")}</h3>
+                <div className="formal-detail-list">{goal.keyResults.map((result: Goal) =>
+                    <div className="goals-quick-result" key={result.id}><strong>{result.title}</strong><span>{percent(result.progress?.display)}</span></div>)}</div>
+            </section>}
+            <button className="goals-quick-open" onClick={() => {
+                quickReturn.current = { id: goal.id, path: c.path };
+                c.navigate("/goals/" + goal.id + "?from=hierarchy");
+            }}>Abrir página completa <ArrowUpRight size={15} aria-hidden="true" /></button>
+        </DetailDrawer>;
     }
     // Effects run after render; hide the previous organization or route immediately.
     if (loadedSurface.current !== surface) return <section className="goals-root" aria-busy="true"><div className="loading-screen" role="status">{t("Carregando objetivos…")}</div></section>;
@@ -889,7 +979,7 @@ function Goals({ context: c }: {
               </p>
             </>)}
         </div>) : selected ? (<div className="goals-detail">
-          <button className="goals-back" onClick={() => c.navigate("/goals")}><ChevronLeft size={16} aria-hidden="true"/>{t("Todos os objetivos")}</button>
+          <button className="goals-back" onClick={returnToGoals}><ChevronLeft size={16} aria-hidden="true"/>{returningFromQuickView ? "Voltar à hierarquia" : t("Todos os objetivos")}</button>
           <TraceReturnLink context={c} returnTo={new URLSearchParams(c.path.split("?")[1] ?? "").get("returnTo")} disabled={busy} />
           <TraceOrigin context={c} endpoint={`/organizations/${c.organizationId}/goals/${selected.id}/origin`} returnTo={`/goals/${selected.id}`} disabled={busy} />
           <div className="goals-detail-title">
@@ -969,7 +1059,7 @@ function Goals({ context: c }: {
                 {(k.descriptionRich || k.description) && <RichText value={k.descriptionRich ?? k.description}/>}
                 <div className="goals-kr-progress"><ProgressBar value={k.progress?.display}/><b>{percent(k.progress?.display)}</b></div>
                 <p>
-                  {k.currentValue} / {k.targetValue} {k.unit}{" "}
+                  {selected.goalKind === "METRIC" ? <>Valor atual: {k.currentValue} {k.unit} · Meta: {k.targetValue} {k.unit}</> : <>{k.currentValue} / {k.targetValue} {k.unit}</>}{" "}
                   {k.archived ? "· " + t("Arquivado") : ""}
                   {" · " + t("Confiança") + ": " + t(k.confidenceLevel === "HIGH" ? "Alta" : k.confidenceLevel === "MEDIUM" ? "Média" : k.confidenceLevel === "LOW" ? "Baixa" : "Não informada")}
                 </p>
@@ -1165,10 +1255,13 @@ function Goals({ context: c }: {
                 })}
               {grouping === "position" && <button onClick={() => c.navigate("/goals/patterns")}>Ver padrões por cargo</button>}
             </div> : view === "timeline" ? <Timeline items={visible} periods={periods} navigate={c.navigate} />
-              : view === "hierarchy" && !guest ? <section className="goals-cascade" aria-label="Desdobramento de objetivos">
-                {goalBranches.get("")?.length ? <ul>{goalBranches.get("")?.map((goal) => branch(goal, true))}</ul>
-                    : <p className="goals-empty-line">Não há objetivos neste recorte da hierarquia.</p>}
-              </section> : <div className="goals-list">
+              : view === "hierarchy" && !guest ? <div className={quickGoal ? "goals-hierarchy-context" : undefined}>
+                <section className="goals-cascade" aria-label="Desdobramento de objetivos">
+                  {goalBranches.get("")?.length ? <ul>{goalBranches.get("")?.map((goal) => branch(goal, true))}</ul>
+                      : <p className="goals-empty-line">Não há objetivos neste recorte da hierarquia.</p>}
+                </section>
+                {quickGoal && quickDetails(quickGoal)}
+              </div> : <div className="goals-list">
                 {(view === "hierarchy" ? visible.filter((g) => !g.parentId || !visible.some((p) => p.id === g.parentId)) : visible).map((g) => row(g))}
               </div>}
         </>)}

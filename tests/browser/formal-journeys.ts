@@ -25,6 +25,13 @@ assert(
   modulePath,
   "Informe o caminho do módulo Playwright pela variável ORGMAP_BROWSER_PLAYWRIGHT.",
 );
+const actionTimeoutMs = Number(
+  process.env.ORGMAP_BROWSER_ACTION_TIMEOUT_MS ?? 5500,
+);
+assert(
+  Number.isFinite(actionTimeoutMs) && actionTimeoutMs > 0,
+  "Tempo de espera do navegador inválido.",
+);
 const { chromium } = await import(pathToFileURL(resolve(modulePath)).href);
 const output = resolve(
   process.env.ORGMAP_BROWSER_OUTPUT ?? ".orgmap/qa/formal-journeys/evidence",
@@ -99,7 +106,7 @@ async function actor(displayName: string) {
     return (await result.json()).data;
   }
   const page = await context.newPage();
-  page.setDefaultTimeout(5500);
+  page.setDefaultTimeout(actionTimeoutMs);
   let firstVisit = true;
   async function go(path: string) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
@@ -225,6 +232,12 @@ const chief = await post("/organogram/positions", {
 });
 const seat = await post("/organogram/positions", {
   label: "Analista de atendimento",
+  unitId: service.id,
+  profileId: profile.id,
+  reportsTo: chief.id,
+});
+await post("/organogram/positions", {
+  label: "Analista de triagem",
   unitId: service.id,
   profileId: profile.id,
   reportsTo: chief.id,
@@ -421,10 +434,11 @@ const expand = async (name: string) => {
     await summary.click();
 };
 const waitFor = async (test: () => Promise<boolean>, message: string) => {
-  for (let attempt = 0; attempt < 35; attempt++) {
+  const deadline = Date.now() + actionTimeoutMs;
+  do {
     if (await test()) return;
     await new Promise((resolve) => setTimeout(resolve, 150));
-  }
+  } while (Date.now() < deadline);
   throw Error(message);
 };
 let current = "";
@@ -792,10 +806,32 @@ await run("J03", async () => {
       ).includes(revisedPurpose),
     "A descrição recolhida não foi gravada.",
   );
+  const visibleMatrix = main().locator(".formal-catalog-matrix");
+  const matrixFits = await visibleMatrix.evaluate(
+    (element) => element.scrollWidth <= element.clientWidth + 2,
+  );
+  assert(
+    matrixFits,
+    "A matriz de quatro grades deve caber ao abrir a ficha no desktop.",
+  );
+  await visible(
+    drawer.getByRole("button", { name: "Analista de triagem · Vaga" }),
+  );
   await shot(
     4,
-    button(/Analista de atendimento · Ocupada/),
-    "Posições, vagas e pessoas estão acessíveis a partir da ficha.",
+    drawer.getByRole("heading", { name: "Posições e ocupantes", exact: true }),
+    "A abertura da ficha coloca ocupantes e vagas antes da descrição sem cortar as quatro grades da matriz.",
+  );
+  await drawer.getByRole("button", { name: "Fechar ficha" }).click();
+  const catalogCard = main().getByRole("button", {
+    name: /Analista de operações/,
+  });
+  await catalogCard.click();
+  await visible(drawer);
+  await drawer.getByRole("button", { name: "Fechar ficha" }).click();
+  await waitFor(
+    () => catalogCard.evaluate((entry) => entry === document.activeElement),
+    "Fechar a ficha deve devolver o foco ao cargo.",
   );
   await go("/cargos");
   await click("Ferramentas do catálogo");
@@ -979,11 +1015,23 @@ await run("J05", async () => {
     exact: true,
   });
   await targetUnit.click();
-  await targetUnit.click();
+  const unitDrawer = main().getByRole("complementary", {
+    name: "Atendimento",
+    exact: true,
+  });
+  await visible(layers.getByRole("button", { name: "Suporte", exact: true }));
   await shot(
     4,
-    button(/Gerente de atendimento/),
-    "A unidade selecionada abriu seu detalhe sem fechar a leitura do mapa.",
+    unitDrawer.getByRole("heading", {
+      name: "Posições e ocupantes",
+      exact: true,
+    }),
+    "A unidade abriu com a hierarquia e as unidades vizinhas visíveis. A titularidade aparece antes das ações.",
+  );
+  await unitDrawer.getByRole("button", { name: "Fechar detalhe" }).click();
+  await waitFor(
+    () => targetUnit.evaluate((entry) => entry === document.activeElement),
+    "Fechar a unidade deve devolver o foco ao mapa.",
   );
 });
 
@@ -1098,6 +1146,42 @@ await run("J08", async () => {
     "O resumo de saúde antecede os objetivos superiores e seus desdobramentos.",
     page,
     "-hierarquia",
+  );
+  const goalInHierarchy = cascade.getByRole("button", {
+    name: /Reduzir tempo de resposta/,
+  });
+  await goalInHierarchy.click();
+  const quickView = main().getByRole("complementary", {
+    name: "Reduzir tempo de resposta",
+    exact: true,
+  });
+  await visible(quickView.getByText("10 horas", { exact: true }));
+  await visible(quickView.getByText("4 horas", { exact: true }));
+  await visible(
+    cascade.getByRole("button", {
+      name: /Melhorar a experiência de atendimento/,
+    }),
+  );
+  await shot(
+    2,
+    quickView,
+    "A consulta exibe valor atual, meta e objetivo superior ao lado da hierarquia.",
+    page,
+    "-consulta",
+  );
+  await quickView
+    .getByRole("button", { name: "Abrir página completa" })
+    .click();
+  await click("Voltar à hierarquia");
+  await visible(quickView);
+  await quickView
+    .getByRole("button", { name: "Fechar consulta da meta" })
+    .click();
+  await quickView.waitFor({ state: "hidden" });
+  await waitFor(
+    () =>
+      goalInHierarchy.evaluate((element) => element === document.activeElement),
+    "Fechar a consulta deve devolver o foco ao cartão da meta.",
   );
   await click("Mais opções de objetivos");
   const desktopOptions = main().getByRole("dialog", {
@@ -1553,6 +1637,24 @@ await run("J13", async () => {
           bounds && bounds.y < 240,
           "O primeiro objetivo deve começar acima de 240 px no celular.",
         );
+        await target()
+          .getByRole("button", { name: /Reduzir tempo de resposta/ })
+          .click();
+        const quickView = main().getByRole("complementary", {
+          name: "Reduzir tempo de resposta",
+          exact: true,
+        });
+        await visible(quickView.getByText("7 horas", { exact: true }));
+        await shot(
+          2,
+          quickView,
+          "A consulta abre na hierarquia e mostra a medição atualizada no celular.",
+          page,
+          "-mobile-consulta",
+        );
+        await quickView
+          .getByRole("button", { name: "Fechar consulta da meta" })
+          .click();
         await click(/Exibição · Hierarquia/);
         const menu = main().getByRole("dialog", { name: "Exibição" });
         await visible(menu.getByRole("button", { name: "Padrões por cargo" }));

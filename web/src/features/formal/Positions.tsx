@@ -1,5 +1,7 @@
+import { DetailDrawer } from "./DetailDrawer";
 import {
   Archive,
+  ArrowUpRight,
   BookOpen,
   BriefcaseBusiness,
   ChevronDown,
@@ -10,6 +12,7 @@ import {
   FileText,
   Grid2X2,
   List,
+  Pencil,
   Plus,
   Search,
   SlidersHorizontal,
@@ -749,6 +752,9 @@ function Positions({ context: c }: { context: FeatureContext }) {
   const tools = useRef<HTMLDivElement>(null);
   const toolsButton = useRef<HTMLButtonElement>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
+  const profileHeadingId = useId();
+  const profileOrigin = useRef<HTMLElement | null>(null);
+
   const filtersCount = Number(!!family) + Number(!!grade);
   function showCatalogTool(tool: "base" | "properties") {
     tools.current?.hidePopover();
@@ -816,6 +822,23 @@ function Positions({ context: c }: { context: FeatureContext }) {
     setEditing(false);
     setCreating(false);
     c.navigate(path);
+  }
+  function openProfile(id: string, origin: HTMLElement) {
+    profileOrigin.current = origin;
+    open("/cargos/" + id);
+    requestAnimationFrame(() =>
+      document.getElementById(profileHeadingId)?.focus(),
+    );
+  }
+  function closeProfile() {
+    if (busy) return;
+    if (editing) {
+      setEditing(false);
+      document.getElementById(profileHeadingId)?.focus();
+      return;
+    }
+    open("/cargos");
+    requestAnimationFrame(() => profileOrigin.current?.focus());
   }
   const edit = (profile?: Profile) => (
     <div
@@ -1030,7 +1053,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
         className="formal-catalog-card"
         key={profile.id}
         aria-current={profile.id === selected?.id}
-        onClick={() => open("/cargos/" + profile.id)}
+        onClick={(event) => openProfile(profile.id, event.currentTarget)}
       >
         <strong>
           {profile.title}
@@ -1440,7 +1463,10 @@ function Positions({ context: c }: { context: FeatureContext }) {
                     tabIndex={0}
                     aria-label="Rolagem da matriz"
                   >
-                    <table aria-label="Matriz família por grade">
+                    <table
+                      aria-label="Matriz família por grade"
+                      style={{ minWidth: 144 + gradeColumns.length * 120 }}
+                    >
                       <thead>
                         <tr>
                           <th scope="col">
@@ -1519,7 +1545,9 @@ function Positions({ context: c }: { context: FeatureContext }) {
                             <th>
                               <button
                                 aria-current={p.id === selected?.id}
-                                onClick={() => open("/cargos/" + p.id)}
+                                onClick={(event) =>
+                                  openProfile(p.id, event.currentTarget)
+                                }
                               >
                                 {p.title}
                                 {p.archived ? " · Arquivada" : ""}
@@ -1557,7 +1585,9 @@ function Positions({ context: c }: { context: FeatureContext }) {
                               <button
                                 className="formal-card"
                                 key={p.id}
-                                onClick={() => open("/cargos/" + p.id)}
+                                onClick={(event) =>
+                                  openProfile(p.id, event.currentTarget)
+                                }
                               >
                                 {p.title} · {p.grade || "Sem grade"}
                               </button>
@@ -1569,76 +1599,164 @@ function Positions({ context: c }: { context: FeatureContext }) {
               </section>
             </div>
             {selected && (
-              <aside
-                className={
-                  "formal-drawer" +
-                  (editing ? " formal-profile-drawer-edit" : "")
+              <DetailDrawer
+                headingId={profileHeadingId}
+                title={selected.title}
+                kicker={[
+                  selected.family,
+                  selected.grade,
+                  selected.archived ? "Arquivada" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                closeLabel={editing ? "Cancelar edição" : "Fechar ficha"}
+                onClose={closeProfile}
+                action={
+                  editing ? (
+                    <button
+                      key="save"
+                      className="primary"
+                      type="submit"
+                      form={"position-edit-" + selected.id}
+                      disabled={busy}
+                    >
+                      Salvar ficha
+                    </button>
+                  ) : (
+                    capabilities.manage && (
+                      <button
+                        key="edit"
+                        className="formal-detail-icon"
+                        type="button"
+                        title="Editar ficha"
+                        aria-label="Editar ficha"
+                        onClick={() => setEditing(true)}
+                      >
+                        <Pencil size={16} aria-hidden="true" />
+                      </button>
+                    )
+                  )
                 }
-                aria-label="Ficha do cargo"
-                onKeyDown={(e) => {
-                  if (e.key === "Escape" && !busy) {
-                    if (editing) setEditing(false);
-                    else open("/cargos");
-                  }
-                }}
               >
-                <Block title={selected.title}>
-                  <div
-                    key={editing ? "edit-actions" : "read-actions"}
-                    className="formal-row formal-profile-drawer-actions"
-                  >
-                    {editing ? (
+                {editing ? (
+                  edit(selected)
+                ) : (
+                  <>
+                    {selected.occupancy && (
                       <>
-                        <button
-                          onClick={() => setEditing(false)}
-                          disabled={busy}
+                        <div
+                          className="formal-detail-stats"
+                          aria-label="Ocupação do cargo"
                         >
-                          Cancelar
-                        </button>
-                        <button
-                          className="primary"
-                          type="submit"
-                          form={"position-edit-" + selected.id}
-                          disabled={busy}
-                        >
-                          Salvar ficha
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button onClick={() => open("/cargos")}>
-                          Fechar ficha
-                        </button>
-                        {capabilities.manage && (
-                          <button
-                            type="button"
-                            onClick={() => setEditing(true)}
-                          >
-                            Editar ficha
-                          </button>
-                        )}
+                          <div>
+                            <strong>{selected.occupancy.positions}</strong>
+                            <span>Posições</span>
+                          </div>
+                          <div>
+                            <strong>{selected.occupancy.occupied}</strong>
+                            <span>Ocupadas</span>
+                          </div>
+                          <div>
+                            <strong>
+                              {selected.occupancy.positions -
+                                selected.occupancy.occupied}
+                            </strong>
+                            <span>Vagas</span>
+                          </div>
+                        </div>
+                        <section className="formal-detail-section">
+                          <h3>Posições e ocupantes</h3>
+                          {selected.occupancy.seats?.length ? (
+                            <div className="formal-detail-list">
+                              {selected.occupancy.seats.map((seat) => {
+                                const member = c.members.find(
+                                  (person) => person.id === seat.memberId,
+                                );
+                                return (
+                                  <div
+                                    className="formal-detail-split-row"
+                                    key={seat.id}
+                                  >
+                                    <button
+                                      className="formal-detail-row"
+                                      aria-label={
+                                        seat.label +
+                                        (seat.memberId
+                                          ? " · Ocupada"
+                                          : " · Vaga")
+                                      }
+                                      onClick={() =>
+                                        c.navigate(
+                                          "/organograma?item=" + seat.id,
+                                        )
+                                      }
+                                    >
+                                      <span>
+                                        <strong>{seat.label}</strong>
+                                        {!member && (
+                                          <small>
+                                            {seat.memberId ? "Ocupada" : "Vaga"}
+                                          </small>
+                                        )}
+                                      </span>
+                                      <ArrowUpRight
+                                        size={14}
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                    {member && (
+                                      <button
+                                        className="formal-detail-link"
+                                        onClick={() =>
+                                          c.navigate("/members/" + member.id)
+                                        }
+                                      >
+                                        {member.displayName}
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : selected.occupancy.members.length ? (
+                            <div className="formal-detail-list">
+                              {selected.occupancy.members.map((id) => (
+                                <button
+                                  className="formal-detail-row"
+                                  key={id}
+                                  onClick={() => c.navigate("/members/" + id)}
+                                >
+                                  <strong>
+                                    {c.members.find(
+                                      (member) => member.id === id,
+                                    )?.displayName ?? "Pessoa ocupante"}
+                                  </strong>
+                                  <ArrowUpRight size={14} aria-hidden="true" />
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <p>Nenhuma posição vinculada visível.</p>
+                          )}
+                        </section>
                       </>
                     )}
-                  </div>
-                  {editing ? (
-                    edit(selected)
-                  ) : (
-                    <>
-                      <p>
-                        {selected.family} · {selected.grade || "Sem grade"} ·
-                        versão {selected.version}
-                      </p>
+                    <section className="formal-detail-section">
                       <h3>Propósito</h3>
                       <p>
                         {toPlainText(selected.definition.purpose) ||
                           "Sem propósito descrito"}
                       </p>
                       <h3>Responsabilidades</h3>
-                      <ul>
-                        {selected.definition.responsibilities.map((r) => (
-                          <li key={r.id}>{r.text}</li>
-                        ))}
-                      </ul>
+                      {selected.definition.responsibilities.length ? (
+                        <ul>
+                          {selected.definition.responsibilities.map((item) => (
+                            <li key={item.id}>{item.text}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>Sem responsabilidades descritas.</p>
+                      )}
                       <h3>Requisitos</h3>
                       <p>
                         {toPlainText(selected.definition.requirements) ||
@@ -1659,107 +1777,88 @@ function Positions({ context: c }: { context: FeatureContext }) {
                           </p>
                         </>
                       )}
-                      {selected.basePage && (
-                        <button
-                          onClick={() => open(selected.basePage!.destination)}
-                        >
-                          Abrir na Base · {selected.basePage.title}
-                        </button>
-                      )}
-                      <dl>
-                        {fields.map((f) => (
-                          <div key={f.id}>
-                            <dt>{f.label}</dt>
-                            <dd>
-                              {typeof selected.fieldValues[f.id] === "boolean"
-                                ? selected.fieldValues[f.id]
-                                  ? "Sim"
-                                  : "Não"
-                                : (selected.fieldValues[f.id] ?? "—")}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                      {selected.salary && (
-                        <p>
-                          Faixa salarial · {selected.salary.minimum} a{" "}
-                          {selected.salary.maximum} {selected.salary.currency}
-                        </p>
-                      )}
-                      {selected.successorId && (
-                        <button
-                          onClick={() =>
-                            open("/cargos/" + selected.successorId)
-                          }
-                        >
-                          Cargo sucessor ·{" "}
-                          {items.find(
-                            (item) => item.id === selected.successorId,
-                          )?.title ?? "Abrir ficha"}
-                        </button>
-                      )}
-                      {c.bootstrap.modules.goals && !selected.archived && (
-                        <button
-                          onClick={() =>
-                            c.navigate("/goals/patterns?profile=" + selected.id)
-                          }
-                        >
-                          Definir padrão de objetivo para este cargo
-                        </button>
-                      )}
-                      {selected.occupancy && (
-                        <>
-                          <p>
-                            {selected.occupancy.occupied} ocupadas ·{" "}
-                            {selected.occupancy.positions -
-                              selected.occupancy.occupied}{" "}
-                            vagas
-                          </p>
-                          {!!selected.occupancy.seats?.length && (
-                            <ul>
-                              {selected.occupancy.seats.map((seat) => (
-                                <li key={seat.id}>
-                                  <button
-                                    onClick={() =>
-                                      c.navigate("/organograma?item=" + seat.id)
-                                    }
-                                  >
-                                    {seat.label} ·{" "}
-                                    {seat.memberId ? "Ocupada" : "Vaga"}
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                          <ul>
-                            {selected.occupancy.members.map((id) => (
-                              <li key={id}>
-                                <button
-                                  onClick={() => c.navigate("/members/" + id)}
-                                >
-                                  {c.members.find((m) => m.id === id)
-                                    ?.displayName ?? "Pessoa ocupante"}
-                                </button>
-                              </li>
+                    </section>
+                    {(fields.length > 0 ||
+                      selected.salary ||
+                      selected.basePage ||
+                      selected.successorId) && (
+                      <ProfileSection
+                        title="Propriedades e vínculos"
+                        icon={<SlidersHorizontal size={17} />}
+                      >
+                        {fields.length > 0 && (
+                          <dl className="formal-detail-definition">
+                            {fields.map((field) => (
+                              <div key={field.id}>
+                                <dt>{field.label}</dt>
+                                <dd>
+                                  {typeof selected.fieldValues[field.id] ===
+                                  "boolean"
+                                    ? selected.fieldValues[field.id]
+                                      ? "Sim"
+                                      : "Não"
+                                    : (selected.fieldValues[field.id] ?? "—")}
+                                </dd>
+                              </div>
                             ))}
-                          </ul>
-                        </>
-                      )}
-                      <details>
-                        <summary>Histórico da ficha</summary>
-                        <ul>
-                          {history.data?.items.map((item) => (
-                            <li key={item.version}>
-                              Versão {item.version} ·{" "}
-                              {new Date(item.at).toLocaleString("pt-BR")}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    </>
-                  )}
-                </Block>
-              </aside>
+                          </dl>
+                        )}
+                        {selected.salary && (
+                          <p>
+                            Faixa salarial · {selected.salary.minimum} a{" "}
+                            {selected.salary.maximum} {selected.salary.currency}
+                          </p>
+                        )}
+                        {selected.basePage && (
+                          <button
+                            className="formal-detail-link"
+                            onClick={() => open(selected.basePage!.destination)}
+                          >
+                            Abrir na Base · {selected.basePage.title}
+                          </button>
+                        )}
+                        {selected.successorId && (
+                          <button
+                            className="formal-detail-link"
+                            onClick={() =>
+                              open("/cargos/" + selected.successorId)
+                            }
+                          >
+                            Cargo sucessor ·{" "}
+                            {items.find(
+                              (item) => item.id === selected.successorId,
+                            )?.title ?? "Abrir ficha"}
+                          </button>
+                        )}
+                      </ProfileSection>
+                    )}
+                    {c.bootstrap.modules.goals && !selected.archived && (
+                      <button
+                        className="formal-detail-link"
+                        onClick={() =>
+                          c.navigate("/goals/patterns?profile=" + selected.id)
+                        }
+                      >
+                        Definir padrão de objetivo para este cargo
+                      </button>
+                    )}
+                    <ProfileSection
+                      title="Histórico da ficha"
+                      hint={"Versão " + selected.version}
+                      icon={<FileText size={17} />}
+                    >
+                      <ul>
+                        {history.data?.items.map((item) => (
+                          <li key={item.version}>
+                            Versão {item.version} ·{" "}
+                            {new Date(item.at).toLocaleString("pt-BR")}
+                          </li>
+                        ))}
+                      </ul>
+                    </ProfileSection>
+                  </>
+                )}
+              </DetailDrawer>
             )}
           </div>
         </>
