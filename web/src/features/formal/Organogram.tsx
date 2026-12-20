@@ -1,3 +1,18 @@
+import {
+  ArrowLeft,
+  Building2,
+  ChartNoAxesColumnIncreasing,
+  ChevronDown,
+  Ellipsis,
+  History as HistoryIcon,
+  Search,
+  Settings2,
+  Target,
+  Upload,
+  UserRound,
+  Workflow,
+} from "lucide-react";
+import { StructureMap, CapacityMap } from "./StructureMap";
 import { LevelSettings } from "./LevelSettings";
 import { OccupancyChange } from "./OccupancyChange";
 import {
@@ -7,7 +22,7 @@ import {
 import { OrganogramScenarios } from "./OrganogramScenarios";
 import { ResourcePanel } from "../platform";
 import { hierarchy, pack } from "d3-hierarchy";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import {
   Block,
@@ -113,6 +128,7 @@ const modes = [
   ["live", "Formal e vivo"],
   ["history", "Histórico"],
   ["import", "Importar"],
+  ["settings", "Configurar níveis, unidades e posições"],
 ] as const;
 const format = (value: number | null) =>
   value === null ? "Sem medição" : Math.round(value) + "%";
@@ -156,6 +172,21 @@ const sourceFields = [
   ["reporte", "Reporte", false],
   ["membro_id", "Pessoa (ID)", false],
   ["cargo_id", "Ficha de cargo (ID)", false],
+] as const;
+const viewIcons = {
+  map: Building2,
+  people: UserRound,
+  peers: ChartNoAxesColumnIncreasing,
+  me: UserRound,
+  live: Workflow,
+  history: HistoryIcon,
+  import: Upload,
+  settings: Settings2,
+};
+const mapRepresentations = [
+  ["tree", "Árvore"],
+  ["layers", "Camadas"],
+  ["circles", "Círculos"],
 ] as const;
 type Sheet = { headers: string[]; rows: string[][] };
 function guessColumns(sheet: Sheet): Record<string, string> {
@@ -258,7 +289,22 @@ function ImportView({
   const active = data?.items.find((d) => d.id === selected);
   const { save, busy, error: writeError } = useSave(c, refresh);
   return (
-    <div className="formal-stack">
+    <div className="formal-stack formal-import-workspace">
+      <ol className="formal-stage-track" aria-label="Etapas da importação">
+        {["Arquivo e prévia", "Conciliação", "Publicação"].map(
+          (label, index) => (
+            <li
+              key={label}
+              aria-current={
+                (jobId ? 2 : active ? 1 : 0) === index ? "step" : undefined
+              }
+            >
+              <span>{index + 1}</span>
+              {label}
+            </li>
+          ),
+        )}
+      </ol>
       <Feedback
         error={error || writeError || readError || job.error}
         busy={busy}
@@ -526,10 +572,27 @@ function ImportView({
             active.stage === "PUBLISHED" ? "Lote publicado" : "Conciliação"
           }
         >
-          <p>
-            {active.plan.units.length} unidades · {active.plan.positionsCount}{" "}
-            posições · {active.plan.updates ?? 0} já vinculadas
-          </p>
+          <div
+            className="formal-stat-strip formal-import-stats"
+            aria-label="Resumo da prévia"
+          >
+            <div>
+              <strong>{active.plan.units.length}</strong>
+              <span>unidades</span>
+            </div>
+            <div>
+              <strong>{active.plan.positionsCount}</strong>
+              <span>posições</span>
+            </div>
+            <div>
+              <strong>{active.plan.updates ?? 0}</strong>
+              <span>já vinculadas</span>
+            </div>
+            <div data-tone="warning">
+              <strong>{active.plan.conflicts.length}</strong>
+              <span>conflitos</span>
+            </div>
+          </div>
           <details>
             <summary>Documentos de origem</summary>
             {active.plan.evidence && (
@@ -1033,20 +1096,6 @@ function History({
   return (
     <Block title="Comparar capturas">
       <Feedback error={error || list.error || a.error || b.error} busy={busy} />
-      {manage && (
-        <Form
-          label="Capturar estrutura"
-          busy={busy}
-          onSubmit={(form) =>
-            void save("/organogram/captures", { label: str(form, "label") })
-          }
-        >
-          <label>
-            Nome da captura
-            <input name="label" required maxLength={180} />
-          </label>
-        </Form>
-      )}
       <div className="formal-toolbar">
         <Select
           label="Antes"
@@ -1061,14 +1110,73 @@ function History({
           onChange={setAfter}
         />
       </div>
+      {manage && (
+        <details className="formal-secondary-details">
+          <summary>Nova captura</summary>
+          <Form
+            label="Capturar estrutura"
+            busy={busy}
+            onSubmit={(form) =>
+              void save("/organogram/captures", { label: str(form, "label") })
+            }
+          >
+            <label>
+              Nome da captura
+              <input name="label" required maxLength={180} />
+            </label>
+          </Form>
+        </details>
+      )}
+      {!!list.data?.items.length && (
+        <div
+          className="formal-timeline"
+          aria-label="Linha do tempo de capturas"
+        >
+          {list.data.items
+            .slice()
+            .sort((left, right) =>
+              left.capturedAt.localeCompare(right.capturedAt),
+            )
+            .map((capture) => (
+              <button
+                key={capture.id}
+                aria-pressed={after === capture.id}
+                onClick={() => setAfter(capture.id)}
+              >
+                <time dateTime={capture.capturedAt}>
+                  {new Date(capture.capturedAt).toLocaleDateString("pt-BR")}
+                </time>
+                <strong>{capture.label}</strong>
+              </button>
+            ))}
+        </div>
+      )}
       {diff && (
         <>
-          <p>
-            Antes: {a.data?.data.units.length} unidades e{" "}
-            {a.data?.data.positions.length} posições. Depois:{" "}
-            {b.data?.data.units.length} unidades e{" "}
-            {b.data?.data.positions.length} posições.
-          </p>
+          <div
+            className="formal-stat-strip formal-history-stats"
+            aria-label="Resumo da comparação"
+          >
+            <div>
+              <strong>
+                {a.data?.data.units.length} → {b.data?.data.units.length}
+              </strong>
+              <span>unidades</span>
+            </div>
+            <div>
+              <strong>
+                {a.data?.data.positions.length} →{" "}
+                {b.data?.data.positions.length}
+              </strong>
+              <span>posições</span>
+            </div>
+            <div>
+              <strong>
+                {diff.filter((item) => item.descriptions.length).length}
+              </strong>
+              <span>registros alterados</span>
+            </div>
+          </div>
           <label>
             <input
               type="checkbox"
@@ -1258,6 +1366,12 @@ function Circles({
 function Organogram({ context: c }: { context: FeatureContext }) {
   const url = new URL(c.path, "http://orgmap.local");
   const query = url.searchParams;
+  const moreId = useId();
+  const mapId = useId();
+  const more = useRef<HTMLDivElement>(null);
+  const mapOptions = useRef<HTMLDivElement>(null);
+  const [searchOpen, setSearchOpen] = useState(() => query.has("q"));
+
   const inputState = (key: string, fallback: string) =>
     query.get(key) ?? fallback;
   const [tick, setTick] = useState(0),
@@ -1449,16 +1563,6 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       </button>
     );
   }
-  function tree(parent: string | null) {
-    return shown
-      .filter((u) => u.parentId === parent)
-      .map((u) => (
-        <div key={u.id} className="formal-branch">
-          {unitButton(u)}
-          {tree(u.id)}
-        </div>
-      ));
-  }
   const positionButton = (p: Seat) => (
     <button
       key={p.id}
@@ -1470,17 +1574,56 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       <span className="formal-muted"> · {name(p.unitId)}</span>
     </button>
   );
-  const positionTree = (parent: string | null): React.ReactNode =>
-    positions
-      .filter((p) => p.reportsTo === parent)
-      .map((p) => (
-        <div className="formal-branch" key={p.id}>
-          {(!search || match(p.label + " " + p.memberName)) &&
-            (filter !== "vacant" || !p.memberId) &&
-            positionButton(p)}
-          {positionTree(p.id)}
-        </div>
-      ));
+  const goalsFor = (id: string) =>
+    (goals.data?.items ?? []).filter((goal) => goal.formalUnitId === id).length;
+  const mapUnits = shown.filter(
+    (item) =>
+      (!search ||
+        match(item.name + " " + item.abbreviation) ||
+        unitSeats(item.id).some((p) =>
+          match(p.label + " " + (p.memberName ?? "")),
+        )) &&
+      (filter !== "vacant" || rollup(item.id).some((p) => !p.memberId)),
+  );
+  const mapSeats = positions.filter(
+    (p) =>
+      shown.some((item) => item.id === p.unitId) &&
+      (!search ||
+        match(p.label + " " + (p.memberName ?? "") + " " + name(p.unitId))) &&
+      (filter !== "vacant" || !p.memberId),
+  );
+  const mapNodes =
+    mode === "people"
+      ? mapSeats.map((p) => ({
+          id: p.id,
+          parentId: p.reportsTo,
+          title: p.memberName ?? "Vaga",
+          type: name(p.unitId),
+          subtitle: p.label,
+        }))
+      : mapUnits.map((item) => {
+          const all = rollup(item.id);
+          const head = unitSeats(item.id).find((p) => p.head);
+          return {
+            id: item.id,
+            parentId: item.parentId,
+            title: item.name,
+            abbreviation: item.abbreviation,
+            staff: item.staff,
+            type: levels.find((l) => l.id === item.levelId)?.name ?? "",
+            subtitle: head ? (head.memberName ?? "Titular em aberto") : null,
+            occupied: new Set(
+              all.flatMap((p) => (p.memberId ? [p.memberId] : [])),
+            ).size,
+            vacant: all.filter((p) => !p.memberId).length,
+            hidden: units.filter(
+              (u) =>
+                u.parentId === item.id &&
+                (depth.get(u.levelId) ?? 0) > maxDepth,
+            ).length,
+            goals: filter === "goals" ? goalsFor(item.id) : undefined,
+          };
+        });
   const unitForm = (u?: Unit) => (
     <Form
       key={u?.id ?? "new-unit"}
@@ -1630,64 +1773,186 @@ function Organogram({ context: c }: { context: FeatureContext }) {
     );
   return (
     <Workspace>
-      <div className="formal-toolbar" aria-label="Leituras">
-        {modes
-          .filter(([key]) => key !== "import" || capabilities.import)
-          .map(([key, label]) => (
-            <button
-              key={key}
-              aria-pressed={mode === key}
-              onClick={() => open(key, selected)}
-            >
-              {label}
-            </button>
-          ))}
-      </div>
-      <Feedback
-        error={error || model.error || live.error || catalog.error}
-        busy={busy}
-      />
-      {(mode === "map" || mode === "people" || mode === "peers") && (
-        <div className="formal-toolbar">
+      <div
+        className="formal-organogram-toolbar"
+        aria-label="Ferramentas do Organograma"
+      >
+        {mode === "map" || mode === "people" ? (
+          <div
+            className="formal-switch"
+            role="group"
+            aria-label="Lente do mapa"
+          >
+            {modes.slice(0, 2).map(([key, label]) => {
+              const Icon = viewIcons[key];
+              return (
+                <button
+                  key={key}
+                  aria-pressed={mode === key}
+                  onClick={() => open(key, selected)}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <button className="formal-tool" onClick={() => open("map", selected)}>
+            <ArrowLeft size={16} aria-hidden="true" /> Estrutura
+          </button>
+        )}
+        {(mode === "map" || mode === "people" || mode === "peers") && (
           <label>
-            Buscar
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Unidade, posição ou pessoa"
-            />
+            <span>{mode === "peers" ? "Nível comparado" : "Até"}</span>
+            <select
+              aria-label={
+                mode === "peers" ? "Nível comparado" : "Nível visível"
+              }
+              value={level}
+              onChange={(event) => setLevel(event.target.value)}
+            >
+              <option value="">Todos os níveis</option>
+              {levelsOptions.map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
           </label>
-          <Select
-            label={mode === "peers" ? "Nível comparado" : "Nível visível"}
-            options={[["", "Todos os níveis"], ...levelsOptions]}
-            value={level}
-            onChange={setLevel}
-          />
-          {mode === "map" && (
-            <>
-              <Select
-                label="Apresentação"
-                options={[
-                  ["tree", "Árvore"],
-                  ["layers", "Camadas"],
-                  ["circles", "Círculos"],
-                ]}
-                value={shape}
-                onChange={setShape}
-              />
-              <Select
-                label="Detalhe"
-                options={[
-                  ["detail", "Detalhe"],
-                  ["names", "Nomes"],
-                  ["map", "Visão geral"],
-                ]}
-                value={zoom}
-                onChange={setZoom}
-              />
-            </>
-          )}
-          {mode !== "peers" && (
+        )}
+        {mode === "map" && (
+          <>
+            <button
+              className="formal-tool formal-shape-tool"
+              type="button"
+              popoverTarget={mapId}
+              aria-label="Apresentação do mapa"
+              aria-haspopup="dialog"
+            >
+              <Workflow size={16} aria-hidden="true" />
+              {mapRepresentations.find(([key]) => key === shape)?.[1] ??
+                "Árvore"}
+              <ChevronDown size={13} aria-hidden="true" />
+            </button>
+            <div
+              className="formal-popover"
+              id={mapId}
+              ref={mapOptions}
+              popover="auto"
+              role="dialog"
+              aria-label="Apresentação do mapa"
+            >
+              {mapRepresentations.map(([key, label]) => (
+                <button
+                  key={key}
+                  aria-pressed={shape === key}
+                  onClick={() => {
+                    setShape(key);
+                    mapOptions.current?.hidePopover();
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              {shape === "tree" && (
+                <Select
+                  label="Detalhe"
+                  options={[
+                    ["detail", "Detalhe"],
+                    ["names", "Nomes"],
+                    ["map", "Visão geral"],
+                  ]}
+                  value={zoom}
+                  onChange={setZoom}
+                />
+              )}
+            </div>
+            {c.bootstrap.modules.goals && (
+              <button
+                className="formal-tool formal-overlay-tool"
+                aria-label="Objetivos"
+                title="Objetivos"
+                aria-pressed={filter === "goals"}
+                onClick={() => setFilter(filter === "goals" ? "all" : "goals")}
+              >
+                <Target size={16} aria-hidden="true" />
+                <span>Objetivos</span>
+              </button>
+            )}
+          </>
+        )}
+        <div className="formal-toolbar-spacer" />
+        <div className="formal-toolbar-break" aria-hidden="true" />
+        {(mode === "map" || mode === "people" || mode === "peers") && (
+          <>
+            {searchOpen && (
+              <label className="formal-inline-search">
+                <span className="formal-visually-hidden">Buscar</span>
+                <input
+                  autoFocus
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Unidade, posição ou pessoa"
+                />
+              </label>
+            )}
+            <button
+              className="formal-tool formal-icon-tool"
+              type="button"
+              aria-label="Buscar no organograma"
+              aria-expanded={searchOpen}
+              onClick={() => {
+                if (searchOpen) setSearch("");
+                setSearchOpen(!searchOpen);
+              }}
+            >
+              <Search size={17} aria-hidden="true" />
+            </button>
+          </>
+        )}
+        <button
+          className="formal-tool formal-icon-tool"
+          type="button"
+          popoverTarget={moreId}
+          aria-haspopup="dialog"
+          aria-label="Mais opções do organograma"
+          title="Mais opções"
+        >
+          <Ellipsis size={20} aria-hidden="true" />
+        </button>
+        <div
+          className="formal-popover"
+          id={moreId}
+          ref={more}
+          popover="auto"
+          role="dialog"
+          aria-label="Mais opções do organograma"
+        >
+          {modes
+            .slice(2)
+            .filter(
+              ([key]) =>
+                (key !== "import" || capabilities.import) &&
+                (key !== "settings" || capabilities.manage),
+            )
+            .map(([key, label]) => {
+              const Icon = viewIcons[key];
+              return (
+                <button
+                  key={key}
+                  aria-current={mode === key}
+                  onClick={() => {
+                    more.current?.hidePopover();
+                    open(key, selected);
+                  }}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  {label}
+                </button>
+              );
+            })}
+          {(mode === "map" || mode === "people") && (
             <Select
               label="Realçar"
               options={[
@@ -1698,10 +1963,40 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                   : []),
               ]}
               value={filter}
-              onChange={setFilter}
+              onChange={(value) => {
+                setFilter(value);
+                more.current?.hidePopover();
+              }}
             />
           )}
         </div>
+      </div>
+      <Feedback
+        error={error || model.error || live.error || catalog.error}
+        busy={busy}
+      />
+      {mode === "settings" && capabilities.manage && (
+        <Block title="Configurar níveis, unidades e posições">
+          <LevelSettings
+            context={c}
+            levels={levels}
+            units={units}
+            revision={currentRevision}
+            refresh={refresh}
+          />
+          {levels.length > 0 && (
+            <section className="formal-stack">
+              <h3>Nova unidade</h3>
+              {unitForm()}
+            </section>
+          )}
+          {units.length > 0 && (
+            <section className="formal-stack">
+              <h3>Nova posição</h3>
+              {seatForm()}
+            </section>
+          )}
+        </Block>
       )}
       {mode === "import" && capabilities.import && (
         <ImportView
@@ -1733,619 +2028,742 @@ function Organogram({ context: c }: { context: FeatureContext }) {
           />
         </div>
       )}
-      {mode !== "import" && mode !== "history" && (
-        <div className={unit || seat ? "formal-columns" : ""}>
-          <div className="formal-stack">
-            {mode === "map" && (
-              <Block title="Unidades">
-                {!units.length && (
-                  <p>
-                    Crie o primeiro nível e a primeira unidade, ou importe uma
-                    planilha.
-                  </p>
-                )}
-                {!!shown.length && (
-                  <details className="formal-minimap">
-                    <summary>Minimapa dos níveis</summary>
-                    {levels
-                      .filter((l) => l.depth <= maxDepth)
-                      .map((l) => (
-                        <div className="formal-layer" key={l.id}>
-                          <strong>{l.name}</strong>
-                          {shown
-                            .filter((u) => u.levelId === l.id)
-                            .map((u) => (
-                              <button
-                                key={u.id}
-                                aria-pressed={u.id === selected}
-                                onClick={() => open(mode, u.id)}
-                                title={u.name}
-                              >
-                                {u.abbreviation || u.name}
-                              </button>
-                            ))}
-                        </div>
-                      ))}
-                  </details>
-                )}
-                {shape === "circles" && (
-                  <Circles
-                    units={shown}
-                    seats={positions}
-                    selected={selected}
-                    onOpen={(id) => open(mode, id)}
-                  />
-                )}
-                {shape === "layers" ? (
-                  levels
-                    .filter((l) => l.depth <= maxDepth)
-                    .map((l) => (
-                      <section className="formal-band" key={l.id}>
-                        <h3>{l.name}</h3>
-                        <div className="formal-layer">
-                          {shown
-                            .filter(
-                              (u) =>
-                                u.levelId === l.id &&
-                                match(u.name) &&
-                                (filter !== "vacant" ||
-                                  rollup(u.id).some((p) => !p.memberId)),
-                            )
-                            .map((u) => (
-                              <div
-                                key={u.id}
-                                style={{
-                                  flexGrow: Math.max(1, rollup(u.id).length),
-                                }}
-                              >
-                                {unitButton(u)}
-                              </div>
-                            ))}
-                        </div>
-                      </section>
-                    ))
-                ) : shape === "tree" && !search && filter !== "vacant" ? (
-                  tree(null)
-                ) : (
-                  <div className="formal-cards">
-                    {shown
-                      .filter(
-                        (u) =>
-                          match(u.name) &&
-                          (filter !== "vacant" ||
-                            rollup(u.id).some((p) => !p.memberId)),
-                      )
-                      .map((u) => (
-                        <div key={u.id}>{unitButton(u)}</div>
-                      ))}
+      {mode !== "import" &&
+        mode !== "history" &&
+        (mode !== "settings" || unit || seat) && (
+          <div className={unit || seat ? "formal-columns" : ""}>
+            <div className="formal-stack">
+              {(mode === "map" || mode === "people") && (
+                <div className="formal-map-view">
+                  <h2 className="formal-visually-hidden">
+                    {mode === "map"
+                      ? "Unidades"
+                      : "Linhas de reporte por posição"}
+                  </h2>
+                  {mapNodes.length === 0 ? (
+                    <p className="formal-map-empty">
+                      {units.length
+                        ? "Nenhum resultado neste recorte."
+                        : "Crie o primeiro nível e a primeira unidade, ou importe uma planilha."}
+                    </p>
+                  ) : mode === "people" || shape === "tree" ? (
+                    <StructureMap
+                      key={mode}
+                      nodes={mapNodes}
+                      detail={zoom}
+                      selected={selected}
+                      onDetail={setZoom}
+                      onChoose={choose}
+                    />
+                  ) : shape === "layers" ? (
+                    <CapacityMap
+                      units={mapUnits}
+                      levels={levels}
+                      positions={positions}
+                      rollup={rollup}
+                      overlay={filter}
+                      goalsFor={goalsFor}
+                      selected={selected}
+                      onChoose={choose}
+                    />
+                  ) : (
+                    <Circles
+                      units={mapUnits}
+                      seats={positions}
+                      selected={selected}
+                      onOpen={(id) => open(mode, id)}
+                    />
+                  )}
+                  <div className="formal-map-footer">
+                    <strong>
+                      {mode === "map"
+                        ? "Estrutura formal"
+                        : "Linhas de reporte"}
+                    </strong>
+                    <span>
+                      {mode === "map"
+                        ? mapUnits.length + " unidades"
+                        : mapSeats.length + " posições"}
+                    </span>
+                    <span>
+                      {level
+                        ? levels.find((l) => l.id === level)?.name
+                        : "Todos os níveis"}
+                    </span>
                   </div>
-                )}
-              </Block>
-            )}
-            {mode === "people" && (
-              <Block title="Linhas de reporte por posição">
-                {positions.length ? (
-                  positionTree(null)
-                ) : (
-                  <p>Nenhuma posição cadastrada.</p>
-                )}
-              </Block>
-            )}
-            {mode === "peers" && (
-              <Block title="Comparar unidades">
-                <Select
-                  label="Ordenar por"
-                  options={[
-                    ["vacant", "Vagas"],
-                    ["occupied", "Posições ocupadas"],
-                    ["span", "Reportes diretos"],
-                    ["linked", "Posições com ficha"],
-                    ["progress", "Progresso visível"],
-                  ]}
-                  value={metric}
-                  onChange={setMetric}
-                />
-                <p>
-                  Estrutura e ocupações vigentes ·{" "}
-                  {new Date().toLocaleDateString("pt-BR")}
-                </p>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const href = new URL(
-                      location("peers", selected, true),
-                      window.location.origin,
-                    ).href;
-                    try {
-                      await navigator.clipboard.writeText(href);
-                      setCopied(true);
-                    } catch {
-                      c.navigate(location("peers", selected, true));
-                    }
-                  }}
-                >
-                  Copiar link deste recorte
-                </button>
-                {copied && <span role="status">Link copiado.</span>}
-                {level &&
-                  compare.length > 1 &&
-                  (() => {
-                    const candidates = compare.filter(
-                      (row) => match(row.u.name) && row.all > 0,
-                    );
-                    const first = candidates.reduce<
-                      (typeof candidates)[number] | undefined
-                    >(
-                      (best, row) =>
-                        !best || row.vacant / row.all > best.vacant / best.all
-                          ? row
-                          : best,
-                      undefined,
-                    );
-                    return (
-                      first && (
-                        <details>
-                          <summary>O que se destaca</summary>
-                          <p>
-                            {first.u.name}: {first.vacant} de {first.all}{" "}
-                            posições em aberto, a maior proporção das{" "}
-                            {candidates.length} unidades deste recorte.
-                          </p>
-                          <p>
-                            O percentual usa todas as posições da unidade e suas
-                            subordinadas. Posições ocupadas e pessoas são
-                            contadas separadamente.
-                          </p>
-                          <button onClick={() => open("peers", first.u.id)}>
-                            Examinar unidade
-                          </button>
-                        </details>
-                      )
-                    );
-                  })()}
-                <div className="formal-responsive-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Unidade</th>
-                        <th>Pessoas</th>
-                        <th>Ocupadas</th>
-                        <th>Vagas</th>
-                        <th>Reportes diretos</th>
-                        <th>Com ficha</th>
-                        <th>Objetivos visíveis</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {compare
-                        .filter((row) => match(row.u.name))
-                        .map((row) => (
-                          <tr key={row.u.id}>
-                            <th>{unitButton(row.u)}</th>
-                            <td>{row.people}</td>
-                            <td>{row.occupied}</td>
-                            <td>
-                              {row.vacant} de {row.all}
-                            </td>
-                            <td>{row.span}</td>
-                            <td>{row.linked}</td>
-                            <td>
-                              {row.goals
-                                ? format(row.progress) + " · " + row.goals
-                                : "Sem dado comparável"}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
                 </div>
-              </Block>
-            )}
-            {mode === "me" && (
-              <Block title="A partir de mim">
-                <Select
-                  label="Pessoa"
-                  value={person}
-                  onChange={setPerson}
-                  options={memberOptions.slice(1)}
-                />
-                {query.get("from") === "profile" && (
-                  <button
-                    onClick={() =>
-                      c.navigate(
-                        "/members/" +
-                          (query.get("person") || c.bootstrap.membership.id),
-                      )
-                    }
-                  >
-                    Voltar ao perfil
-                  </button>
-                )}
-                {c.bootstrap.modules.goals && (
-                  <button
-                    onClick={() => c.navigate("/goals?new=1&member=" + person)}
-                  >
-                    Criar objetivo para esta pessoa
-                  </button>
-                )}
-                {positions
-                  .filter((p) => p.memberId === person)
-                  .map((p) => {
-                    const lead = positions.find((s) => s.id === p.reportsTo);
-                    const peers = positions.filter(
-                      (s) =>
-                        p.reportsTo &&
-                        s.reportsTo === p.reportsTo &&
-                        s.id !== p.id,
-                    );
-                    const team = positions.filter((s) => s.reportsTo === p.id);
-                    return (
-                      <section className="formal-stack" key={p.id}>
-                        {positionButton(p)}
-                        {p.profileId && (
-                          <button
-                            onClick={() => c.navigate("/cargos/" + p.profileId)}
-                          >
-                            Ficha · {p.profileTitle}
-                          </button>
-                        )}
-                        <h3>A quem recorrer</h3>
-                        {lead ? (
-                          <>
-                            <p>
-                              Gestão formal da posição
-                              {lead.memberId
-                                ? "."
-                                : " · posição de gestão vaga."}
-                            </p>
-                            {positionButton(lead)}
-                          </>
-                        ) : (
-                          <p>Sem reporte formal registrado.</p>
-                        )}
-                        {!!peers.length && (
-                          <>
-                            <h3>Pares</h3>
-                            <div className="formal-cards">
-                              {peers.map(positionButton)}
-                            </div>
-                          </>
-                        )}
-                        {!!team.length && (
-                          <>
-                            <h3>Time</h3>
-                            <div className="formal-cards">
-                              {team.map(positionButton)}
-                            </div>
-                          </>
-                        )}
-                      </section>
-                    );
-                  })}
-                {!positions.some((p) => p.memberId === person) && (
-                  <p>Sem posição formal registrada.</p>
-                )}
-                {contacts.length > 0 && (
-                  <details>
-                    <summary>Contatos por responsabilidade de papel</summary>
-                    {contacts.map(({ role, people }) => (
-                      <section key={role.id}>
-                        <h3>
-                          <button
-                            onClick={() => c.navigate("/roles/" + role.id)}
-                          >
-                            {
-                              c.structure.nodes.find(
-                                (n) => n.entityId === role.id,
-                              )?.name
-                            }
-                          </button>
-                        </h3>
-                        <ul>
-                          {role.responsibilities?.map((item) => (
-                            <li key={item.id}>{item.text}</li>
-                          ))}
-                        </ul>
-                        {people.map((id) => (
-                          <button
-                            key={id}
-                            onClick={() => c.navigate("/members/" + id)}
-                          >
-                            {c.members.find((m) => m.id === id)?.displayName ??
-                              "Pessoa ocupante"}
-                          </button>
-                        ))}
-                      </section>
-                    ))}
-                  </details>
-                )}
-                {(goals.data?.items ?? [])
-                  .filter(
-                    (g) => g.ownerType === "MEMBER" && g.ownerId === person,
-                  )
-                  .map((g) => (
+              )}
+              {mode === "peers" && (
+                <Block title="Comparar unidades">
+                  <div className="formal-inline-controls">
+                    <Select
+                      label="Ordenar por"
+                      options={[
+                        ["vacant", "Vagas"],
+                        ["occupied", "Posições ocupadas"],
+                        ["span", "Reportes diretos"],
+                        ["linked", "Posições com ficha"],
+                        ["progress", "Progresso visível"],
+                      ]}
+                      value={metric}
+                      onChange={setMetric}
+                    />
+                    <p>
+                      Estrutura e ocupações vigentes ·{" "}
+                      {new Date().toLocaleDateString("pt-BR")}
+                    </p>
                     <button
-                      key={g.id}
-                      onClick={() => c.navigate("/goals/" + g.id)}
+                      type="button"
+                      onClick={async () => {
+                        const href = new URL(
+                          location("peers", selected, true),
+                          window.location.origin,
+                        ).href;
+                        try {
+                          await navigator.clipboard.writeText(href);
+                          setCopied(true);
+                        } catch {
+                          c.navigate(location("peers", selected, true));
+                        }
+                      }}
                     >
-                      {g.title} · {format(g.progress.display)}
+                      Copiar link deste recorte
                     </button>
-                  ))}
-                {c.structure.occupancies
-                  .filter(
-                    (o) =>
-                      o.memberId === person &&
-                      Date.parse(o.startsAt) <= Date.now() &&
-                      (!o.endsAt || Date.parse(o.endsAt) > Date.now()),
-                  )
-                  .map((o) => {
-                    const role = c.structure.nodes.find(
-                      (n) => n.entityId === o.roleId,
-                    );
-                    const circle = c.structure.nodes.find(
-                      (n) => n.entityId === o.circleId,
-                    );
-                    return role ? (
-                      <button
-                        key={o.roleId}
-                        onClick={() => c.navigate("/roles/" + role.entityId)}
-                      >
-                        Papel · {role.name}
-                        {circle ? " · " + circle.name : ""}
-                      </button>
-                    ) : null;
-                  })}
-              </Block>
-            )}
-            {mode === "live" && (
-              <Block title="Da unidade formal ao círculo">
-                <Select
-                  label="Unidade de origem"
-                  value={unit?.id ?? ""}
-                  options={[["", "Todas as unidades"], ...unitOptions.slice(1)]}
-                  onChange={(id) => open("live", id)}
-                />
-                <button onClick={() => open("map", unit?.id)}>
-                  Voltar à estrutura formal
-                </button>
-                {(() => {
-                  const rows = (live.data?.items ?? []).filter(
-                    (row) => !unit || row.unitId === unit.id,
-                  );
-                  if (!rows.length)
-                    return (
-                      <p>
-                        Nenhum vínculo de ocupação entre os dois contextos neste
-                        recorte.
-                      </p>
-                    );
-                  const grouped = new Map<string, Live[]>();
-                  for (const row of rows) {
-                    const key = row.unitId + "/" + row.circleId;
-                    grouped.set(key, [...(grouped.get(key) ?? []), row]);
-                  }
-                  return (
-                    <>
-                      <p>
-                        O destino é o círculo onde a pessoa energiza um papel. A
-                        mesma pessoa conta uma vez por fluxo.
-                      </p>
-                      {[...grouped.entries()].map(([key, items]) => {
-                        const first = items[0],
-                          people = new Set(items.map((item) => item.memberId));
-                        return (
-                          <details key={key}>
-                            <summary>
-                              {name(first.unitId)} → {first.circle} ·{" "}
-                              {people.size}{" "}
-                              {people.size === 1 ? "pessoa" : "pessoas"}
-                            </summary>
-                            <ul>
-                              {items.map((row) => (
-                                <li key={row.memberId + row.roleId}>
-                                  <button
-                                    onClick={() =>
-                                      c.navigate(
-                                        location("me", undefined, true) +
-                                          "&person=" +
-                                          row.memberId,
-                                      )
-                                    }
-                                  >
-                                    {c.members.find(
-                                      (m) => m.id === row.memberId,
-                                    )?.displayName ?? "Pessoa"}
-                                  </button>
-                                  {" · "}
-                                  <button
-                                    onClick={() =>
-                                      c.navigate("/roles/" + row.roleId)
-                                    }
-                                  >
-                                    {row.role}
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                            {c.bootstrap.modules.governance && (
-                              <details>
-                                <summary>
-                                  Registrar questão em Governança
-                                </summary>
-                                <Form
-                                  label="Registrar tensão"
-                                  busy={busy}
-                                  onSubmit={async (form) => {
-                                    const result = await save<{ id: string }>(
-                                      "/tensions",
-                                      {
-                                        title: str(form, "title"),
-                                        circleId: first.circleId,
-                                        description:
-                                          str(form, "description") +
-                                          "\n\nOrigem: " +
-                                          name(first.unitId) +
-                                          " → " +
-                                          first.circle,
-                                      },
-                                    );
-                                    if (result)
-                                      c.navigate(
-                                        "/structure/tensions?tensionId=" +
-                                          result.id +
-                                          "&returnTo=" +
-                                          encodeURIComponent(
-                                            location("live", first.unitId),
-                                          ),
-                                      );
-                                  }}
-                                >
-                                  <label>
-                                    Título da questão
-                                    <input
-                                      name="title"
-                                      required
-                                      maxLength={180}
-                                    />
-                                  </label>
-                                  <label>
-                                    O que precisa ser investigado?
-                                    <textarea
-                                      name="description"
-                                      required
-                                      maxLength={1000}
-                                    />
-                                  </label>
-                                </Form>
-                              </details>
-                            )}
+                    {copied && <span role="status">Link copiado.</span>}
+                  </div>
+                  {level &&
+                    compare.length > 1 &&
+                    (() => {
+                      const candidates = compare.filter(
+                        (row) => match(row.u.name) && row.all > 0,
+                      );
+                      const first = candidates.reduce<
+                        (typeof candidates)[number] | undefined
+                      >(
+                        (best, row) =>
+                          !best || row.vacant / row.all > best.vacant / best.all
+                            ? row
+                            : best,
+                        undefined,
+                      );
+                      return (
+                        first && (
+                          <details>
+                            <summary>O que se destaca</summary>
+                            <p>
+                              {first.u.name}: {first.vacant} de {first.all}{" "}
+                              posições em aberto, a maior proporção das{" "}
+                              {candidates.length} unidades deste recorte.
+                            </p>
+                            <p>
+                              O percentual usa todas as posições da unidade e
+                              suas subordinadas. Posições ocupadas e pessoas são
+                              contadas separadamente.
+                            </p>
+                            <button onClick={() => open("peers", first.u.id)}>
+                              Examinar unidade
+                            </button>
                           </details>
+                        )
+                      );
+                    })()}
+                  <div
+                    className="formal-peer-grid"
+                    aria-label="Indicadores por unidade"
+                  >
+                    {compare
+                      .filter(({ u }) => match(u.name))
+                      .map((row, index) => {
+                        const value =
+                          row[
+                            metric as
+                              | "vacant"
+                              | "people"
+                              | "span"
+                              | "linked"
+                              | "progress"
+                          ];
+                        const ceiling = Math.max(
+                          1,
+                          ...compare.map(
+                            (peer) =>
+                              peer[
+                                metric as
+                                  | "vacant"
+                                  | "people"
+                                  | "span"
+                                  | "linked"
+                                  | "progress"
+                              ] ?? 0,
+                          ),
+                        );
+                        return (
+                          <button
+                            key={row.u.id}
+                            className="formal-peer-card"
+                            onClick={(event) =>
+                              choose(row.u.id, event.currentTarget)
+                            }
+                          >
+                            <small>
+                              {index + 1} ·{" "}
+                              {
+                                levels.find(
+                                  (level) => level.id === row.u.levelId,
+                                )?.name
+                              }
+                            </small>
+                            <strong>{row.u.name}</strong>
+                            <span className="formal-peer-meter">
+                              {value == null ? (
+                                <small>Sem dado comparável</small>
+                              ) : (
+                                <>
+                                  <meter
+                                    aria-label="Medida selecionada"
+                                    value={value}
+                                    min={0}
+                                    max={ceiling}
+                                  />
+                                  <b>
+                                    {value}
+                                    {metric === "progress" && "%"}
+                                  </b>
+                                </>
+                              )}
+                            </span>
+                            <span>
+                              {row.people}{" "}
+                              {row.people === 1 ? "pessoa" : "pessoas"} ·{" "}
+                              {row.vacant} {row.vacant === 1 ? "vaga" : "vagas"}{" "}
+                              · {row.span}{" "}
+                              {row.span === 1 ? "reporte" : "reportes"}
+                            </span>
+                          </button>
                         );
                       })}
-                    </>
-                  );
-                })()}
-              </Block>
-            )}
-            {capabilities.manage && mode === "map" && (
-              <details className="formal-block">
-                <summary>Configurar níveis, unidades e posições</summary>
-                <LevelSettings
-                  context={c}
-                  levels={levels}
-                  units={units}
-                  revision={currentRevision}
-                  refresh={refresh}
-                />
-                {levels.length > 0 && unitForm()}
-                {units.length > 0 && seatForm()}
-              </details>
-            )}
-          </div>
-          {(unit || seat) && (
-            <aside
-              className="formal-drawer"
-              aria-labelledby="formal-drawer-heading"
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  open(mode);
-                  requestAnimationFrame(() => focus.current?.focus());
-                }
-              }}
-            >
-              <div className="formal-block">
-                <button
-                  onClick={() => {
-                    open(mode);
-                    requestAnimationFrame(() => focus.current?.focus());
-                  }}
-                >
-                  Fechar detalhe
-                </button>
-                <h2 id="formal-drawer-heading" tabIndex={-1}>
-                  {unit?.name ?? seat?.label}
-                </h2>
-                {unit && (
-                  <>
-                    <p>
-                      {levels.find((l) => l.id === unit.levelId)?.name}{" "}
-                      {unit.parentId && " · " + name(unit.parentId)}
-                    </p>
-                    <div className="formal-cards">
-                      {unitSeats(unit.id).map(positionButton)}
+                  </div>
+                  <details className="formal-secondary-details">
+                    <summary>Tabela de indicadores</summary>
+                    <div className="formal-responsive-table">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Unidade</th>
+                            <th>Pessoas</th>
+                            <th>Ocupadas</th>
+                            <th>Vagas</th>
+                            <th>Reportes diretos</th>
+                            <th>Com ficha</th>
+                            <th>Objetivos visíveis</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {compare
+                            .filter((row) => match(row.u.name))
+                            .map((row) => (
+                              <tr key={row.u.id}>
+                                <th>{unitButton(row.u)}</th>
+                                <td>{row.people}</td>
+                                <td>{row.occupied}</td>
+                                <td>
+                                  {row.vacant} de {row.all}
+                                </td>
+                                <td>{row.span}</td>
+                                <td>{row.linked}</td>
+                                <td>
+                                  {row.goals
+                                    ? format(row.progress) + " · " + row.goals
+                                    : "Sem dado comparável"}
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
                     </div>
-                    <button onClick={() => open("live", unit.id)}>
-                      Examinar vínculos com círculos
-                    </button>
+                  </details>
+                </Block>
+              )}
+              {mode === "me" && (
+                <Block title="A partir de mim">
+                  <div className="formal-inline-controls">
+                    <Select
+                      label="Pessoa"
+                      value={person}
+                      onChange={setPerson}
+                      options={memberOptions.slice(1)}
+                    />
+                    {query.get("from") === "profile" && (
+                      <button
+                        onClick={() =>
+                          c.navigate(
+                            "/members/" +
+                              (query.get("person") ||
+                                c.bootstrap.membership.id),
+                          )
+                        }
+                      >
+                        Voltar ao perfil
+                      </button>
+                    )}
                     {c.bootstrap.modules.goals && (
                       <button
                         onClick={() =>
-                          c.navigate("/goals?new=1&unit=" + unit.id)
+                          c.navigate("/goals?new=1&member=" + person)
                         }
                       >
-                        Criar objetivo para esta unidade
+                        Criar objetivo para esta pessoa
                       </button>
                     )}
-                    {(goals.data?.items ?? [])
-                      .filter((g) => g.formalUnitId === unit.id)
-                      .map((g) => (
-                        <button
-                          key={g.id}
-                          onClick={() => c.navigate("/goals/" + g.id)}
+                  </div>
+                  {positions
+                    .filter((p) => p.memberId === person)
+                    .map((p) => {
+                      const lead = positions.find((s) => s.id === p.reportsTo);
+                      const peers = positions.filter(
+                        (s) =>
+                          p.reportsTo &&
+                          s.reportsTo === p.reportsTo &&
+                          s.id !== p.id,
+                      );
+                      const team = positions.filter(
+                        (s) => s.reportsTo === p.id,
+                      );
+                      return (
+                        <section
+                          className="formal-person-map"
+                          key={p.id}
+                          aria-label={"Rede de reporte · " + p.label}
                         >
-                          {g.title} · {format(g.progress.display)}
-                        </button>
+                          <div className="formal-person-lead">
+                            <h3>A quem recorrer</h3>
+                            {lead ? (
+                              <>
+                                <p>
+                                  Gestão formal da posição
+                                  {lead.memberId
+                                    ? "."
+                                    : " · posição de gestão vaga."}
+                                </p>
+                                {positionButton(lead)}
+                              </>
+                            ) : (
+                              <p>Sem reporte formal registrado.</p>
+                            )}
+                          </div>
+                          <div className="formal-person-identity">
+                            <small>
+                              {name(p.unitId)} ·{" "}
+                              {p.head ? "Titularidade" : "Posição formal"}
+                            </small>
+                            {positionButton(p)}
+                            {p.profileId && (
+                              <button
+                                onClick={() =>
+                                  c.navigate("/cargos/" + p.profileId)
+                                }
+                              >
+                                Ficha · {p.profileTitle}
+                              </button>
+                            )}
+                          </div>
+                          <div className="formal-person-report">
+                            <section>
+                              <h3>Pares</h3>
+                              {peers.length ? (
+                                <div className="formal-cards">
+                                  {peers.map(positionButton)}
+                                </div>
+                              ) : (
+                                <p>Sem pares no mesmo reporte.</p>
+                              )}
+                            </section>
+                            <section>
+                              <h3>Time</h3>
+                              {team.length ? (
+                                <div className="formal-cards">
+                                  {team.map(positionButton)}
+                                </div>
+                              ) : (
+                                <p>Sem reportes diretos.</p>
+                              )}
+                            </section>
+                          </div>
+                        </section>
+                      );
+                    })}
+                  {!positions.some((p) => p.memberId === person) && (
+                    <p>Sem posição formal registrada.</p>
+                  )}
+                  {contacts.length > 0 && (
+                    <details>
+                      <summary>Contatos por responsabilidade de papel</summary>
+                      {contacts.map(({ role, people }) => (
+                        <section key={role.id}>
+                          <h3>
+                            <button
+                              onClick={() => c.navigate("/roles/" + role.id)}
+                            >
+                              {
+                                c.structure.nodes.find(
+                                  (n) => n.entityId === role.id,
+                                )?.name
+                              }
+                            </button>
+                          </h3>
+                          <ul>
+                            {role.responsibilities?.map((item) => (
+                              <li key={item.id}>{item.text}</li>
+                            ))}
+                          </ul>
+                          {people.map((id) => (
+                            <button
+                              key={id}
+                              onClick={() => c.navigate("/members/" + id)}
+                            >
+                              {c.members.find((m) => m.id === id)
+                                ?.displayName ?? "Pessoa ocupante"}
+                            </button>
+                          ))}
+                        </section>
                       ))}
-                  </>
-                )}
-                {seat && (
-                  <>
-                    <button onClick={() => open(mode, seat.unitId)}>
-                      {name(seat.unitId)}
-                    </button>
-                    <p>
-                      {seat.memberName ?? "Vaga"}
-                      {seat.head ? " · Titular" : ""}
-                    </p>
-                    {manager && (
-                      <button onClick={() => open(mode, manager.id)}>
-                        Reporta para{" "}
-                        {manager.memberName ?? manager.label + " · vaga"}
-                      </button>
-                    )}
-                    {seat.profileId && (
-                      <button
-                        onClick={() => c.navigate("/cargos/" + seat.profileId)}
-                      >
-                        Ficha · {seat.profileTitle}
-                      </button>
-                    )}
-                    {capabilities.manage && (
-                      <OccupancyChange
-                        key={seat.id}
-                        context={c}
-                        seat={seat}
-                        positions={positions}
-                        goals={goals.data?.items ?? []}
-                        revision={currentRevision}
-                        refresh={refresh}
-                      />
-                    )}
-                  </>
-                )}
-                {capabilities.manage && (
-                  <button onClick={() => setEditing(!editing)}>
-                    {editing
-                      ? "Fechar edição"
-                      : "Editar " + (unit ? "unidade" : "posição")}
+                    </details>
+                  )}
+                  {c.bootstrap.modules.goals &&
+                    (() => {
+                      const personalGoals = (goals.data?.items ?? []).filter(
+                        (g) => g.ownerType === "MEMBER" && g.ownerId === person,
+                      );
+                      return (
+                        <section className="formal-person-objectives">
+                          <h3>Objetivos da pessoa</h3>
+                          {personalGoals.length ? (
+                            <div className="formal-cards">
+                              {personalGoals.map((g) => (
+                                <button
+                                  key={g.id}
+                                  onClick={() => c.navigate("/goals/" + g.id)}
+                                >
+                                  {g.title} · {format(g.progress.display)}
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <p>Nenhum objetivo visível neste recorte.</p>
+                          )}
+                        </section>
+                      );
+                    })()}
+                  {c.structure.occupancies
+                    .filter(
+                      (o) =>
+                        o.memberId === person &&
+                        Date.parse(o.startsAt) <= Date.now() &&
+                        (!o.endsAt || Date.parse(o.endsAt) > Date.now()),
+                    )
+                    .map((o) => {
+                      const role = c.structure.nodes.find(
+                        (n) => n.entityId === o.roleId,
+                      );
+                      const circle = c.structure.nodes.find(
+                        (n) => n.entityId === o.circleId,
+                      );
+                      return role ? (
+                        <button
+                          key={o.roleId}
+                          onClick={() => c.navigate("/roles/" + role.entityId)}
+                        >
+                          Papel · {role.name}
+                          {circle ? " · " + circle.name : ""}
+                        </button>
+                      ) : null;
+                    })}
+                </Block>
+              )}
+              {mode === "live" && (
+                <Block title="Da unidade formal ao círculo">
+                  <Select
+                    label="Unidade de origem"
+                    value={unit?.id ?? ""}
+                    options={[
+                      ["", "Todas as unidades"],
+                      ...unitOptions.slice(1),
+                    ]}
+                    onChange={(id) => open("live", id)}
+                  />
+                  <button onClick={() => open("map", unit?.id)}>
+                    Voltar à estrutura formal
                   </button>
-                )}
-                {editing && (unit ? unitForm(unit) : seatForm(seat))}
-              </div>
-            </aside>
-          )}
-        </div>
-      )}
+                  {(() => {
+                    const rows = (live.data?.items ?? []).filter(
+                      (row) => !unit || row.unitId === unit.id,
+                    );
+                    if (!rows.length)
+                      return (
+                        <p>
+                          Nenhum vínculo de ocupação entre os dois contextos
+                          neste recorte.
+                        </p>
+                      );
+                    const grouped = new Map<string, Live[]>();
+                    for (const row of rows) {
+                      const key = row.unitId + "/" + row.circleId;
+                      grouped.set(key, [...(grouped.get(key) ?? []), row]);
+                    }
+                    return (
+                      <>
+                        <p>
+                          O destino é o círculo onde a pessoa energiza um papel.
+                          A mesma pessoa conta uma vez por fluxo.
+                        </p>
+                        <div
+                          className="formal-flow-diagram"
+                          aria-label="Fluxos agregados da unidade ao círculo"
+                        >
+                          <header>
+                            <strong>Unidades formais</strong>
+                            <span>Pessoas por fluxo</span>
+                            <strong>Círculos</strong>
+                          </header>
+                          {[...grouped.entries()].map(([key, items]) => {
+                            const first = items[0];
+                            const people = new Set(
+                              items.map((item) => item.memberId),
+                            ).size;
+                            return (
+                              <button
+                                key={key}
+                                className="formal-flow"
+                                onClick={() => {
+                                  const target = document.getElementById(
+                                    "flow-" + key,
+                                  ) as HTMLDetailsElement | null;
+                                  if (target) {
+                                    target.open = true;
+                                    target.querySelector("summary")?.focus();
+                                  }
+                                }}
+                              >
+                                <strong>{name(first.unitId)}</strong>
+                                <span>
+                                  <i
+                                    style={{
+                                      blockSize: Math.min(22, 2 + people * 2),
+                                    }}
+                                  />
+                                  {people} {people === 1 ? "pessoa" : "pessoas"}
+                                </span>
+                                <strong>{first.circle}</strong>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {[...grouped.entries()].map(([key, items]) => {
+                          const first = items[0],
+                            people = new Set(
+                              items.map((item) => item.memberId),
+                            );
+                          return (
+                            <details key={key} id={"flow-" + key}>
+                              <summary>
+                                {name(first.unitId)} → {first.circle} ·{" "}
+                                {people.size}{" "}
+                                {people.size === 1 ? "pessoa" : "pessoas"}
+                              </summary>
+                              <ul>
+                                {items.map((row) => (
+                                  <li key={row.memberId + row.roleId}>
+                                    <button
+                                      onClick={() =>
+                                        c.navigate(
+                                          location("me", undefined, true) +
+                                            "&person=" +
+                                            row.memberId,
+                                        )
+                                      }
+                                    >
+                                      {c.members.find(
+                                        (m) => m.id === row.memberId,
+                                      )?.displayName ?? "Pessoa"}
+                                    </button>
+                                    {" · "}
+                                    <button
+                                      onClick={() =>
+                                        c.navigate("/roles/" + row.roleId)
+                                      }
+                                    >
+                                      {row.role}
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                              {c.bootstrap.modules.governance && (
+                                <details>
+                                  <summary>
+                                    Registrar questão em Governança
+                                  </summary>
+                                  <Form
+                                    label="Registrar tensão"
+                                    busy={busy}
+                                    onSubmit={async (form) => {
+                                      const result = await save<{ id: string }>(
+                                        "/tensions",
+                                        {
+                                          title: str(form, "title"),
+                                          circleId: first.circleId,
+                                          description:
+                                            str(form, "description") +
+                                            "\n\nOrigem: " +
+                                            name(first.unitId) +
+                                            " → " +
+                                            first.circle,
+                                        },
+                                      );
+                                      if (result)
+                                        c.navigate(
+                                          "/structure/tensions?tensionId=" +
+                                            result.id +
+                                            "&returnTo=" +
+                                            encodeURIComponent(
+                                              location("live", first.unitId),
+                                            ),
+                                        );
+                                    }}
+                                  >
+                                    <label>
+                                      Título da questão
+                                      <input
+                                        name="title"
+                                        required
+                                        maxLength={180}
+                                      />
+                                    </label>
+                                    <label>
+                                      O que precisa ser investigado?
+                                      <textarea
+                                        name="description"
+                                        required
+                                        maxLength={1000}
+                                      />
+                                    </label>
+                                  </Form>
+                                </details>
+                              )}
+                            </details>
+                          );
+                        })}
+                      </>
+                    );
+                  })()}
+                </Block>
+              )}
+            </div>
+            {(unit || seat) && (
+              <aside
+                className="formal-drawer"
+                aria-labelledby="formal-drawer-heading"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    open(mode);
+                    requestAnimationFrame(() => focus.current?.focus());
+                  }
+                }}
+              >
+                <div className="formal-block">
+                  <button
+                    onClick={() => {
+                      open(mode);
+                      requestAnimationFrame(() => focus.current?.focus());
+                    }}
+                  >
+                    Fechar detalhe
+                  </button>
+                  <h2 id="formal-drawer-heading" tabIndex={-1}>
+                    {unit?.name ?? seat?.label}
+                  </h2>
+                  {unit && (
+                    <>
+                      <p>
+                        {levels.find((l) => l.id === unit.levelId)?.name}{" "}
+                        {unit.parentId && " · " + name(unit.parentId)}
+                      </p>
+                      <div className="formal-cards">
+                        {unitSeats(unit.id).map(positionButton)}
+                      </div>
+                      <button onClick={() => open("live", unit.id)}>
+                        Examinar vínculos com círculos
+                      </button>
+                      {c.bootstrap.modules.goals && (
+                        <button
+                          onClick={() =>
+                            c.navigate("/goals?new=1&unit=" + unit.id)
+                          }
+                        >
+                          Criar objetivo para esta unidade
+                        </button>
+                      )}
+                      {(goals.data?.items ?? [])
+                        .filter((g) => g.formalUnitId === unit.id)
+                        .map((g) => (
+                          <button
+                            key={g.id}
+                            onClick={() => c.navigate("/goals/" + g.id)}
+                          >
+                            {g.title} · {format(g.progress.display)}
+                          </button>
+                        ))}
+                    </>
+                  )}
+                  {seat && (
+                    <>
+                      <button onClick={() => open(mode, seat.unitId)}>
+                        {name(seat.unitId)}
+                      </button>
+                      <p>
+                        {seat.memberName ?? "Vaga"}
+                        {seat.head ? " · Titular" : ""}
+                      </p>
+                      {manager && (
+                        <button onClick={() => open(mode, manager.id)}>
+                          Reporta para{" "}
+                          {manager.memberName ?? manager.label + " · vaga"}
+                        </button>
+                      )}
+                      {seat.profileId && (
+                        <button
+                          onClick={() =>
+                            c.navigate("/cargos/" + seat.profileId)
+                          }
+                        >
+                          Ficha · {seat.profileTitle}
+                        </button>
+                      )}
+                      {capabilities.manage && (
+                        <OccupancyChange
+                          key={seat.id}
+                          context={c}
+                          seat={seat}
+                          positions={positions}
+                          goals={goals.data?.items ?? []}
+                          revision={currentRevision}
+                          refresh={refresh}
+                        />
+                      )}
+                    </>
+                  )}
+                  {capabilities.manage && (
+                    <button onClick={() => setEditing(!editing)}>
+                      {editing
+                        ? "Fechar edição"
+                        : "Editar " + (unit ? "unidade" : "posição")}
+                    </button>
+                  )}
+                  {editing && (unit ? unitForm(unit) : seatForm(seat))}
+                </div>
+              </aside>
+            )}
+          </div>
+        )}
     </Workspace>
   );
 }

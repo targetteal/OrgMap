@@ -3,7 +3,7 @@ import {GoalPatterns} from "../formal/GoalPatterns";
 import {useResource,type OrganogramData} from "../formal/shared";
 import { PersonAvatar } from "../../PersonAvatar";
 import {
-  BarChart3, CalendarDays, ChevronLeft, ChevronsUpDown, Circle, CircleCheck, CircleDot,
+  BarChart3, BriefcaseBusiness, Building2, CalendarDays, ChevronLeft, ChevronsUpDown, Circle, CircleCheck, CircleDot,
   Filter, Flag, GanttChart, GitBranch, Globe, Heart, List, Lock, OctagonX, Plus,
   Search, Settings, Target, TriangleAlert, Users, X,
 } from "lucide-react";
@@ -317,6 +317,7 @@ function Goals({ context: c }: {
     const [reviewing, setReviewing] = useState(false);
     useEffect(() => { if (modal !== "new") setReviewing(false); }, [modal]);
     const [grouping, setGrouping] = useState("");
+    const [includeIndividuals, setIncludeIndividuals] = useState(false);
     const patternCatalog = useResource<{ items: { id: string; profile: { id: string; title: string } }[] }>(
       c, grouping === "position" && !guest && c.bootstrap.modules?.positions ? "/goals/patterns" : null);
     const openedContext = useRef("");
@@ -569,6 +570,22 @@ function Goals({ context: c }: {
         ? goals.filter((g) => g.ownerId === ownMember ||
             g.assignments.some((a: Goal) => a.memberId === ownMember))
         : goals;
+    const cascade = visible.filter((goal) => includeIndividuals || goal.category !== "INDIVIDUAL");
+    const goalIds = new Set(cascade.map((goal) => goal.id));
+    const goalBranches = new Map<string, Goal[]>();
+    for (const goal of cascade) {
+        const parent = goal.parentId && goalIds.has(goal.parentId) ? goal.parentId : "";
+        goalBranches.set(parent, [...(goalBranches.get(parent) ?? []), goal]);
+    }
+    const healthCounts = HEALTH.map(([key, label]) => ({
+        key, label, count: visible.filter((goal) => goal.health === key).length,
+    }));
+    const activePeriod = periods.find((item) => item.id === period);
+    const groupModes = [
+        ...(formal.data && goalModes.data?.formalUnit ? [["unit", "Por unidade", Building2]] as const : []),
+        ["person", "Por pessoa", Users] as const,
+        ...(c.bootstrap.modules?.positions && goalModes.data?.patterns ? [["position", "Por cargo", BriefcaseBusiness]] as const : []),
+    ];
     const grouped = new Map<string, { title: string; items: Goal[] }>();
     if (grouping) for (const goal of visible) {
         const origin = patternCatalog.data?.items.find(pattern => pattern.id === goal.patternOrigin?.id ||
@@ -726,6 +743,30 @@ function Goals({ context: c }: {
                     .map((ch) => row(ch, depth + 1))}
       </div>);
     }
+    function boardCard(goal: Goal, pillar = false) {
+        const healthLabel = HEALTH.find(([key]) => key === goal.health)?.[1];
+        const unit = goal.formalUnit?.name ?? formal.data?.units.find((item) => item.id === goal.formalUnitId)?.name;
+        const measurement = goal.goalKind === "METRIC" ? goal.keyResults?.[0] : undefined;
+        return <button className="goals-board-card" data-pillar={pillar} data-health={goal.health}
+            onClick={() => c.navigate("/goals/" + goal.id)}>
+            <small>{unit || (goal.category === "COMPANY" ? t("Organização") : goal.ownerName || t("Objetivo"))}</small>
+            <strong>{goal.title}</strong>
+            <span className="goals-board-value">
+                <b>{measurement?.currentValue != null ? formatNumber(Number(measurement.currentValue)) : percent(goal.progress.display)}</b>
+                {measurement && <span>{measurement.unit} · meta {formatNumber(Number(measurement.targetValue))}</span>}
+            </span>
+            <ProgressBar value={goal.progress.display} />
+            <span className="goals-board-status"><HealthBadge health={goal.health} label={healthLabel} />
+                {pillar && !!goalBranches.get(goal.id)?.length && <small>{goalBranches.get(goal.id)?.length} {goalBranches.get(goal.id)?.length === 1 ? "objetivo direto" : "objetivos diretos"}</small>}
+            </span>
+        </button>;
+    }
+    function branch(goal: Goal, root = false): ReactNode {
+        const children = goalBranches.get(goal.id) ?? [];
+        return <li key={goal.id}>{boardCard(goal, root)}
+            {!!children.length && <ul>{children.map((child) => branch(child))}</ul>}
+        </li>;
+    }
     // Effects run after render; hide the previous organization or route immediately.
     if (loadedSurface.current !== surface) return <section className="goals-root" aria-busy="true"><div className="loading-screen" role="status">{t("Carregando objetivos…")}</div></section>;
     return (<section className="goals-root" aria-busy={refreshing}>
@@ -744,10 +785,6 @@ function Goals({ context: c }: {
                 setModal("period");
             }}>
             <Plus size={16}/>{t("Adicionar per\u00EDodo")}</button>)}
-      </div>}
-      {!guest&&!settings&&!statistics&&!selectedId&&!selectedKeyResultId&&<div className="goals-form-grid">
-        <Field label="Tipo de meta"><Select value={goalKind} onChange={setGoalKind} options={[["OKR","OKR"],["METRIC","Meta tradicional"],["MILESTONE","Marco"],["CHECKLIST","Lista de entregas"]]} empty="Todos os tipos"/></Field>
-        {!!formal.data?.units.length&&<Field label="Unidade formal"><Select value={unitId} onChange={setUnitId} options={formal.data.units.map(u=>[u.id,u.name])} empty="Todas as unidades"/></Field>}
       </div>}
       {error && (<div className="notice" role="alert">
           {error}
@@ -959,24 +996,17 @@ function Goals({ context: c }: {
         </div>) : (<>
           <div className="collection-toolbar goals-toolbar">
             <div className="goals-views" role="group" aria-label={t("Exibição")}>
-              {[
-                ["list", t("Lista"), List],
-                ["timeline", t("Linha do tempo"), GanttChart],
-                ["hierarchy", t("Hierarquia"), GitBranch],
-            ].map(([key, label, Icon]: any) => (<button key={key} aria-label={label} title={label} aria-pressed={view === key} className={view === key ? "active" : ""} onClick={() => { setGrouping(""); setView(key); }}>
-                  <Icon size={16}/>
-                  <span className="goals-view-label">{label}</span>
-                </button>))}
+              <button aria-pressed={view === "hierarchy" && !grouping} onClick={() => { setGrouping(""); setView("hierarchy"); }}>
+                <GitBranch size={16} />{t("Hierarquia")}
+              </button>
+              {!guest && groupModes.map(([key, label, Icon]) => <button key={key} aria-pressed={grouping === key}
+                  onClick={() => setGrouping(key)}><Icon size={16} />{label}</button>)}
             </div>
-            {!guest && <Field label="Agrupar objetivos">
-              <Select value={grouping} onChange={setGrouping} options={[
-                ...(formal.data ? [["unit", "Por unidade"]] : []), ["person", "Por pessoa"],
-                ...(c.bootstrap.modules?.positions && goalModes.data?.patterns ? [["position", "Por cargo"]] : []),
-              ]} empty="Sem agrupamento" />
-            </Field>}
-            <span className="goals-count">
-              {t(visible.length === 1 ? "goalCountOne" : "goalCountOther", { count: formatNumber(visible.length) })}
-            </span>
+            <div className="goals-secondary-views" role="group" aria-label={t("Exibição")}>
+              {([["list", t("Lista"), List], ["timeline", t("Linha do tempo"), GanttChart]] as const).map(([key, label, Icon]) =>
+                <button key={key} title={label} aria-label={label} aria-pressed={view === key && !grouping}
+                    onClick={() => { setGrouping(""); setView(key); }}><Icon size={16} /></button>)}
+            </div>
             <div className="toolbar-spacer"/>
             <button className="goals-filter-toggle" aria-label={t("Filtrar")} aria-expanded={filters} onClick={() => setFilters((v) => !v)}>
               <Filter size={16}/>
@@ -1000,6 +1030,8 @@ function Goals({ context: c }: {
                   <X size={16}/>
                 </button>
               </div>
+              {!guest && <Field label="Tipo de meta"><Select value={goalKind} onChange={setGoalKind} options={[["OKR","OKR"],["METRIC","Meta tradicional"],["MILESTONE","Marco"],["CHECKLIST","Lista de entregas"]]} empty="Todos os tipos"/></Field>}
+              {!guest && !!formal.data?.units.length && <Field label="Unidade formal"><Select value={unitId} onChange={setUnitId} options={formal.data.units.map((u) => [u.id, u.name])} empty="Todas as unidades"/></Field>}
               <Field label="Estado">
                 <Select value={lifecycle} onChange={setLifecycle} options={LIFE} empty={t("Todos")}/>
               </Field>
@@ -1017,6 +1049,17 @@ function Goals({ context: c }: {
               </Field>}
               <button onClick={clearFilters}>{t("Limpar filtros")}</button>
             </div>)}
+          {!guest && !!visible.length && <div className="goals-board-overview">
+            <div className="goals-board-kpis" aria-label="Situação dos objetivos">
+              <div><strong>{visible.length}</strong><span>{activePeriod?.title ?? "Objetivos do recorte"}</span></div>
+              {healthCounts.map(({ key, label, count }) => <div key={key} data-health={key}><strong>{count}</strong><span>{label}</span></div>)}
+              <div className="goals-board-distribution" aria-hidden="true">
+                {healthCounts.map(({ key, count }) => count > 0 && <i key={key} data-health={key} style={{ flex: count }} />)}
+              </div>
+            </div>
+            {!grouping && view === "hierarchy" && <label className="goals-include-people"><input type="checkbox"
+                checked={includeIndividuals} onChange={(event) => setIncludeIndividuals(event.target.checked)} /> Incluir objetivos individuais</label>}
+          </div>}
           {guest && sharedKeyResults.length > 0 && <div className="goals-list"><h3>{t("Resultados-chave compartilhados")}</h3>{sharedKeyResults.map(k => <button className="goals-row" key={k.id} onClick={() => c.navigate("/goals/key-results/" + k.id)}><Target size={17}/><span><strong>{k.title}</strong><small>{k.currentValue} / {k.targetValue} {k.unit}</small></span></button>)}</div>}
           {!visible.length && guest && sharedKeyResults.length ? <p>{t("Nenhum objetivo compartilhado com você.")}</p> : !visible.length ? (<div className="goals-empty">
               <span className="goals-empty-icon" aria-hidden="true">
@@ -1034,17 +1077,34 @@ function Goals({ context: c }: {
               </div>
               {filtered ? <button onClick={clearFilters}>{t("Limpar filtros")}</button> : caps.create && (<button onClick={() => edit()}>
                   <Plus size={16}/>{t("Adicionar objetivo")}</button>)}
-            </div>) : grouping ? <div className="goals-list">
+            </div>) : grouping ? <div className="goals-group-board" data-lens={grouping}>
               {patternCatalog.error && <p role="alert">{patternCatalog.error}</p>}
               {grouping === "position" && !patternCatalog.data && !patternCatalog.error ? <p role="status">Carregando padrões de cargo…</p>
-                : [...grouped.entries()].sort(([,a],[,b])=>a.title.localeCompare(b.title,"pt-BR")).map(([id, group]) =>
-                  <section key={id} aria-label={group.title}><h3>{group.title}</h3>{group.items.map(goal => row(goal))}</section>)}
+                : [...grouped.entries()].sort(([,a],[,b])=>a.title.localeCompare(b.title,"pt-BR")).map(([id, group]) => {
+                    const unit = formal.data?.units.find((item) => item.id === id);
+                    const person = c.members.find((item) => item.id === id);
+                    const profile = patternCatalog.data?.items.find((item) => item.profile.id === id)?.profile;
+                    return <section key={id} aria-label={group.title} className="goals-group-section">
+                        <header>
+                          {grouping === "unit" ? <Building2 size={20} /> : grouping === "person" ? <Users size={20} /> : <BriefcaseBusiness size={20} />}
+                          <span><h3>{group.title}</h3><small>
+                            {grouping === "unit" && unit && formal.data?.levels.find((item) => item.id === unit.levelId)?.name}
+                            {grouping === "person" && person && formal.data?.units.find((item) => item.id === formal.data?.positions.find((seat) => seat.memberId === person.id)?.unitId)?.name}
+                            {grouping === "position" && profile && "Padrão de cargo"}
+                          </small></span>
+                          <span className="goals-group-count">{group.items.length} {group.items.length === 1 ? "objetivo" : "objetivos"}</span>
+                        </header>
+                        <div>{group.items.map((goal) => <div key={goal.id}>{boardCard(goal)}</div>)}</div>
+                    </section>;
+                })}
               {grouping === "position" && <button onClick={() => c.navigate("/goals/patterns")}>Ver padrões por cargo</button>}
-            </div> : view === "timeline" ? (<Timeline items={visible} periods={periods} navigate={c.navigate}/>) : (<div className="goals-list">
-              {(view === "hierarchy"
-                    ? visible.filter((g) => !g.parentId || !visible.some((p) => p.id === g.parentId))
-                    : visible).map((g) => row(g))}
-            </div>)}
+            </div> : view === "timeline" ? <Timeline items={visible} periods={periods} navigate={c.navigate} />
+              : view === "hierarchy" && !guest ? <section className="goals-cascade" aria-label="Desdobramento de objetivos">
+                {goalBranches.get("")?.length ? <ul>{goalBranches.get("")?.map((goal) => branch(goal, true))}</ul>
+                    : <p className="goals-empty-line">Não há objetivos neste recorte da hierarquia.</p>}
+              </section> : <div className="goals-list">
+                {(view === "hierarchy" ? visible.filter((g) => !g.parentId || !visible.some((p) => p.id === g.parentId)) : visible).map((g) => row(g))}
+              </div>}
         </>)}
       {modal && (<Modal title={{
                 new: t("Adicionar objetivo"),

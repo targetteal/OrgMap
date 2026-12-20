@@ -1,3 +1,11 @@
+import {
+  BriefcaseBusiness,
+  FileText,
+  Grid2X2,
+  List,
+  Plus,
+  Search,
+} from "lucide-react";
 import { PositionFieldEdit } from "./PositionFieldEdit";
 import { useState } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
@@ -419,32 +427,57 @@ function Practice({
                   }
                 }}
               >
-                <p>
-                  Depois do encerramento, pessoas autorizadas veem frequências
-                  aproximadas quando o ciclo tiver pelo menos cinco respostas.
-                  As respostas enviadas ficam vinculadas ao ciclo e à versão da
-                  ficha. As respostas individuais não aparecem no resultado
-                  coletivo.
-                </p>
+                <header className="formal-practice-heading">
+                  <small>Escuta da prática</small>
+                  <h3>
+                    {current
+                      ? "O que você faz como " + current.title + "?"
+                      : "Como você exerce esta função?"}
+                  </h3>
+                  <p>
+                    Marque a frequência com que exerce cada responsabilidade.
+                  </p>
+                </header>
+                <details className="formal-practice-privacy" open>
+                  <summary>Privacidade das respostas</summary>
+                  <p>
+                    O coletivo vê frequências aproximadas após o encerramento e
+                    a partir de cinco respostas. As respostas individuais ficam
+                    fora do resultado.
+                  </p>
+                  <p>Até o envio, o rascunho fica nesta aba.</p>
+                </details>
                 {Object.keys(savedDraft).length > 0 && (
                   <p role="status">Rascunho recuperado nesta aba.</p>
                 )}
-                <p>Antes de enviar, o rascunho é guardado apenas nesta aba.</p>
-                {selected.questions.map((q) => (
-                  <Select
-                    key={q.id}
-                    label={q.text + (q.described ? "" : " · Fora da ficha")}
-                    required
-                    name={q.id}
-                    initial={savedDraft[q.id] ?? ""}
-                    options={[
-                      ["", "Selecione"],
-                      ["0", "Não exerço"],
-                      ["1", "Às vezes"],
-                      ["2", "Sempre"],
-                    ]}
-                  />
-                ))}
+                <div className="formal-practice-questions">
+                  {selected.questions.map((q) => (
+                    <fieldset key={q.id} className="formal-practice-question">
+                      <legend>
+                        {q.text}
+                        {!q.described && " · Fora da ficha"}
+                      </legend>
+                      <div className="formal-practice-scale">
+                        {["Não exerço", "Às vezes", "Sempre"].map(
+                          (option, index) => (
+                            <label key={option}>
+                              <input
+                                required
+                                type="radio"
+                                name={q.id}
+                                value={index}
+                                defaultChecked={
+                                  savedDraft[q.id] === String(index)
+                                }
+                              />
+                              <span>{option}</span>
+                            </label>
+                          ),
+                        )}
+                      </div>
+                    </fieldset>
+                  ))}
+                </div>
                 <label>
                   O que você faz que a ficha não descreve?
                   <textarea
@@ -473,17 +506,52 @@ function Practice({
               <section className="formal-stack">
                 <h3>Resultado agregado</h3>
                 {result.data.available ? (
-                  <ul>
-                    {selected.questions.map((q) => {
-                      const f = result.data?.items.find((x) => x.id === q.id);
+                  <div className="formal-practice-results">
+                    {[true, false].map((described) => {
+                      const questions = selected.questions.filter(
+                        (q) => q.described === described,
+                      );
                       return (
-                        <li key={q.id}>
-                          {q.text} · frequência aproximada {f?.frequency ?? "—"}
-                          %{!q.described ? " · Fora da ficha" : ""}
-                        </li>
+                        questions.length > 0 && (
+                          <section key={String(described)}>
+                            <h4>
+                              {described
+                                ? "Responsabilidades da ficha"
+                                : "Práticas fora da ficha"}
+                            </h4>
+                            {questions.map((q) => {
+                              const frequency = result.data?.items.find(
+                                (item) => item.id === q.id,
+                              )?.frequency;
+                              return (
+                                <div
+                                  className="formal-practice-result"
+                                  key={q.id}
+                                >
+                                  <strong>{q.text}</strong>
+                                  {frequency == null ? (
+                                    <span>Sem frequência disponível</span>
+                                  ) : (
+                                    <>
+                                      <meter
+                                        value={frequency}
+                                        min={0}
+                                        max={100}
+                                        aria-label={
+                                          "Frequência aproximada · " + q.text
+                                        }
+                                      />
+                                      <span>{frequency}%</span>
+                                    </>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </section>
+                        )
                       );
                     })}
-                  </ul>
+                  </div>
                 ) : (
                   <p>
                     Resultado indisponível. O ciclo precisa estar encerrado e
@@ -594,7 +662,8 @@ function Positions({ context: c }: { context: FeatureContext }) {
     [family, setFamily] = useState(""),
     [grade, setGrade] = useState(""),
     [incomplete, setIncomplete] = useState(false),
-    [view, setView] = useState("table"),
+    [view, setView] = useState("matrix"),
+    [creating, setCreating] = useState(false),
     [editing, setEditing] = useState(false),
     [fieldType, setFieldType] = useState("TEXT");
   const refresh = () => setTick((x) => x + 1);
@@ -656,6 +725,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
   );
   function open(path: string) {
     setEditing(false);
+    setCreating(false);
     c.navigate(path);
   }
   const edit = (profile?: Profile) => (
@@ -817,9 +887,88 @@ function Positions({ context: c }: { context: FeatureContext }) {
       )}
     </Form>
   );
+  const catalogTotals = list.reduce(
+    (total, item) => ({
+      positions: total.positions + (item.occupancy?.positions ?? 0),
+      open:
+        total.open +
+        ((item.occupancy?.positions ?? 0) - (item.occupancy?.occupied ?? 0)),
+      pending: total.pending + Number(missing(item) > 0),
+    }),
+    { positions: 0, open: 0, pending: 0 },
+  );
+  const requiredFields = fields.filter((field) => field.required).length;
+  const gradeColumns = grade
+    ? [grade]
+    : [...grades, ...(items.some((item) => !item.grade) ? [""] : [])];
+  function matrixCard(profile: Profile) {
+    const positions = profile.occupancy?.positions ?? 0;
+    const filled = profile.occupancy?.occupied ?? 0;
+    const pending = missing(profile);
+    const fraction = requiredFields ? 1 - pending / requiredFields : 1;
+    return (
+      <button
+        className="formal-catalog-card"
+        key={profile.id}
+        aria-current={profile.id === selected?.id}
+        onClick={() => open("/cargos/" + profile.id)}
+      >
+        <strong>
+          {profile.title}
+          {profile.archived && " · Arquivada"}
+        </strong>
+        <span className="formal-catalog-card-data">
+          {profile.occupancy && (
+            <span
+              className="formal-seat-strip"
+              role="img"
+              aria-label={filled + " de " + positions + " posições ocupadas"}
+            >
+              {Array.from({ length: Math.min(8, positions) }, (_, index) => (
+                <i key={index} data-vacant={index >= Math.min(8, filled)} />
+              ))}
+              {positions > 8 && <small>+{positions - 8}</small>}
+            </span>
+          )}
+          {positions > filled && (
+            <span className="formal-catalog-vacancy">
+              {positions - filled} {positions - filled === 1 ? "vaga" : "vagas"}
+            </span>
+          )}
+          <svg
+            className="formal-catalog-completeness"
+            width="20"
+            height="20"
+            viewBox="0 0 20 20"
+            role="img"
+            aria-label={
+              pending
+                ? pending + " campos obrigatórios pendentes"
+                : "Ficha completa"
+            }
+          >
+            <title>
+              {pending
+                ? pending + " campos obrigatórios pendentes"
+                : "Ficha completa"}
+            </title>
+            <circle cx="10" cy="10" r="7" />
+            <circle
+              cx="10"
+              cy="10"
+              r="7"
+              pathLength="1"
+              strokeDasharray={fraction + " 1"}
+              transform="rotate(-90 10 10)"
+            />
+          </svg>
+        </span>
+      </button>
+    );
+  }
   return (
     <Workspace>
-      <div className="formal-toolbar">
+      <div className="formal-toolbar formal-navigation">
         <button aria-pressed={!practicing} onClick={() => open("/cargos")}>
           Catálogo
         </button>
@@ -845,14 +994,51 @@ function Positions({ context: c }: { context: FeatureContext }) {
         />
       ) : (
         <>
-          <div className="formal-toolbar">
-            <label>
-              Buscar cargo
+          <div className="formal-toolbar formal-catalog-toolbar">
+            <div
+              className="formal-switch"
+              role="group"
+              aria-label="Visualização"
+            >
+              <button
+                aria-pressed={view === "matrix"}
+                onClick={() => setView("matrix")}
+              >
+                <Grid2X2 size={16} /> Matriz
+              </button>
+              <button
+                aria-pressed={view === "table"}
+                onClick={() => setView("table")}
+              >
+                <List size={16} /> Lista
+              </button>
+              <button
+                aria-pressed={view === "cards"}
+                onClick={() => setView("cards")}
+              >
+                <BriefcaseBusiness size={16} /> Famílias
+              </button>
+            </div>
+            <label className="formal-catalog-search">
+              <span className="formal-visually-hidden">Buscar cargo</span>
+              <Search size={16} />
               <input
                 value={search}
+                placeholder="Buscar cargo ou família"
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
+            {capabilities.manage && (
+              <button
+                className="primary formal-catalog-new"
+                aria-expanded={creating}
+                onClick={() => setCreating(!creating)}
+              >
+                <Plus size={17} /> Novo cargo
+              </button>
+            )}
+          </div>
+          <div className="formal-catalog-filters">
             <Select
               label="Família"
               value={family}
@@ -868,68 +1054,56 @@ function Positions({ context: c }: { context: FeatureContext }) {
               onChange={setGrade}
               options={[
                 ["", "Todas"],
-                ...grades.map((item): [string, string] => [item, item]),
+                ...grades.map((x): [string, string] => [x, x]),
               ]}
             />
-            <Select
-              label="Visualização"
-              value={view}
-              onChange={setView}
-              options={[
-                ["table", "Tabela"],
-                ["matrix", "Matriz família × grade"],
-                ["cards", "Por família"],
-              ]}
-            />
-            <label>
-              <input
-                type="checkbox"
-                checked={incomplete}
-                onChange={(event) => setIncomplete(event.target.checked)}
-              />{" "}
-              Só fichas incompletas
-            </label>
+          </div>
+          {creating && <Block title="Nova ficha de cargo">{edit()}</Block>}
+          <div className="formal-stat-strip" aria-label="Resumo do catálogo">
+            <div>
+              <strong>{list.length}</strong>
+              <span>cargos</span>
+            </div>
+            <div>
+              <strong>{new Set(list.map((item) => item.family)).size}</strong>
+              <span>famílias</span>
+            </div>
+            <div>
+              <strong>{catalogTotals.positions}</strong>
+              <span>posições</span>
+            </div>
+            <div data-tone="warning">
+              <strong>{catalogTotals.open}</strong>
+              <span>em aberto</span>
+            </div>
+            <button
+              aria-pressed={incomplete}
+              onClick={() => setIncomplete(!incomplete)}
+            >
+              <FileText size={15} />
+              <strong>{catalogTotals.pending}</strong>
+              <span>fichas incompletas</span>
+            </button>
           </div>
           <div className={selected ? "formal-columns" : ""}>
             <div className="formal-stack">
-              <Block title="Catálogo de cargos">
-                {baseCatalog.data?.available && (
-                  <details>
-                    <summary>Coleções na Base de conhecimento</summary>
-                    <p>
-                      As coleções são atualizadas ao salvar fichas. As faixas
-                      salariais e as respostas da escuta ficam em Cargos.
-                    </p>
-                    {baseCatalog.data.pages.map((page) => (
-                      <button
-                        key={page.id}
-                        onClick={() => c.navigate("/knowledge/" + page.id)}
-                      >
-                        {page.title} · {page.records}{" "}
-                        {page.records === 1 ? "cargo" : "cargos"}
-                      </button>
-                    ))}
-                    {c.bootstrap.membership.orgRole === "OWNER" && (
-                      <button
-                        disabled={busy}
-                        onClick={() => void save("/positions/base-catalog", {})}
-                      >
-                        {baseCatalog.data.pages.length
-                          ? "Sincronizar com a Base"
-                          : "Publicar catálogo na Base"}
-                      </button>
-                    )}
-                  </details>
-                )}
+              <section className="formal-catalog-board">
+                <h2 className="formal-visually-hidden">Catálogo de cargos</h2>
                 {list.length === 0 ? (
                   <p>Nenhum cargo neste recorte.</p>
                 ) : view === "matrix" ? (
-                  <div className="formal-responsive-table">
+                  <div
+                    className="formal-responsive-table formal-catalog-matrix"
+                    tabIndex={0}
+                    aria-label="Rolagem da matriz"
+                  >
                     <table aria-label="Matriz família por grade">
                       <thead>
                         <tr>
-                          <th scope="col">Família</th>
-                          {[...grades, ""].map((level) => (
+                          <th scope="col">
+                            Família <span>Grade →</span>
+                          </th>
+                          {gradeColumns.map((level) => (
                             <th key={level} scope="col">
                               {level || "Sem grade"}
                             </th>
@@ -941,28 +1115,42 @@ function Positions({ context: c }: { context: FeatureContext }) {
                           .filter((group) =>
                             list.some((p) => p.family === group),
                           )
-                          .map((group) => (
-                            <tr key={group}>
-                              <th scope="row">{group}</th>
-                              {[...grades, ""].map((level) => (
-                                <td key={level}>
-                                  {list
-                                    .filter(
-                                      (p) =>
-                                        p.grade === level && p.family === group,
-                                    )
-                                    .map((p) => (
-                                      <button
-                                        key={p.id}
-                                        onClick={() => open("/cargos/" + p.id)}
-                                      >
-                                        {p.title}
-                                      </button>
-                                    ))}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
+                          .map((group) => {
+                            const profiles = list.filter(
+                              (item) => item.family === group,
+                            );
+                            return (
+                              <tr key={group}>
+                                <th scope="row">
+                                  <strong>{group}</strong>
+                                  <small>
+                                    {profiles.length}{" "}
+                                    {profiles.length === 1 ? "cargo" : "cargos"}{" "}
+                                    ·{" "}
+                                    {profiles.reduce(
+                                      (sum, item) =>
+                                        sum + (item.occupancy?.positions ?? 0),
+                                      0,
+                                    )}{" "}
+                                    posições
+                                  </small>
+                                </th>
+                                {gradeColumns.map((level) => {
+                                  const matching = profiles.filter(
+                                    (profile) => profile.grade === level,
+                                  );
+                                  return (
+                                    <td
+                                      key={level}
+                                      data-empty={!matching.length}
+                                    >
+                                      {matching.map(matrixCard)}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })}
                       </tbody>
                     </table>
                   </div>
@@ -1035,13 +1223,39 @@ function Positions({ context: c }: { context: FeatureContext }) {
                       </section>
                     ))
                 )}
-              </Block>
+              </section>
+              <div className="formal-catalog-tools">
+                {baseCatalog.data?.available && (
+                  <details>
+                    <summary>Coleções na Base de conhecimento</summary>
+                    <p>
+                      As coleções são atualizadas ao salvar fichas. As faixas
+                      salariais e as respostas da escuta ficam em Cargos.
+                    </p>
+                    {baseCatalog.data.pages.map((page) => (
+                      <button
+                        key={page.id}
+                        onClick={() => c.navigate("/knowledge/" + page.id)}
+                      >
+                        {page.title} · {page.records}{" "}
+                        {page.records === 1 ? "cargo" : "cargos"}
+                      </button>
+                    ))}
+                    {c.bootstrap.membership.orgRole === "OWNER" && (
+                      <button
+                        disabled={busy}
+                        onClick={() => void save("/positions/base-catalog", {})}
+                      >
+                        {baseCatalog.data.pages.length
+                          ? "Sincronizar com a Base"
+                          : "Publicar catálogo na Base"}
+                      </button>
+                    )}
+                  </details>
+                )}
+              </div>
               {capabilities.manage && (
                 <>
-                  <details className="formal-block">
-                    <summary>Novo cargo</summary>
-                    {edit()}
-                  </details>
                   <details className="formal-block">
                     <summary>Propriedades da ficha</summary>
                     <ul>

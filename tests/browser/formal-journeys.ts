@@ -175,11 +175,20 @@ await modules({
 });
 await post("/collaboration/settings", { enabled: ["pages"] });
 const participants = await grantPeople();
-const level = await post("/organogram/levels", { name: "Diretoria", depth: 0 });
-const office = await post("/organogram/levels", { name: "Gerência", depth: 1 });
+const executive = await post("/organogram/levels", {
+  name: "Presidência",
+  depth: 0,
+});
+const level = await post("/organogram/levels", { name: "Diretoria", depth: 1 });
+const office = await post("/organogram/levels", { name: "Gerência", depth: 2 });
+const presidency = await post("/organogram/units", {
+  name: "Instituto Horizonte",
+  levelId: executive.id,
+});
 const operations = await post("/organogram/units", {
   name: "Operações",
   levelId: level.id,
+  parentId: presidency.id,
 });
 const service = await post("/organogram/units", {
   name: "Atendimento",
@@ -283,6 +292,102 @@ const metric = await post("/goals", {
   },
   parentId: okr.id,
 });
+// The visual fixtures make hierarchy, vacancy, profile completeness and goal
+// health observable across several rows and columns, while the journey records
+// above keep stable names for the operational assertions.
+await post("/organogram/units", {
+  name: "Compliance",
+  levelId: office.id,
+  parentId: presidency.id,
+  staff: true,
+  abbreviation: "CMP",
+});
+const divisions = [
+  [
+    "Comercial",
+    "Vendas",
+    "Executivo de contas",
+    "P2",
+    "Crescer a receita recorrente",
+  ],
+  [
+    "Cuidado",
+    "Rede credenciada",
+    "Especialista de rede",
+    "P3",
+    "Ampliar a cobertura assistencial",
+  ],
+  [
+    "Pessoas e Tecnologia",
+    "Tecnologia",
+    "Analista de sistemas",
+    "P1",
+    "Aumentar a disponibilidade dos sistemas",
+  ],
+] as const;
+for (const [
+  index,
+  [division, team, title, grade, objective],
+] of divisions.entries()) {
+  const directorate = await post("/organogram/units", {
+    name: division,
+    levelId: level.id,
+    parentId: presidency.id,
+  });
+  const department = await post("/organogram/units", {
+    name: team,
+    levelId: office.id,
+    parentId: directorate.id,
+    abbreviation: team.slice(0, 3).toUpperCase(),
+  });
+  const job = await post("/positions/profiles", {
+    title,
+    family: division,
+    grade,
+    definition,
+  });
+  const leader = await post("/organogram/positions", {
+    label: "Titular de " + team,
+    unitId: department.id,
+    head: true,
+  });
+  await post(
+    "/organogram/positions/" + leader.id + "/occupancy",
+    { memberId: participants[index + 1].memberId },
+    await rev(),
+  );
+  for (let slot = 0; slot <= index; slot += 1) {
+    await post("/organogram/positions", {
+      label: title,
+      unitId: department.id,
+      profileId: job.id,
+      reportsTo: leader.id,
+    });
+  }
+  const pillar = await post("/goals", {
+    ...defaults,
+    title: objective,
+    category: "COMPANY",
+    health: ["ON_TRACK", "AT_RISK", "BLOCKED"][index],
+  });
+  await post(
+    "/goals/" + pillar.id + "/progress",
+    { value: ["72", "44", "61"][index] },
+    pillar.version,
+  );
+  const branch = await post("/goals", {
+    ...defaults,
+    title: "Acordar o plano com " + team,
+    formalUnitId: department.id,
+    parentId: pillar.id,
+    category: "TEAM",
+  });
+  await post(
+    "/goals/" + branch.id + "/progress",
+    { value: ["80", "36", "57"][index] },
+    branch.version,
+  );
+}
 const { page, go } = owner;
 const main = () => page.locator("main");
 const button = (label: string | RegExp) =>
@@ -332,11 +437,11 @@ async function shot(
 ) {
   await visible(target);
   try {
-    await target.scrollIntoViewIfNeeded();
+    if (suffix !== "-mobile") await target.scrollIntoViewIfNeeded();
   } catch (error) {
     if (!String(error).includes("not attached")) throw error;
     await visible(target);
-    await target.scrollIntoViewIfNeeded();
+    if (suffix !== "-mobile") await target.scrollIntoViewIfNeeded();
   }
   const folder = resolve(output, current);
   await mkdir(folder, { recursive: true });
@@ -375,7 +480,8 @@ async function run(name: string, fn: () => Promise<void>) {
 
 async function levelsPanel() {
   await go("/organograma");
-  await expand("Configurar níveis, unidades e posições");
+  await click("Mais opções do organograma");
+  await click("Configurar níveis, unidades e posições");
 }
 async function check(name: string, checked = true) {
   await label(name).setChecked(checked);
@@ -560,27 +666,31 @@ await run("J02", async () => {
 
 await run("J03", async () => {
   await go("/cargos");
-  await pick("Família", "Atendimento");
-  const grade = label("Filtrar por grade");
-  if (await grade.isVisible()) await grade.selectOption("G2");
-  await pick(
-    "Visualização",
-    (await label("Visualização").locator('option[value="matrix"]').count())
-      ? "matrix"
-      : "table",
+  const matrix = main().getByRole("table", {
+    name: "Matriz família por grade",
+  });
+  await visible(matrix.getByRole("rowheader", { name: /Comercial/ }));
+  await visible(
+    matrix.getByRole("img", { name: "Ficha completa", exact: true }).first(),
+  );
+  await visible(
+    matrix.getByRole("img", { name: /campos obrigatórios pendentes/ }).first(),
   );
   await shot(
     1,
-    heading("Catálogo de cargos"),
-    "A pessoa encontra a ficha no recorte de família e grade.",
+    matrix,
+    "A matriz compara famílias e grades e mostra ocupação, vagas e completude.",
   );
+  await pick("Família", "Atendimento");
+  await pick("Filtrar por grade", "G2");
+  await visible(matrix.getByRole("button", { name: /Analista de operações/ }));
   await expand("Propriedades da ficha");
   await expand("Editar Jornada semanal");
   await pick("Tipo da propriedade", "NUMBER");
   await click("Revisar alteração da propriedade");
   await shot(
     2,
-    text("Impacto em 1 fichas"),
+    text(/Impacto em [0-9]+ fichas/),
     "A troca de tipo foi precedida pela revisão dos dados afetados.",
   );
   await click(/Aplicar altera.*propriedade/i);
@@ -637,6 +747,7 @@ await run("J04", async () => {
   await pick("Nível", office.id);
   await pick("Unidade superior", operations.id);
   await click("Criar unidade");
+  await visible(heading("Pesquisa aplicada"));
   const created = (await get("/organogram")).units.find(
     (u: any) => u.name === "Pesquisa aplicada",
   );
@@ -651,6 +762,7 @@ await run("J04", async () => {
   await pick("Cargo", profile.id);
   await pick("Reporta para", chief.id);
   await click("Criar posição");
+  await visible(heading("Pessoa analista de pesquisa"));
   const position = (await get("/organogram")).positions.find(
     (p: any) => p.label === "Pessoa analista de pesquisa",
   );
@@ -713,19 +825,41 @@ await run("J05", async () => {
     "A lente Pessoas abre sobre o recorte de nível escolhido.",
   );
   await click("Estrutura");
-  await pick("Apresentação", "circles");
-  await pick("Detalhe", "map");
-  await pick("Realçar", "vacant");
-  await expand("Minimapa dos níveis");
+  await click("Afastar");
   await shot(
     3,
-    main().locator("summary").filter({ hasText: "Minimapa dos níveis" }),
-    "O mapa foi simplificado, com vagas realçadas e minimapa por nível.",
+    main().getByRole("region", { name: "Mapa da estrutura" }),
+    "O zoom altera a leitura e mantém o minimapa acessível quando o desenho ultrapassa a janela.",
+    page,
+    "-zoom",
   );
-  await main()
-    .locator(".formal-minimap")
-    .getByRole("button", { name: "Atendimento", exact: true })
-    .click();
+  await click("Apresentação do mapa");
+  await click("Círculos");
+  await shot(
+    3,
+    main().locator("svg.formal-map"),
+    "A leitura em círculos aninha os mesmos dados formais.",
+    page,
+    "-circulos",
+  );
+  await click("Apresentação do mapa");
+  await click("Camadas");
+  await click("Mais opções do organograma");
+  await pick("Realçar", "vacant");
+  const layers = main().getByRole("region", { name: "Capacidade por nível" });
+  await shot(
+    3,
+    layers,
+    "As faixas preservam os níveis e mostram as vagas no recorte.",
+  );
+  await click("Mais opções do organograma");
+  await pick("Realçar", "all");
+  const targetUnit = layers.getByRole("button", {
+    name: "Atendimento",
+    exact: true,
+  });
+  await targetUnit.click();
+  await targetUnit.click();
   await shot(
     4,
     button(/Gerente de atendimento/),
@@ -744,7 +878,7 @@ await run("J06", async () => {
   await pick("Ordenar por", "span");
   await shot(
     2,
-    main().getByRole("columnheader", { name: "Reportes diretos" }),
+    main().locator(".formal-peer-grid"),
     "A comparação diferencia pessoas, vagas e reportes diretos.",
   );
   await expand("O que se destaca");
@@ -812,7 +946,40 @@ await run("J07", async () => {
 
 await run("J08", async () => {
   await go("/goals");
-  await pick("Agrupar objetivos", "unit");
+  const cascade = main().getByRole("region", {
+    name: "Desdobramento de objetivos",
+  });
+  await visible(
+    cascade.getByRole("button", { name: /Crescer a receita recorrente/ }),
+  );
+  await visible(
+    cascade.getByRole("button", { name: /Acordar o plano com Vendas/ }),
+  );
+  const pillars = await cascade
+    .locator('button[data-pillar="true"]')
+    .evaluateAll((cards: Element[]) =>
+      cards.map((card) => {
+        const bounds = card.getBoundingClientRect();
+        return { top: bounds.top, bottom: bounds.bottom };
+      }),
+    );
+  assert(pillars.length >= 3);
+  for (const a of pillars)
+    for (const b of pillars) {
+      if (Math.abs(a.top - b.top) < 1)
+        assert(
+          Math.abs(a.bottom - b.bottom) < 1,
+          "Cartões da mesma linha têm bases desalinhadas.",
+        );
+    }
+  await shot(
+    1,
+    cascade,
+    "O resumo de saúde antecede os objetivos superiores e seus desdobramentos.",
+    page,
+    "-hierarquia",
+  );
+  await click("Por unidade");
   await shot(
     1,
     heading("Atendimento"),
@@ -930,6 +1097,7 @@ await run("J10", async () => {
 
 await run("J11", async () => {
   await go(comparison);
+  await expand("Nova captura");
   await fill("Nome da captura", "Antes do ajuste");
   await click("Capturar estrutura");
   await waitFor(
@@ -950,6 +1118,8 @@ await run("J11", async () => {
     { name: "Suporte integrado", levelId: office.id, parentId: operations.id },
     await rev(),
   );
+  if (!(await label("Nome da captura").isVisible()))
+    await expand("Nova captura");
   await fill("Nome da captura", "Depois do ajuste");
   await click("Capturar estrutura");
   await waitFor(
@@ -1048,16 +1218,20 @@ await run("J12", async () => {
     ),
     "O convite pela reunião levou ao ciclo, à versão da ficha e à explicação de privacidade.",
   );
-  await pick("Acompanhar solicitações", "2");
+  const question = main().getByRole("group", {
+    name: "Acompanhar solicitações",
+    exact: true,
+  });
+  await question.getByRole("radio", { name: "Sempre" }).check();
   await shot(
     2,
-    label("Acompanhar solicitações"),
+    question,
     "A frequência foi marcada na pergunta vinculada à ficha.",
   );
   await fill("O que você faz que a ficha não descreve?", "Orientar colegas");
   await page.reload();
   await pick("Ciclo", cycle.id);
-  assert.equal(await label("Acompanhar solicitações").inputValue(), "2");
+  assert(await question.getByRole("radio", { name: "Sempre" }).isChecked());
   assert.equal(
     await main().locator('textarea[name="otherTopics"]').inputValue(),
     "Orientar colegas",
@@ -1067,7 +1241,10 @@ await run("J12", async () => {
     text("Rascunho recuperado nesta aba."),
     "O tópico livre e a frequência reaparecem ao retomar o rascunho da aba.",
   );
-  await pick(/Organizar repasses/, "1");
+  await main()
+    .getByRole("group", { name: /Organizar repasses/ })
+    .getByRole("radio", { name: "Às vezes" })
+    .check();
   await click("Enviar resposta");
   await shot(
     4,
@@ -1131,6 +1308,50 @@ await run("J13", async () => {
     "Depois do consentimento, a revisão foi aplicada à ficha oficial.",
   );
 });
+
+if (!filter.size) {
+  for (const [journey, route, target] of [
+    [
+      "J05",
+      "/organograma",
+      () => main().getByRole("region", { name: "Mapa da estrutura" }),
+    ],
+    [
+      "J03",
+      "/cargos",
+      () => main().getByRole("table", { name: "Matriz família por grade" }),
+    ],
+    [
+      "J08",
+      "/goals",
+      () => main().getByRole("region", { name: "Desdobramento de objetivos" }),
+    ],
+  ] as const) {
+    current = journey;
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await go(route);
+      await visible(target());
+      const viewport = await page.evaluate(() => ({
+        document: document.documentElement.scrollWidth,
+        screen: window.innerWidth,
+      }));
+      assert(
+        viewport.document <= viewport.screen + 1,
+        "A página transborda horizontalmente no celular.",
+      );
+      await shot(
+        1,
+        target(),
+        "A leitura principal cabe no celular. O conteúdo extenso rola dentro da sua própria área.",
+        page,
+        "-mobile",
+      );
+    } catch (error) {
+      failures.push({ journey, error: "Celular: " + String(error) });
+    }
+  }
+}
 
 for (const [key, journey] of journeys) {
   if (
