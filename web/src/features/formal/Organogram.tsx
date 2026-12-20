@@ -36,6 +36,11 @@ type Draft = {
     conflicts: string[];
     positionsCount: number;
     originalRows?: DraftRow[];
+    suggestions?: {
+      field: "level" | "unit" | "parent";
+      from: string;
+      to: string;
+    }[];
     units: { name: string }[];
   };
   version: number;
@@ -176,6 +181,7 @@ function ImportView({
   );
   const [selected, setSelected] = useState(""),
     [rows, setRows] = useState<DraftRow[]>([]);
+  const [remember, setRemember] = useState(false);
   const [jobId, setJob] = useState(""),
     [jobTick, setJobTick] = useState(0);
   const job = useResource<{ state: string; errorCode?: string }>(
@@ -322,6 +328,7 @@ function ImportView({
             ]}
             onChange={(id) => {
               setSelected(id);
+              setRemember(false);
               setRows(data.items.find((d) => d.id === id)?.sourceRows ?? []);
             }}
           />
@@ -366,6 +373,42 @@ function ImportView({
           )}
           {active.stage === "DRAFT" && (
             <>
+              {!!active.plan.suggestions?.length && (
+                <details>
+                  <summary>Mapeamentos salvos para essa origem</summary>
+                  <ul>
+                    {active.plan.suggestions.map((rule) => (
+                      <li key={rule.field + rule.from}>
+                        {rule.from} → {rule.to}
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    onClick={() =>
+                      setRows(
+                        rows.map((row) => {
+                          const adjusted = { ...row };
+                          for (const rule of active.plan.suggestions ?? [])
+                            if (row[rule.field] === rule.from)
+                              adjusted[rule.field] = rule.to;
+                          return adjusted;
+                        }),
+                      )
+                    }
+                  >
+                    Aplicar sugestões ao rascunho
+                  </button>
+                </details>
+              )}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />{" "}
+                Lembrar correções de nível e unidade para esse nome de arquivo
+              </label>
+
               {equivalentRows(rows).length < rows.length && (
                 <button onClick={() => setRows(equivalentRows(rows))}>
                   Remover {rows.length - equivalentRows(rows).length} linhas
@@ -492,10 +535,14 @@ function ImportView({
                 <button
                   disabled={busy || rows.length === 0}
                   onClick={() =>
-                    void save("/organogram/imports/" + active.id, rows, {
-                      method: "PATCH",
-                      version: active.version,
-                    })
+                    void save(
+                      "/organogram/imports/" + active.id,
+                      { rows, remember },
+                      {
+                        method: "PATCH",
+                        version: active.version,
+                      },
+                    )
                   }
                 >
                   Atualizar prévia

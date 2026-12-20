@@ -84,7 +84,7 @@ function description(data: FormData, existing?: Definition): Definition {
   };
   const template = str(data, "template") || existing?.specialization?.kind;
   const special = str(data, "specialization");
-  const specialization =
+  const specialization: Definition["specialization"] =
     template === "COMPETENCIES" || template === "PUBLIC"
       ? {
           kind: template,

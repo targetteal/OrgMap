@@ -468,6 +468,39 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
       ).length,
       1,
     );
+    const legacyName = { ...row, unit: "comercial legado" };
+    const namedDraft = ok(
+      await call("POST", "/organogram/imports", {
+        sourceName: "departamentos.csv",
+        rows: [legacyName],
+      }),
+    );
+    const fixed = ok(
+      await call(
+        "PATCH",
+        "/organogram/imports/" + namedDraft.id,
+        { rows: [{ ...legacyName, unit: "Comercial" }], remember: true },
+        namedDraft.version,
+      ),
+    );
+    ok(
+      await call(
+        "POST",
+        "/organogram/imports/" + namedDraft.id + "/publish",
+        {},
+        fixed.version,
+      ),
+    );
+    const recurring = ok(
+      await call("POST", "/organogram/imports", {
+        sourceName: "departamentos.csv",
+        rows: [legacyName],
+      }),
+    );
+    assert.deepEqual(recurring.plan.suggestions, [
+      { field: "unit", from: "comercial legado", to: "Comercial" },
+    ]);
+    assert.equal(recurring.rows[0].unit, "comercial legado");
     const retry = ok(
       await call("POST", "/organogram/imports", {
         sourceName: "job.csv",

@@ -245,6 +245,43 @@ function plan(rows: SourceRow[]) {
     positionsCount: seats.size,
   };
 }
+const reusableFields = ["level", "unit", "parent"] as const;
+type Mapping = {
+  field: (typeof reusableFields)[number];
+  from: string;
+  to: string;
+};
+function reusableMappings(
+  original: SourceRow[],
+  corrected: SourceRow[],
+): Mapping[] {
+  const entries = new Map<
+    string,
+    { field: Mapping["field"]; from: string; targets: Set<string> }
+  >();
+  for (const row of original) {
+    const candidates = corrected.filter(
+      (next) => next.positionKey === row.positionKey,
+    );
+    if (candidates.length !== 1) continue;
+    const after = candidates[0];
+    for (const field of reusableFields) {
+      const from = row[field],
+        key = field + "\0" + from;
+      if (!from) continue;
+      const entry = entries.get(key) ?? { field, from, targets: new Set() };
+      entry.targets.add(after[field]);
+      entries.set(key, entry);
+    }
+  }
+  return [...entries.values()].flatMap((entry) => {
+    const [to] = entry.targets;
+    return entry.targets.size === 1 && to && to !== entry.from
+      ? [{ field: entry.field, from: entry.from, to }]
+      : [];
+  });
+}
+
 async function publishDraft(
   ctx: Ctx,
   rid: string,
@@ -372,8 +409,8 @@ async function publishDraft(
         ],
       );
   await ctx.c.query(
-    "UPDATE organogram_imports SET stage='PUBLISHED',version=version+1 WHERE organization_id=$1 AND id=$2",
-    [ctx.org.id, rid],
+    "UPDATE organogram_imports SET stage='PUBLISHED',version=version+1,plan=plan||$3::jsonb WHERE organization_id=$1 AND id=$2",
+    [ctx.org.id, rid, { publishedAt: new Date().toISOString() }],
   );
   await ctx.c.query(
     "INSERT INTO organogram_journal(organization_id,actor_id,kind,data) VALUES($1,$2,'organogram.import.published',$3)",
@@ -877,7 +914,15 @@ export function createOrganogram(options: Options): OrgMapModule {
           "rows" in source
             ? source.rows
             : workbookSource(source.workbookBase64);
-        const draft = { ...plan(rows), originalRows: rows },
+        const [previous] = await values(
+          ctx,
+          `SELECT plan->'mappings' AS mappings FROM organogram_imports
+          WHERE organization_id=$1 AND source_name=$2 AND stage='PUBLISHED' AND plan?'mappings'
+          ORDER BY plan->>'publishedAt' DESC NULLS LAST,id DESC LIMIT 1`,
+          [source.sourceName],
+        );
+        const suggestions = (previous?.mappings ?? []) as Mapping[];
+        const draft = { ...plan(rows), originalRows: rows, suggestions },
           rid = uuid(),
           baseRevision = await revision(ctx);
         await ctx.c.query(
@@ -896,8 +941,17 @@ export function createOrganogram(options: Options): OrgMapModule {
     );
     app.patch(root + "/imports/:itemId", (r) =>
       core.tenant(r, imports, async (ctx) => {
-        const rid = entityId(r),
-          rows = input(rowsInput, r.body);
+        const rid = entityId(r);
+        const request = Array.isArray(r.body)
+          ? { rows: input(rowsInput, r.body), remember: false }
+          : input(
+              z.strictObject({
+                rows: rowsInput,
+                remember: z.boolean().default(false),
+              }),
+              r.body,
+            );
+        const rows = request.rows;
         const [row] = await values(
           ctx,
           "SELECT stage,version,plan,source_rows FROM organogram_imports WHERE organization_id=$1 AND id=$2",
@@ -909,6 +963,15 @@ export function createOrganogram(options: Options): OrgMapModule {
         const draft = {
           ...plan(rows),
           originalRows: row.plan.originalRows ?? row.sourceRows,
+          suggestions: row.plan.suggestions ?? [],
+          ...(request.remember
+            ? {
+                mappings: reusableMappings(
+                  row.plan.originalRows ?? row.sourceRows,
+                  rows,
+                ),
+              }
+            : {}),
         };
         await ctx.c.query(
           "UPDATE organogram_imports SET source_rows=$3,plan=$4,base_revision=$5,version=version+1 WHERE organization_id=$1 AND id=$2",
