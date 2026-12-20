@@ -1,3 +1,4 @@
+import { shellTranslator } from "../../shell-messages";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MessagesSquare, BookOpen, PanelsTopLeft, Blocks, ClipboardCheck } from "lucide-react";
 import type { FeatureContext } from "../../feature-contract";
@@ -130,7 +131,7 @@ export function PluginLinks({
       {ids
         .filter((k) => active.includes(k))
         .map((k) => link(paths[k], pluginNames[k], icons[k]))}
-      {deliberation && link("/deliberations", "Deliberações", ClipboardCheck)}
+      {deliberation && link("/deliberations", shellTranslator(c.accountPreferences?.locale ?? "pt-BR")("deliberations"), ClipboardCheck)}
       {!active.length &&
         !deliberation &&
         c.bootstrap.membership.orgRole === "OWNER" &&

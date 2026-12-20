@@ -877,6 +877,7 @@ function Preferences({ context }: Props) {
     ["knowledge", t("notificationKnowledge")],
     ["channels", t("notificationChannels")],
     ["boards", t("notificationBoards")],
+    ["deliberation", t("notificationDeliberations")],
   ];
   const targetEvent=new URLSearchParams(context.path?.split("?")[1]??"").get("event"),focusedEvent=useRef<string|null>(null),selectedEvent=useRef<string|null>(null);
   useEffect(()=>{

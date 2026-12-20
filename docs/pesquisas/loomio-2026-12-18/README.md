@@ -64,7 +64,9 @@ README.md             este arquivo
 - Teste de ponta a ponta via Chrome headless/CDP: voto e outcome em Sense check, motivo obrigatório em Consent, limite em Choose, Score, Allocate, Rank, Time poll, STV (13 cédulas → Ana e Bruno), Question round, lightbox, filtros da matriz e abas de processo — **0 erros de console**.
 - Capturas de QA desktop e mobile geradas (scratch local, fora do repositório).
 
-## Status da implementação (fatia A1 + A2 + A3)
+## Registro histórico de A1, A2 e A3
+
+Consulte a [implementação de Deliberações no OrgMap](implementacao-orgmap.md) para as jornadas F0 a F5 na main atual.
 
 O plugin **Deliberações** foi implementado no OrgMap, separado de Governança:
 

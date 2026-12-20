@@ -1,3 +1,4 @@
+import type { DeliberationFormat } from "../../../../packages/contracts/deliberation";
 import type { FeatureContext } from "../../feature-contract";
 
 export type DeliberationMethod =
@@ -57,6 +58,13 @@ export type DeliberationRound = {
   deliberationId: string;
   ordinal: number;
   method: DeliberationMethod;
+  format: DeliberationFormat | "custom";
+  cancelled: boolean;
+  closedByDeadline: boolean;
+  isEligible: boolean;
+  eligibleCount: number;
+  submittedCount: number;
+  eligible: { id: string; name: string; voted: boolean }[];
   config: Record<string, any>;
   options: DeliberationOption[];
   state: "DRAFT" | "OPEN" | "CLOSED";
@@ -79,6 +87,11 @@ export type Deliberation = {
   id: string;
   title: string;
   description: string;
+  createdByName: string;
+  managedBy: string;
+  targetId: string | null;
+  includeChildren: boolean;
+  sourceHref?: string | null;
   createdBy: string;
   publishedAt: string | null;
   archivedAt: string | null;
@@ -91,6 +104,13 @@ export type DeliberationRoundSummary = {
   id: string;
   ordinal: number;
   method: DeliberationMethod;
+  format: DeliberationFormat | "custom";
+  isEligible: boolean;
+  hasVoted: boolean;
+  eligibleCount: number;
+  submittedCount: number;
+  cancelled: boolean;
+  closedByDeadline: boolean;
   state: "DRAFT" | "OPEN" | "CLOSED";
   effectiveClosed: boolean;
   expired?: boolean;

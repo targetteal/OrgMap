@@ -52,6 +52,8 @@ const detail = {
     title: "Protocolo de verão",
     description: "Rascunho em discussão",
     createdBy: "m1",
+    createdByName: "Ana",
+    managedBy: "m1",
     publishedAt: "2026-12-18T12:00:00.000Z",
     archivedAt: null,
     createdAt: "2026-12-18T12:00:00.000Z",
@@ -64,6 +66,11 @@ const detail = {
       deliberationId: "d1",
       ordinal: 1,
       method: "POSITION",
+      format: "direction",
+      isEligible: true,
+      eligibleCount: 2,
+      submittedCount: 0,
+      eligible: [],
       config: { reason: "OPTIONAL" },
       options,
       state: "OPEN",
@@ -88,7 +95,7 @@ const detail = {
 function context(path: string, navigate: (path: string) => void, calls: any[]) {
   const api = async (url: string, options: any = {}) => {
     calls.push({ url, ...options });
-    if (url.endsWith("/deliberations") && !options.method)
+    if (url.includes("/deliberations?") && !options.method)
       return {
         data: {
           deliberations: [
@@ -111,6 +118,8 @@ function context(path: string, navigate: (path: string) => void, calls: any[]) {
         },
       };
     if (url.endsWith("/deliberations/d1") && !options.method) return { data: detail };
+    if (url.endsWith("/audience-preview")) return { data: { eligibleCount: 1, members: [{id:"m1",name:"Ana"}] } };
+    if (url.includes("/comments")) return { data: { items: [], page: { hasMore:false } } };
     if (url.endsWith("/ballot")) return { data: { roundId: "r1", response: options.body.response, version: 1 } };
     throw new Error("unexpected API call: " + url);
   };
@@ -121,7 +130,7 @@ function context(path: string, navigate: (path: string) => void, calls: any[]) {
       membership: { id: "m1", orgRole: "OWNER" },
       organization: { id: "org1", name: "Organização" },
     },
-    structure: {},
+    structure: {nodes:[]},
     members: [{ id: "m1", displayName: "Ana" }],
     path,
     hash: "",
@@ -152,12 +161,20 @@ test("deliberation feature lists, opens creation and submits a vote", async () =
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     assert.match(target.textContent ?? "", /Protocolo de verão/);
+    assert.equal(target.querySelectorAll(".delib-format-tile").length,9);
     const createButton = Array.from(target.querySelectorAll("button")).find((button) =>
       button.textContent?.includes("Nova deliberação"),
     );
     assert.ok(createButton);
     await act(async () => createButton!.click());
     assert.deepEqual(navigated, ["/deliberations/new"]);
+
+    const composer = context("/deliberations/new?format=direction", (path) => navigated.push(path), calls);
+    await act(async () => root.render(
+      <LocalizationProvider accountId={null} preferences={{ locale: "pt-BR" } as any}><Feature context={composer}/></LocalizationProvider>,
+    ));
+    assert.match(target.textContent ?? "",/Ver quem vai poder votar \(1\)/);
+    assert.match(target.textContent ?? "",/Prévia sem registro de voto/);
 
     const dc = context("/deliberations/d1", (path) => navigated.push(path), calls);
     await act(async () => {

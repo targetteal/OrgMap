@@ -1,3 +1,4 @@
+import { deliberationTranslator } from "../deliberation/messages";
 import { useFluxerSession } from "./FluxerSession";
 import { FluxerBots } from "./FluxerBots";
 import type { FeatureContext } from "../../feature-contract";
@@ -119,6 +120,27 @@ export function Fluxer({
     link: string;
     preferred?: "tensions" | "proposals";
   }>();
+  const [deliberationsEnabled, setDeliberationsEnabled] = useState(false);
+  const { organizationId, api } = context;
+  useEffect(() => {
+    const control = new AbortController();
+    setDeliberationsEnabled(false);
+    if (context.bootstrap.membership.memberType !== "GUEST") {
+      void api<{enabled:boolean}>("/organizations/" + organizationId + "/deliberations/plugins", {signal:control.signal})
+        .then(({data}) => { if (!control.signal.aborted) setDeliberationsEnabled(data.enabled); })
+        .catch(() => {});
+    }
+    return () => control.abort();
+  },[organizationId,api,context.bootstrap.membership.memberType]);
+  const deliberationCopy = deliberationTranslator(document.documentElement.lang);
+  function prepareDeliberation(link: string) {
+    const match = /^\/channels\/([0-9a-f-]{36})\?fluxerMessage=([1-9][0-9]{15,19})$/.exec(link);
+    if (!deliberationsEnabled || !match || !fluxerAnchor(link,routes)) return;
+    const query = new URLSearchParams({room:match[1],message:match[2]});
+    const unit = channels.find(room => room.id === match[1])?.circleId;
+    if (unit) query.set("unit",unit);
+    context.navigate("/deliberations/new?" + query);
+  }
   const originCircle = channels.find((room) => "/channels/" + room.id === governanceDraft?.link.split("?")[0])?.circleId;
   const [bots, openBots] = useState("");
   const channel =
@@ -422,6 +444,8 @@ export function Fluxer({
       if (data?.type === "orgmap:section" && typeof data.direct === "boolean")
         setDirect(data.direct);
       if (!visible) return;
+      if (data?.type === "orgmap:governance-draft" && data.kind === "deliberation" && !documentActive &&
+          typeof data.href === "string") prepareDeliberation(data.href);
       if (data?.type === "orgmap:governance-draft" && !documentActive &&
           (data.kind === "tensions" || data.kind === "proposals")) {
         const link = typeof data.href === "string" ? data.href : undefined;
@@ -503,6 +527,9 @@ export function Fluxer({
     onResume,
     documentActive,
     routes,
+    deliberationsEnabled,
+    channels,
+    context.navigate,
     context.notify,
     destination,
   ]);
@@ -808,6 +835,12 @@ export function Fluxer({
                   }}
                 />
               </label>
+            )}
+            {governanceLink && deliberationsEnabled && (
+              <button onClick={() => { setMenu(false); prepareDeliberation(governanceLink); }}>
+                <MessagesSquare size={15} />
+                {deliberationCopy("Criar deliberação a partir desta mensagem")}
+              </button>
             )}
             {governanceLink && (
               <button onClick={() => {

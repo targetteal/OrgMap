@@ -36,7 +36,7 @@ export function orgMapGovernanceCommand(
   replyTo?: string,
 ) {
   if (window.parent === window) return false;
-  const kind = text.trim() === "/tensao" ? "tensions" : text.trim() === "/proposta" ? "proposals" : undefined;
+  const kind = text.trim() === "/deliberacao" ? "deliberation" : text.trim() === "/tensao" ? "tensions" : text.trim() === "/proposta" ? "proposals" : undefined;
   if (!kind) return false;
   const messageId = replyTo ?? /^\/channels\/\d+\/\d+\/(\d+)$/.exec(location.pathname)?.[1];
   const href = messageId && !channel.isThread() ? orgMapJump(channel,messageId) : undefined;

@@ -11,7 +11,9 @@ test("deliberation messages cover all eight locales and interpolation works", ()
   assert.deepEqual(Object.keys(deliberationMessages).sort(), [...locales].sort());
   for (const locale of locales) {
     const dictionary = deliberationMessages[locale as keyof typeof deliberationMessages]!;
-    assert.equal(Object.keys(dictionary).length, 77, locale);
+    assert.deepEqual(Object.keys(dictionary).sort(), Object.keys(deliberationMessages["pt-BR"]).sort(), locale);
+    for (const [key, value] of Object.entries(dictionary))
+      assert.deepEqual(value.match(/\{\w+\}/g)?.sort(), key.match(/\{\w+\}/g)?.sort(), locale + " " + key);
     assert.ok(Object.values(dictionary).every((value) => value.trim().length > 0), locale);
     const t = deliberationTranslator(locale);
     assert.ok(t("Deliberações").length > 0);
@@ -32,4 +34,12 @@ test("deliberation metadata matches its routes only", () => {
     assert.ok(deliberationMetadata.matches(path), path);
   for (const path of ["/", "/deliberationsx", "/structure/proposals"])
     assert.equal(deliberationMetadata.matches(path), false, path);
+});
+
+test("notification actions allow deliberation deep links inside OrgMap", async () => {
+  const { safeNotificationDestination } = await import("../src/features/platform/notification-presentation");
+  const path = "/deliberations/22222222-2222-4222-8222-222222222222?organizationId=11111111-1111-4111-8111-111111111111";
+  assert.equal(safeNotificationDestination(path),path);
+  assert.equal(safeNotificationDestination("//other.example" + path),null);
+  assert.equal(safeNotificationDestination("/deliberations/../../private"),null);
 });

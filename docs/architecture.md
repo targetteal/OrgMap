@@ -50,6 +50,7 @@ flowchart LR
 | `goals` | `goals` | Objetivos, indicadores e progresso. |
 | `interoperability` | `interoperability` | Federação, APIs e integrações. |
 | `collaboration` | `collaboration` | Plugins `chat` (Canais), `pages` (Base) e `boards` (Quadros/Freero), com Webhooks da Base e ponte Fluxer opcional. |
+| `deliberation` | `deliberation` | Formatos, eleitorado por unidade, rodadas, resultados e notificações de prazo. |
 | `lume` | `lume` | Assistente opcional com provedor OpenAI-compatible; sem chave, fica desregistrado. |
 
 ## Colaboração e integrações
@@ -62,7 +63,10 @@ no bundle web e persistem documentos Yjs no PostgreSQL, sem serviço externo.
 Os Canais podem usar a interface clássica ou um iframe Fluxer servido por uma
 origem separada; o OrgMap continua sendo a autoridade de catálogo e autorização.
 O Fluxer é opcional, distribuído em imagem própria, e se conecta por SSO OIDC
-através do emissor em `ops/fluxer/`. O Lume é opcional e só é montado quando há
+através do emissor em `ops/fluxer/`. Deliberações tem ativação própria e usa
+ports de Estrutura e Canais para definir o eleitorado e resolver a mensagem de origem.
+O dispatcher da Plataforma executa os trabalhos de prazo e encaminha as notificações.
+O Lume é opcional e só é montado quando há
 `ORGMAP_LUME_API_KEY`. Veja [plugins.md](plugins.md).
 
 ## Limites a preservar
