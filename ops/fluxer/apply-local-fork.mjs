@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { addGovernanceCommands, governanceComposer } from "./governance-composer.mjs";
+import { addDeliberationMenu, addGovernanceCommands, governanceComposer, governanceMenus } from "./governance-composer.mjs";
 import { friendSelector, friendSelectorStyle, showFriendHandles, styleFriendHandles } from "./friend-identities.mjs";
 import { localOrigins, bindOrigins, forkRoot, standalone } from "./local-origins.mjs";
 // ORGMAP_FLUXER_SHELL_ORIGIN optionally pins the production shell origin;
@@ -36,9 +36,9 @@ function amend(path, match, replacement) {
 }
 const composerFile = new URL(governanceComposer, root);
 const composerSource = readFileSync(composerFile, "utf8");
-const composerWithCommands = addGovernanceCommands(composerSource);
+const composerWithCommands = addDeliberationMenu(addGovernanceCommands(composerSource));
 if (composerSource !== composerWithCommands) writeFileSync(composerFile, composerWithCommands);
-for (const [path, patch] of [[friendSelector, showFriendHandles], [friendSelectorStyle, styleFriendHandles]]) {
+for (const [path, patch] of [...governanceMenus, [friendSelector, showFriendHandles], [friendSelectorStyle, styleFriendHandles]]) {
   const file = new URL(path, root);
   const original = readFileSync(file, "utf8");
   const updated = patch(original);

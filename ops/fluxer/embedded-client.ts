@@ -3,7 +3,7 @@
 const shell =
   (globalThis as { process?: { env?: Record<string, string | undefined> } })
     .process?.env?.ORGMAP_FLUXER_SHELL_ORIGIN || "http://qa.orgmap.localhost:5289";
-let sourceRoom: { path: string; native: string } | undefined;
+let sourceRoom: { path: string; native: string; deliberationLabel?: string } | undefined;
 export function orgMapJump(
   channel: {
     id: string;
@@ -30,13 +30,40 @@ export function orgMapJump(
   if (messageId) url.searchParams.set("fluxerMessage", messageId);
   return url.href;
 }
+function orgMapDeliberationLabel(channel: Parameters<typeof orgMapJump>[0]) {
+  if (window.parent === window || channel.isThread() || !orgMapJump(channel)) return;
+  return sourceRoom?.deliberationLabel;
+}
+
+function startOrgMapDeliberation(
+  channel: Parameters<typeof orgMapJump>[0],
+  replyTo?: string,
+) {
+  if (!orgMapDeliberationLabel(channel)) return false;
+  const href = orgMapJump(channel, replyTo);
+  if (!href) return false;
+  window.parent.postMessage({
+    type: "orgmap:deliberation-draft",
+    href: href.slice(shell.length),
+  }, shell);
+  return true;
+}
+
+export function orgMapDeliberationAction(channel: Parameters<typeof orgMapJump>[0]) {
+  const label = orgMapDeliberationLabel(channel);
+  if (label) return { label, onClick: () => { startOrgMapDeliberation(channel); } };
+}
+
 export function orgMapGovernanceCommand(
   text: string,
   channel: Parameters<typeof orgMapJump>[0],
   replyTo?: string,
 ) {
   if (window.parent === window) return false;
-  const kind = text.trim() === "/deliberacao" ? "deliberation" : text.trim() === "/tensao" ? "tensions" : text.trim() === "/proposta" ? "proposals" : undefined;
+  const command = text.trim();
+  if (command === "/deliberacao" || command === "/deliberação")
+    return startOrgMapDeliberation(channel, replyTo);
+  const kind = command === "/tensao" ? "tensions" : command === "/proposta" ? "proposals" : undefined;
   if (!kind) return false;
   const messageId = replyTo ?? /^\/channels\/\d+\/\d+\/(\d+)$/.exec(location.pathname)?.[1];
   const href = messageId && !channel.isThread() ? orgMapJump(channel,messageId) : undefined;
@@ -322,7 +349,11 @@ export function connectOrgMap() {
         sourceRoom =
           typeof e.data.roomPath === "string" &&
           /^\/channels\/[a-f0-9-]{36}$/i.test(e.data.roomPath)
-            ? { path: e.data.roomPath, native: e.data.nativePath }
+            ? {
+                path: e.data.roomPath,
+                native: e.data.nativePath,
+                deliberationLabel: typeof e.data.deliberationLabel === "string" ? e.data.deliberationLabel : undefined,
+              }
             : undefined;
         return;
       }

@@ -133,14 +133,7 @@ export function Fluxer({
     return () => control.abort();
   },[organizationId,api,context.bootstrap.membership.memberType]);
   const deliberationCopy = deliberationTranslator(document.documentElement.lang);
-  function prepareDeliberation(link: string) {
-    const match = /^\/channels\/([0-9a-f-]{36})\?fluxerMessage=([1-9][0-9]{15,19})$/.exec(link);
-    if (!deliberationsEnabled || !match || !fluxerAnchor(link,routes)) return;
-    const query = new URLSearchParams({room:match[1],message:match[2]});
-    const unit = channels.find(room => room.id === match[1])?.circleId;
-    if (unit) query.set("unit",unit);
-    context.navigate("/deliberations/new?" + query);
-  }
+  const newDeliberationLabel = deliberationCopy("Nova deliberação");
   const originCircle = channels.find((room) => "/channels/" + room.id === governanceDraft?.link.split("?")[0])?.circleId;
   const [bots, openBots] = useState("");
   const channel =
@@ -155,6 +148,18 @@ export function Fluxer({
             "/channels/" + encodeURIComponent(r.id) === sharePath.split("?")[0],
         )
       : undefined;
+  function prepareDeliberation(link: string, sourceChannel?: (typeof channels)[number]) {
+    const match = /^\/channels\/([0-9a-f-]{36})(?:\?fluxerMessage=([1-9][0-9]{15,19}))?$/.exec(link);
+    if (!deliberationsEnabled || !sourceChannel || match?.[1] !== sourceChannel.id ||
+        (match[2] && !fluxerAnchor(link, routes))) return;
+    const query = new URLSearchParams();
+    if (match[2]) {
+      query.set("room", sourceChannel.id);
+      query.set("message", match[2]);
+    }
+    if (sourceChannel.circleId) query.set("unit", sourceChannel.circleId);
+    context.navigate("/deliberations/new" + (query.size ? "?" + query : ""));
+  }
   useEffect(() => {
     if (!active || bots !== channel?.id) openBots("");
   }, [active, bots, channel?.id]);
@@ -352,13 +357,15 @@ export function Fluxer({
     }
   }, [route, active]);
   useEffect(() => {
-    if (!url || !active || !nativePath) return;
+    if (!url || !nativePath) return;
     const roomPath = conversationLink(routes, nativePath)?.split("?")[0];
+    const deliberationLabel =
+      visible && deliberationsEnabled && channel ? newDeliberationLabel : undefined;
     frame.current?.contentWindow?.postMessage(
-      { type: "orgmap:room", nativePath, roomPath },
+      { type: "orgmap:room", nativePath, roomPath, deliberationLabel },
       new URL(url).origin,
     );
-  }, [active, nativePath, routes, url]);
+  }, [visible, nativePath, routes, url, deliberationsEnabled, channel, newDeliberationLabel]);
   useEffect(() => {
     if (!restoreChannel.current || !visible || !url || !destination) return;
     if (!direct && !nativePath) return;
@@ -444,8 +451,10 @@ export function Fluxer({
       if (data?.type === "orgmap:section" && typeof data.direct === "boolean")
         setDirect(data.direct);
       if (!visible) return;
-      if (data?.type === "orgmap:governance-draft" && data.kind === "deliberation" && !documentActive &&
-          typeof data.href === "string") prepareDeliberation(data.href);
+      if (typeof data?.href === "string" &&
+          (data.type === "orgmap:deliberation-draft" ||
+            (data.type === "orgmap:governance-draft" && data.kind === "deliberation")))
+        prepareDeliberation(data.href, channel);
       if (data?.type === "orgmap:governance-draft" && !documentActive &&
           (data.kind === "tensions" || data.kind === "proposals")) {
         const link = typeof data.href === "string" ? data.href : undefined;
@@ -528,7 +537,7 @@ export function Fluxer({
     documentActive,
     routes,
     deliberationsEnabled,
-    channels,
+    channel,
     context.navigate,
     context.notify,
     destination,
@@ -837,7 +846,11 @@ export function Fluxer({
               </label>
             )}
             {governanceLink && deliberationsEnabled && (
-              <button onClick={() => { setMenu(false); prepareDeliberation(governanceLink); }}>
+              <button onClick={() => {
+                setMenu(false);
+                const source = channels.find(({ id }) => governanceLink.startsWith("/channels/" + id + "?"));
+                prepareDeliberation(governanceLink, source);
+              }}>
                 <MessagesSquare size={15} />
                 {deliberationCopy("Criar deliberação a partir desta mensagem")}
               </button>
