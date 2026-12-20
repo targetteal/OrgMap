@@ -19,6 +19,17 @@ type Queue = {
 };
 const sessions = new WeakMap<FeatureContext["session"], Map<string, Queue>>();
 
+// The preview refresh and a click on the same card can share a batch.
+// Ask for a full preview unless every reader has the same revision.
+function batchPages(pending: Request[]) {
+  const revisions = new Map<string, string | undefined>();
+  for (const { id, known } of pending) {
+    if (!revisions.has(id)) revisions.set(id, known);
+    else if (revisions.get(id) !== known) revisions.set(id, undefined);
+  }
+  return Array.from(revisions, ([id, known]) => ({ id, known }));
+}
+
 async function send(c: FeatureContext, group: Request[]) {
   const controller = new AbortController();
   const stop = () => {
@@ -32,7 +43,7 @@ async function send(c: FeatureContext, group: Request[]) {
         "/organizations/" + c.organizationId + "/collaboration/page-previews",
         {
           method: "POST",
-          body: { pages: pending.map(({ id, known }) => ({ id, known })) },
+          body: { pages: batchPages(pending) },
           signal: controller.signal,
         },
       );
@@ -90,7 +101,7 @@ export function readPreview(
     signal.addEventListener("abort", cancel, { once: true });
     const cleanup = () => signal.removeEventListener("abort", cancel);
     queue.waiting.push({
-      id,
+      id: id.toLowerCase(),
       known,
       signal,
       resolve: (value) => {
