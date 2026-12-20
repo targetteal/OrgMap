@@ -1,3 +1,5 @@
+import { drawingFrames } from "./BoardFreeroWarm";
+
 export async function unpackDrawingEngine(
   bytes: ArrayBuffer,
   expected: { bytes: number; htmlBytes: number; sha256: string },
@@ -40,3 +42,9 @@ export const loadDrawingEngine = import.meta.env
       return unpackDrawingEngine(await response.arrayBuffer(), manifest);
     })
   : undefined;
+
+const frames = drawingFrames(() => loadDrawingEngine!());
+export function warmDrawingEngine() {
+  if (loadDrawingEngine) frames.warm();
+}
+export const mountDrawingEngine = frames.mount;

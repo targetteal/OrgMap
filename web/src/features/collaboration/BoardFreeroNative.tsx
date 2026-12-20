@@ -59,8 +59,34 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { loadDrawingEngine } from "./BoardFreeroBundle";
+import { loadDrawingEngine, mountDrawingEngine } from "./BoardFreeroBundle";
 export const nativeAvailable = !!loadDrawingEngine;
+
+// React owns the host for this version. Remounting the host destroys its
+// iframe, so a frame that has seen a document can never be adopted again.
+function DrawingFrame({
+  html,
+  inert,
+  onLoad,
+}: {
+  html: string;
+  inert: boolean;
+  onLoad: (frame: HTMLIFrameElement) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const handler = useRef(onLoad);
+  useLayoutEffect(() => {
+    handler.current = onLoad;
+    const node = host.current!;
+    if (!node.firstChild) {
+      mountDrawingEngine(node, html, (frame) => {
+        if (host.current === node) handler.current(frame);
+      });
+    }
+  });
+  return <div ref={host} style={{ display: "contents" }} inert={inert} />;
+}
+
 const signature = "OrgMap-Freero/1\n";
 // Check accidental corruption before replacing a working document. Decoding
 // remains inside the sandbox. A checksum does not authenticate file authors.
@@ -1730,13 +1756,11 @@ function DrawingEditor({
       )}
       {html && copies?.length === 0 && (
         <div className="bf-stage" inert={confirm || checking}>
-          <iframe
+          <DrawingFrame
             inert={!!slide || !!frame}
-            title="Editor nativo do Freero"
-            sandbox="allow-scripts"
             key={version}
-            srcDoc={html}
-            onLoad={(e) => {
+            html={html}
+            onLoad={(editorFrame) => {
               channel.current?.close();
               knownPages.current = new Set(pages);
               const { port1, port2 } = new MessageChannel();
@@ -2148,7 +2172,7 @@ function DrawingEditor({
                   // reached disk. Only a committed journal entry protects edits.
                 }
               };
-              e.currentTarget.contentWindow?.postMessage("native-init", "*", [
+              editorFrame.contentWindow?.postMessage("native-init", "*", [
                 port2,
               ]);
             }}
