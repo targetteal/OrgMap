@@ -28,9 +28,9 @@
     "timeline"
   ],
   "esbuild": "0.28.2",
-  "bytes": 2450511,
-  "htmlBytes": 8123131,
-  "sha256": "843aa571d79d44a974db1ba8678f8665422c46a66698756a5b8de69a5646b839",
+  "bytes": 2450027,
+  "htmlBytes": 8169482,
+  "sha256": "3be78008d2ce8acd59765a256a9694d116b3cd81fbbb8677cc9bcdce950e5625",
   "dependencies": [
     {
       "name": "nanoid",

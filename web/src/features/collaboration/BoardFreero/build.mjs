@@ -2,7 +2,7 @@ import { packageEditor } from "./package.mjs";
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { readdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { basename, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(process.argv[2]);
@@ -46,6 +46,7 @@ function nativeImports() {
   );
 }
 for (const mode of ["viewer", "native"]) {
+  const cloudIconData = new Map();
   const { outputFiles, metafile } = await build({
     metafile: true,
     stdin: {
@@ -59,7 +60,10 @@ for (const mode of ["viewer", "native"]) {
     write: false,
     outfile: "viewer.js",
     target: "es2022",
-    format: "iife",
+    // The native editor already has its own opaque iframe global. Emitting the
+    // entry as a classic script without an enclosing IIFE avoids reparsing that
+    // entire wrapper when V8 resolves startup source positions.
+    format: mode === "native" ? "cjs" : "iife",
     minify: true,
     jsx: "automatic",
     define: {
@@ -77,6 +81,55 @@ for (const mode of ["viewer", "native"]) {
       "@ui": resolve(src, "ui/index.ts"),
     },
     plugins: [
+      {
+        name: "orgmap-sandbox-storage",
+        setup(b) {
+          if (mode !== "native") return;
+          b.onLoad({ filter: /\/node_modules\/lib0\/storage\.js$/ }, ({ path }) => {
+            const source = readFileSync(path, "utf8");
+            const probe = "typeof localStorage !== 'undefined' && localStorage";
+            if (source.split(probe).length !== 2)
+              throw Error("Revise a sondagem de armazenamento em " + path);
+            // An opaque origin already uses lib0's memory fallback. Avoid the
+            // forbidden getter and the stack trace Chromium builds for it.
+            return {
+              contents: source.replace(probe, "self.origin !== 'null' && " + probe),
+              loader: "js",
+            };
+          });
+        },
+      },
+      {
+        name: "orgmap-cloud-icon-data",
+        setup(b) {
+          if (mode !== "native") return;
+          b.onLoad(
+            {
+              filter: /\/features\/icons\/lib\/cloud\/(aws|azure|kubernetes)\.json$/,
+            },
+            ({ path, suffix }) => {
+              if (suffix !== "?raw")
+                throw Error("Importação de ícones incompatível: " + path);
+              const data = JSON.parse(readFileSync(path, "utf8"));
+              const name = basename(path, ".json");
+              if (data.id !== name)
+                throw Error("Catálogo de ícones incompatível: " + path);
+              const id = "freero-cloud-icons-" + name;
+              cloudIconData.set(id, JSON.stringify(data).replaceAll("<", "\\u003c"));
+              // Keep the upstream ?raw contract. Only read the catalog when the
+              // library opens it. Catalogs remain inside the verified sandbox HTML.
+              return {
+                loader: "js",
+                contents: `
+                  const catalog = document.getElementById(${JSON.stringify(id)});
+                  if (!catalog) throw Error("Catálogo de ícones ausente");
+                  export default catalog.textContent;
+                `,
+              };
+            },
+          );
+        },
+      },
       {
         // Freero falls back to inline data if uploadImage fails. Guard the
         // final synchronous mutation, after the entire batch has been read.
@@ -211,6 +264,13 @@ for (const mode of ["viewer", "native"]) {
     ],
   });
   const asset = (ext) => outputFiles.find((f) => f.path.endsWith(ext)).text;
+  const catalogs = [...cloudIconData.keys()]
+    .sort()
+    .map(
+      (id) =>
+        `<script id="${id}" type="application/json">${cloudIconData.get(id)}</script>`,
+    )
+    .join("");
   const license = readFileSync(resolve(root, "LICENSE"), "utf8");
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:${mode === "native" ? " blob:" : ""}; base-uri 'none'; form-action 'none'">
@@ -259,7 +319,7 @@ ${
 ${readFileSync(resolve(here, "mare.css"), "utf8")}`
     : ""
 }
-</style></head><body><div id="root"></div><script>${asset(".js").replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
+</style></head><body><div id="root"></div>${catalogs}<script>${asset(".js").replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
   if (mode === "native") packageEditor({ root, here, revision, modules, html, metafile });
   else writeFileSync(resolve(here, "viewer.generated.txt"), html);
   console.log(revision, mode, html.length);
