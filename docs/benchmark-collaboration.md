@@ -1,0 +1,71 @@
+# Tempo até poder trabalhar em Canais, Base e Quadros
+
+O script [benchmark-collaboration.mjs](../scripts/benchmark-collaboration.mjs) mede seis jornadas em Chromium. Ele usa um ambiente local já ativo. Não inicia servidores nem troca a versão em execução.
+
+## Preparar o ambiente
+
+Use uma organização descartável com dados fictícios. A conta precisa conseguir entrar por e-mail e senha, escrever no canal inicial, editar uma página e abrir o quadro de teste. A navegação pode atualizar presença, histórico e marcadores de leitura. Use o login em inglês e o menu do OrgMap em português.
+
+Para instalar o Playwright opcional fora do projeto, execute em Bash na raiz do repositório.
+
+```bash
+tooling="$(mktemp -d)"
+npm install --prefix "$tooling" --no-save playwright@1.64.1
+"$tooling/node_modules/.bin/playwright" install chromium
+export ORGMAP_QA_PLAYWRIGHT="$tooling/node_modules/playwright"
+```
+
+O script também aceita um Playwright já disponível no projeto. Use `ORGMAP_QA_CHROMIUM` para indicar um executável compatível, se necessário.
+
+```bash
+export ORGMAP_QA_URL=http://qa.orgmap.localhost:5299
+export ORGMAP_QA_FLUXER=http://localhost:21990
+read -r -p "E-mail fictício de QA: " ORGMAP_QA_EMAIL
+read -rs -p "Senha de QA: " ORGMAP_QA_PASSWORD
+printf '\n'
+export ORGMAP_QA_EMAIL ORGMAP_QA_PASSWORD
+ORGMAP_QA_RUNS=1 node scripts/benchmark-collaboration.mjs
+```
+
+As origens devem ser locais, distintas e sem barra final. Use `localhost`, um subdomínio de `.localhost`, `127.0.0.1` ou `[::1]`. Se o cliente de Canais estiver em outra porta local para comparação, `ORGMAP_QA_FLUXER_PORT` remapeia a conexão no Chromium mantendo a origem de autenticação. Por padrão, o script escolhe a primeira página e o primeiro quadro do catálogo. Para comparar versões, exporte os mesmos IDs em `ORGMAP_QA_PAGE` e `ORGMAP_QA_BOARD`.
+
+## Comparar duas versões
+
+Use o mesmo script, máquina, Chromium, dados e configuração de build nas duas versões. Mantenha o computador sem outras tarefas pesadas. Faça uma rodada de verificação por versão e descarte-a. Alterne lotes de dez rodadas entre versões, invertendo qual começa a cada par, até obter pelo menos 30 rodadas completas de cada uma. Registre o commit do servidor e do cliente de Canais em cada lote.
+
+```bash
+# Execute uma vez por lote, ajustando o nome do arquivo e a versão local.
+ORGMAP_QA_RUNS=10 node scripts/benchmark-collaboration.mjs "$tooling/antes-01.json"
+# Ao terminar todos os lotes
+unset ORGMAP_QA_EMAIL ORGMAP_QA_PASSWORD
+```
+
+Sem caminho de saída, o JSON vai para a saída padrão. Arquivos existentes são preservados. A contagem aceita 1 a 100 rodadas e o padrão é 30. O relatório inclui os tempos por rodada em `rows` e o resumo em milissegundos em `summaryMs`. Para consolidar lotes, reúna as observações de cada métrica por versão e ordene-as. Calcule a mediana (média dos dois valores centrais se a quantidade for par) e o P95 (posição ⌈0,95 × n⌉, começando por 1). Evite tirar a média dos percentis dos lotes.
+
+Confira `complete`, `requested` e o tamanho de cada amostra. Uma falha registra a etapa e produz saída diferente de zero. Duas falhas consecutivas na mesma etapa encerram a coleta. Investigue e registre as falhas antes de comparar. Um lote incompleto pode conter tempos parciais.
+
+## O que cada tempo representa
+
+Cada rodada parte de um contexto novo com a sessão autenticada do OrgMap copiada em memória. O login fica fora da medição. O cache do navegador começa isolado por rodada e é compartilhado entre as etapas da mesma rodada.
+
+| Campo | Início | Primeiro sinal de uso |
+| --- | --- | --- |
+| `firstClick` | Clique em Canais após abrir a Base, sem espera deliberada sobre o botão | Editor de conversa visível |
+| `reload` | Início da recarga da página em Canais | Editor de conversa visível |
+| `returnBase` | Clique em Canais após entrar na Base | Editor de conversa visível |
+| `returnBoard` | Clique em Canais após entrar em Quadros | Editor de conversa visível |
+| `base` | Navegação direta para a página escolhida | Editor ProseMirror visível e editável |
+| `freero` | Navegação direta para o quadro escolhido | Quadro nativo visível com busca ou botão de abrir cartão |
+
+As saídas de Canais aguardam a área de destino aparecer e a conversa sumir antes do retorno. O script alterna a ordem dos retornos e das duas entradas diretas a cada rodada. Antes das entradas diretas, descarta o documento de Canais.
+
+A página e o iframe registram os próprios tempos em `requestAnimationFrame` com `performance.timeOrigin + performance.now()`. Em Canais conta o primeiro quadro com editor visível a partir do momento em que o iframe também está visível no OrgMap. O script verifica se essa visibilidade se manteve. O tempo de resposta do Playwright fica fora do cálculo. Isso aproxima a primeira oportunidade de interação, sem medir a entrega de mensagens, a sincronização completa nem o instante físico de exibição na tela.
+
+## Metas propostas para o teste local
+
+- Reduzir a mediana de `firstClick` em 30% e de `freero` em 25% em relação à referência.
+- Manter cada retorno com mediana até 300 ms e P95 até 600 ms. Buscar zero trocas de iframe ou novas requisições de documento de Canais nos retornos (`reloadedReturns`).
+- Preservar mediana e P95 de `reload` e `base`. Investigar regressões repetíveis, inclusive nos P95 das outras etapas.
+- Obter zero falhas e zero pedidos observados à origem de Canais durante as entradas diretas até o sinal de uso (`chatRequestsDuringDirect`). O contador cobre requisições da página, sem medir tráfego interno entre servidores.
+
+Essas metas orientam a revisão. O script não reprova automaticamente uma versão por tempo.
