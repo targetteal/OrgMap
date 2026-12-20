@@ -16,10 +16,11 @@ export function registerLive(
   type View =
     | (Point & { width: number; height: number })
     | { member: string; stopped: true };
+  type Signal = "presence" | "update" | "full";
   type Listener = {
     viewport: (view: View) => void;
     cursor: (point: Point) => void;
-    notify: (full: boolean) => void;
+    notify: (signal: Signal) => void;
     records: () => void;
     drawing: () => void;
     catalog: (recheckPages?: boolean) => void;
@@ -41,7 +42,7 @@ export function registerLive(
         "/" +
         destination.toLowerCase()
       : key(req);
-    for (const target of channels.get(channel) ?? []) target.notify(full);
+    for (const target of channels.get(channel) ?? []) target.notify(full ? "full" : "update");
     for (const check of previews.get(channel.toLowerCase()) ?? []) check();
   }
   app.addHook("preClose", async () => {
@@ -167,9 +168,8 @@ export function registerLive(
     let ended = false,
       busy = false,
       dirty = false,
-      sendPresence = false,
-      sendCatalog = false,
-      all = false;
+      sendCatalog = false;
+    let delivery: Signal | undefined;
     let timer: ReturnType<typeof setInterval>;
     let scheduled: ReturnType<typeof setTimeout> | undefined;
     let pendingCheck: ReturnType<typeof setTimeout> | undefined;
@@ -252,7 +252,7 @@ export function registerLive(
         // never call into peers recursively from their disconnect handlers.
         const timer = setTimeout(() => {
           departures.delete(name);
-          for (const peer of peers) peer.notify(false);
+          for (const peer of peers) peer.notify("presence");
         }, 80);
         timer.unref();
         departures.set(name, timer);
@@ -271,10 +271,8 @@ export function registerLive(
           sendRecords = false;
           const catalog = sendCatalog;
           sendCatalog = false;
-          const send = sendPresence;
-          sendPresence = false;
-          const full = all;
-          all = false;
+          const signal = delivery;
+          delivery = undefined;
           const checking = checkPages;
           checkPages = false;
           const authorized = await authorize(checking);
@@ -313,12 +311,15 @@ export function registerLive(
               return;
             }
           }
-          if (!send) continue;
+          if (!signal) continue;
           const members = [...new Set([...peers].map((p) => p.member))];
           if (
             !stream.write(
               "data: " +
-                JSON.stringify({ full, online: members.length, members }) +
+                JSON.stringify({
+                  full: signal === "full", online: members.length, members,
+                  ...(signal === "presence" ? { presenceOnly: true } : {}),
+                }) +
                 "\n\n",
             )
           ) {
@@ -361,10 +362,11 @@ export function registerLive(
         dirty = true;
         void drain();
       },
-      notify(full) {
-        sendPresence = true;
+      notify(signal) {
+        // Keep the strongest pending signal while authorization is in flight.
+        if (!delivery || signal === "full" || (signal === "update" && delivery === "presence"))
+          delivery = signal;
         dirty = true;
-        all = all || full;
         void drain();
       },
     };
@@ -379,11 +381,11 @@ export function registerLive(
     stream.once("close", end);
     timer = setInterval(() => {
       checkPages = pages.length > 0;
-      listener.notify(false);
+      listener.notify("update");
     }, 15000);
     timer.unref();
     stream.write("retry: 3000\n\n");
-    for (const peer of peers) peer.notify(peer === listener);
+    for (const peer of peers) peer.notify(peer === listener ? "full" : "presence");
     return reply
       .header("Content-Type", "text/event-stream; charset=utf-8")
       .header("Cache-Control", "no-cache, no-store, no-transform")

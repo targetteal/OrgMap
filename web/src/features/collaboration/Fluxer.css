@@ -916,24 +916,17 @@
 .conversation-privacy {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template-columns: var(--fluxer-left, 0px) 1fr 0;
+  --continuity-list: var(--fluxer-left, 0px);
   background: var(--surface);
   pointer-events: none;
 }
-.conversation-privacy[data-panel] {
-  grid-template-columns: var(--fluxer-left, 0px) 1fr 264px;
-}
-.conversation-privacy > div:first-child {
-  background: var(--mare-neutral);
-  border-inline-end: 1px solid var(--mare-line);
-}
-.conversation-privacy > div:nth-child(2) {
-  border-inline-end: 1px solid var(--mare-line);
-  background: linear-gradient(var(--mare-line),var(--mare-line)) 0 48px / 100% 1px no-repeat;
-}
-@media (max-width: 800px) {
-  .conversation-privacy, .conversation-privacy[data-panel] { grid-template-columns: 0 1fr 0; }
+@media (min-width: 801px) {
+  .conversation-privacy[data-panel] {
+    padding-inline-end: 264px;
+  }
+  .conversation-privacy[data-panel] .continuity-surface {
+    border-inline-end: 1px solid var(--mare-line);
+  }
 }
 
 /* The conversation owns its anchor. Keep the keyboard-accessible menu in

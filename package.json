@@ -49,6 +49,8 @@
     "test:admission-scim": "tsx scripts/test-admission-scim.ts",
     "test:admission-mail-cli": "tsx scripts/test-admission-mail-cli.ts",
     "dev:local": "tsx server/integration/local-dev.ts",
+    "test:continuity": "node --import tsx --test scripts/continuity/metrics.test.ts tests/server/collaboration-presence.test.ts && node scripts/continuity/check.mjs",
+    "test:journeys": "node scripts/continuity/check.mjs --live",
     "test:web": "npm test --workspace web"
   },
   "dependencies": {

@@ -139,7 +139,8 @@ export function useFluxerSession(
   origin?: string,
 ) {
   const [access, setAccess] = useState<Access>("visible");
-  const [attempt, retry] = useState(0);
+  const [attempt, retry] = useState<{ background: boolean }>();
+  const completed = useRef<typeof attempt>(undefined);
   const { api, refreshSession, organizationId, bootstrap } = context;
   const grant = useMemo(() => grantKey(routes), [routes]);
   const [verified, confirm] = useState(grant);
@@ -153,6 +154,7 @@ export function useFluxerSession(
       // navigation cancelled it. The inactive panel stays hidden and its
       // owner verifies /me and the catalog before it can become active.
       setAccess((previous) => (previous === "checking" ? "visible" : previous));
+      completed.current = attempt;
       restore.current = false;
       return;
     }
@@ -169,7 +171,7 @@ export function useFluxerSession(
       request = undefined;
       if (!changed) conceal();
     };
-    const verify = async (reason: "return" | "focus" | "peer" = "return") => {
+    const verify = async (reason: "return" | "background" | "peer" = "return") => {
       if (changed || request || (document.hidden && reason !== "peer")) return;
       const current = new AbortController();
       request = current;
@@ -179,7 +181,7 @@ export function useFluxerSession(
       // Keep its existing contents steady while checking in the background.
       // Never unmask a hidden document, a reconnect or a peer's session change
       // until both the account and the live conversation grant match.
-      if (reason !== "focus") conceal();
+      if (reason !== "background") conceal();
       const timer = window.setTimeout(() => current.abort(), 6000);
       try {
         const catalog = await resumeCatalog(context, current.signal);
@@ -199,6 +201,7 @@ export function useFluxerSession(
         }
         onVerifiedCatalog?.(catalog);
         const verifiedGrant = onVerifiedCatalog ? grantKey(fresh.routes) : grant;
+        completed.current = attempt;
         previous.current = verifiedGrant;
         confirm(verifiedGrant);
         if (!document.hidden) setAccess("visible");
@@ -235,7 +238,7 @@ export function useFluxerSession(
       // and all security signals remain independent.
       const paired = performance.now() < returnFocusUntil;
       returnFocusUntil = 0;
-      if (!fromFrame && !paired) void verify("focus");
+      if (!fromFrame && !paired) void verify("background");
     };
     const resume = () => {
       internal = false;
@@ -264,7 +267,12 @@ export function useFluxerSession(
     window.addEventListener("focus", focus);
     window.addEventListener("online", reconnect);
     if (document.hidden) hide();
-    else if (attempt || previous.current !== grant) void verify();
+    else if (previous.current !== grant) void verify();
+    // A successful creation refreshes the catalog without masking the current
+    // conversation. Consume the request once, even if new routes re-run this
+    // effect or the workspace later restores the frame from Base.
+    else if (attempt && completed.current !== attempt)
+      void verify(attempt.background ? "background" : "return");
     previous.current = grant;
     return () => {
       unsubscribe();
@@ -298,6 +306,7 @@ export function useFluxerSession(
         ? "checking"
         : access,
     restore,
-    verifyAgain: () => retry((n) => n + 1),
+    verifyAgain: () => retry({ background: false }),
+    refreshAfterCreation: () => retry({ background: true }),
   };
 }

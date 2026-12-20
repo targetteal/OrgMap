@@ -567,3 +567,11 @@
   }
   .topbar:has(.workspace-links) .fluxer-switcher .fluxer-channel-tab { display: none; }
 }
+
+.co-shell.co-opening {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.co-opening > .channel-loading { place-self: center; }

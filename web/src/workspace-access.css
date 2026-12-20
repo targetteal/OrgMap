@@ -62,28 +62,81 @@ dialog.workspace-access[open]:not([data-retry]) {
   margin-inline-start: var(--return-rail);
   display: flex;
 }
-.workspace-privacy .privacy-bar, .privacy-list > div, .privacy-conversation > div:first-child {
-  padding: 0 22px;
+.workspace-privacy .privacy-bar, .continuity-list > div, .continuity-heading {
+  padding: 0 20px;
   gap: 12px;
-  height: var(--return-bar);
+  height: var(--return-bar, 48px);
   display: flex;
   align-items: center;
 }
-.workspace-privacy svg { width: 18px; height: 18px; }
-.workspace-privacy i { width: 52px; height: 9px; background: var(--mare-subtle); border-radius: 6px; }
+:is(.workspace-privacy, .continuity-surface) svg { width: 18px; height: 18px; }
+:is(.workspace-privacy, .continuity-surface) i {
+  display: block;
+  width: 52px;
+  height: 10px;
+  background: color-mix(in srgb, var(--mare-muted) 15%, transparent);
+  border-radius: 6px;
+}
 .workspace-privacy .privacy-bar svg:nth-last-child(3) { margin-inline-start: auto; }
 .workspace-privacy .privacy-bar i:last-child { width: 110px; }
-.privacy-body { height: calc(100% - var(--return-bar)); }
-.privacy-list { width: var(--return-list); overflow: hidden; background: var(--mare-neutral); border-right: 1px solid var(--mare-line); }
-.privacy-list > div:first-child, .privacy-conversation > div:first-child { border-bottom: 1px solid var(--mare-line); }
-.privacy-list > div:first-child i { width: 84px; }
-.privacy-list > div + div { height: 40px; }
-.privacy-list > div:last-child i { width: 100px; }
-.privacy-conversation { flex: 1; display: flex; flex-direction: column; }
-.privacy-compose { margin: auto 10px 10px; height: 56px; border: 1px solid var(--mare-line); border-radius: 12px; }
-.workspace-access:not([data-chat]) :is(.privacy-body, .privacy-bar > :nth-child(-n+6)) { display: none; }
+.workspace-privacy .privacy-body {
+  height: calc(100% - var(--return-bar));
+  --continuity-list: var(--return-list);
+}
+.workspace-access[data-chat] .continuity-surface[data-area="workspace"],
+.workspace-access:not([data-chat]) .continuity-surface[data-area="chat"],
+.workspace-access:not([data-chat]) .privacy-bar > :nth-child(-n+6) { display: none; }
+.continuity-surface {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mare-muted);
+  background: var(--mare-surface, #fff);
+  pointer-events: none;
+}
+.continuity-list {
+  width: var(--continuity-list, clamp(200px, 19vw, 270px));
+  overflow: hidden;
+  background: var(--mare-neutral);
+  box-shadow: inset -1px 0 var(--mare-line);
+}
+.continuity-list > div:first-child, .continuity-heading { border-bottom: 1px solid var(--mare-line); }
+.continuity-list > div + div { height: 38px; }
+.continuity-list i { width: 55%; }
+.continuity-list > div:nth-child(even) i { width: 38%; }
+.continuity-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.continuity-heading i { width: min(38%, 180px); height: 14px; }
+.continuity-rows { width: min(100%, 860px); padding: 24px clamp(20px, 4vw, 52px); }
+.continuity-rows > div { display: grid; gap: 12px; margin-block: 20px 36px; }
+.continuity-rows i:first-child { width: 23%; }
+.continuity-rows i + i { width: 89%; }
+.continuity-rows > div:nth-child(even) i + i { width: 62%; }
+.continuity-surface[data-area="chat"] .continuity-rows { margin-block-start: auto; padding: 0 24px; }
+.continuity-surface[data-area="chat"] .continuity-rows > div {
+  column-gap: 12px;
+  grid-template-columns: 36px 1fr;
+  margin-block: 18px;
+}
+.continuity-surface[data-area="chat"] .continuity-rows > div::before {
+  content: "";
+  grid-row: span 2;
+  border-radius: 50%;
+  background: var(--mare-subtle);
+}
+.privacy-compose { flex: none; margin: 0 10px 10px; height: 56px; border: 1px solid var(--mare-line); border-radius: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .continuity-rows { animation: continuity-breathe 1.6s .35s ease-in-out infinite alternate; }
+}
+@keyframes continuity-breathe { to { opacity: .52; } }
+@media (max-width: 980px) {
+  .continuity-surface:is([data-area="pages"], [data-area="boards"]):not([data-detail]) .continuity-list { width: 100%; }
+  .continuity-surface:is([data-area="pages"], [data-area="boards"]):not([data-detail]) .continuity-panel,
+  .continuity-surface[data-detail] .continuity-list { display: none; }
+}
 @media (max-width: 800px) {
-  .workspace-privacy .privacy-list, .workspace-privacy .privacy-bar { display: none; }
-  .workspace-privacy .privacy-body { margin: 0; height: calc(100% - 56px); }
-  .workspace-privacy .privacy-conversation > div:first-child { height: 60px; }
+  .workspace-privacy .privacy-bar, .continuity-surface[data-area="chat"] .continuity-list { display: none; }
+  /* On phones the actual toolbar can sit at the bottom of the viewport. */
+  .workspace-privacy .privacy-body { margin: 0; height: 100%; --return-bar: 48px; }
 }

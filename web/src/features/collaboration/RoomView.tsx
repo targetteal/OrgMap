@@ -89,6 +89,19 @@ function preloadEditor(kind: Room["kind"]) {
   }
 }
 
+// Older servers send no presenceOnly flag. A new or reconnected stream
+// must always reconcile changes that might have occurred during handover.
+export function roomNeedsRead(event: { full?: boolean; presenceOnly?: boolean }) {
+  return event.full === true || event.presenceOnly !== true;
+}
+
+// A board may renew its preview subscription or receive a heartbeat with
+// exactly the same peers. Avoid rendering the whole editor again for that.
+export function roomMembers(previous: string[], members: string[]) {
+  return previous.length === members.length && previous.every((id, i) => id === members[i])
+    ? previous : members;
+}
+
 export function RoomView(props: Parameters<typeof RoomSession>[0]) {
   const { c, room } = props;
   const identity = useMemo(
@@ -608,8 +621,8 @@ function RoomSession({
         current.onmessage = (e) => {
           if (stopped || current !== live.current) return;
           const event = JSON.parse(e.data);
-          presence(event.members ?? []);
-          if (!document.hidden) void read();
+          presence(previous => roomMembers(previous, event.members ?? []));
+          if (!document.hidden && roomNeedsRead(event)) void read();
         };
         current.onerror = () => {
           if (current !== live.current) return;

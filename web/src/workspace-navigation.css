@@ -210,3 +210,38 @@
     display: none;
   }
 }
+
+/* The OrgMap window and the conversation must agree on desktop navigation.
+   Keep the conversation at its natural width while the drawer is open. */
+.app-shell.workspace-branded.channel-drawer {
+  grid-template-columns: minmax(0, 1fr);
+}
+.app-shell.workspace-branded.channel-rail {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+.app-shell.channel-rail > .workspace {
+  grid-column: 2;
+}
+.app-shell.channel-drawer > .mare-sidebar:not(.open) {
+  display: none;
+}
+.app-shell:is(.channel-drawer, .channel-rail) > .mare-sidebar.open {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 256px;
+  z-index: 31;
+}
+.app-shell:is(.channel-drawer, .channel-rail) > .mobile-shade {
+  position: fixed;
+  inset: 0;
+  background: var(--mare-overlay);
+  z-index: 29;
+}
+.app-shell.channel-drawer .topbar > .mobile-toggle {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 44px;
+  border: 0;
+  background: transparent;
+  padding: 4px;
+}
