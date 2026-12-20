@@ -12,7 +12,7 @@ type Policy = {
   allowedKinds: Kind[];
 };
 const modes = {
-  ANY: "Qualquer arquivo — somente download",
+  ANY: "Qualquer arquivo (download)",
   ALLOWLIST: "Somente classes permitidas",
   DISABLED: "Novos envios desativados",
 };

@@ -552,9 +552,11 @@ function Administration({ context: c }: { context: FeatureContext }) {
       .toLocaleLowerCase(locale)
       .includes(search.toLocaleLowerCase(locale)),
   );
+  const sectionOwnsHeading = tab === "settings" && !loading && Boolean(settings) &&
+    (section === "security" || section === "uploads" || (section === "closure" && owner));
   return (
     <SettingsFrame context={c}><section className="admin-surface" aria-busy={loading || busy}>
-      {!(tab === "pages" && draft) && (
+      {!sectionOwnsHeading && !(tab === "pages" && draft) && (
         <header className="admin-heading">
           <h2>{tab === "settings" ? sectionTitle ?? translate(tab) : translate(tab)}</h2>
           {tab === "pages" && !draft && !loading && rows.length > 0 && (

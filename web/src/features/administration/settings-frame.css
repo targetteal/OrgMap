@@ -99,7 +99,7 @@
 .admin-settings-progressive[open]>summary{margin-bottom:12px}
 .admin-settings-progressive[open]{padding-bottom:24px}
 .admin-settings-progressive>h3{margin-top:4px}
-.admin-progressive-settings:not(:empty):not([hidden]){margin-top:20px;display:grid;gap:12px}
+.admin-progressive-settings:not(:empty):not([hidden]){margin-top:0;display:grid;gap:12px}
 .admin-progressive-settings>div:not([hidden]){display:grid;gap:12px}
 .settings-frame-content .admin-settings[hidden]{display:none}
 .admin-progressive-settings>.admin-settings-progressive{background:var(--mare-surface);border:1px solid var(--mare-line);border-radius:14px;padding:10px 16px;margin:0}
