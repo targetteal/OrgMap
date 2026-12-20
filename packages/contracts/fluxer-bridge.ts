@@ -84,7 +84,8 @@ function receiver<M extends Record<string, Fields>>(schema: M) {
     if (!source || event.source !== source || !origin || event.origin !== origin) return;
     const data = event.data;
     if (record(data) && text(data.type) && Object.hasOwn(schema, data.type) &&
-        fields(schema[data.type])(data)) return data as Messages<M>;
+        fields(schema[data.type]!)(data)) return data as Messages<M>;
+    return undefined;
   };
 }
 export const fromFluxer = receiver(client);

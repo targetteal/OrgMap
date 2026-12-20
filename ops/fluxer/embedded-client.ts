@@ -1,3 +1,5 @@
+import { fromOrgMap, toOrgMap, type FluxerMessage } from "../../packages/contracts/fluxer-bridge";
+
 // Runs in the isolated Fluxer origin. Exchange only navigation, never tokens or document bodies.
 // Production builds can pin the shell through ORGMAP_FLUXER_SHELL_ORIGIN.
 const shell =
@@ -40,13 +42,12 @@ export function orgMapGovernanceCommand(
   if (!kind) return false;
   const messageId = replyTo ?? /^\/channels\/\d+\/\d+\/(\d+)$/.exec(location.pathname)?.[1];
   const href = messageId && !channel.isThread() ? orgMapJump(channel,messageId) : undefined;
-  window.parent.postMessage({ type:"orgmap:governance-draft", kind, href:href?.slice(shell.length) },shell);
+  toOrgMap({ type:"orgmap:governance-draft", kind, href:href?.slice(shell.length) },shell);
   return true;
 }
 export function connectOrgMap() {
   if (window.parent !== window) {
-    const send = (type: string, detail: Record<string, unknown> = {}) =>
-      window.parent.postMessage({ type, ...detail }, shell);
+    const send = (message: FluxerMessage) => toOrgMap(message, shell);
     const rootElement = document.documentElement;
     rootElement.setAttribute("data-orgmap-shell", "");
     const memberButton =
@@ -76,7 +77,7 @@ export function connectOrgMap() {
       lastPath = path;
       lastThread = topic?.threadId;
       lastParent = topic?.parentPath;
-      send("orgmap:location", {
+      send({ type: "orgmap:location",
         path: /^\/channels\/\d+\/\d+/.test(path) ? path : "",
         ...topic,
       });
@@ -103,6 +104,7 @@ export function connectOrgMap() {
           threadId: id,
           parentPath: `/channels/${guild}/${thread.parentId}`,
         };
+        return undefined;
       };
       autorun(reportLocation);
     }).catch(() => {
@@ -117,7 +119,7 @@ export function connectOrgMap() {
       const inDirect = location.pathname.startsWith("/channels/@me");
       if (inDirect !== direct && location.pathname.startsWith("/channels/")) {
         direct = inDirect;
-        send("orgmap:section", { direct });
+        send({ type: "orgmap:section", direct });
       }
       if (collapsedPanel && window.innerWidth <= 800) {
         collapsedPanel.removeAttribute("data-orgmap-folded");
@@ -138,7 +140,7 @@ export function connectOrgMap() {
         : members?.getAttribute("aria-pressed") === "true";
       const state = kind + open;
       if (state !== lastState) {
-        send("orgmap:right", { kind, open });
+        send({ type: "orgmap:right", kind, open });
         lastState = state;
       }
     }
@@ -169,33 +171,26 @@ export function connectOrgMap() {
     });
     let activeCreation = "";
     window.addEventListener("message", (e) => {
-      if (e.source !== window.parent || e.origin !== shell) return;
-      if (e.data?.type === "orgmap:switch-account") {
+      const data = fromOrgMap(e, window.parent, shell);
+      if (!data) return;
+      if (data.type === "orgmap:switch-account") {
         // A stale frame must never log out a newer identity. The parent can
         // request a fresh OIDC login, but cannot choose the next user.
         const previous = reportedViewer;
-        if (!previous || e.data.previous !== previous || switching ||
+        if (!previous || data.previous !== previous || switching ||
             !/^orgmap-guild-[1-9]\d{15,19}$/.test(window.name)) return;
         switching = true;
         void import("@app/features/auth/state/Accounts").then(async ({ default: accounts }) => {
           if (reportedViewer !== previous) return;
           await accounts.logout({ redirectPath: "/login?sso=1" });
         }).catch(() => {
-          send("orgmap:viewer", { value: "unavailable" });
+          send({ type: "orgmap:viewer", value: "unavailable" });
         }).finally(() => { switching = false; });
         return;
       }
-      if (e.data?.type === "orgmap:channel-create") {
-        const { operationId, guildId, draft } = e.data;
-        const id = /^[1-9]\d{15,19}$/;
-        if (activeCreation || typeof operationId !== "string" ||
-            !/^[a-f0-9-]{36}$/.test(operationId) || !id.test(guildId) ||
-            window.name !== "orgmap-guild-" + guildId ||
-            draft?.type !== 0 || typeof draft.name !== "string" ||
-            !/^[a-z0-9][a-z0-9_-]{0,99}$/.test(draft.name) ||
-            (draft.parent_id !== null && !id.test(draft.parent_id)) ||
-            !Array.isArray(draft.permission_overwrites) || draft.permission_overwrites.length > 100)
-          return;
+      if (data.type === "orgmap:channel-create") {
+        const { operationId, guildId, draft } = data;
+        if (activeCreation || window.name !== "orgmap-guild-" + guildId) return;
         activeCreation = operationId;
         void import("@app/features/platform/transport/RestTransport").then(async ({ http }) => {
           const response = await http.post("/guilds/" + guildId + "/channels", {
@@ -204,41 +199,30 @@ export function connectOrgMap() {
             headers: {"X-Audit-Log-Reason": "orgmap-create:" + operationId},
             mode: "strict", retries: 0, timeoutMs: 9000,
           });
-          send("orgmap:channel-result", {
+          send({ type: "orgmap:channel-result",
             operationId, refused: [400, 401, 403, 404, 422].includes(response.status),
           });
         }).catch((error: unknown) => {
           const status = (error as { status?: number } | null)?.status;
-          send("orgmap:channel-result", {
+          send({ type: "orgmap:channel-result",
             operationId, refused: typeof status === "number" && [400, 401, 403, 404, 422].includes(status),
           });
         }).finally(() => { activeCreation = ""; });
         return;
       }
-      if (e.data?.type === "orgmap:space-create") {
-        const { requestId, guildId, space } = e.data;
+      if (data.type === "orgmap:space-create") {
+        const { requestId, guildId, space } = data;
         const id = /^[1-9]\d{15,19}$/;
-        const allowedTypes = new Set([0, 2, 5, 15, 16, 998]);
-        if (
-          activeCreation ||
-          typeof requestId !== "string" ||
-          !/^[a-f0-9-]{36}$/i.test(requestId) ||
-          !id.test(guildId) ||
-          window.name !== "orgmap-guild-" + guildId ||
-          !space ||
-          !allowedTypes.has(space.type) ||
-          typeof space.name !== "string"
-        )
-          return;
+        if (activeCreation || window.name !== "orgmap-guild-" + guildId) return;
         const name = space.name.trim().slice(0, 100);
         if (!name) {
-          send("orgmap:space-result", { requestId, ok: false, error: "Informe um nome válido." });
+          send({ type: "orgmap:space-result", requestId, ok: false, error: "Informe um nome válido." });
           return;
         }
         const body: Record<string, unknown> = { name, type: space.type };
         if (space.type === 998) {
           if (typeof space.url !== "string") {
-            send("orgmap:space-result", { requestId, ok: false, error: "Endereço inválido." });
+            send({ type: "orgmap:space-result", requestId, ok: false, error: "Endereço inválido." });
             return;
           }
           let validUrl = false;
@@ -253,7 +237,7 @@ export function connectOrgMap() {
             validUrl = false;
           }
           if (!validUrl) {
-            send("orgmap:space-result", { requestId, ok: false, error: "Endereço não permitido." });
+            send({ type: "orgmap:space-result", requestId, ok: false, error: "Endereço não permitido." });
             return;
           }
           body.url = space.url;
@@ -277,7 +261,7 @@ export function connectOrgMap() {
               window.dispatchEvent(new PopStateEvent("popstate"));
               requestAnimationFrame(rightState);
             }
-            send("orgmap:space-result", {
+            send({ type: "orgmap:space-result",
               requestId,
               ok: !!response.ok,
               channelId,
@@ -285,7 +269,7 @@ export function connectOrgMap() {
             });
           })
           .catch(() => {
-            send("orgmap:space-result", {
+            send({ type: "orgmap:space-result",
               requestId,
               ok: false,
               error: "Não foi possível criar o espaço.",
@@ -296,7 +280,7 @@ export function connectOrgMap() {
           });
         return;
       }
-      if (e.data?.type === "orgmap:restore-editor") {
+      if (data.type === "orgmap:restore-editor") {
         if (
           document.hidden ||
           !editor?.isConnected ||
@@ -316,38 +300,32 @@ export function connectOrgMap() {
         return;
       }
       if (
-        e.data?.type === "orgmap:room" &&
-        e.data.nativePath === location.pathname
+        data.type === "orgmap:room" &&
+        data.nativePath === location.pathname
       ) {
         sourceRoom =
-          typeof e.data.roomPath === "string" &&
-          /^\/channels\/[a-f0-9-]{36}$/i.test(e.data.roomPath)
-            ? { path: e.data.roomPath, native: e.data.nativePath }
+          typeof data.roomPath === "string" &&
+          /^\/channels\/[a-f0-9-]{36}$/i.test(data.roomPath)
+            ? { path: data.roomPath, native: data.nativePath }
             : undefined;
         return;
       }
-      if (
-        e.data?.type === "orgmap:navigate" &&
-        typeof e.data.path === "string"
-      ) {
-        const navMatch = /^\/channels\/([1-9]\d{15,19})\/([1-9]\d{15,19})$/.exec(e.data.path);
+      if (data.type === "orgmap:navigate") {
+        const navMatch = /^\/channels\/([1-9]\d{15,19})\/([1-9]\d{15,19})$/.exec(data.path);
         if (navMatch && window.name === "orgmap-guild-" + navMatch[1]) {
-          conversation = e.data.path;
-          if (e.data.path !== location.pathname) {
-            history.pushState(null, "", e.data.path);
+          conversation = data.path;
+          if (data.path !== location.pathname) {
+            history.pushState(null, "", data.path);
             window.dispatchEvent(new PopStateEvent("popstate"));
             requestAnimationFrame(rightState);
           }
         }
         return;
       }
-      if (
-        e.data?.type === "orgmap:switch" &&
-        typeof e.data.direct === "boolean"
-      ) {
-        const path = e.data.direct
+      if (data.type === "orgmap:switch") {
+        const path = data.direct
           ? "/channels/@me"
-          : conversation || e.data.fallback;
+          : conversation || data.fallback;
         if (
           path !== "/channels/@me" &&
           !(
@@ -366,7 +344,7 @@ export function connectOrgMap() {
         }
         return;
       }
-      if (e.data?.type === "orgmap:toggle-right") {
+      if (data.type === "orgmap:toggle-right") {
         const panel = rightPanel();
         if (panel) {
           collapsedPanel = collapsedPanel === panel ? null : panel;
@@ -374,12 +352,8 @@ export function connectOrgMap() {
         } else document.querySelector<HTMLButtonElement>(memberButton)?.click();
         requestAnimationFrame(rightState);
       }
-      if (
-        e.data?.type !== "orgmap:theme" ||
-        !["dark", "light"].includes(e.data.mode)
-      )
-        return;
-      rootElement.dataset.orgmapTheme = e.data.mode;
+      if (data.type !== "orgmap:theme") return;
+      rootElement.dataset.orgmapTheme = data.mode;
       for (const name of [
         "primary",
         "on-primary",
@@ -392,12 +366,12 @@ export function connectOrgMap() {
         "ink",
         "muted",
       ]) {
-        const color = e.data.colors?.[name];
+        const color = data.colors?.[name];
         if (typeof color === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color))
           rootElement.style.setProperty("--om-" + name, color);
       }
-      if (typeof e.data.locale === "string" && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(e.data.locale)) {
-        const requestedLocale = e.data.locale;
+      if (typeof data.locale === "string" && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(data.locale)) {
+        const requestedLocale = data.locale;
         void import("@app/app/I18n")
           .then(({ applyLocaleChange }) => {
             applyLocaleChange(requestedLocale);
@@ -422,7 +396,7 @@ export function connectOrgMap() {
       }
       const x = main ? Math.round(main.getBoundingClientRect().left) : 0;
       if (x !== previous) {
-        send("orgmap:layout", { left: x });
+        send({ type: "orgmap:layout", left: x });
         previous = x;
       }
       if (main) main.inert = !!selected;
@@ -471,18 +445,14 @@ export function connectOrgMap() {
               '[data-flx="app.generic-channel-item.long-pressable.click"],[data-flx*="sidebar-thread-list"],[data-flx*="guild-list-item"],[data-flx*="home-button"]',
             )
           )
-            send("orgmap:resume");
+            send({ type: "orgmap:resume" });
         },
         true,
       );
       window.addEventListener("message", (event) => {
-        if (
-          event.origin !== shell ||
-          event.source !== window.parent ||
-          event.data?.type !== "orgmap:document"
-        )
-          return;
-        selected = event.data.active ? "yes" : "";
+        const data = fromOrgMap(event, window.parent, shell);
+        if (data?.type !== "orgmap:document") return;
+        selected = data.active ? "yes" : "";
         if (!selected || lastChannel) {
           document
             .querySelectorAll("[data-orgmap-selected]")
@@ -496,7 +466,7 @@ export function connectOrgMap() {
         );
         sync();
       });
-      send("orgmap:ready");
+      send({ type: "orgmap:ready" });
       sync();
     };
     if (document.readyState === "loading")
@@ -518,7 +488,7 @@ export async function reportOrgMapViewer(userId: string | null) {
   const revision = ++viewerRevision;
   reportedViewer = undefined;
   const send = (value: string) =>
-    window.parent.postMessage({ type: "orgmap:viewer", value }, shell);
+    toOrgMap({ type: "orgmap:viewer", value }, shell);
   send(!userId && loginVisible ? "login" : "checking");
   if (!userId) return;
   try {
@@ -540,10 +510,10 @@ export function reportOrgMapLogin() {
   if (window.parent === window || !window.name.startsWith("orgmap-guild-"))
     return;
   loginVisible = true;
-  window.parent.postMessage({ type: "orgmap:viewer", value: "login" }, shell);
+  toOrgMap({ type: "orgmap:viewer", value: "login" }, shell);
   return () => {
     loginVisible = false;
-    window.parent.postMessage(
+    toOrgMap(
       { type: "orgmap:viewer", value: "checking" },
       shell,
     );

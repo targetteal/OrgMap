@@ -44,23 +44,58 @@ for (const [path, patch] of [[friendSelector, showFriendHandles], [friendSelecto
   const updated = patch(original);
   if (updated !== original) writeFileSync(file, updated);
 }
+const modal = "fluxer_app/src/features/channel/components/modals/ChannelCreateModal.tsx";
+const sidebar = "fluxer_app/src/features/app/components/layout/ChannelListContent.tsx";
+const links = "fluxer_app/src/features/channel/commands/LinkChannelCommands.ts";
+const licenseHeader = "// SPDX-License-Identifier: AGPL-3.0-or-later";
+copyFileSync(
+  new URL("../../packages/contracts/fluxer-bridge.ts", import.meta.url),
+  new URL("fluxer_app/src/orgmap-bridge.ts", root),
+);
+const receiveResource = `			const data = fromOrgMap(e, window.parent, shell);
+			if(data?.type !== 'orgmap:resource' || !pendingObject.current || data.request !== pendingObject.current)return;
+			pendingObject.current = '';
+			const {kind,id,title}=data;
+			if((kind !== 'page' && kind !== 'board') || title === undefined || !id)return;
+`;
+for (const path of [modal, sidebar, links]) {
+  // Upgrade a previously patched checkout before matching the current snippets.
+  const file = new URL(path, root);
+  const source = readFileSync(file, "utf8");
+  let upgraded = source.replaceAll(/window\.parent\.postMessage\(\{type:(?= ?'orgmap:)/g, "toOrgMap({type:")
+    .replace(`			if(e.source !== window.parent || e.origin !== shell || e.data?.type !== 'orgmap:resource' || !pendingObject.current || e.data.request !== pendingObject.current)return;
+			pendingObject.current = '';
+			const {kind,id,title}=e.data;
+			if(!['page','board'].includes(kind) || typeof title!=='string' || typeof id!=='string' || !/^[a-f0-9-]{36}$/i.test(id))return;
+`, receiveResource);
+  if (path === sidebar) {
+    // Earlier forks opened the native modal directly from this same button.
+    upgraded = upgraded
+      .replace("import {ChannelCreateModal} from '@app/features/channel/components/modals/ChannelCreateModal';\n", "")
+      .replace("ModalCommands.push(ModalCommands.modal(()=><ChannelCreateModal guildId={guild.id}/>));",
+        bindOrigins("toOrgMap({type:'orgmap:open-space-modal',guildId:guild.id},'http://qa.orgmap.localhost:5289');", previous));
+  }
+  if (upgraded !== source) writeFileSync(file, upgraded);
+  const names = path === modal ? "fromOrgMap, toOrgMap" : "toOrgMap";
+  amend(path, licenseHeader, licenseHeader + "\nimport {" + names + "} from '@app/orgmap-bridge';");
+}
 const marker = "openingLinkChannelIds.add(channel.id);";
 amend(
-  "fluxer_app/src/features/channel/commands/LinkChannelCommands.ts",
+  links,
   marker,
   `// OrgMap QA: a linked page belongs to the parent shell. The parent verifies its catalog.
 	const orgmapOrigin = 'http://qa.orgmap.localhost:5289';
 	if (window.parent !== window && channel.url.startsWith(orgmapOrigin + '/channels/')) {
 		const pageId = channel.url.slice(orgmapOrigin.length + '/channels/'.length);
 		if (/^[a-f0-9-]{36}$/i.test(pageId)) {
-			window.parent.postMessage({type: 'orgmap:open-channel-page', pageId}, orgmapOrigin);
+			toOrgMap({type: 'orgmap:open-channel-page', pageId}, orgmapOrigin);
 			return true;
 		}
 	}
     if (window.parent !== window && channel.url.startsWith(orgmapOrigin + '/boards/')) {
          const boardId = channel.url.slice(orgmapOrigin.length + '/boards/'.length);
          if (/^[a-f0-9-]{36}$/i.test(boardId)) {
-             window.parent.postMessage({type:'orgmap:open-board', boardId}, orgmapOrigin);
+             toOrgMap({type:'orgmap:open-board', boardId}, orgmapOrigin);
              return true;
          }
     }
@@ -81,7 +116,8 @@ amend(
 );
 writeFileSync(
   new URL("fluxer_app/src/orgmap-embedded.ts", root),
-  bindOrigins(readFileSync(new URL("./embedded-client.ts", import.meta.url), "utf8"), coordinates),
+  bindOrigins(readFileSync(new URL("./embedded-client.ts", import.meta.url), "utf8"), coordinates)
+    .replace('"../../packages/contracts/fluxer-bridge"', '"./orgmap-bridge"'),
 );
 amend(
   "fluxer_app/src/index.tsx",
@@ -123,8 +159,6 @@ amend(
   "const isSsoEnforced = isSsoLoginEnforced(ssoConfig);",
   "const isSsoEnforced = isSsoLoginEnforced(ssoConfig) || (window.parent !== window && location.origin === 'http://localhost:18780' && isInstanceSsoAvailable(ssoConfig));",
 );
-const modal =
-  "fluxer_app/src/features/channel/components/modals/ChannelCreateModal.tsx";
 amend(
   modal,
   "import {useRef, useState} from 'react';",
@@ -141,11 +175,7 @@ amend(
 	useEffect(() => {
 		if (!embedded) return;
 		const receive = (e: MessageEvent) => {
-			if(e.source !== window.parent || e.origin !== shell || e.data?.type !== 'orgmap:resource' || !pendingObject.current || e.data.request !== pendingObject.current)return;
-			pendingObject.current = '';
-			const {kind,id,title}=e.data;
-			if(!['page','board'].includes(kind) || typeof title!=='string' || typeof id!=='string' || !/^[a-f0-9-]{36}$/i.test(id))return;
-			setResource({kind,title});
+${receiveResource}			setResource({kind,title});
             form.setValue('type',String(ChannelTypes.GUILD_LINK));
 			form.setValue('url',shell+(kind==='page'?'/channels/':'/boards/')+id);
 			form.setValue('name',title.slice(0,100),{shouldValidate:true});
@@ -159,7 +189,7 @@ amend(
   '<section className={styles.section} data-flx="channel.channel-create-modal.channel-type-section">',
   `{embedded && <button type="button" data-orgmap-add="" onClick={()=>{
     pendingObject.current=crypto.randomUUID();
-    window.parent.postMessage({type:'orgmap:pick',guildId,request:pendingObject.current},shell)
+    toOrgMap({type:'orgmap:pick',guildId,request:pendingObject.current},shell)
   }}>{resource ? <span><small>{resource.kind==='page'?'Página da Base':'Quadro'}</small>{resource.title}</span> : 'Adicionar página ou quadro'} <span aria-hidden="true">{resource?'Trocar':'↗'}</span></button>}
   {resource && <p data-orgmap-caption="">O atalho será visível na comunidade. Cada pessoa mantém seu acesso original ao conteúdo.</p>}
   {!resource &&
@@ -186,20 +216,18 @@ amend(
   "{i18n._(privateSelected ? NEXT_DESCRIPTOR : CREATE_CHANNEL_DESCRIPTOR)}",
   '{resource ? "Adicionar atalho" : i18n._(privateSelected ? NEXT_DESCRIPTOR : CREATE_CHANNEL_DESCRIPTOR)}',
 );
-const sidebar =
-  "fluxer_app/src/features/app/components/layout/ChannelListContent.tsx";
 amend(
   sidebar,
   "import Permission from '@app/features/permissions/state/Permission';",
-  "import Permission from '@app/features/permissions/state/Permission';\nimport {ChannelCreateModal} from '@app/features/channel/components/modals/ChannelCreateModal';\nimport {PlusIcon as AddSpaceIcon} from '@phosphor-icons/react';",
+  "import Permission from '@app/features/permissions/state/Permission';\nimport {PlusIcon as AddSpaceIcon} from '@phosphor-icons/react';",
 );
 amend(
   sidebar,
   "{showTrailingDropZone && (",
   `{window.parent !== window && ((Permission.getGuildPermissions(guild.id) ?? 0n) & Permissions.MANAGE_CHANNELS) !== 0n && (
  <button type="button" data-orgmap-create="" onClick={()=>{
-    window.parent.postMessage({type:'orgmap:resume'},'http://qa.orgmap.localhost:5289');
-    window.parent.postMessage({type:'orgmap:open-space-modal',guildId:guild.id},'http://qa.orgmap.localhost:5289');
+    toOrgMap({type:'orgmap:resume'},'http://qa.orgmap.localhost:5289');
+    toOrgMap({type:'orgmap:open-space-modal',guildId:guild.id},'http://qa.orgmap.localhost:5289');
  }}>
    <AddSpaceIcon size={18} weight="bold" aria-hidden/>Adicionar espaço
  </button>
@@ -724,7 +752,7 @@ amend(
   "}: AuthLoginLayoutProps) {\n useEffect(reportOrgMapLogin, []);",
 );
 
-writeFileSync(previousFile, JSON.stringify({
+writeFileSync(previousFile, JSON.stringify(coordinates.runtime ? {runtime: true} : {
   VITE_FLUXER_SHELL: coordinates.shell,
   VITE_FLUXER_URL: coordinates.client,
   ORGMAP_FLUXER_ISSUER: coordinates.issuer,
