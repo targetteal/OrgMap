@@ -501,10 +501,39 @@ export async function reportOrgMapViewer(userId: string | null) {
         n.toString(16).padStart(2, "0"),
       ).join("");
       send(reportedViewer);
+      signalConversationPaint(revision, reportedViewer);
     }
   } catch {
     if (revision === viewerRevision) send("unavailable");
   }
+}
+// A verified identity can precede the themed conversation by several frames.
+// Allow non-editable channels and empty workspaces to finish independently.
+function signalConversationPaint(revision: number, value: string) {
+  // Timers are throttled in covered cross-origin frames. Observe the actual
+  // mount instead of waiting for the next timer tick.
+  const root = document.documentElement;
+  const observer = new MutationObserver(() => check());
+  const timeout = window.setTimeout(() => check(true), 2500);
+  function check(fallback = false) {
+    const current = revision === viewerRevision && value === reportedViewer;
+    if (current && !fallback) {
+      if (!root.dataset.orgmapTheme) return;
+      const content = document.querySelectorAll(
+        '[contenteditable="true"][role="textbox"], [data-scroll-id^="channel-"], [data-flx*="forum-channel"]',
+      );
+      if (!Array.from(content).some(node => node.getClientRects().length)) return;
+    }
+    observer.disconnect();
+    window.clearTimeout(timeout);
+    if (!current) return;
+    // The visible host owns the paint boundary. Covered cross-origin frames
+    // can have their animation callbacks delayed by a full second.
+    toOrgMap({ type: "orgmap:painted", value }, shell);
+  }
+  observer.observe(root, {subtree: true, childList: true, attributes: true,
+    attributeFilter: ["data-orgmap-theme", "contenteditable", "data-scroll-id"]});
+  check();
 }
 export function reportOrgMapLogin() {
   if (window.parent === window || !window.name.startsWith("orgmap-guild-"))

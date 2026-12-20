@@ -910,3 +910,13 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* Keep brief revalidations quiet. Only show progress for a slow response. */
+.fluxer-resuming {
+  margin: auto;
+  animation: fluxer-resume-reveal 0s 350ms backwards;
+}
+@keyframes fluxer-resume-reveal {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}

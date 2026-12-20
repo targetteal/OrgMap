@@ -254,6 +254,10 @@ function Workspace({ context: c }: { context: FeatureContext }) {
       }
     }
   }
+  const ownsResume = useRef(false);
+  useLayoutEffect(() => {
+    ownsResume.current = integrated && !unavailableLink && (fluxer || embedded);
+  });
   const currentLoad = useRef(load);
   useLayoutEffect(() => { currentLoad.current = load; });
   useEffect(() => {
@@ -261,12 +265,20 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     const resume = () => {
       if (!document.hidden) void currentLoad.current();
     };
-    const timer = setInterval(resume, 4500);
-    document.addEventListener("visibilitychange", resume);
-    window.addEventListener("online", resume);
+    // The mounted channel session already checks /me and the catalog in
+    // order. Do not start a parallel catalog load on visibility or reconnect.
+    let timer = setInterval(resume, 4500);
+    const onReturn = () => {
+      clearInterval(timer);
+      if (document.hidden) return;
+      if (!ownsResume.current) resume();
+      timer = setInterval(resume, 4500);
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("online", onReturn);
     return () => {
-      document.removeEventListener("visibilitychange", resume);
-      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("online", onReturn);
       clearInterval(timer);
     };
   }, [plugin]);

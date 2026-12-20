@@ -34,7 +34,14 @@ const overwrites = (v: unknown): v is Checked<typeof overwrite>[] =>
 const colors = (v: unknown): v is Record<string, string> =>
   record(v) && Object.values(v).every(text);
 
+const channelKind = oneOf(0, 2, 5, 13, 15, 16, 998);
+const kinds = (value: unknown): value is number[] =>
+  Array.isArray(value) && value.length <= 7 && value.every(channelKind);
 const shell = {
+  "orgmap:space-dialog": {
+    request: uuid, action: oneOf("accept", "cancel", "submit"), requestId: optional(uuid),
+    space: optional(fields({ type: channelKind, name: text, url: optional(text), isPrivate: optional(bool) })),
+  },
   "orgmap:restore-editor": {},
   "orgmap:toggle-right": {},
   "orgmap:switch-account": { previous: digest },
@@ -66,7 +73,12 @@ const client = {
   "orgmap:section": { direct: bool },
   "orgmap:governance-draft": { kind: oneOf("tensions", "proposals"), href: optional(text) },
   "orgmap:pick": { guildId: snowflake, request: uuid },
-  "orgmap:open-space-modal": { guildId: snowflake },
+  "orgmap:open-space-modal": {
+    guildId: snowflake, request: optional(uuid), allowed: optional(kinds),
+    category: optional(text), ageNote: optional(text), name: optional(text),
+    channelType: optional(channelKind), isPrivate: optional(bool),
+  },
+  "orgmap:painted": { value: digest },
   "orgmap:space-result": { requestId: uuid, ok: bool, channelId: optional(snowflake), error: optional(text) },
   "orgmap:channel-result": { operationId: uuid, refused: bool },
   "orgmap:right": { kind: oneOf("thread", "activity", "members", "none"), open: bool },

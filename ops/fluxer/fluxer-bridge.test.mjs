@@ -61,3 +61,15 @@ test("resource cancellation and optional conversation fields survive transfer", 
   assert.equal(read(fromFluxer, location), location);
   assert.equal(read(fromOrgMap, { ...cancelled, id: "bad" }), undefined);
 });
+
+test("only scoped space dialogs, enabled channel kinds and viewer digests cross the bridge", () => {
+  const open = { type: "orgmap:open-space-modal", guildId, request: uuid, allowed: [0, 2, 13, 998] };
+  const submit = { type: "orgmap:space-dialog", request: uuid, action: "submit", requestId: uuid,
+    space: { type: 13, name: "Conversa", isPrivate: true } };
+  assert.equal(read(fromFluxer, open), open);
+  assert.equal(read(fromOrgMap, submit), submit);
+  assert.equal(read(fromFluxer, { ...open, allowed: [0, 88] }), undefined);
+  assert.equal(read(fromOrgMap, { ...submit, request: "stale" }), undefined);
+  assert.equal(read(fromOrgMap, { ...submit, space: { name: "X", type: 88 } }), undefined);
+  assert.equal(read(fromFluxer, {type: "orgmap:painted", value: "ready"}), undefined);
+});

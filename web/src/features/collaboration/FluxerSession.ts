@@ -198,15 +198,35 @@ export function useFluxerSession(
       hide();
       void verify(true);
     });
+    // Going from the conversation iframe to the toolbar also fires window
+    // focus. The top-level document retains focus throughout that transfer.
+    let internal = false;
+    const blur = () => {
+      internal = false;
+      queueMicrotask(() => {
+        internal = !!frame?.current && document.activeElement === frame.current &&
+          document.hasFocus() && !document.hidden;
+      });
+    };
+    const focus = () => {
+      const fromFrame = internal;
+      internal = false;
+      if (!fromFrame) void verify();
+    };
     const resume = () => void verify();
-    const visibility = () => (document.hidden ? hide() : void verify());
+    const visibility = () => {
+      internal = false;
+      if (document.hidden) hide();
+      else void verify();
+    };
     const onShow = (event: PageTransitionEvent) => {
       if (event.persisted) void verify();
     };
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", onShow);
-    window.addEventListener("focus", resume);
+    window.addEventListener("blur", blur);
+    window.addEventListener("focus", focus);
     window.addEventListener("online", resume);
     if (document.hidden) hide();
     else if (attempt || previous.current !== grant) void verify();
@@ -218,7 +238,8 @@ export function useFluxerSession(
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", onShow);
-      window.removeEventListener("focus", resume);
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("focus", focus);
       window.removeEventListener("online", resume);
     };
   }, [
