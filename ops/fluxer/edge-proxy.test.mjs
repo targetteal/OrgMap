@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createEdgeProxy } from "./edge-proxy.mjs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { brotliCompressSync, brotliDecompressSync, gzipSync, gunzipSync } from "node:zlib";
+import { createEdgeProxy, negotiateEncoding } from "./edge-proxy.mjs";
 
 test("edge-proxy injects runtime origins, rewrites CSP frame-ancestors, and rewrites sso/start to /orgmap-oidc", async () => {
   const upstream = http.createServer((req, res) => {
@@ -193,5 +197,247 @@ test("edge-proxy enforces channel history permission on /api/v1/attachments/refr
     upstream.closeAllConnections();
     await new Promise((r) => proxy.close(r));
     await new Promise((r) => upstream.close(r));
+  }
+});
+
+function rawRequest(url, { method = "GET", headers = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(url, { method, headers }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () => {
+        resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) });
+      });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+test("edge-proxy Accept-Encoding negotiation handles q=0, wildcard, identity and tie-breaking", () => {
+  const both = { br: true, gzip: true };
+  const brOnly = { br: true, gzip: false };
+  const gzipOnly = { br: false, gzip: true };
+  const none = { br: false, gzip: false };
+  const cases = [
+    [undefined, both, "identity"],
+    ["", both, "identity"],
+    ["br, gzip", both, "br"],
+    ["gzip, br", both, "br"],
+    ["gzip;q=0.9, br;q=0.5", both, "gzip"],
+    ["br;q=0.5, gzip;q=0.5", both, "br"],
+    ["br;q=0, gzip", both, "gzip"],
+    ["br;q=0, *;q=1", both, "gzip"],
+    ["br;q=0, *;q=1", brOnly, "identity"],
+    ["*", both, "br"],
+    ["*", gzipOnly, "gzip"],
+    ["gzip", brOnly, "identity"],
+    ["gzip", gzipOnly, "gzip"],
+    ["BR;Q=0, GZIP;Q=0.4", both, "gzip"],
+    ["identity", both, "identity"],
+    ["identity;q=1, br;q=0.3", both, "identity"],
+    ["identity;q=0, br", brOnly, "br"],
+    ["identity;q=0, br", none, null],
+    ["*;q=0", both, null],
+    ["*;q=0, br", brOnly, "br"],
+    ["gzip;q=0, *;q=1", gzipOnly, "identity"],
+  ];
+  for (const [header, available, expected] of cases) {
+    assert.equal(
+      negotiateEncoding(header, available),
+      expected,
+      `Accept-Encoding: ${String(header)} available=${JSON.stringify(available)}`,
+    );
+  }
+});
+
+test("edge-proxy serves pre-compressed static js/css/wasm with negotiation and identity fallback", async () => {
+  const fixture = mkdtempSync(join(tmpdir(), "orgmap-fluxer-edge-"));
+  const dist = join(fixture, "dist");
+  const assets = join(dist, "assets");
+  mkdirSync(assets, { recursive: true });
+  writeFileSync(
+    join(dist, "index.html"),
+    '<!doctype html><html><head><title>Fixture</title></head><body><div id="root"></div></body></html>',
+  );
+
+  const jsSource = "export const fictional = true;\n" + "console.log('cache me');\n".repeat(200);
+  const jsBuf = Buffer.from(jsSource);
+  const jsBr = brotliCompressSync(jsBuf);
+  const jsGz = gzipSync(jsBuf);
+  writeFileSync(join(assets, "app.js"), jsBuf);
+  writeFileSync(join(assets, "app.js.br"), jsBr);
+  writeFileSync(join(assets, "app.js.gz"), jsGz);
+
+  const cssSource = ".fixture-root{display:flex;}\n".repeat(100);
+  const cssBuf = Buffer.from(cssSource);
+  const cssBr = brotliCompressSync(cssBuf);
+  writeFileSync(join(assets, "style.css"), cssBuf);
+  writeFileSync(join(assets, "style.css.br"), cssBr);
+
+  const wasmBuf = Buffer.from(Array.from({ length: 512 }, (_, i) => i % 251));
+  const wasmGz = gzipSync(wasmBuf);
+  writeFileSync(join(assets, "module.wasm"), wasmBuf);
+  writeFileSync(join(assets, "module.wasm.gz"), wasmGz);
+
+  const plainSource = "export const uncompressed = true;\n";
+  writeFileSync(join(assets, "plain.js"), plainSource);
+
+  const pngBuf = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+  writeFileSync(join(assets, "logo.png"), pngBuf);
+  writeFileSync(join(assets, "logo.png.br"), brotliCompressSync(Buffer.from("must not be served")));
+
+  const jsonSource = JSON.stringify({ fictional: true });
+  writeFileSync(join(assets, "state.json"), jsonSource);
+  writeFileSync(join(assets, "state.json.gz"), gzipSync(Buffer.from("must not be served")));
+
+  let upstreamAcceptEncoding = null;
+  const privateBody = "export const privateThing = 42;";
+  const upstream = http.createServer((req, res) => {
+    if (req.url === "/media/private.js") {
+      upstreamAcceptEncoding = req.headers["accept-encoding"];
+      res.writeHead(200, {
+        "content-type": "text/javascript; charset=utf-8",
+        "cache-control": "private, no-store",
+      });
+      return res.end(privateBody);
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
+  const upPort = upstream.address().port;
+
+  const proxy = createEdgeProxy({
+    ORGMAP_PUBLIC_URL: "https://app.orgmap.test",
+    ORGMAP_FLUXER_PUBLIC_URL: "https://chat.orgmap.test",
+    ORGMAP_FLUXER_UPSTREAM_URL: `http://127.0.0.1:${upPort}`,
+    ORGMAP_FLUXER_FORK_DIST: dist,
+  });
+  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${proxy.address().port}`;
+
+  try {
+    // br preferred when both compressed variants exist and are acceptable.
+    const br = await rawRequest(`${base}/assets/app.js`, { headers: { "accept-encoding": "br, gzip" } });
+    assert.equal(br.status, 200);
+    assert.equal(br.headers["content-encoding"], "br");
+    assert.equal(br.headers.vary, "Accept-Encoding");
+    assert.equal(br.headers["content-type"], "text/javascript; charset=utf-8");
+    assert.equal(br.headers["cache-control"], "public, max-age=31536000, immutable");
+    assert.equal(br.headers["x-orgmap-fluxer"], "fork");
+    assert.equal(Number(br.headers["content-length"]), jsBr.length);
+    assert.equal(brotliDecompressSync(br.body).toString("utf8"), jsSource);
+
+    // q-values pick gzip over br; explicit br;q=0 also sticks to gzip.
+    const qGzip = await rawRequest(`${base}/assets/app.js`, {
+      headers: { "accept-encoding": "gzip;q=0.9, br;q=0.5" },
+    });
+    assert.equal(qGzip.headers["content-encoding"], "gzip");
+    assert.equal(gunzipSync(qGzip.body).toString("utf8"), jsSource);
+    const brRejected = await rawRequest(`${base}/assets/app.js`, {
+      headers: { "accept-encoding": "br;q=0, gzip" },
+    });
+    assert.equal(brRejected.headers["content-encoding"], "gzip");
+    assert.equal(gunzipSync(brRejected.body).toString("utf8"), jsSource);
+
+    // Wildcard accepts br when available.
+    const wildcardBr = await rawRequest(`${base}/assets/app.js`, { headers: { "accept-encoding": "*" } });
+    assert.equal(wildcardBr.headers["content-encoding"], "br");
+    assert.equal(brotliDecompressSync(wildcardBr.body).toString("utf8"), jsSource);
+
+    // css with only .br: br is used; gzip-only client falls back to identity.
+    const cssBrRes = await rawRequest(`${base}/assets/style.css`, {
+      headers: { "accept-encoding": "br, gzip" },
+    });
+    assert.equal(cssBrRes.headers["content-encoding"], "br");
+    assert.equal(brotliDecompressSync(cssBrRes.body).toString("utf8"), cssSource);
+    const cssGzipOnly = await rawRequest(`${base}/assets/style.css`, {
+      headers: { "accept-encoding": "gzip" },
+    });
+    assert.equal(cssGzipOnly.status, 200);
+    assert.equal(cssGzipOnly.headers["content-encoding"], undefined);
+    assert.equal(cssGzipOnly.headers.vary, "Accept-Encoding");
+    assert.equal(cssGzipOnly.body.toString("utf8"), cssSource);
+
+    // wasm with only .gz: wildcard and br;q=0 + wildcard pick gzip.
+    const wildcardWasm = await rawRequest(`${base}/assets/module.wasm`, {
+      headers: { "accept-encoding": "*" },
+    });
+    assert.equal(wildcardWasm.headers["content-encoding"], "gzip");
+    assert.equal(wildcardWasm.headers["content-type"], "application/wasm");
+    assert.equal(Number(wildcardWasm.headers["content-length"]), wasmGz.length);
+    assert.deepEqual(gunzipSync(wildcardWasm.body), wasmBuf);
+    const brZeroWasm = await rawRequest(`${base}/assets/module.wasm`, {
+      headers: { "accept-encoding": "br;q=0, *;q=1" },
+    });
+    assert.equal(brZeroWasm.headers["content-encoding"], "gzip");
+    assert.deepEqual(gunzipSync(brZeroWasm.body), wasmBuf);
+
+    // Identity stays uncompressed, with Vary, both explicit and without header.
+    for (const headers of [{ "accept-encoding": "identity" }, {}]) {
+      const identity = await rawRequest(`${base}/assets/app.js`, { headers });
+      assert.equal(identity.status, 200);
+      assert.equal(identity.headers["content-encoding"], undefined);
+      assert.equal(identity.headers.vary, "Accept-Encoding");
+      assert.equal(identity.body.toString("utf8"), jsSource);
+    }
+
+    // No compressed sibling -> identity fallback even when br/gzip requested.
+    const noVariant = await rawRequest(`${base}/assets/plain.js`, {
+      headers: { "accept-encoding": "br, gzip" },
+    });
+    assert.equal(noVariant.status, 200);
+    assert.equal(noVariant.headers["content-encoding"], undefined);
+    assert.equal(noVariant.headers.vary, "Accept-Encoding");
+    assert.equal(noVariant.body.toString("utf8"), plainSource);
+
+    // identity;q=0 without an acceptable compressed variant -> 406.
+    const notAcceptable = await rawRequest(`${base}/assets/plain.js`, {
+      headers: { "accept-encoding": "identity;q=0, br" },
+    });
+    assert.equal(notAcceptable.status, 406);
+    assert.equal(notAcceptable.headers.vary, "Accept-Encoding");
+
+    // Non js/css/wasm static files never use sidecar compressed files.
+    const png = await rawRequest(`${base}/assets/logo.png`, {
+      headers: { "accept-encoding": "br, gzip" },
+    });
+    assert.equal(png.status, 200);
+    assert.equal(png.headers["content-encoding"], undefined);
+    assert.equal(png.headers.vary, undefined);
+    assert.deepEqual(png.body, pngBuf);
+    const json = await rawRequest(`${base}/assets/state.json`, {
+      headers: { "accept-encoding": "gzip, br" },
+    });
+    assert.equal(json.status, 200);
+    assert.equal(json.headers["content-encoding"], undefined);
+    assert.equal(json.headers.vary, undefined);
+    assert.equal(json.body.toString("utf8"), jsonSource);
+
+    // HEAD reports compressed representation headers without a body.
+    const head = await rawRequest(`${base}/assets/app.js`, {
+      method: "HEAD",
+      headers: { "accept-encoding": "br" },
+    });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers["content-encoding"], "br");
+    assert.equal(Number(head.headers["content-length"]), jsBr.length);
+    assert.equal(head.body.length, 0);
+
+    // Proxied private content stays identity/no-store and never gets compressed.
+    const priv = await rawRequest(`${base}/media/private.js`, {
+      headers: { "accept-encoding": "br, gzip" },
+    });
+    assert.equal(priv.status, 200);
+    assert.equal(upstreamAcceptEncoding, "identity");
+    assert.equal(priv.headers["content-encoding"], undefined);
+    assert.equal(priv.headers.vary, undefined);
+    assert.equal(priv.body.toString("utf8"), privateBody);
+  } finally {
+    proxy.closeAllConnections();
+    upstream.closeAllConnections();
+    await new Promise((r) => proxy.close(r));
+    await new Promise((r) => upstream.close(r));
+    rmSync(fixture, { recursive: true, force: true });
   }
 });

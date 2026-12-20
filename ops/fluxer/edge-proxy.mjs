@@ -2,7 +2,7 @@
 // Configured exclusively via environment variables so one pre-built container
 // image works on any OrgMap domain without build-time origin hardcoding.
 import http from "node:http";
-import { createReadStream, existsSync, readFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { supportsOrgMapLogin } from "./sso-discovery.mjs";
@@ -25,6 +25,45 @@ const MIME_TYPES = {
   txt: "text/plain; charset=utf-8",
   gz: "application/gzip",
 };
+
+const COMPRESSIBLE_STATIC_EXTENSIONS = new Set(["js", "css", "wasm"]);
+
+function regularFileSize(file) {
+  try {
+    const stat = statSync(file);
+    return stat.isFile() ? stat.size : -1;
+  } catch {
+    return -1;
+  }
+}
+
+// Pick a content coding for pre-compressed static assets. Returns null when
+// neither a compressed variant nor identity is acceptable (caller should 406).
+export function negotiateEncoding(acceptEncoding, available = { br: false, gzip: false }) {
+  const header = typeof acceptEncoding === "string" ? acceptEncoding.trim() : "";
+  if (!header) return "identity";
+
+  const qualities = new Map();
+  for (const part of header.toLowerCase().split(",")) {
+    const [coding, ...params] = part.trim().split(/\s*;\s*/);
+    const weight = params.find(p => /^q\s*=/.test(p));
+    const q = weight ? Number(weight.split("=")[1]) : 1;
+    qualities.set(coding, q >= 0 && q <= 1 ? q : 0);
+  }
+  const wildcard = qualities.get("*");
+  // Prefer the smaller encoding on ties. Implicit identity is a fallback.
+  let best = null, score = 0;
+  for (const coding of ["br", "gzip", "identity"]) {
+    if (coding !== "identity" && !available[coding]) continue;
+    const q = qualities.get(coding) ?? (coding === "identity" ? 0 : wildcard ?? 0);
+    if (q > score) {
+      best = coding;
+      score = q;
+    }
+  }
+  if (best) return best;
+  return qualities.has("identity") || wildcard === 0 ? null : "identity";
+}
 
 function requireOrigin(raw, name) {
   if (!raw) throw new Error(`${name} is required`);
@@ -127,17 +166,53 @@ export function createEdgeProxy(env = process.env) {
 
     if (hasFork && (req.method === "GET" || req.method === "HEAD")) {
       if (/^\/(assets\/[a-zA-Z0-9_.-]+|sw\.js|version\.json|manifest\.json)$/.test(pathname)) {
-        const ext = pathname.split(".").pop();
-        const type = MIME_TYPES[ext];
+        const ext = pathname.includes(".") ? pathname.slice(pathname.lastIndexOf(".") + 1).toLowerCase() : "";
+        const type = Object.hasOwn(MIME_TYPES, ext) ? MIME_TYPES[ext] : undefined;
         const file = resolve(forkDist, "." + pathname);
-        if (type && file.startsWith(forkDist + "/") && existsSync(file)) {
-          res.writeHead(200, {
+        const fileSize = type && file.startsWith(forkDist + "/") ? regularFileSize(file) : -1;
+        if (type && fileSize >= 0) {
+          const headers = {
             "content-type": type,
             "x-content-type-options": "nosniff",
             "cache-control": pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
             "x-orgmap-fluxer": "fork",
-          });
-          return createReadStream(file).on("error", () => res.destroy()).pipe(res);
+          };
+          let servedFile = file;
+          let servedSize = fileSize;
+          if (pathname.startsWith("/assets/") && COMPRESSIBLE_STATIC_EXTENSIONS.has(ext)) {
+            headers.vary = "Accept-Encoding";
+            const brFile = `${file}.br`;
+            const gzipFile = `${file}.gz`;
+            const brSize = regularFileSize(brFile);
+            const gzipSize = regularFileSize(gzipFile);
+            const encoding = negotiateEncoding(req.headers["accept-encoding"], {
+              br: brSize >= 0,
+              gzip: gzipSize >= 0,
+            });
+            if (encoding === null) {
+              res.writeHead(406, {
+                "content-type": type,
+                "x-content-type-options": "nosniff",
+                "cache-control": "no-store",
+                "x-orgmap-fluxer": "fork",
+                vary: "Accept-Encoding",
+              });
+              return res.end();
+            }
+            if (encoding === "br") {
+              servedFile = brFile;
+              servedSize = brSize;
+              headers["content-encoding"] = "br";
+            } else if (encoding === "gzip") {
+              servedFile = gzipFile;
+              servedSize = gzipSize;
+              headers["content-encoding"] = "gzip";
+            }
+          }
+          headers["content-length"] = String(servedSize);
+          res.writeHead(200, headers);
+          if (req.method === "HEAD") return res.end();
+          return createReadStream(servedFile).on("error", () => res.destroy()).pipe(res);
         }
       }
     }

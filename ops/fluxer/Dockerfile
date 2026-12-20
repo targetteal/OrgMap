@@ -32,6 +32,8 @@ RUN ORGMAP_FLUXER_RUNTIME_CONFIG=1 \
 RUN cd /build/upstream/fluxer_app \
   && FLUXER_OFFLINE=1 node_modules/.bin/rspack build --mode production \
   && node_modules/.bin/tsx scripts/build-sw.mjs
+COPY ops/fluxer/precompress.mjs /build/orgmap/ops/fluxer/
+RUN node /build/orgmap/ops/fluxer/precompress.mjs /build/upstream/fluxer_app/dist/assets
 
 # Stage 2 (proxy-only): Lightweight runtime without compiling upstream Fluxer.
 FROM ${NODE_IMAGE} AS proxy-only
