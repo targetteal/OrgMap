@@ -13,6 +13,18 @@ export function patchNavigation(root, amend) {
       (inbox ? "\nimport {InboxButton} from '@app/features/channel/components/channel_header_components/UtilityButtons';" : ""));
     return (before, after) => amend(file, before, after);
   }
+  // A resource opens in the host. Mark the whole row (including its padding)
+  // so capture does not navigate back to chat ahead of the actual click.
+  const generic = prefix + "app/components/layout/GenericChannelItem.tsx";
+  amend(generic, "dataScrollId?: string;", "dataScrollId?: string; orgMapResource?: boolean;");
+  amend(generic, "dataScrollId,\n", "dataScrollId, orgMapResource,\n");
+  amend(generic, "data-scroll-id={dataScrollId}", "data-scroll-id={dataScrollId} data-om-resource={orgMapResource || undefined}");
+  const item = prefix + "app/components/layout/ChannelItem.tsx";
+  const scrollId = "dataScrollId={scrollIndicatorId}";
+  amend(item, scrollId, scrollId + `
+      orgMapResource={channelType === ChannelTypes.GUILD_LINK && !!channel.url &&
+        (channel.url.startsWith('http://qa.orgmap.localhost:5289/channels/') ||
+         channel.url.startsWith('http://qa.orgmap.localhost:5289/boards/'))}`);
   const bottom = slot("app/components/layout/MobileBottomNav", "WorkspaceTab");
   bottom("</nav>", "<WorkspaceTab/></nav>");
   const sidebar = slot("app/components/layout/ChannelListContent", "ConversationNavigation", true);

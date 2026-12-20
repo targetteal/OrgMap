@@ -903,7 +903,7 @@ function RoomSession({
       )}
       <Suspense fallback={<p role="status">Abrindo espaço…</p>}>
         {!detail ? (
-          !issue && <p role="status">Carregando…</p>
+          !issue && <p role="status" className="co-loading-room">Carregando…</p>
         ) : room.kind === "board" ? (
           <div
             ref={stage}

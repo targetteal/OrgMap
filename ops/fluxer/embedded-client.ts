@@ -530,8 +530,10 @@ export function connectOrgMap() {
         observed = main;
         if (main) observer.observe(main);
       }
+      // Do not cover the channel list with a document while the main pane
+      // is being replaced or the retained frame has no layout yet.
       const x = main ? Math.round(main.getBoundingClientRect().left) : 0;
-      if (x !== previous) {
+      if (x !== previous && (x > 0 || (window.innerWidth > 0 && window.innerWidth <= 800))) {
         send({ type: "orgmap:layout", left: x });
         previous = x;
       }
@@ -598,7 +600,7 @@ export function connectOrgMap() {
             schedule();
           }
           lastChannel = event.target.closest("[data-scroll-id^=channel-]");
-          if (!selected) return;
+          if (!selected || event.target.closest("[data-om-resource]")) return;
           if (
             event.target.closest(
               '[data-flx="app.generic-channel-item.long-pressable.click"],[data-flx*="sidebar-thread-list"],[data-flx*="guild-list-item"],[data-flx*="home-button"]',
@@ -611,6 +613,7 @@ export function connectOrgMap() {
       window.addEventListener("message", (event) => {
         const data = fromOrgMap(event, window.parent, shell);
         if (data?.type !== "orgmap:document") return;
+        if (data.active && !selected) previous = -1;
         selected = data.active ? "yes" : "";
         if (!selected || lastChannel) {
           document

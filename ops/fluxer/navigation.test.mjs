@@ -19,6 +19,8 @@ test("navigation messages validate the viewport anchor, creation mode and comman
 
 test("navigation activates only with a pinned host and a desktop lane, then scopes commands to their originating conversation", async () => {
   const dom = new JSDOM(`<main id="root">
+    <button data-flx="app.generic-channel-item.long-pressable.click" data-scroll-id="channel-link" data-om-resource><span id="resource">Página</span></button>
+    <button data-flx="app.generic-channel-item.long-pressable.click" id="regular">Canal</button>
     <button data-om-mobile></button><div data-om-lane="channels"><button data-om-action="direct"></button></div>
     <button data-om-action="menu"></button>
     <button data-flx="channel.channel-header.icon-button.toggle-favorite" aria-pressed="false"></button>
@@ -53,6 +55,12 @@ test("navigation activates only with a pinned host and a desktop lane, then scop
     send(state);
     assert.equal(enabled(), true);
     const click = selector => document.querySelector(selector).click();
+    send({type:"orgmap:document", active:true});
+    click("#resource");
+    assert.equal(received.some(x => x.type === "orgmap:resume"), false);
+    click("#regular");
+    assert.equal(received.at(-1).type, "orgmap:resume");
+    send({type:"orgmap:document", active:false});
     click('[data-om-action="direct"]');
     assert.equal(received.at(-1).action, "direct");
     click('[data-om-action="menu"]');

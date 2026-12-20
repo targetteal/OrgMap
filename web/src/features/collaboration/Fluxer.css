@@ -172,7 +172,8 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-@media (max-width: 980px) {
+/* Share the breakpoint used by the embedded desktop navigation. */
+@media (max-width: 800px) {
   .co-shell[data-embedded] > :is(.co-room, .fluxer-missing) {
     margin-left: 0;
     border: 0;
@@ -1027,4 +1028,21 @@
   .workspace:has(.fluxer-close-tools) .co-shell {
     padding-bottom: env(safe-area-inset-bottom);
   }
+}
+
+/* The title and sidebar already identify the destination. Keep progress
+   local to the editor and avoid flashing a label on quick transitions. */
+.co-shell[data-embedded] > .co-room > .co-loading-room {
+  margin: 0;
+  padding: 16px;
+  color: var(--mare-muted, var(--muted));
+  font-size: 13px;
+  animation: reveal-room-status 150ms 450ms backwards;
+}
+@keyframes reveal-room-status {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .co-shell[data-embedded] > .co-room > .co-loading-room { animation: none; }
 }

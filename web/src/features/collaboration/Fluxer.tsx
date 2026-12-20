@@ -473,6 +473,9 @@ export function Fluxer({
         copyRequest.current++;
         setCopyStatus("idle");
       }
+      // Geometry can arrive before the viewer. Retain it for the first
+      // embedded document without granting any access to frame actions.
+      if (data.type === "orgmap:layout") onLayout(data.left);
       // The client reports its route once, often before login verification.
       // Keep it private until the viewer is confirmed. Gate every action.
       if (data.type === "orgmap:section")
@@ -518,7 +521,6 @@ export function Fluxer({
       }
       if (data.type === "orgmap:right")
         setRight({ kind: data.kind, open: data.open });
-      if (data.type === "orgmap:layout") onLayout(data.left);
       if (data.type === "orgmap:resume" && documentActive) onResume();
       if (data.type === "orgmap:open-board") onBoard(data.boardId);
       if (data.type === "orgmap:open-channel-page") onPage(data.pageId);

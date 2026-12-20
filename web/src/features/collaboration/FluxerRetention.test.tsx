@@ -172,6 +172,18 @@ test("the shell keeps one confirmed iframe while tools replace each other", asyn
     await signal(grant.viewer);
     await act(async () => new Promise<void>(resolve => window.requestAnimationFrame(() => resolve())));
     assert.equal(host.querySelector(".fluxer-boot-overlay"), null);
+    // Checking the final state alone misses a hide/show in one React commit.
+    const changes: MutationRecord[] = [];
+    const observer = new dom.window.MutationObserver(records => changes.push(...records));
+    observer.observe(first, { attributes: true, attributeFilter: ["hidden", "src", "data-orgmap-sso"] });
+    for (const path of ["/channels/page", "/channels/board", "/channels"]) {
+      await render(context(path), grant);
+      assert.equal(iframe(), first);
+      assert.equal(first.contentWindow, originalWindow);
+      assert.equal(first.hidden, false);
+    }
+    observer.disconnect();
+    assert.deepEqual(changes.map(record => record.attributeName), []);
     // Focus checks must not unmount the form or expose its draft while hidden.
     const dialog = dom.window.HTMLDialogElement.prototype;
     dialog.showModal = function () { this.open = true; };

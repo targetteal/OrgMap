@@ -12,7 +12,7 @@ import {
 } from "react";
 import type { FeatureContext } from "../../feature-contract";
 import type { Catalog } from "./model";
-import { pluginOf } from "./metadata";
+import { paths, pluginOf } from "./metadata";
 import { includesChannels, retentionMs } from "./FluxerRetention";
 import { matchesChannelSession, sameConversationAccess, watchChannelSession, type Grant } from "./FluxerSession";
 import type { Fluxer } from "./Fluxer";
@@ -43,6 +43,7 @@ const Outlet = createContext<{
 
 export function useFluxerOutlet(presentation?: Presentation) {
   const outlet = useContext(Outlet);
+  useLayoutEffect(() => () => outlet?.publish(undefined), [outlet]);
   useLayoutEffect(() => {
     outlet?.publish(presentation);
   });
@@ -66,7 +67,12 @@ function workspaceScope(c: FeatureContext) {
 export function FluxerMount({ context, children }: { context: FeatureContext | null; children: ReactNode }) {
   const scope = context ? workspaceScope(context) : undefined;
   const path = context?.path;
-  const visit = useMemo<Visit>(() => ({ scope, path }), [scope, path]);
+  // A linked document changes the content pane, not the channel session.
+  // Parking the iframe even for one layout effect makes the browser discard
+  // its painted surface. Keep the owner stable only within this chat scope.
+  const plugin = path && pluginOf(path);
+  const ownerPath = plugin === "chat" ? paths.chat : path;
+  const visit = useMemo<Visit>(() => ({ scope, path: ownerPath }), [scope, ownerPath]);
   const [offer, setOffer] = useState<Offer>();
   const [frame, setFrame] = useState<FrameSession>();
   const sequence = useRef(0);
@@ -139,7 +145,6 @@ export function FluxerMount({ context, children }: { context: FeatureContext | n
     };
   }, [parked, discard]);
 
-  const plugin = path && pluginOf(path);
   useEffect(() => {
     if (!parked) return;
     const { id, grant } = parked;
