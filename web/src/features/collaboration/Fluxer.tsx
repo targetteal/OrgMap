@@ -1,3 +1,4 @@
+import { fromFluxer, toFluxer } from "../../../../packages/contracts/fluxer-bridge";
 import { useFluxerSession } from "./FluxerSession";
 import { FluxerBots } from "./FluxerBots";
 import type { FeatureContext } from "../../feature-contract";
@@ -262,7 +263,7 @@ export function Fluxer({
         document.activeElement !== frame.current)
     )
       return;
-    frame.current.contentWindow?.postMessage(
+    toFluxer(frame.current.contentWindow,
       { type: "orgmap:restore-editor" },
       new URL(url).origin,
     );
@@ -279,7 +280,7 @@ export function Fluxer({
     setNativePath("");
     setDirect(false);
     setVerification("checking");
-    frame.current.contentWindow.postMessage({
+    toFluxer(frame.current.contentWindow, {
       type: "orgmap:switch-account",
       previous: previousViewer.current,
     }, url);
@@ -290,17 +291,12 @@ export function Fluxer({
     if (!url || status !== "ready") return;
     const origin = new URL(url).origin;
     const receive = (event: MessageEvent) => {
-      if (
-        !frame.current ||
-        event.source !== frame.current.contentWindow ||
-        event.origin !== origin ||
-        event.data?.type !== "orgmap:viewer"
-      )
-        return;
-      const { value } = event.data;
+      const data = fromFluxer(event, frame.current?.contentWindow, origin);
+      if (data?.type !== "orgmap:viewer") return;
+      const { value } = data;
       if (value === "login" || value === "checking" || value === "unavailable")
         setVerification(value);
-      else if (typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) {
+      else {
         previousViewer.current = value === viewer ? undefined : value;
         setVerification(value === viewer ? "confirmed" : "mismatch");
       }
@@ -349,7 +345,7 @@ export function Fluxer({
   useEffect(() => {
     if (!url || !active || !nativePath) return;
     const roomPath = conversationLink(routes, nativePath)?.split("?")[0];
-    frame.current?.contentWindow?.postMessage(
+    toFluxer(frame.current?.contentWindow,
       { type: "orgmap:room", nativePath, roomPath },
       new URL(url).origin,
     );
@@ -358,13 +354,13 @@ export function Fluxer({
     if (!restoreChannel.current || !visible || !url || !destination) return;
     if (!direct && !nativePath) return;
     restoreChannel.current = false;
-    if (direct) frame.current?.contentWindow?.postMessage(
+    if (direct) toFluxer(frame.current?.contentWindow,
       { type: "orgmap:switch", direct: false, fallback: destination }, url,
     );
   }, [visible, direct, nativePath, destination, url]);
   function switchSection(next: boolean) {
     if (url && next !== direct)
-      frame.current?.contentWindow?.postMessage(
+      toFluxer(frame.current?.contentWindow,
         { type: "orgmap:switch", direct: next, fallback: destination },
         new URL(url).origin,
       );
@@ -389,7 +385,7 @@ export function Fluxer({
           "muted",
         ].map((name) => [name, css.getPropertyValue("--mare-" + name).trim()]),
       );
-      node.contentWindow?.postMessage(
+      toFluxer(node.contentWindow,
         {
           type: "orgmap:theme",
           mode:
@@ -415,20 +411,15 @@ export function Fluxer({
       });
     theme();
     const update = () =>
-      frame.current?.contentWindow?.postMessage(
+      toFluxer(frame.current?.contentWindow,
         { type: "orgmap:document", active: documentActive },
         new URL(url).origin,
       );
     update();
     function receive(event: MessageEvent) {
-      if (
-        !frame.current ||
-        event.source !== frame.current.contentWindow ||
-        event.origin !== new URL(url!).origin
-      )
-        return;
-      const data = event.data;
-      if (data?.type === "orgmap:location" && typeof data.path === "string") {
+      const data = fromFluxer(event, frame.current?.contentWindow, new URL(url!).origin);
+      if (!data) return;
+      if (data.type === "orgmap:location") {
         setNativePath(data.path);
         setOpenThread({ id: data.threadId, parent: data.parentPath });
         copyRequest.current++;
@@ -436,31 +427,27 @@ export function Fluxer({
       }
       // The client reports its route once, often before login verification.
       // Keep it private until the viewer is confirmed. Gate every action.
-      if (data?.type === "orgmap:section" && typeof data.direct === "boolean")
+      if (data.type === "orgmap:section")
         setDirect(data.direct);
       if (!visible) return;
-      if (data?.type === "orgmap:governance-draft" && !documentActive &&
-          (data.kind === "tensions" || data.kind === "proposals")) {
-        const link = typeof data.href === "string" ? data.href : undefined;
+      if (data.type === "orgmap:governance-draft" && !documentActive) {
+        const link = data.href;
         if (link && /^\/channels\/[0-9a-f-]{36}\?fluxerMessage=[1-9][0-9]{15,19}$/.test(link) &&
           fluxerAnchor(link, routes)) showGovernanceDraft({link,preferred:data.kind});
         else context.notify("Responda à mensagem que você quer usar como origem.");
       }
       if (
-        data?.type === "orgmap:pick" &&
-        data.guildId === destination?.split("/")[2] &&
-        typeof data.request === "string" &&
-        /^[a-f0-9-]{36}$/i.test(data.request)
+        data.type === "orgmap:pick" &&
+        data.guildId === guild
       )
         choose(data.request);
       if (
-        data?.type === "orgmap:open-space-modal" &&
-        typeof data.guildId === "string" &&
-        data.guildId === destination?.split("/")[2]
+        data.type === "orgmap:open-space-modal" &&
+        data.guildId === guild
       )
         setSpaceGuild(data.guildId);
       if (
-        data?.type === "orgmap:space-result" &&
+        data.type === "orgmap:space-result" &&
         pendingSpace.current &&
         data.requestId === pendingSpace.current.requestId
       ) {
@@ -468,41 +455,20 @@ export function Fluxer({
         pendingSpace.current = null;
         window.clearTimeout(pending.timer);
         pending.resolve({
-          ok: data.ok === true,
-          error: typeof data.error === "string" ? data.error : undefined,
+          ok: data.ok,
+          error: data.error,
         });
       }
-      if (data?.type === "orgmap:ready") {
+      if (data.type === "orgmap:ready") {
         update();
         theme();
       }
-      if (
-        data?.type === "orgmap:right" &&
-        ["thread", "activity", "members", "none"].includes(data.kind) &&
-        typeof data.open === "boolean"
-      ) {
+      if (data.type === "orgmap:right")
         setRight({ kind: data.kind, open: data.open });
-      }
-      if (
-        data?.type === "orgmap:layout" &&
-        Number.isInteger(data.left) &&
-        data.left >= 0 &&
-        data.left <= 640
-      )
-        onLayout(data.left);
-      if (data?.type === "orgmap:resume" && documentActive) onResume();
-      if (
-        data?.type === "orgmap:open-board" &&
-        typeof data.boardId === "string" &&
-        /^[a-f0-9-]{36}$/i.test(data.boardId)
-      )
-        onBoard(data.boardId);
-      if (
-        data?.type === "orgmap:open-channel-page" &&
-        typeof data.pageId === "string" &&
-        /^[a-f0-9-]{36}$/i.test(data.pageId)
-      )
-        onPage(data.pageId);
+      if (data.type === "orgmap:layout") onLayout(data.left);
+      if (data.type === "orgmap:resume" && documentActive) onResume();
+      if (data.type === "orgmap:open-board") onBoard(data.boardId);
+      if (data.type === "orgmap:open-channel-page") onPage(data.pageId);
     }
     window.addEventListener("message", receive);
     return () => {
@@ -722,7 +688,7 @@ export function Fluxer({
             }
             aria-expanded={right.open}
             onClick={() =>
-              frame.current?.contentWindow?.postMessage(
+              toFluxer(frame.current?.contentWindow,
                 { type: "orgmap:toggle-right" },
                 new URL(url).origin,
               )
@@ -965,7 +931,7 @@ export function Fluxer({
                 );
                 flushSync(() => setSpaceGuild(""));
                 if (space.type !== 998 && space.type !== 2 && data.route) {
-                  frame.current?.contentWindow?.postMessage(
+                  toFluxer(frame.current?.contentWindow,
                     { type: "orgmap:navigate", path: data.route },
                     new URL(url).origin,
                   );
@@ -1008,7 +974,7 @@ export function Fluxer({
                   }
                 },
               };
-              frame.current?.contentWindow?.postMessage(
+              toFluxer(frame.current?.contentWindow,
                 { type: "orgmap:space-create", requestId, guildId: spaceGuild, space },
                 new URL(url).origin,
               );
@@ -1023,7 +989,7 @@ export function Fluxer({
             // Return keyboard ownership before the embedded modal renders the choice.
             flushSync(() => choose(""));
             frame.current?.focus();
-            frame.current?.contentWindow?.postMessage(
+            toFluxer(frame.current?.contentWindow,
               {
                 type: "orgmap:resource",
                 request: pick,
@@ -1104,7 +1070,7 @@ export function Fluxer({
               const target = frame.current?.contentWindow;
               if (!target || !previousViewer.current) return reconnect();
               setVerification("checking");
-              target.postMessage({
+              toFluxer(target, {
                 type: "orgmap:switch-account",
                 previous: previousViewer.current,
               }, url);
