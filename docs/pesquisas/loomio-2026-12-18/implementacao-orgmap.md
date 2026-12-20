@@ -36,8 +36,11 @@ exigiria uma extensão do cliente Fluxer e uma interação validada sob SSO.
 Em canais autorizados, o formulário informa que **Abrir votação** envia o
 título e o link ao canal. Salvar rascunho guarda o destino para abertura
 posterior. O dispatcher publica um embed nativo e confirma o ID retornado pelo
-Fluxer. O link abre a votação no OrgMap. Contexto, votos e resultado ficam
-protegidos pelas permissões da deliberação no OrgMap.
+Fluxer. Em Canais, clicar no card abre a deliberação ao lado da conversa.
+Em telas estreitas o painel ocupa a área da conversa e fecha pelo botão no
+topo. O painel permite votar, alterar o voto e consultar resultados com as
+mesmas permissões da página de Deliberações. A ação de abrir em página inteira
+e os links abertos fora do Canais seguem a rota normal do OrgMap.
 
 A instalação opta em cada canal no objeto `deliberationCards` do arquivo
 privado `ORGMAP_INTEGRATION_CONFIG`. O objeto contém `apiOrigin`,
@@ -48,9 +51,8 @@ antes de escrever. O envio usa o mesmo nonce nas tentativas dentro da janela
 de deduplicação e fica pendente até haver confirmação. **Copiar link** segue
 disponível para outros canais ou para um envio sem confirmação.
 
-O card guarda o título publicado e o link. Edição automática no fechamento,
-card de resultado e gaveta de votação dentro do canal permanecem fora deste
-incremento.
+O card guarda o título publicado e o link. Edição automática no fechamento e
+publicação de card de resultado permanecem fora deste incremento.
 
 [API de mensagens do Fluxer](https://docs.fluxer.com/http-api/messages/) ·
 [API de webhooks do Fluxer](https://docs.fluxer.com/http-api/webhooks/)

@@ -16,6 +16,7 @@ export function DetailPage({
   formatError,
   formatInstant,
   reload,
+  inChannel = false,
 }: {
   c: FeatureContext;
   detail: DeliberationDetail;
@@ -23,6 +24,7 @@ export function DetailPage({
   formatError: (value: unknown) => string;
   formatInstant: (value: string | Date | null | undefined, includeTime?: boolean) => string;
   reload: () => void;
+  inChannel?: boolean;
 }) {
   const service = useMemo(() => deliberationService(c), [c]);
   const deliberation = detail.deliberation;
@@ -38,7 +40,8 @@ export function DetailPage({
   const roundPath = "/" + deliberation.id + "/rounds/" + round?.id;
   const active = round?.state === "OPEN" && !round.effectiveClosed;
   const draft = round?.state === "DRAFT" && !deliberation.archivedAt;
-  const canOutcome = round?.state === "CLOSED" && !round.cancelled && detail.canManage;
+  const canManage = detail.canManage && !inChannel;
+  const canOutcome = round?.state === "CLOSED" && !round.cancelled && canManage;
 
   const [outcomeText, setOutcomeText] = useState(round?.outcome?.content ?? "");
   const [reviewAt, setReviewAt] = useState(round?.outcome?.reviewAt ?? "");
@@ -73,9 +76,9 @@ export function DetailPage({
 
   return (
     <div className="delib-shell">
-      <button type="button" className="delib-back" onClick={() => c.navigate("/deliberations")}>
+      {!inChannel && <button type="button" className="delib-back" onClick={() => c.navigate("/deliberations")}>
         <ArrowLeft size={15} /> {t("Voltar para deliberações")}
-      </button>
+      </button>}
       <header className="delib-head delib-head--compact">
         <div>
           <div className="delib-card-top">
@@ -90,9 +93,9 @@ export function DetailPage({
             </p>
           )}
         </div>
-        <div className="delib-actions">
+        {!inChannel && <div className="delib-actions">
         {deliberation.publishedAt && <button className="delib-secondary" onClick={() => void share()}>{t("Copiar link")}</button>}
-        {detail.canManage && !active && !round?.cancelled && (
+        {canManage && !active && !round?.cancelled && (
           <button
             type="button"
             className="delib-secondary"
@@ -103,14 +106,14 @@ export function DetailPage({
             {deliberation.archivedAt ? t("Desarquivar") : t("Arquivar")}
           </button>
         )}
-        </div>
+        </div>}
       </header>
       {shareUrl && <label className="delib-field">{t("Link da deliberação")}<input readOnly value={shareUrl} onFocus={event => event.currentTarget.select()}/></label>}
-      {round?.channelCardStatus === "PENDING" && <p className="delib-meta" role="status">{t("Publicando no canal…")}</p>}
-      {round?.channelCardStatus === "UNCONFIRMED" && <p className="delib-meta" role="status">
+      {!inChannel && round?.channelCardStatus === "PENDING" && <p className="delib-meta" role="status">{t("Publicando no canal…")}</p>}
+      {!inChannel && round?.channelCardStatus === "UNCONFIRMED" && <p className="delib-meta" role="status">
         {t("A publicação no canal não foi confirmada.")}
       </p>}
-      {round?.channelCardHref && <p className="delib-meta">
+      {!inChannel && round?.channelCardHref && <p className="delib-meta">
         <a href={round.channelCardHref}>{t("Ver card no canal")}</a>
       </p>}
       <div className="delib-detail-grid">
@@ -143,11 +146,11 @@ export function DetailPage({
             <p className="delib-meta">{t("Sem prazo")}</p>
           )}
 
-          {draft && detail.canManage && <div className="delib-actions">
+          {draft && canManage && <div className="delib-actions">
             <button className="delib-secondary" onClick={() => c.navigate("/deliberations/" + deliberation.id + "?edit=1")}>{t("Editar rascunho")}</button>
             <button className="delib-primary" disabled={busy} onClick={() => void act(() => service.post(roundPath + "/open",{}))}>{t("Abrir votação")}</button>
           </div>}
-          {(draft || active) && detail.canManage && <div className="delib-actions">
+          {(draft || active) && canManage && <div className="delib-actions">
             {active && <button className="delib-secondary" onClick={() => setConfirm("close")}>{t("Encerrar votação")}</button>}
             {active && <button className="delib-secondary" onClick={() => setConfirm("extend")}>{t("Prorrogar prazo")}</button>}
             {(draft || round.submittedCount === 0) && <button className="delib-secondary" onClick={() => setConfirm("cancel")}>{t(draft ? "Descartar rascunho" : "Cancelar votação")}</button>}
@@ -182,7 +185,7 @@ export function DetailPage({
 
           {round.effectiveClosed && !round.cancelled && (
             <>
-              {round.state === "OPEN" && detail.canManage && (
+              {round.state === "OPEN" && canManage && (
                 <button
                   type="button"
                   className="delib-primary"
@@ -259,7 +262,7 @@ export function DetailPage({
         {deliberation.sourceHref && <section className="delib-block">
           <h2>{t("Origem")}</h2><a href={deliberation.sourceHref}>{t("Abrir mensagem no canal")}</a>
         </section>}
-        {c.bootstrap.membership.orgRole === "OWNER" && deliberation.publishedAt && <section className="delib-block">
+        {!inChannel && c.bootstrap.membership.orgRole === "OWNER" && deliberation.publishedAt && <section className="delib-block">
           <h2>{t("Responsável")}</h2>
           <form onSubmit={event => { event.preventDefault(); void act(() => service.post("/" + deliberation.id + "/transfer",{memberId:transfer})); }}>
             <label className="delib-field">{t("Transferir responsabilidade")}

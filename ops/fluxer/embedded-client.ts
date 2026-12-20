@@ -3,7 +3,9 @@
 const shell =
   (globalThis as { process?: { env?: Record<string, string | undefined> } })
     .process?.env?.ORGMAP_FLUXER_SHELL_ORIGIN || "http://qa.orgmap.localhost:5289";
-let sourceRoom: { path: string; native: string; deliberationLabel?: string } | undefined;
+let sourceRoom: {
+  path: string; native: string; deliberationLabel?: string; deliberationOrganization?: string;
+} | undefined;
 export function orgMapJump(
   channel: {
     id: string;
@@ -75,6 +77,34 @@ export function connectOrgMap() {
     const send = (type: string, detail: Record<string, unknown> = {}) =>
       window.parent.postMessage({ type, ...detail }, shell);
     const rootElement = document.documentElement;
+    let deliberationTrigger: HTMLAnchorElement | undefined;
+    let deliberationAck: number | undefined;
+    function setDeliberationPanel(open: boolean) {
+      clearTimeout(deliberationAck);
+      deliberationAck = undefined;
+      rootElement.toggleAttribute("data-orgmap-deliberation-panel", open);
+    }
+    window.addEventListener("click", (event) => {
+      const organization = sourceRoom?.deliberationOrganization;
+      if (!organization || sourceRoom?.native !== location.pathname ||
+          event.defaultPrevented || event.button !== 0 || event.altKey ||
+          event.ctrlKey || event.metaKey || event.shiftKey ||
+          !(event.target instanceof Element)) return;
+      const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download")) return;
+      const target = new URL(anchor.href);
+      if (target.origin !== shell || target.hash || target.username || target.password) return;
+      const id = /^\/deliberations\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(target.pathname)?.[1];
+      const requested = target.searchParams.getAll("organizationId");
+      if (!id || [...target.searchParams.keys()].some(key => key !== "organizationId") ||
+          requested.length > 1 || (requested.length && requested[0] !== organization)) return;
+      deliberationTrigger = anchor;
+      setDeliberationPanel(true);
+      deliberationAck = window.setTimeout(() => setDeliberationPanel(false), 1500);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      send("orgmap:open-deliberation", { id, organization, nativePath: location.pathname });
+    }, true);
     rootElement.setAttribute("data-orgmap-shell", "");
     const memberButton =
       'button[data-flx="channel.channel-header.channel-header-icon.toggle-members"]';
@@ -197,6 +227,15 @@ export function connectOrgMap() {
     let activeCreation = "";
     window.addEventListener("message", (e) => {
       if (e.source !== window.parent || e.origin !== shell) return;
+      if (e.data?.type === "orgmap:deliberation-panel" && typeof e.data.open === "boolean") {
+        setDeliberationPanel(e.data.open);
+        return;
+      }
+      if (e.data?.type === "orgmap:restore-deliberation-focus") {
+        if (deliberationTrigger?.isConnected) deliberationTrigger.focus({ preventScroll: true });
+        deliberationTrigger = undefined;
+        return;
+      }
       if (e.data?.type === "orgmap:switch-account") {
         // A stale frame must never log out a newer identity. The parent can
         // request a fresh OIDC login, but cannot choose the next user.
@@ -353,6 +392,7 @@ export function connectOrgMap() {
                 path: e.data.roomPath,
                 native: e.data.nativePath,
                 deliberationLabel: typeof e.data.deliberationLabel === "string" ? e.data.deliberationLabel : undefined,
+                deliberationOrganization: typeof e.data.deliberationOrganization === "string" ? e.data.deliberationOrganization : undefined,
               }
             : undefined;
         return;

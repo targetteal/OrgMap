@@ -112,4 +112,6 @@ export const journeyMessages = [
   "Publicando no canal…|Posting in the channel…|Publicando en el canal…|Publication dans le canal…|Wird im Kanal veröffentlicht…|Pubblicazione nel canale…|チャンネルに投稿しています…|Wordt in het kanaal geplaatst…",
   "A publicação no canal não foi confirmada.|Posting in the channel could not be confirmed.|No se pudo confirmar la publicación en el canal.|La publication dans le canal n’a pas pu être confirmée.|Die Veröffentlichung im Kanal konnte nicht bestätigt werden.|Non è stato possibile confermare la pubblicazione nel canale.|チャンネルへの投稿を確認できませんでした。|Plaatsing in het kanaal kon niet worden bevestigd.",
   "Ver card no canal|View card in channel|Ver tarjeta en el canal|Voir la carte dans le canal|Karte im Kanal ansehen|Vedi la scheda nel canale|チャンネルでカードを見る|Kaart in het kanaal bekijken",
+  "Abrir em página inteira|Open full page|Abrir en página completa|Ouvrir en pleine page|Als ganze Seite öffnen|Apri a pagina intera|ページ全体で開く|Openen als volledige pagina",
+  "Fechar deliberação|Close deliberation panel|Cerrar panel de deliberación|Fermer le panneau de délibération|Abstimmungspanel schließen|Chiudi il pannello della deliberazione|審議パネルを閉じる|Deliberatiepaneel sluiten",
 ].map(row => row.split("|"));

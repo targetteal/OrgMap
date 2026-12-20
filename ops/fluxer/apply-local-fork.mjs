@@ -38,6 +38,15 @@ const composerFile = new URL(governanceComposer, root);
 const composerSource = readFileSync(composerFile, "utf8");
 const composerWithCommands = addDeliberationMenu(addGovernanceCommands(composerSource));
 if (composerSource !== composerWithCommands) writeFileSync(composerFile, composerWithCommands);
+const mobilePager = "fluxer_app/src/features/app/components/layout/MobileChatPager.tsx";
+const settledOnList = "if (Math.abs(pager.scrollLeft) > 1) return;";
+amend(mobilePager, settledOnList, [
+  settledOnList,
+  "if (document.documentElement.hasAttribute('data-orgmap-deliberation-panel')) {",
+  "\tpager.scrollLeft = chatRestLeft(pager);",
+  "\treturn;",
+  "}",
+].join("\n\t\t\t"));
 for (const [path, patch] of [...governanceMenus, [friendSelector, showFriendHandles], [friendSelectorStyle, styleFriendHandles]]) {
   const file = new URL(path, root);
   const original = readFileSync(file, "utf8");

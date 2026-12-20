@@ -1,4 +1,5 @@
 import { deliberationTranslator } from "../deliberation/messages";
+import { ChannelDeliberationPanel } from "../deliberation/ChannelDeliberationPanel";
 import { useFluxerSession } from "./FluxerSession";
 import { FluxerBots } from "./FluxerBots";
 import type { FeatureContext } from "../../feature-contract";
@@ -121,6 +122,7 @@ export function Fluxer({
     preferred?: "tensions" | "proposals";
   }>();
   const [deliberationsEnabled, setDeliberationsEnabled] = useState(false);
+  const [deliberationPanel, setDeliberationPanel] = useState<{ id: string; room: string; scope: string }>();
   const { organizationId, api } = context;
   useEffect(() => {
     const control = new AbortController();
@@ -223,8 +225,37 @@ export function Fluxer({
   const [verification, setVerification] = useState<
     "checking" | "login" | "confirmed" | "mismatch" | "unavailable"
   >("checking");
+  const url = localUrl(configuredOrigin);
   const visible =
     active && access === "visible" && verification === "confirmed";
+  const deliberationScope = organizationId + ":" + context.bootstrap.membership.id;
+  const activeDeliberation = active && deliberationsEnabled && channel && !documentActive &&
+    access !== "changed" && access !== "denied" && access !== "unavailable" &&
+    verification !== "mismatch" && verification !== "unavailable" &&
+    deliberationPanel?.scope === deliberationScope && deliberationPanel.room === channel.id
+    ? deliberationPanel.id : undefined;
+  useEffect(() => {
+    if (deliberationPanel && (channel?.id !== deliberationPanel.room ||
+      deliberationScope !== deliberationPanel.scope || documentActive || !active ||
+      access === "denied" || access === "changed" || access === "unavailable" ||
+      verification === "mismatch" || verification === "unavailable"))
+      setDeliberationPanel(undefined);
+  }, [channel?.id, deliberationPanel, deliberationScope, documentActive, active, access, verification]);
+  useEffect(() => {
+    if (!url) return;
+    frame.current?.contentWindow?.postMessage(
+      { type: "orgmap:deliberation-panel", open: !!activeDeliberation },
+      new URL(url).origin,
+    );
+  }, [url, activeDeliberation]);
+  function closeDeliberation() {
+    setDeliberationPanel(undefined);
+    if (!url) return;
+    requestAnimationFrame(() => {
+      frame.current?.focus({ preventScroll: true });
+      frame.current?.contentWindow?.postMessage({ type: "orgmap:restore-deliberation-focus" }, new URL(url).origin);
+    });
+  }
   useEffect(() => {
     if (!active || documentActive) return;
     if (
@@ -252,7 +283,6 @@ export function Fluxer({
   const [status, setStatus] = useState<"checking" | "offline" | "ready" | "unconfigured">(
     "checking",
   );
-  const url = localUrl(configuredOrigin);
   function reconnect() {
     setMenu(false);
     setVerification("checking");
@@ -363,10 +393,13 @@ export function Fluxer({
     const deliberationLabel =
       visible && deliberationsEnabled && channel ? newDeliberationLabel : undefined;
     frame.current?.contentWindow?.postMessage(
-      { type: "orgmap:room", nativePath, roomPath, deliberationLabel },
+      {
+        type: "orgmap:room", nativePath, roomPath, deliberationLabel,
+        deliberationOrganization: deliberationLabel ? organizationId : undefined,
+      },
       new URL(url).origin,
     );
-  }, [visible, nativePath, routes, url, deliberationsEnabled, channel, newDeliberationLabel]);
+  }, [visible, nativePath, routes, url, deliberationsEnabled, channel, newDeliberationLabel, organizationId]);
   useEffect(() => {
     if (!restoreChannel.current || !visible || !url || !destination) return;
     if (!direct && !nativePath) return;
@@ -452,6 +485,11 @@ export function Fluxer({
       if (data?.type === "orgmap:section" && typeof data.direct === "boolean")
         setDirect(data.direct);
       if (!visible) return;
+      if (data?.type === "orgmap:open-deliberation" && deliberationsEnabled && channel && !documentActive &&
+          data.organization === organizationId && data.nativePath === nativePath &&
+          typeof data.id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(data.id)) {
+        setDeliberationPanel({ id: data.id, room: channel.id, scope: deliberationScope });
+      }
       if (typeof data?.href === "string" &&
           (data.type === "orgmap:deliberation-draft" ||
             (data.type === "orgmap:governance-draft" && data.kind === "deliberation")))
@@ -538,6 +576,9 @@ export function Fluxer({
     documentActive,
     routes,
     deliberationsEnabled,
+    deliberationScope,
+    organizationId,
+    nativePath,
     channel,
     context.navigate,
     context.notify,
@@ -891,6 +932,7 @@ export function Fluxer({
   return (
     <section
       className="fluxer-panel"
+      data-deliberation-open={activeDeliberation ? "true" : undefined}
       data-expanded="true"
       data-resource-blocked={
         documentActive && access !== "visible" ? true : undefined
@@ -1168,6 +1210,9 @@ export function Fluxer({
           </div>
         )
       )}
+      {activeDeliberation && <ChannelDeliberationPanel
+        context={context} id={activeDeliberation} verified={visible} onClose={closeDeliberation}
+      />}
     </section>
   );
 }
