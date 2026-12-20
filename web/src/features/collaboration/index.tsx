@@ -3,7 +3,8 @@ import { ResponseOnlyForm } from "./ResponseOnlyForm";
 import { resourceLocations } from "./RoomVisits";
 import { RoomBoundary } from "./RoomBoundary";
 import { isFluxerResource, restrictFluxerResources } from "./FluxerResources";
-import { announceChannelSession, verifiedViewer } from "./FluxerSession";
+import { announceChannelSession, matchesChannelSession } from "./FluxerSession";
+import { channelGrant, useFluxerRetention } from "./FluxerRetention";
 import { fluxerAnchor, fluxerDestination } from "./FluxerRoutes";
 import { Fluxer, fluxerAvailable } from "./Fluxer";
 import { LibraryDivider } from "./LibraryDivider";
@@ -17,6 +18,8 @@ import { LibrarySearch, useLibrarySearch } from "./LibrarySearch";
 import type { PageJump } from "./PageSearchJump";
 import {
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useState,
   useRef,
   useCallback,
@@ -55,7 +58,7 @@ import {
   type Room,
 } from "./model";
 import { Placement, circles } from "./Placement";
-import { RoomView } from "./RoomView";
+import { RoomView, preloadRoomEditor } from "./RoomView";
 import "./style.css";
 
 const Policy = lazy(() =>
@@ -76,26 +79,28 @@ function Workspace({ context: c }: { context: FeatureContext }) {
   const [, , id, focus] = c.path.split("?")[0].split("/");
   const plugin = pluginOf(c.path)!;
   const filter = new URLSearchParams(c.path.split("?")[1]).get("circle");
-  const fluxerViewer =
-    plugin === "chat" && fluxerAvailable(catalog?.fluxerOrigin)
-      ? verifiedViewer(catalog)
-      : undefined;
-  const fluxerRoutes = fluxerViewer ? catalog?.fluxerRoutes : undefined;
+  useEffect(() => { preloadRoomEditor(c.path); }, [c.path]);
+
+  const retention = useFluxerRetention();
+  const [area, selectArea] = useState(plugin);
+  const grant = plugin === "chat" ? channelGrant(catalog) : undefined;
+  const fluxerRoutes = grant?.routes;
+  const frame = grant ?? retention.held;
   const fluxerScope = [
     c.organizationId,
     c.bootstrap.membership.id,
     c.bootstrap.authorizationRevision,
-    fluxerViewer,
+    frame?.viewer,
+    frame?.origin,
+    retention.generation,
   ].join(":");
   useEffect(() => {
-    if (plugin === "chat" && fluxerAvailable(catalog?.fluxerOrigin))
-      announceChannelSession();
-  }, [plugin, c.session.account.id, catalog?.fluxerOrigin]);
+    if (grant && fluxerAvailable(grant.origin)) announceChannelSession();
+  }, [grant?.viewer, grant?.origin]);
   const [sidebarWidth, setSidebarWidth] = useState(0);
   const anchor =
     plugin === "chat" ? fluxerAnchor(c.path, fluxerRoutes) : undefined;
-  const integrated =
-    plugin === "chat" && !!fluxerRoutes && Object.keys(fluxerRoutes).length > 0;
+  const integrated = !!grant && fluxerAvailable(grant.origin);
   const fluxer = !!(
     integrated &&
     !focus &&
@@ -195,10 +200,30 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     set((current) => current && restrictFluxerResources(current, fresh));
   }, []);
   const priorPlugins = useRef<string | undefined>(undefined);
+  const visitScope = useMemo(() => ({ controller: new AbortController() }), [plugin]);
+  useLayoutEffect(() => {
+    // StrictMode replays effects in development.
+    if (visitScope.controller.signal.aborted) visitScope.controller = new AbortController();
+    return () => {
+      visitScope.controller.abort();
+      seq.current++;
+    };
+  }, [visitScope]);
   async function load() {
+    const { signal } = visitScope.controller;
+    if (signal.aborted) return;
     const n = ++seq.current;
     try {
-      const data = await api.get<Catalog>();
+      if (plugin === "chat" && retention.held) {
+        const matches = await matchesChannelSession(c, signal);
+        if (signal.aborted || seq.current !== n) return;
+        if (!matches) {
+          retention.discard();
+          await c.refreshSession?.();
+          throw Error("SESSION_CHANGED");
+        }
+      }
+      const data = await api.get<Catalog>(plugin === "chat" ? "" : "?scope=resources", signal);
       if (seq.current === n) {
         const signature = data.enabled.join(",");
         if (
@@ -207,11 +232,13 @@ function Workspace({ context: c }: { context: FeatureContext }) {
         )
           window.dispatchEvent(new Event("orgmap:plugins"));
         priorPlugins.current = signature;
+        retention.accept(data, plugin === "chat", grant);
         set(data);
         if (!modal.current?.open) report("");
       }
     } catch (e) {
       if (seq.current === n) {
+        retention.discard();
         const code = (e as { code?: string }).code;
         if (code !== "NETWORK_ERROR") {
           set(undefined);
@@ -228,23 +255,22 @@ function Workspace({ context: c }: { context: FeatureContext }) {
       }
     }
   }
+  const currentLoad = useRef(load);
+  useLayoutEffect(() => { currentLoad.current = load; });
   useEffect(() => {
-    void load();
-    const timer = setInterval(() => {
-      if (!document.hidden) void load();
-    }, 4500);
+    void currentLoad.current();
     const resume = () => {
-      if (!document.hidden) void load();
+      if (!document.hidden) void currentLoad.current();
     };
+    const timer = setInterval(resume, 4500);
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", resume);
     return () => {
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", resume);
       clearInterval(timer);
-      seq.current++;
     };
-  }, []);
+  }, [plugin]);
   useEffect(() => {
     if (!dialog) return modal.current?.close();
     modal.current?.showModal();
@@ -259,6 +285,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     pending(true);
     report("");
     const kind = dialog.kind;
+    const { signal } = visitScope.controller;
     try {
       const title = String(data.get("title") ?? "").trim();
       if (!title) throw Error("Informe um nome.");
@@ -269,10 +296,12 @@ function Workspace({ context: c }: { context: FeatureContext }) {
         parentId: data.get("parentId") || null,
         circleId: data.get("circleId") || null,
       });
+      if (signal.aborted) return;
       show(undefined);
       find("");
       fold(new Set());
       await load();
+      if (signal.aborted) return;
       c.navigate(
         base +
           "/" +
@@ -280,9 +309,9 @@ function Workspace({ context: c }: { context: FeatureContext }) {
           (data.get("circleId") === filter ? suffix : ""),
       );
     } catch (e) {
-      report(e instanceof Error ? e.message : "Não foi possível salvar.");
+      if (!signal.aborted) report(e instanceof Error ? e.message : "Não foi possível salvar.");
     } finally {
-      pending(false);
+      if (!signal.aborted) pending(false);
     }
   }
   const filtered = (catalog?.rooms ?? []).filter(
@@ -293,6 +322,25 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     plugin === "pages" && catalog?.enabled.includes("pages") ? filtered : [],
     plugin === "pages" ? query : "",
   );
+  // Keep only the isolated frame across plugins. Do not paint even one render
+  // using the previous workspace's data or resolve its pending dialogs here.
+  if (area !== plugin) {
+    if (area === "chat" && catalog) retention.hold(channelGrant(catalog));
+    selectArea(plugin);
+    set(undefined);
+    show(undefined);
+    pending(false);
+    configure(false);
+    report("");
+    find("");
+    seek(undefined);
+    fold(new Set());
+    setBrowsePages(false);
+    reportShelves(undefined);
+    rememberLibrary(undefined);
+    librarySearch.pick("");
+  }
+
   const choosePage = (page: Room, body: boolean, recordPath?: string) => {
     const record = recordPath
       ? (suffix ? "&" : "?") + "record=" + recordPath
@@ -305,9 +353,63 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     );
     if (destination !== c.path) c.navigate(destination);
   };
+  const conversation = frame && fluxerAvailable(frame.origin) && (
+    <Fluxer
+      context={c}
+      viewer={frame.viewer}
+      configuredOrigin={frame.origin}
+      creationMode={catalog?.fluxerCreation}
+      channels={catalog?.rooms ?? []}
+      routes={frame.routes}
+      key={fluxerScope}
+      active={fluxer || embedded}
+      documentActive={embedded}
+      resources={
+        owner && catalog && integrated
+          ? catalog.rooms.filter((r) =>
+              isFluxerResource(catalog.enabled, r),
+            )
+          : []
+      }
+      onLayout={setSidebarWidth}
+      onResume={(path) => c.navigate(path ?? base)}
+      onVerifiedCatalog={restrictResources}
+      onDiscard={retention.discard}
+      onBoard={(boardId) => {
+        if (
+          catalog?.enabled.includes("boards") &&
+          catalog.rooms.some(
+            (r) => r.kind === "board" && !r.personal && r.id === boardId,
+          )
+        )
+          c.navigate(base + "/" + boardId);
+        else c.notify("Quadro indisponível em Canais.");
+      }}
+      route={
+        fluxer
+          ? (anchor ?? fluxerDestination(frame.routes[id], c.path))
+          : undefined
+      }
+      initialRoute={defaultChannel && frame.routes[defaultChannel.id]}
+      onPolicy={owner ? () => configure(true) : undefined}
+      onPage={(id) => {
+        if (
+          catalog?.rooms.some(
+            (r) =>
+              r.id === id &&
+              r.kind === "page" &&
+              isFluxerResource(catalog.enabled, r),
+          )
+        )
+          open(id);
+        else c.notify("Página indisponível em Canais.");
+      }}
+    />
+  );
   if (!catalog)
     return (
       <div className="co-empty">
+        {conversation}
         {error ? (
           <>
             <LockKeyhole size={26} aria-hidden="true" />
@@ -332,6 +434,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
   if (!catalog.enabled.includes(plugin))
     return (
       <div className="co-empty">
+        {conversation}
         <h2>{pluginNames[plugin]}</h2>Este plugin está desativado.
         {owner && (
           <button onClick={() => c.navigate("/plugins")}>
@@ -505,6 +608,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
           : "")
       }
     >
+      {conversation}
       {plugin === "pages" && (
         <LibraryDivider
           key={c.organizationId + ":" + c.bootstrap.membership.id}
@@ -656,57 +760,6 @@ function Workspace({ context: c }: { context: FeatureContext }) {
           )}
           {!dialog && error && <p role="alert">{error}</p>}
         </div>
-      )}
-      {fluxerViewer && fluxerRoutes && (
-        <Fluxer
-          context={c}
-          viewer={fluxerViewer}
-          configuredOrigin={catalog.fluxerOrigin}
-          channels={catalog.rooms}
-          routes={fluxerRoutes}
-          key={fluxerScope}
-          active={fluxer || embedded}
-          documentActive={embedded}
-          resources={
-            owner
-              ? catalog.rooms.filter((r) =>
-                  isFluxerResource(catalog.enabled, r),
-                )
-              : []
-          }
-          onLayout={setSidebarWidth}
-          onResume={(path) => c.navigate(path ?? base)}
-          onVerifiedCatalog={restrictResources}
-          onBoard={(boardId) => {
-            if (
-              catalog.enabled.includes("boards") &&
-              catalog.rooms.some(
-                (r) => r.kind === "board" && !r.personal && r.id === boardId,
-              )
-            )
-              c.navigate(base + "/" + boardId);
-            else c.notify("Quadro indisponível em Canais.");
-          }}
-          route={
-            fluxer
-              ? (anchor ?? fluxerDestination(fluxerRoutes[id], c.path))
-              : undefined
-          }
-          initialRoute={defaultChannel && fluxerRoutes[defaultChannel.id]}
-          onPolicy={owner ? () => configure(true) : undefined}
-          onPage={(id) => {
-            if (
-              catalog.rooms.some(
-                (r) =>
-                  r.id === id &&
-                  r.kind === "page" &&
-                  isFluxerResource(catalog.enabled, r),
-              )
-            )
-              open(id);
-            else c.notify("Página indisponível em Canais.");
-          }}
-        />
       )}
       {!fluxer &&
         (room ? (
@@ -872,11 +925,12 @@ export const feature: FeatureDefinition = {
       >
         <PageAutomationLaunch
           path={context.path}
-          key={
-            context.organizationId +
-            context.bootstrap.membership.id +
-            pluginOf(context.path)
-          }
+          key={[
+            context.session.account.id,
+            context.organizationId,
+            context.bootstrap.membership.id,
+            context.bootstrap.authorizationRevision,
+          ].join(":")}
         >
           <Workspace context={context} />
         </PageAutomationLaunch>

@@ -61,10 +61,12 @@ export function Fluxer({
   onLayout,
   onResume,
   onVerifiedCatalog,
+  onDiscard,
   documentActive,
   initialRoute,
   route,
   configuredOrigin,
+  creationMode = "both",
 }: {
   viewer: string;
   context: FeatureContext;
@@ -80,8 +82,10 @@ export function Fluxer({
   onLayout: (left: number) => void;
   onResume: (path?: string) => void;
   onVerifiedCatalog: (catalog: Catalog) => void;
+  onDiscard: () => void;
   documentActive: boolean;
   configuredOrigin?: string;
+  creationMode?: Catalog["fluxerCreation"];
 }) {
   const [pick, choose] = useState("");
   const [spaceGuild, setSpaceGuild] = useState("");
@@ -185,11 +189,12 @@ export function Fluxer({
   const frame = useRef<HTMLIFrameElement>(null);
   const { access, verifyAgain, restore } = useFluxerSession(
     context,
-    started,
+    started && active,
     routes,
     viewer,
     frame,
     onVerifiedCatalog,
+    configuredOrigin,
   );
   const previousViewer = useRef<string | undefined>(undefined);
   const [verification, setVerification] = useState<
@@ -197,6 +202,12 @@ export function Fluxer({
   >("checking");
   const visible =
     active && access === "visible" && verification === "confirmed";
+  // A parked frame has no active focus checks. Only an already authenticated
+  // document can be kept, and its parent revalidates before setting active.
+  useEffect(() => {
+    if (!active && (verification !== "confirmed" || (access !== "visible" && access !== "checking")))
+      onDiscard();
+  }, [active, verification, access, onDiscard]);
   useEffect(() => {
     if (!active || documentActive) return;
     if (
@@ -324,7 +335,10 @@ export function Fluxer({
     const resumed = resumedLink.current;
     resumedLink.current = undefined;
     if (active && route) {
-      if (resumed && conversationLink(routes, route) === resumed) return;
+      // A native channel switch changes history inside the frame, not its src.
+      // Changing src to the same live destination would reload the whole app.
+      const link = conversationLink(routes, route);
+      if (link && (link === resumed || link === liveLink)) return;
       setDirect(false);
       navigate(route);
     }
@@ -553,12 +567,13 @@ export function Fluxer({
   }, [rechecking, pendingTab, visible, documentActive]);
   useEffect(() => {
     if (!visible && !rechecking) {
+      if (!active) choose("");
       setMenu(false);
       setSpaceGuild("");
       showDirectory(false);
       showGovernanceDraft(undefined);
     }
-  }, [visible, rechecking]);
+  }, [active, visible, rechecking]);
   const creationScope = [context.organizationId, context.bootstrap.membership.id,
     context.bootstrap.authorizationRevision, viewer].join(":");
   const pendingScope = ["orgmap-fluxer-creation",context.organizationId,
@@ -574,6 +589,12 @@ export function Fluxer({
   const choices = creationChoices?.scope === creationScope ? creationChoices.value : undefined;
   const spaceOptions = spaceOptionsState?.scope === creationScope ? spaceOptionsState.value : undefined;
   useEffect(() => {
+    if (!active) {
+      setOpenCreation("");
+      setSpaceOptionsState(undefined);
+      setCreationChoices(undefined);
+      return;
+    }
     if (documentActive || direct || access === "denied" || access === "changed" ||
         verification === "login" || verification === "mismatch" || verification === "unavailable") {
       setOpenCreation("");
@@ -581,7 +602,8 @@ export function Fluxer({
     }
     if (!visible) return;
     const controller = new AbortController();
-    void context.api<SpaceCreationOptions>(
+    if (creationMode === "none" || creationMode === "channels") setSpaceOptionsState(undefined);
+    else void context.api<SpaceCreationOptions>(
       "/organizations/" + context.organizationId + "/collaboration/fluxer-spaces/options",
       { signal: controller.signal },
     ).then(({ data }) => {
@@ -589,7 +611,8 @@ export function Fluxer({
     }).catch(() => {
       if (!controller.signal.aborted) setSpaceOptionsState(undefined);
     });
-    void context.api<ChannelCreationChoices>(
+    if (creationMode === "none" || creationMode === "spaces") setCreationChoices(undefined);
+    else void context.api<ChannelCreationChoices>(
       "/organizations/" + context.organizationId + "/collaboration/fluxer-channel-creation",
       { signal: controller.signal },
     ).then(({ data }) => {
@@ -598,7 +621,7 @@ export function Fluxer({
       if (!controller.signal.aborted) setCreationChoices(undefined);
     });
     return () => controller.abort();
-  }, [access, verification, visible, documentActive, direct, creationScope, context.api, context.organizationId]);
+  }, [active, access, verification, visible, documentActive, direct, creationMode, creationScope, context.api, context.organizationId]);
   function closeCreation() {
     setOpenCreation("");
     requestAnimationFrame(() => newChannelTrigger.current?.focus());
@@ -869,7 +892,7 @@ export function Fluxer({
           }}
         />
       )}
-      {choices && openCreation === creationScope && url && guild && frame.current && (
+      {active && choices && openCreation === creationScope && url && guild && frame.current && (
         <FluxerChannelComposer key={creationScope} context={context} choices={choices}
           frame={frame.current} origin={new URL(url).origin} guild={guild} scopeKey={pendingScope}
           suspended={!canOpenCreation}
@@ -1082,7 +1105,7 @@ export function Fluxer({
         status === "ready" &&
         url ? (
         <iframe
-          hidden={access !== "visible" || (verification !== "confirmed" && verification !== "login")}
+          hidden={!active || access !== "visible" || (verification !== "confirmed" && verification !== "login")}
           data-orgmap-sso={active && access === "visible" ? "ready" : undefined}
           name={"orgmap-guild-" + guild}
           ref={frame}
