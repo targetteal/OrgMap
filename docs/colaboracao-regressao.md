@@ -42,3 +42,17 @@ Use duas contas fictícias, duas organizações isoladas e um canal nominal priv
 - Publique primeiro a API com os filtros de acesso e o suporte ao novo parâmetro. Uma API antiga pode ignorar o filtro e rejeitar a criação de uma anotação. Depois publique a interface. O proxy pode ser atualizado separadamente. Confira negociação de Brotli, gzip e identidade e o cabeçalho Vary.
 - Comece por uma organização de teste. Acompanhe erros de autorização, tempo até o editor ficar pronto, chamadas por catálogo e memória do cliente retido. Preserve os avisos do fork e as licenças dos editores.
 - Em caso de regressão, restaure o cliente anterior ou a imagem anterior do proxy conforme a origem do problema. Mantenha a correção dos canais privados na API. As anotações são páginas Yjs comuns. Nenhuma migration ou restauração de dados é necessária para desfazer as mudanças de interface.
+
+## Integração entre as ferramentas
+
+- A partir de 1120 px, o cabeçalho e a lateral usam os mesmos destinos de Canais, Base e Quadros. Em telas menores, use a navegação compacta. Só os plugins habilitados aparecem. A retomada de uma página, quadro ou canal pertence à conta, à organização e à revisão atual da autorização.
+- Em Canais, **Mais opções de Canais → Referências do canal** busca as páginas visíveis que citam o canal. **Ver nos quadros** consulta as ocorrências da página. Dois cartões da mesma página podem levar a posições diferentes. As consultas são paginadas e revalidam canal, página e quadro. Um link textual comum não cria automaticamente uma referência estruturada. Mensagens diretas ficam fora desse percurso.
+- Para quem administra a organização, **Plugins → Verificar serviços** verifica a sessão, a autorização de proprietário, a leitura do catálogo, o acesso à configuração da biblioteca e a prontidão do login de Canais. Nenhuma conta do Fluxer é criada por essa operação. Um resultado positivo não comprova entrega de notificações ou convergência entre editores. Para falhas de vínculo individual, consulte [a instalação do Fluxer](../ops/fluxer/installation.md).
+
+### Contrato e desempenho
+
+O contrato em `packages/contracts/fluxer-bridge.ts` é copiado no build do fork. Para novos comandos, inclua a forma da mensagem, a direção permitida e o teste de rejeição de mensagens inválidas. A origem e a janela de origem são conferidas na recepção. A autorização do objeto continua no servidor. Reaplique o adaptador em uma cópia de teste e execute a suíte do proxy com o checkout do upstream disponível.
+
+O proxy agrupa sondagens concorrentes e reutiliza por dois segundos apenas o resultado público positivo da configuração de login. A interface pode preparar uma consulta de prontidão sem credenciais ao apontar para Canais, quando o endereço está configurado no cliente. Uma única entrada na mesma origem pode consumi-la em até 1,5 s. O foco e a retomada usam uma verificação comum de sessão seguida do catálogo autorizado. Não armazene permissões nessa otimização.
+
+Para comparar versões, use o mesmo intervalo de intenção antes do clique. Registre separadamente a primeira abertura em contexto limpo, a volta com a sessão retida e o acesso por link direto. Verifique se o browser recebeu `Content-Encoding: br` ou `gzip`. A publicação do novo cliente exige reconstruir o fork e seu proxy. Para reverter, restaure a interface anterior antes de retirar as consultas novas do servidor e mantenha as correções de privacidade.
