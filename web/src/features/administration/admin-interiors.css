@@ -165,6 +165,37 @@
 .admin-policy-summary small {
   color: var(--mare-muted);
 }
+.admin-credential-options legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 700;
+}
+.settings-frame .admin-credential-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  min-height: 40px;
+  box-sizing: border-box;
+  margin: 0 0 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  line-height: 1.4;
+}
+.settings-frame .admin-credential-choice input {
+  flex: none;
+  margin: 0;
+}
+.settings-frame .admin-credential-primary {
+  background: var(--mare-neutral);
+  border-color: var(--mare-line);
+  font-weight: 650;
+}
+.settings-frame .admin-credential-options .admin-credential-note {
+  margin: 0 0 14px;
+  padding-inline-start: 39px;
+}
 .admin-related-link {
   display: flex;
   align-items: center;
@@ -378,7 +409,7 @@
 .admin-integration-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: 14px;
 }
 .settings-frame .admin-integration-grid > section,
@@ -391,7 +422,13 @@
   padding: clamp(14px, 3cqi, 20px);
 }
 .settings-frame .admin-integration-grid > section {
+  display: flex;
+  flex-direction: column;
   margin: 0;
+}
+.settings-frame .admin-integration-grid .admin-interop-disclosure {
+  margin-top: auto;
+  padding-top: 12px;
 }
 .settings-frame .admin-integration-grid h2 {
   margin-top: 10px;
