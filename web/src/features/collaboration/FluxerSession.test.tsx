@@ -41,6 +41,7 @@ test("Fluxer resume requires a fresh grant, ignores stale responses and stops on
       assert.equal(path, "/organizations/org/collaboration");
       const reply = {
         data: {
+          enabled: ["chat"],
           fluxerViewer: "b".repeat(64),
           fluxerRoutes: granted ? freshRoutes ?? routes : undefined,
         },

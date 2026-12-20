@@ -3,7 +3,7 @@ import { ResponseOnlyForm } from "./ResponseOnlyForm";
 import { resourceLocations } from "./RoomVisits";
 import { RoomBoundary } from "./RoomBoundary";
 import { isFluxerResource, restrictFluxerResources } from "./FluxerResources";
-import { announceChannelSession, matchesChannelSession } from "./FluxerSession";
+import { announceChannelSession, resumeCatalog } from "./FluxerSession";
 import { channelGrant, useFluxerRetention } from "./FluxerRetention";
 import { fluxerAnchor, fluxerDestination } from "./FluxerRoutes";
 import { Fluxer, fluxerAvailable } from "./Fluxer";
@@ -214,16 +214,15 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     if (signal.aborted) return;
     const n = ++seq.current;
     try {
-      if (plugin === "chat" && retention.held) {
-        const matches = await matchesChannelSession(c, signal);
-        if (signal.aborted || seq.current !== n) return;
-        if (!matches) {
-          retention.discard();
-          await c.refreshSession?.();
-          throw Error("SESSION_CHANGED");
-        }
+      const data = plugin === "chat" && retention.held
+        ? await resumeCatalog(c, signal)
+        : await api.get<Catalog>(plugin === "chat" ? "" : "?scope=resources", signal);
+      if (signal.aborted || seq.current !== n) return;
+      if (!data) {
+        retention.discard();
+        await c.refreshSession?.();
+        throw Error("SESSION_CHANGED");
       }
-      const data = await api.get<Catalog>(plugin === "chat" ? "" : "?scope=resources", signal);
       if (seq.current === n) {
         const signature = data.enabled.join(",");
         if (
