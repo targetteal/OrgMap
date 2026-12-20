@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { addGovernanceCommands, governanceComposer } from "./governance-composer.mjs";
 import { friendSelector, friendSelectorStyle, showFriendHandles, styleFriendHandles } from "./friend-identities.mjs";
 import { localOrigins, bindOrigins, forkRoot, standalone } from "./local-origins.mjs";
+import { patchSpaceDialog } from "./space-dialog.mjs";
 import { patchPreLogin } from "./pre-login.mjs";
 import { patchConversationStart } from "./conversation-start.mjs";
 import { patchEmbeddedBoot } from "./embedded-boot.mjs";
@@ -90,6 +91,7 @@ for (const path of [modal, sidebar, links]) {
   const names = path === modal ? "fromOrgMap, toOrgMap" : "toOrgMap";
   amend(path, licenseHeader, licenseHeader + "\nimport {" + names + "} from '@app/orgmap-bridge';");
 }
+patchSpaceDialog(amend, modal);
 const marker = "openingLinkChannelIds.add(channel.id);";
 amend(
   links,

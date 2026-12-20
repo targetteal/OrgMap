@@ -161,6 +161,47 @@ test("the shell keeps one confirmed iframe while tools replace each other", asyn
     await render(context("/channels"), grant);
     const first = await confirm();
     const originalWindow = first.contentWindow;
+    const signal = (value: string) => act(async () => {
+      dom.window.dispatchEvent(new dom.window.MessageEvent("message", {
+        data: { type: "orgmap:painted", value }, origin: grant.origin, source: originalWindow,
+      }));
+    });
+    assert.ok(host.querySelector(".fluxer-boot-overlay"));
+    await signal("c".repeat(64));
+    assert.ok(host.querySelector(".fluxer-boot-overlay"));
+    await signal(grant.viewer);
+    await act(async () => new Promise<void>(resolve => window.requestAnimationFrame(() => resolve())));
+    assert.equal(host.querySelector(".fluxer-boot-overlay"), null);
+    // Focus checks must not unmount the form or expose its draft while hidden.
+    const dialog = dom.window.HTMLDialogElement.prototype;
+    dialog.showModal = function () { this.open = true; };
+    dialog.close = function () { this.open = false; };
+    const raf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
+    try {
+      await act(async () => {
+        dom.window.dispatchEvent(new dom.window.MessageEvent("message", {
+          data: { type: "orgmap:open-space-modal", guildId: route.split("/")[2] },
+          origin: grant.origin, source: originalWindow,
+        }));
+      });
+      const draft = host.querySelector<HTMLInputElement>(".fluxer-space-modal input");
+      assert.ok(draft);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!
+          .set!.call(draft, "oficina");
+        draft.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      });
+      await act(async () => { window.dispatchEvent(new dom.window.Event("pagehide")); });
+      assert.equal(draft.closest("dialog")?.style.visibility, "hidden");
+      assert.equal(host.textContent?.includes("Verificando acesso"), false);
+      await act(async () => { window.dispatchEvent(new dom.window.Event("focus")); });
+      assert.equal(host.querySelector(".fluxer-space-modal input"), draft);
+      assert.equal(draft.value, "oficina");
+      assert.equal(draft.closest("dialog")?.style.visibility, "");
+    } finally {
+      globalThis.requestAnimationFrame = raf;
+    }
     await render(context("/projects"));
     assert.equal(iframe(), first);
     assert.equal(first.hidden, true);

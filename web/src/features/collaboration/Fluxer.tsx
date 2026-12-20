@@ -1,6 +1,6 @@
 import { ChannelLoading } from "./ChannelLoading";
 import { listenForInlineSso } from "./FluxerInlineSso";
-import { fromFluxer, toFluxer } from "../../../../packages/contracts/fluxer-bridge";
+import { fromFluxer, toFluxer, type FluxerMessage } from "../../../../packages/contracts/fluxer-bridge";
 import { useFluxerSession } from "./FluxerSession";
 import { FluxerBots } from "./FluxerBots";
 import type { FeatureContext } from "../../feature-contract";
@@ -85,6 +85,8 @@ export function Fluxer({
 }) {
   const [pick, choose] = useState("");
   const [spaceGuild, setSpaceGuild] = useState("");
+  const [nativeSpace, setNativeSpace] = useState<Extract<FluxerMessage, { type: "orgmap:open-space-modal" }>>();
+  const [painted, setPainted] = useState(false);
   const pendingSpace = useRef<{
     requestId: string;
     resolve: (result: { ok: boolean; error?: string }) => void;
@@ -303,9 +305,16 @@ export function Fluxer({
   useEffect(() => {
     if (!url || status !== "ready") return;
     const origin = new URL(url).origin;
+    let paint = 0;
     const receive = (event: MessageEvent) => {
       const data = fromFluxer(event, frame.current?.contentWindow, origin);
+      if (data?.type === "orgmap:painted" && data.value === viewer) {
+        window.cancelAnimationFrame(paint);
+        paint = window.requestAnimationFrame(() => setPainted(true));
+      }
       if (data?.type !== "orgmap:viewer") return;
+      window.cancelAnimationFrame(paint);
+      setPainted(false);
       const { value } = data;
       if (value === "login" || value === "checking" || value === "unavailable")
         setVerification(value);
@@ -315,7 +324,10 @@ export function Fluxer({
       }
     };
     window.addEventListener("message", receive);
-    return () => window.removeEventListener("message", receive);
+    return () => {
+      window.cancelAnimationFrame(paint);
+      window.removeEventListener("message", receive);
+    };
   }, [viewer, url, status]);
   useEffect(() => {
     if (verification !== "checking" || status !== "ready") return;
@@ -442,6 +454,19 @@ export function Fluxer({
       // Keep it private until the viewer is confirmed. Gate every action.
       if (data.type === "orgmap:section")
         setDirect(data.direct);
+      if (
+        data.type === "orgmap:space-result" &&
+        pendingSpace.current &&
+        data.requestId === pendingSpace.current.requestId
+      ) {
+        const pending = pendingSpace.current;
+        pendingSpace.current = null;
+        window.clearTimeout(pending.timer);
+        pending.resolve({
+          ok: data.ok,
+          error: data.error,
+        });
+      }
       if (!visible) return;
       if (data.type === "orgmap:governance-draft" && !documentActive) {
         const link = data.href;
@@ -457,20 +482,12 @@ export function Fluxer({
       if (
         data.type === "orgmap:open-space-modal" &&
         data.guildId === guild
-      )
-        setSpaceGuild(data.guildId);
-      if (
-        data.type === "orgmap:space-result" &&
-        pendingSpace.current &&
-        data.requestId === pendingSpace.current.requestId
       ) {
-        const pending = pendingSpace.current;
-        pendingSpace.current = null;
-        window.clearTimeout(pending.timer);
-        pending.resolve({
-          ok: data.ok,
-          error: data.error,
-        });
+        setNativeSpace(data.request ? data : undefined);
+        if (data.request) toFluxer(frame.current?.contentWindow, {
+          type: "orgmap:space-dialog", action: "accept", request: data.request,
+        }, new URL(url!).origin);
+        setSpaceGuild(data.guildId);
       }
       if (data.type === "orgmap:ready") {
         update();
@@ -546,12 +563,17 @@ export function Fluxer({
   useEffect(() => {
     if (!visible && !rechecking) {
       if (!active) choose("");
+      if (spaceGuild && nativeSpace?.request && url && !pendingSpace.current) {
+        toFluxer(frame.current?.contentWindow, {
+          type: "orgmap:space-dialog", request: nativeSpace.request, action: "cancel",
+        }, new URL(url).origin);
+      }
       setMenu(false);
       setSpaceGuild("");
       showDirectory(false);
       showGovernanceDraft(undefined);
     }
-  }, [active, visible, rechecking]);
+  }, [active, visible, rechecking, nativeSpace, spaceGuild, url]);
   const creationScope = [context.organizationId, context.bootstrap.membership.id,
     context.bootstrap.authorizationRevision, viewer].join(":");
   const pendingScope = ["orgmap-fluxer-creation",context.organizationId,
@@ -620,11 +642,17 @@ export function Fluxer({
     return () => window.clearTimeout(timer);
   }, [verification, attempt]);
 
+  // Compatibility with a previously cached client that lacks the paint signal.
+  useEffect(() => {
+    if (verification !== "confirmed" || painted) return;
+    const timer = window.setTimeout(() => setPainted(true), 3200);
+    return () => window.clearTimeout(timer);
+  }, [verification, painted, attempt]);
   const showBootOverlay =
     active && !!url &&
     (status === "checking" || status === "ready") &&
     (access === "visible" || access === "checking") &&
-    (verification === "checking" || verification === "login");
+    (verification === "checking" || verification === "login" || (verification === "confirmed" && !painted));
 
   const navigation = (
     <nav className="fluxer-switcher" aria-label="Navegação das conversas">
@@ -678,7 +706,7 @@ export function Fluxer({
         )}
         {showSpaceTrigger && (
           <button ref={newChannelTrigger} className="fluxer-new-channel" title="Adicionar espaço"
-            aria-label="Adicionar espaço" onClick={() => guild && setSpaceGuild(guild)}>
+            aria-label="Adicionar espaço" onClick={() => { setNativeSpace(undefined); if (guild) setSpaceGuild(guild); }}>
             <Plus size={17} />
           </button>
         )}
@@ -920,20 +948,24 @@ export function Fluxer({
             }
           }} />
       )}
-      {visible && spaceGuild && url && (
+      {(visible || rechecking) && spaceGuild && url && (
         <FluxerSpaceModal
+          key={creationScope + spaceGuild + (nativeSpace?.request ?? "")}
+          paused={rechecking}
+          native={nativeSpace}
           rooms={resources}
-          options={spaceOptions}
+          options={nativeSpace ? undefined : spaceOptions}
           onClose={() => {
-            if (pendingSpace.current) {
-              window.clearTimeout(pendingSpace.current.timer);
-              pendingSpace.current = null;
-            }
+            if (pendingSpace.current) return;
+            if (nativeSpace?.request) toFluxer(frame.current?.contentWindow, {
+              type: "orgmap:space-dialog", request: nativeSpace.request, action: "cancel",
+            }, new URL(url).origin);
             flushSync(() => setSpaceGuild(""));
             frame.current?.focus();
           }}
           onCreate={async (space: SpaceCreateRequest) => {
-            if (spaceOptions) {
+            if (!interactive.current) return { ok: false };
+            if (spaceOptions && !nativeSpace) {
               try {
                 const { data } = await context.api<{
                   channelId: string;
@@ -948,8 +980,8 @@ export function Fluxer({
                     expectedSessionCsrf: context.session.csrfToken,
                   },
                 );
-                if (!interactive.current) return { ok: true };
                 flushSync(() => setSpaceGuild(""));
+                if (!interactive.current) return { ok: true };
                 if (space.type !== 998 && space.type !== 2 && data.route) {
                   toFluxer(frame.current?.contentWindow,
                     { type: "orgmap:navigate", path: data.route },
@@ -970,6 +1002,9 @@ export function Fluxer({
                 return { ok: false, error: "Não foi possível criar o espaço. Confira suas permissões e tente novamente." };
               }
             }
+            const kind = space.type;
+            const nativeRequest = nativeSpace?.request;
+            if (kind === 13 && !nativeRequest) return { ok: false, error: "Palco indisponível." };
             return new Promise((resolve) => {
               const requestId = crypto.randomUUID();
               const timer = window.setTimeout(() => {
@@ -985,8 +1020,9 @@ export function Fluxer({
                   resolve(result);
                   if (result.ok) {
                     flushSync(() => setSpaceGuild(""));
+                    if (!interactive.current) return;
                     frame.current?.focus();
-                    context.notify(
+                    if (!(nativeSpace && space.isPrivate)) context.notify(
                       space.type === 998 && space.url?.startsWith(window.location.origin)
                         ? "Atalho adicionado aos Canais."
                         : "Espaço criado.",
@@ -994,10 +1030,14 @@ export function Fluxer({
                   }
                 },
               };
-              toFluxer(frame.current?.contentWindow,
-                { type: "orgmap:space-create", requestId, guildId: spaceGuild, space },
-                new URL(url).origin,
-              );
+              const target = frame.current?.contentWindow;
+              const origin = new URL(url).origin;
+              if (nativeRequest) toFluxer(target, {
+                type: "orgmap:space-dialog", action: "submit", request: nativeRequest, requestId, space,
+              }, origin);
+              else if (kind !== 13) toFluxer(target, {
+                type: "orgmap:space-create", requestId, guildId: spaceGuild, space: { ...space, type: kind },
+              }, origin);
             });
           }}
         />
@@ -1034,18 +1074,16 @@ export function Fluxer({
           </div>
         </div>
       )}
-      {access !== "visible" &&
-        !(access === "checking" && (verification === "login" || verification === "checking")) && (
+      {rechecking && painted && <div className="fluxer-resuming"><ChannelLoading /></div>}
+      {access !== "visible" && access !== "checking" && (
           <div className="fluxer-status fluxer-session" role="status">
             {access === "unavailable" ? (
               <WifiOff size={24} aria-hidden />
             ) : (
-              access !== "checking" && <LockKeyhole size={24} aria-hidden />
+              <LockKeyhole size={24} aria-hidden />
             )}
             <strong>
-              {access === "checking"
-                ? "Verificando acesso…"
-                : access === "changed"
+              {access === "changed"
                   ? "Sua sessão mudou"
                   : access === "denied"
                     ? "O acesso aos canais mudou"
