@@ -408,7 +408,11 @@
   color: var(--mare-primary-ink);
 }
 .settings-frame .admin-transfer-grid {
-  margin-block: 14px;
+  align-items: stretch;
+  margin-block: 16px;
+}
+.settings-frame .admin-transfer-history {
+  margin-top: 0;
 }
 .settings-frame .admin-transfer-card input[type="file"] {
   padding: 4px;
@@ -425,8 +429,7 @@
   cursor: pointer;
 }
 .settings-frame .admin-transfer-card {
-  height: 100%;
-  box-sizing: border-box;
+  margin: 0;
 }
 .admin-transfer-card :is(h2, p, small) {
   margin: 8px 0;
