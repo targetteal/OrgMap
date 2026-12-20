@@ -1656,6 +1656,7 @@ export function App() {
             <Menu size={20} />
           </Button>
           <h1 className="mare-page-title">{primaryPage || title}</h1>
+          <div id="orgmap-workspace-links" style={{ display: "contents" }} />
           <div id="orgmap-page-tools" style={{ display: "contents" }} />
           {globalSearchFeature?.GlobalSearch && featureContext ? (
             <globalSearchFeature.GlobalSearch

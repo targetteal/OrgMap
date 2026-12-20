@@ -33,21 +33,11 @@ import {
 import "./Fluxer.css";
 import "./FluxerSpaceModal.css";
 
-import { resolveFluxerOrigin } from "./FluxerOrigin";
-
-function localUrl(configuredOrigin?: string) {
-  return resolveFluxerOrigin(
-    window.location.origin,
-    import.meta.env.DEV,
-    import.meta.env.VITE_FLUXER_SHELL,
-    import.meta.env.VITE_FLUXER_URL,
-    configuredOrigin ??
-      (!import.meta.env.DEV ? import.meta.env.VITE_FLUXER_URL : undefined),
-  );
-}
+import { clientOrigin, readiness } from "./FluxerReadiness";
+import { ChannelRelated } from "./ChannelRelated";
 
 export function fluxerAvailable(configuredOrigin?: string) {
-  return !!localUrl(configuredOrigin);
+  return !!clientOrigin(configuredOrigin);
 }
 
 export function Fluxer({
@@ -239,7 +229,7 @@ export function Fluxer({
   const [status, setStatus] = useState<"checking" | "offline" | "ready" | "unconfigured">(
     "checking",
   );
-  const url = localUrl(configuredOrigin);
+  const url = clientOrigin(configuredOrigin);
   function reconnect() {
     setMenu(false);
     setVerification("checking");
@@ -504,18 +494,8 @@ export function Fluxer({
     openBots("");
     setStatus("checking");
     const timer = window.setTimeout(() => controller.abort(), 6000);
-    fetch(new URL("/orgmap-ready", url), {
-      credentials: "omit",
-      cache: "no-store",
-      redirect: "error",
-      signal: controller.signal,
-    })
-      .then((r) => {
-        if (live) setStatus(r.status === 204 ? "ready" : r.status === 409 ? "unconfigured" : "offline");
-      })
-      .catch(() => {
-        if (live) setStatus("offline");
-      })
+    void readiness.consume(url, controller.signal)
+      .then(result => { if (live) setStatus(result); })
       .finally(() => window.clearTimeout(timer));
     return () => {
       live = false;
@@ -528,6 +508,12 @@ export function Fluxer({
   // conversation links or dispatch commands until verification succeeds.
   const rechecking =
     active && access === "checking" && verification === "confirmed";
+  const [pendingNote, requestNote] = useState<string>();
+  useEffect(() => {
+    if (rechecking || !pendingNote) return;
+    requestNote(undefined);
+    if (visible && pendingNote === sharePath) onNote?.(pendingNote);
+  }, [pendingNote, rechecking, visible, sharePath, onNote]);
   const [pendingTab, setPendingTab] = useState<boolean>();
   useEffect(() => {
     if (rechecking || pendingTab === undefined) return;
@@ -633,7 +619,7 @@ export function Fluxer({
       ) : (
         <>
           <button
-            className="fluxer-tab"
+            className="fluxer-tab fluxer-channel-tab"
             aria-pressed={!direct}
             onClick={() =>
               visible ? switchSection(false) : setPendingTab(false)
@@ -646,7 +632,7 @@ export function Fluxer({
             className="fluxer-tab"
             aria-pressed={direct}
             onClick={() =>
-              visible ? switchSection(true) : setPendingTab(true)
+              visible ? switchSection(!direct) : setPendingTab(!direct)
             }
           >
             <Mail size={16} />
@@ -660,6 +646,13 @@ export function Fluxer({
           !visible && documentActive ? { visibility: "hidden" } : undefined
         }
       >
+        {(visible || rechecking) && sharePath && onNote && (
+          <button className="fluxer-note-shortcut" type="button"
+            title="Anotar na Base pessoal" aria-label="Criar anotação da conversa"
+            onClick={() => { setMenu(false); requestNote(sharePath); }}>
+            <FilePlus2 size={17} />
+          </button>
+        )}
         {showSpaceTrigger && (
           <button ref={newChannelTrigger} className="fluxer-new-channel" title="Adicionar espaço"
             aria-label="Adicionar espaço" onClick={() => guild && setSpaceGuild(guild)}>
@@ -709,7 +702,7 @@ export function Fluxer({
             flushSync(() => setMenu(true));
             const items =
               menuTrigger.current?.parentElement?.querySelectorAll<HTMLButtonElement>(
-                ".fluxer-options button",
+                ".fluxer-options button:not(:disabled)",
               );
             if (items)
               items[event.key === "ArrowUp" ? items.length - 1 : 0]?.focus();
@@ -731,7 +724,7 @@ export function Fluxer({
                 return;
               event.preventDefault();
               const items = Array.from(
-                event.currentTarget.querySelectorAll("button"),
+                event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
               );
               const step = event.key === "ArrowDown" ? 1 : -1;
               const current = items.indexOf(
@@ -771,6 +764,9 @@ export function Fluxer({
                       : copyLabel}
                 </span>
               </button>
+            )}
+            {sharePath && onNote && (
+              <ChannelRelated context={context} path={sharePath} close={() => setMenu(false)} />
             )}
             {sharePath && onNote && (
               <button onClick={() => {
