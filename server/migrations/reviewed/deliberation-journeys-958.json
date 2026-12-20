@@ -1,0 +1,8 @@
+{
+  "scope": "957_deliberation_journeys.sql",
+  "sourceSha256": "e21485e1c670560c9e5d164de04ecab181370bb9189d61c08355397dd97fee1f",
+  "previousReviewedFingerprint": "bde440c4615a64ae4b67a0154814214d3b73c5b79ba5cb31f90fc0eb7aa1833c",
+  "previousReviewedSnapshotSha256": "f76becf2eec124512e5817cc33a6008849efe297bf074340c2055027b7a9643a",
+  "measuredFingerprint": "9d8845919882ab101b78f8ef5426479998ff7bedc84ecb0577060e94880ccc37",
+  "review": "Two independent PostgreSQL 18 databases migrated through 956 produced this fingerprint after applying 957. The migration adds format, source and deadline fields and a ballot participation trigger without adding tenant tables."
+}

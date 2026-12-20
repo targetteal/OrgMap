@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import pg from "pg";
+import type { NotificationIntent } from "../../packages/contracts/notifications.js";
 import { foundationDefaultAdmissionPolicy } from "../../server/src/admission.js";
 import {
   parseConfig,
@@ -151,11 +152,11 @@ test("deliberation domain validates options, config, responses and tallies each 
 test("deliberation plugin: activation, drafts, voting, results, outcome, isolation and RLS", async (t) => {
   const adminUrl = new URL(
     process.env.MIGRATION_DATABASE_URL ??
-      "postgres://orgmap_migrator:***@127.0.0.1:55432/orgmap",
+      "postgres://orgmap_migrator:orgmap_local_only@127.0.0.1:55432/orgmap",
   );
   const runtimeUrl = new URL(
     process.env.DATABASE_URL ??
-      "postgres://orgmap_app:***@127.0.0.1:55432/orgmap",
+      "postgres://orgmap_app:orgmap_app_local_only@127.0.0.1:55432/orgmap",
   );
   for (const url of [adminUrl, runtimeUrl]) {
     assert.equal(url.protocol, "postgres:");
@@ -204,7 +205,22 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
   const { pool } = await import("../../server/src/db.js");
   close = () => pool.end();
   const dbAdmin = new pg.Pool({ connectionString: migrationUrl.href });
-  const app = await buildApp([foundationDefaultAdmissionPolicy, createDeliberationModule()]);
+  const unitId = randomUUID();
+  let unit = [] as string[];
+  let allowedSourceAuthor = "";
+  const sourceRoom = randomUUID();
+  const sourceMessage = "675283592814298725";
+  const { createDeliberationWorker } = await import("../../server/modules/deliberation/worker.js");
+  let worker!: ReturnType<typeof createDeliberationWorker>;
+  const notifications: NotificationIntent[] = [];
+  const app = await buildApp([foundationDefaultAdmissionPolicy, async (_app, core) => {
+    worker = createDeliberationWorker(core);
+    core.registerNotificationPublisher(async (_ctx, intent) => { notifications.push(intent); });
+  }, createDeliberationModule({
+    units: async (_ctx, target) => target === unitId ? {name:"Operações",members:unit} : null,
+    source: async (ctx,room,message) => ctx.member.id === allowedSourceAuthor &&
+      room === sourceRoom && (message === undefined || message === sourceMessage),
+  })]);
 
   type User = { cookie: string; csrf: string; id: string };
   async function call(
@@ -257,6 +273,8 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
     await call("POST", p + "/members", { accountId: member.id }, owner),
   ).membership.id;
   const base = p + "/deliberations";
+  unit = [ownerMembership];
+  allowedSourceAuthor = ownerMembership;
 
   // Activation is owner-only and blocks normal routes while disabled.
   assert.deepEqual(data(await call("GET", base + "/plugins", undefined, member)), {
@@ -572,7 +590,8 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
   );
   const d2 = deadline.deliberation.id;
   const r2 = deadline.rounds[0].id;
-  await call("POST", base + "/" + d2 + "/rounds/" + r2 + "/open", {}, owner);
+  data(await call("POST", base + "/" + d2 + "/rounds/" + r2 + "/open",
+    { closesAt:new Date(Date.now()+90_000).toISOString() },owner));
   data(
     await call(
       "PUT",
@@ -581,6 +600,10 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
       member,
     ),
   );
+  assert.equal(await worker.runDelivery(orgA.organization.id,ownerMembership),true);
+  assert.equal(await worker.runDelivery(orgA.organization.id,ownerMembership),false);
+  const reminders = notifications.filter(event => event.ref.id === d2 && event.event === "DeliberationDeadlineSoon");
+  assert.deepEqual(reminders.map(event => event.recipients.map(recipient => recipient.memberId)), [[ownerMembership]]);
   await dbAdmin.query(
     `UPDATE deliberation_rounds
         SET opened_at=clock_timestamp()-interval '2 minutes',
@@ -608,11 +631,55 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
     ).statusCode,
     409,
   );
+  assert.equal(await worker.runDelivery(orgA.organization.id,ownerMembership),true);
+  assert.equal(await worker.runDelivery(orgA.organization.id,ownerMembership),false);
   const finalized = data(
     await call("POST", base + "/" + d2 + "/rounds/" + r2 + "/close", {}, owner),
   );
   assert.equal(finalized.rounds[0].state, "CLOSED");
   assert.equal(finalized.rounds[0].result.totalSelections, 2);
+  assert.equal(finalized.rounds[0].closedByDeadline,true);
+  const notices = notifications.filter(event => event.ref.id === d2 && event.event === "DeliberationDeadlineReached");
+  assert.deepEqual(notices.map(event => event.recipients.map(recipient => recipient.memberId)), [[ownerMembership]]);
+  assert.ok(!notifications.some(event => event.ref.id === did && event.event === "DeliberationDeadlineReached"));
+
+  const preview = data(await call("POST",base + "/audience-preview",{targetId:unitId},member));
+  assert.equal(preview.eligibleCount,1);
+  assert.equal(preview.members[0].id,ownerMembership);
+  assert.equal((await call("POST",base,{title:"Formato inválido",method:"POSITION",format:"score",options},owner)).statusCode,400);
+  const targeted = data(await call("POST",base,{
+    title:"Consulta da unidade",method:"POSITION",format:"direction",options,targetId:unitId,open:true,
+    source:{roomId:sourceRoom,messageId:sourceMessage},
+    closesAt:new Date(Date.now()+86_400_000).toISOString(),
+  },owner),201);
+  const tId = targeted.deliberation.id, tr = targeted.rounds[0];
+  const trPath = base + "/" + tId + "/rounds/" + tr.id;
+  assert.equal(tr.format,"direction");
+  assert.equal(tr.isEligible,true);
+  assert.equal(tr.eligibleCount,1);
+  assert.equal(targeted.deliberation.createdByName,"Deliberation tester");
+  assert.equal(targeted.deliberation.sourceHref,"/channels/"+sourceRoom+"?fluxerMessage="+sourceMessage);
+  assert.equal((await call("POST",base,{title:"Origem sem acesso",method:"POSITION",options,source:{roomId:sourceRoom,messageId:sourceMessage}},member)).statusCode,404);
+  unit.push(memberMembership);
+  const observer = data(await call("GET",base + "/" + tId,undefined,member));
+  assert.equal(observer.deliberation.sourceHref,null);
+  assert.equal(observer.rounds[0].isEligible,false,"opening freezes the electorate");
+  assert.equal(observer.rounds[0].result,null);
+  assert.equal((await call("PUT",trPath + "/ballot",{response:{option:"o1"}},member)).statusCode,403);
+  const pending = data(await call("GET",base + "?pending=1&format=direction",undefined,owner));
+  assert.deepEqual(pending.deliberations.map((item:any) => item.id),[tId]);
+  assert.equal((await call("PATCH",trPath,{closesAt:new Date(Date.now()+172_800_000).toISOString()},member,{"if-match":`"${tr.version}"`})).statusCode,403);
+  const extended = data(await call("PATCH",trPath,{closesAt:new Date(Date.now()+172_800_000).toISOString()},owner,{"if-match":`"${tr.version}"`}));
+  assert.ok(extended.rounds[0].closesAt > tr.closesAt);
+  const moved = data(await call("POST",base+"/"+tId+"/transfer",{memberId:memberMembership},owner));
+  assert.equal(moved.deliberation.createdBy,ownerMembership);
+  assert.equal(moved.deliberation.managedBy,memberMembership);
+  const cancelled = data(await call("POST",trPath+"/cancel",{},member));
+  assert.equal(cancelled.rounds[0].cancelled,true);
+  assert.ok(cancelled.deliberation.archivedAt);
+  assert.equal((await call("POST",trPath+"/open",{},member)).statusCode,422);
+  const archived = data(await call("GET",base+"?status=archived&q=consulta",undefined,member));
+  assert.equal(archived.deliberations[0].id,tId);
 
   await app.close();
   await dbAdmin.end();

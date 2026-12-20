@@ -8,7 +8,7 @@ export type NotificationEvent =
   | "GoalAssigned" | "KRAssigned" | "GoalUpdated"
   | "TaskAssigned" | "ProjectUpdated" | "MeetingScheduled" | "ReportPublished"
   | "KnowledgePageUpdated" | "BoardUpdated" | "ChannelMessagePosted" | "DirectMessagePosted"
-  | "DeliberationOpened" | "DeliberationOutcomePublished";
+  | "DeliberationOpened" | "DeliberationOutcomePublished" | "DeliberationDeadlineReached" | "DeliberationDeadlineSoon";
 
 export type NotificationDetailKey =
   | "person" | "role" | "circle" | "scope" | "previousScope"

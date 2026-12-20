@@ -1,72 +1,63 @@
-# Módulo `deliberation` — plugin Deliberações
+# Deliberações
 
-Plugin ativável por organização para decisões leves: **posição** (Sense check, Advice, Gradients), **escolha múltipla** (Choose), **nota** (Score), **pontos** (Allocate) e **ordem** (Rank). É um domínio próprio — não reusa `gov_proposals`, não aplica mudanças em acordos e não depende de `collaboration`.
+O plugin oferece nove formatos em três grupos. Cada rodada guarda o formato e usa
+uma das cinco mecânicas de apuração: posição, escolha, nota, pontos ou ordem.
+Ative em **Configurações → Plugins**. A ausência de configuração equivale a
+desligado. A API responde com `403 MODULE_DISABLED` nas operações do domínio
+quando o plugin está desligado, e a RLS mantém o conteúdo protegido.
 
-## Ativação
+## Destino e acesso
 
-- `deliberation_settings(organization_id, enabled)`; linha ausente = desligado.
-- `GET /api/v1/organizations/:organizationId/deliberations/plugins` → `{enabled}` (qualquer membro ativo).
-- `POST …/deliberations/settings` `{enabled: boolean}` → só OWNER (RLS + rota).
-- Plugin desligado: API responde `403 MODULE_DISABLED` e as políticas RLS escondem as tabelas. Desligar preserva dados.
-- UI: cartão na página Configurações → Plugins (`/plugins`) e link “Deliberações” na navegação quando ativo.
+Qualquer membro interno ativo pode criar. O rascunho é privado a quem o criou.
+Depois da abertura, todos os membros internos ativos podem consultar a deliberação.
+O destino é a organização ou uma unidade, com inclusão opcional de subunidades.
+O port de Estrutura consulta o vínculo de membro pelo modelo ativo da organização.
+A prévia e a abertura aplicam a mesma regra. A abertura grava o snapshot e recusa
+um destino vazio. Mudanças nas unidades depois da abertura preservam o snapshot.
 
-## Modelo
+O servidor aplica autorização por organização, estado e elegibilidade. Enquanto
+a rodada está aberta, a resposta é acessível só a quem votou. A participação fica
+no snapshot, separada das respostas, e sustenta a fila pessoal e os lembretes.
+O resultado é congelado no encerramento. A pessoa responsável e os Owners podem
+publicar um texto com o que foi decidido, sem efeito sobre outros módulos.
 
-```
-deliberations
-  └─ deliberation_rounds (method, config, options congeladas, state DRAFT/OPEN/CLOSED, result)
-       ├─ deliberation_round_voters (snapshot dos members ACTIVE/MEMBER na abertura)
-       ├─ deliberation_ballots  (1 resposta por membro; RLS própria enquanto OPEN)
-       └─ deliberation_outcomes (1 por rodada; só depois de CLOSED)
-```
+## API
 
-- Público v1: todos os membros ativos `MEMBER` da organização (sem `GUEST`).
-- Quem cria: qualquer `MEMBER` ativo. Rascunho é privado ao autor; autor ou OWNER abre/fecha/arquiva; outcome por autor ou OWNER.
-- `method`/`config`/`options` são imutáveis após a abertura. Editar template no futuro não muda rodadas existentes.
-- Resultado: só depois de fechar; congelado em `deliberation_rounds.result`. Fechamento manual (`POST …/close`) ou por prazo (a leitura computa o resultado quando `closes_at` passou; o fechamento persiste). Sem reabertura na v1.
-- Datas: `closes_at` opcional; votos atrasados são recusados com `409 VERSION_CONFLICT`.
+O prefixo é `/api/v1/organizations/:organizationId/deliberations`.
 
-## API (sob `/api/v1/organizations/:organizationId/deliberations`)
+| Caminho | Comportamento |
+| --- | --- |
+| `GET /plugins`, `POST /settings` | Consulta de ativação e configuração por Owner. |
+| `POST /audience-preview` | Prévia com `targetId` e `includeChildren`. |
+| `GET /` | Busca `q`, `status`, `pending=1`, `format`, `entityId`, `from`, `to`, `page` (30 itens). |
+| `POST /` | Cria rascunho ou abre na mesma transação com `open: true`. |
+| `GET /:id`, `PATCH /:id` | Detalhe e ajuste de rascunho com `If-Match`. |
+| `POST /:id/archive`, `POST /:id/transfer` | Arquivo e transferência de responsabilidade por Owner. O criador permanece identificado. |
+| `POST /:id/rounds/:roundId/open`, `/close`, `/cancel` | Abre, consolida ou cancela rascunho ou rodada aberta sem votos. O cancelamento arquiva. |
+| `PATCH /:id/rounds/:roundId` | Prorroga prazo antes de vencer, com `If-Match`. |
+| `PUT` ou `DELETE /:id/rounds/:roundId/ballot` | Registra, altera ou remove o voto próprio dentro da janela. |
+| `PUT /:id/rounds/:roundId/outcome` | Publica ou atualiza o texto após encerrar. |
+| `/platform/resources/deliberation/:id/comments` | Comentários da plataforma, sob o prefixo da organização. |
 
-| Método | Rota | Quem | Função |
-|---|---|---|---|
-| GET | `/plugins` | membro | estado do plugin |
-| POST | `/settings` | OWNER | liga/desliga |
-| GET | `/` | membro | lista (RLS esconde rascunhos alheios) |
-| POST | `/` | membro | cria deliberação + rodada DRAFT |
-| GET | `/:id` | membro | detalhe com rodadas, meu voto, resultado e outcome |
-| PATCH | `/:id` | autor | título/contexto (só rascunho; `If-Match`) |
-| POST | `/:id/archive` | autor/OWNER | arquiva/desarquiva |
-| POST | `/:id/rounds/:rid/open` | autor | congela config, materializa eleitores, abre (`closesAt` opcional) |
-| POST | `/:id/rounds/:rid/close` | autor/OWNER | fecha e grava `result` (idempotente) |
-| PUT | `/:id/rounds/:rid/ballot` | membro elegível | registra/altera voto enquanto OPEN |
-| DELETE | `/:id/rounds/:rid/ballot` | membro elegível | retira voto enquanto OPEN |
-| PUT | `/:id/rounds/:rid/outcome` | autor/OWNER | publica/edita outcome (rodada fechada) |
+## Prazo, notificações e origens
 
-Respostas de voto são validadas no servidor (`domain.ts`): opção existente, motivo obrigatório por opção/config, limites de escolha, faixa de nota, orçamento de pontos, permutação completa no ranking.
+Abrir com prazo ou prorrogá-lo registra wakes em `platform_scope_wakes`. O dispatcher
+`deliberation` adquire o mesmo lock de rodada usado pelo voto e pelo encerramento
+manual. Ele envia um lembrete aos elegíveis ativos que ainda precisam votar quando
+faltam até 24 horas, fecha a rodada vencida, consolida o resultado e avisa a pessoa
+responsável e os Owners ativos. Os marcadores ficam na transação que grava as
+notificações. Uma extensão preserva o lembrete já enviado para aquela rodada.
+Sino e e-mail usam as preferências da plataforma e o link
+`/deliberations/:id?organizationId=…`.
 
-## Notificações e registry
+A origem de Canais é validada pelo leitor de mensagens do Fluxer sob a autoridade
+de quem está acessando. A deliberação guarda a referência, e o link de origem
+só aparece enquanto houver acesso ao canal. A citação no texto é uma ação
+explícita porque o texto da deliberação pode ser lido em toda a organização.
+Veja [implementação e decisão de integração](../../../docs/pesquisas/loomio-2026-12-18/implementacao-orgmap.md).
 
-- Eventos `DeliberationOpened` e `DeliberationOutcomePublished` (contrato em `packages/contracts/notifications.ts`; copy em `notification-presentation.ts`; catálogo em `platform/catalog.ts`). Publicados via `core.publishNotification` para os eleitores da rodada (o autor é omitido pelo pipeline).
-- Adapter `deliberation` no `ResourceRegistry` (`ports.ts`): `lookup`, `notificationEligible`, `authorize` (read/follow) e `search`; seta o GUC `orgmap.deliberation_member_id` antes de ler sob RLS.
+## Schema
 
-## Limites da v1 (conscientes)
-
-- Sem comentários/anexos próprios (o contexto pode linkar páginas/canais), sem templates customizados, sem público restrito/círculo, sem anônimo/pesos/quórum, sem lembretes, sem STV/Time poll/Event (esses ficam em Governança/Reuniões), sem reabertura, sem exclusão física de deliberação publicada (só arquivar).
-- A UI usa o mesmo texto plano `description`; `descriptionRich` já é aceito e validado pelo servidor para a próxima fatia.
-
-## Verificação
-
-```sh
-npm run typecheck
-MIGRATION_DATABASE_URL='postgres://orgmap_migrator:orgmap_local_only@127.0.0.1:55432/orgmap' \
-DATABASE_URL='postgres://orgmap_app:orgmap_app_local_only@127.0.0.1:55432/orgmap' \
-node --import tsx --test tests/server/deliberation.test.ts
-
-TSX_TSCONFIG_PATH=web/tsconfig.json node --import tsx --test \
-  web/tests/deliberation-messages.test.ts web/tests/deliberation-feature.test.tsx
-
-npm run build --workspace web
-```
-
-`tests/server/deliberation.test.ts` cobre: validação/apuração dos cinco métodos; ativação owner-only; rascunho privado; `If-Match`; snapshot de eleitores; RLS de voto próprio; fechamento; outcome; plugin off/on; isolamento entre organizações; prazo expirado.
+A base está em `955_deliberation_core.sql`, atestada pela 956. As extensões de
+formato, prazo, audiência, participação e origem estão na 957, atestadas pela 958.
+As seis tabelas entram no inventário de deleção e no teardown do contexto Work.

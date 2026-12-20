@@ -1,6 +1,12 @@
 import type { Ctx } from "../../src/runtime.js";
 import type { ResourceAccessPort } from "../platform/ports.js";
 
+export type DeliberationUnitPort = (ctx: Ctx, id: string, includeChildren: boolean) =>
+  Promise<{ name: string; members: string[] } | null>;
+
+/** With messageId, resolve that exact message using the caller's channel authority. */
+export type DeliberationSourcePort = (ctx: Ctx, roomId: string, messageId?: string) => Promise<boolean>;
+
 const likeEscape = (value: string) =>
   value.replace(/[\\%_]/g, (char) => "\\" + char);
 
@@ -10,16 +16,18 @@ const likeEscape = (value: string) =>
  * before reading through RLS.
  */
 export function createDeliberationResourceAdapter(): ResourceAccessPort {
-  async function memberContext(ctx: Ctx) {
-    await ctx.c.query(
-      "SELECT set_config('orgmap.deliberation_member_id',$1,true)",
-      [ctx.member.id],
+  async function withMember<T>(ctx: Ctx, read: () => Promise<T>) {
+    const { rows: [row] } = await ctx.c.query<{ previous: string | null }>(
+      "SELECT current_setting('orgmap.deliberation_member_id',true) AS previous",
     );
+    await ctx.c.query("SELECT set_config('orgmap.deliberation_member_id',$1,true)", [ctx.member.id]);
+    const value = await read();
+    await ctx.c.query("SELECT set_config('orgmap.deliberation_member_id',$1,true)", [row.previous ?? ""]);
+    return value;
   }
 
   async function lookup(ctx: Ctx, resourceId: string) {
-    await memberContext(ctx);
-    const row = (
+    const row = await withMember(ctx, async () => (
       await ctx.c.query(
         `SELECT d.id,d.title
            FROM deliberations d
@@ -27,7 +35,7 @@ export function createDeliberationResourceAdapter(): ResourceAccessPort {
           WHERE d.organization_id=$1 AND d.id=$2 AND d.published_at IS NOT NULL`,
         [ctx.org.id, resourceId],
       )
-    ).rows[0];
+    ).rows[0]);
     return row
       ? { id: row.id, title: row.title, destination: "/deliberations/" + row.id }
       : null;
@@ -35,12 +43,11 @@ export function createDeliberationResourceAdapter(): ResourceAccessPort {
 
   return {
     authorize: async (ctx, resourceId, action) =>
-      ["read", "follow"].includes(action) && !!(await lookup(ctx, resourceId)),
+      ["read", "follow", "comment"].includes(action) && !!(await lookup(ctx, resourceId)),
     lookup,
     notificationEligible: async (ctx, resourceId) =>
       !!(await lookup(ctx, resourceId)),
-    search: async (ctx, query, limit) => {
-      await memberContext(ctx);
+    search: (ctx, query, limit) => withMember(ctx, async () => {
       const { rows } = await ctx.c.query(
         `SELECT d.id,d.title,d.description
            FROM deliberations d
@@ -57,6 +64,6 @@ export function createDeliberationResourceAdapter(): ResourceAccessPort {
         title: row.title,
         description: row.description?.slice(0, 500),
       }));
-    },
+    }),
   };
 }

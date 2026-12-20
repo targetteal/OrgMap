@@ -11,10 +11,10 @@ const currentTitle='Cuidado <script>alert(1)</script> & colaboração';
 const ctx:any={org:{id:org},member:{id:resource,member_type:'MEMBER'},account:{id:resource},mode:'read'};
 function fixture(locale:string){
   const registry=new ResourceRegistry({notificationWorkspace:async()=>({name:'Equipo Horizonte',locale,timeZone:'America/Sao_Paulo'})});
-  for(const type of ['circle','role','proposal','goal','key-result','project','task','meeting','report','invitation'])registry.registerResourceAdapter(type,{authorize:async()=>true,lookup:async()=>({id:resource,title:currentTitle})});
+  for(const type of ['circle','role','proposal','goal','key-result','project','task','meeting','report','invitation','deliberation'])registry.registerResourceAdapter(type,{authorize:async()=>true,lookup:async()=>({id:resource,title:currentTitle})});
   return registry;
 }
-const typeFor=(event:string)=>event.startsWith('Invitation')?'invitation':event.startsWith('Role')?'role':event.startsWith('Circle')?'circle':event.startsWith('Proposal')||event==='ConsentWindowOpened'?'proposal':event==='KRAssigned'?'key-result':event.startsWith('Goal')?'goal':event==='TaskAssigned'?'task':event==='ProjectUpdated'?'project':event==='ReportPublished'?'report':event==='MeetingScheduled'?'meeting':'circle';
+const typeFor=(event:string)=>event.startsWith('Deliberation')?'deliberation':event.startsWith('Invitation')?'invitation':event.startsWith('Role')?'role':event.startsWith('Circle')?'circle':event.startsWith('Proposal')||event==='ConsentWindowOpened'?'proposal':event==='KRAssigned'?'key-result':event.startsWith('Goal')?'goal':event==='TaskAssigned'?'task':event==='ProjectUpdated'?'project':event==='ReportPublished'?'report':event==='MeetingScheduled'?'meeting':'circle';
 test('every notification event renders useful HTML and plain text in all workspace languages with contextual actions and preference controls',async()=>{
   process.env.ORGMAP_PUBLIC_URL='https://orgmap.example';
   for(const locale of SUPPORTED_LOCALES)for(const {event} of notificationEvents){
@@ -25,6 +25,7 @@ test('every notification event renders useful HTML and plain text in all workspa
     assert.ok(mail.html?.includes('lang="'+locale+'"'));assert.ok(mail.html?.includes('&lt;script&gt;'));assert.ok(!mail.html?.includes('<script>'));
     assert.ok(mail.html?.includes('&lt;img src=x onerror=evil()&gt;'));assert.ok(mail.text.includes(currentTitle));
     assert.ok(mail.text.includes('https://orgmap.example'+p.destination));
+    if(event.startsWith('Deliberation')) assert.equal(p.destination, '/deliberations/'+resource+'?organizationId='+org);
     assert.ok(mail.text.includes('https://orgmap.example/platform/preferences?organizationId='+org+'&event='+event));
     assert.ok(!mail.text.includes('An event is available'));assert.ok(!mail.subject.includes(event));
     assert.ok(p.details.find(detail=>detail.value.includes('17')),'civil deadline never shifts to previous day');

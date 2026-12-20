@@ -1,3 +1,6 @@
+import { createDeliberationUnitPort } from '../modules/structure/deliberation-audience.js';
+import { createDeliberationSourcePort } from '../modules/collaboration/fluxer-events.js';
+import { createDeliberationWorker } from '../modules/deliberation/worker.js';
 import { baseDeliveries } from '../modules/interoperability/base-deliveries.js';
 import { presentBaseAutomation } from '../modules/collaboration/automation-payload.js';
 import { resolve } from 'node:path';
@@ -404,6 +407,7 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
   const deliveryResourceOwners = new Map([
     ...guestResourceOwners,
     ['collaboration-room', {context:'collaboration',kind:'room'}],
+    ['deliberation', {context:'deliberation',kind:'round-record'}],
     ['fluxer-channel', {context:'collaboration',kind:'fluxer-binding'}],
     ['member', { context: 'administration', kind: 'member' }],
     ['public-page', { context: 'administration', kind: 'public-page' }],
@@ -419,6 +423,12 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     worker.configureScopedDeliveries(new ScopedDeliveryWorker({ metadata, registry, transport, withReadResourceContext, notificationBranding: branding.emailInline }));
   };
   const deliveryScheduling = createPlatformScheduling('interoperability');
+  const deliberation = {
+    units: createDeliberationUnitPort(core),
+    source: createDeliberationSourcePort(options.fluxer),
+    scheduling: createPlatformScheduling('deliberation'),
+  };
+  const deliberationWorker = createDeliberationWorker(core);
   const consentScheduling = createPlatformScheduling('governance-consent');
   governance.scheduleConsent = (ctx,availableAt) => consentScheduling.schedule(ctx,{availableAt});
   governance.consentDistributionReady = async (ctx,input) => {
@@ -450,7 +460,7 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     presentBaseAutomation,
   });
 
-  return { fluxer: fluxerConsumer(core,options.fluxer), structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
+  return { deliberation, deliberationWorker, fluxer: fluxerConsumer(core,options.fluxer), structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
 }
 
 /** Pass as the single composition plugin to buildApp([createOrgMapIntegration(...)], {migrationMaxPrefix:999}). */
@@ -493,7 +503,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
         options.externalBots ?? (() => []),
       ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin, options.fluxerOidc?.publicOrigin),
       createGoalsModule({ resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
-      createDeliberationModule(),
+      createDeliberationModule(environment.deliberation),
       createMeetings(environment.meetings),
       interop,
       createPlatform({ registry: environment.registry, blobs: environment.blobs, comments: environment.comments, uploads: environment.uploads, reportPackages: environment.reportPackages }),
@@ -521,7 +531,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
 /** Standalone worker CLI entry; no browser identity, debug headers or bypass role. */
 export async function createPlatformWorker(options: IntegrationOptions = {}) {
   const environment = createIntegrationEnvironment(createRuntime(), options);
-  return Object.assign(environment.worker,{runGovernanceConsent:environment.governanceConsentWorker.runDelivery,runFluxerChannel:environment.fluxer.runFluxerChannel});
+  return Object.assign(environment.worker,{runDeliberation:environment.deliberationWorker.runDelivery,runGovernanceConsent:environment.governanceConsentWorker.runDelivery,runFluxerChannel:environment.fluxer.runFluxerChannel});
 }
 
 /** The discovery credential has no resource access; each worker reacquires current IAM/tenant policy. */
@@ -534,6 +544,9 @@ export function createIntegratedDispatcher(scopes: PendingScopeDispatchPort, opt
   }, {
     name: 'governance-consent',
     runDelivery: (organizationId, memberId) => environment.governanceConsentWorker.runDelivery(organizationId, memberId),
+  }, {
+    name: 'deliberation',
+    runDelivery: environment.deliberationWorker.runDelivery,
   }], options.fluxer ? environment.fluxer.poll : undefined);
 }
 

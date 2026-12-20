@@ -1,3 +1,7 @@
+import { deliberationFormats, type DeliberationFormat } from "../../../packages/contracts/deliberation.js";
+import { createPlatformScheduling, type ScopeSchedulingPort } from "../platform/scheduling.js";
+import { lockRound, persistResult, finalizeRound, scheduleDeadline, managerRecipients } from "./lifecycle.js";
+import type { DeliberationUnitPort, DeliberationSourcePort } from "./ports.js";
 import type { FastifyRequest } from "fastify";
 import type { Ctx, OrgMapModule, TenantOptions } from "../../src/runtime.js";
 import {
@@ -55,6 +59,13 @@ function richDocument(value: unknown): { document: unknown; plain: string } {
   }
 }
 
+function parseDeadline(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !Number.isFinite(Date.parse(value)))
+    return fail(400,"INVALID_REQUEST");
+  return new Date(value).toISOString();
+}
+
 function readBody(
   request: FastifyRequest,
   keys: string[],
@@ -68,7 +79,15 @@ function readBody(
   return parseBody(request, keys);
 }
 
-export function createDeliberationModule(): OrgMapModule {
+export function createDeliberationModule({
+  units,
+  source,
+  scheduling = createPlatformScheduling("deliberation"),
+}: {
+  units?: DeliberationUnitPort;
+  source?: DeliberationSourcePort;
+  scheduling?: ScopeSchedulingPort;
+} = {}): OrgMapModule {
   return async (app, core) => {
     const base = "/api/v1/organizations/:organizationId/deliberations";
 
@@ -96,10 +115,39 @@ export function createDeliberationModule(): OrgMapModule {
       if (!(await enabled(ctx))) fail(403, "MODULE_DISABLED");
     }
 
+    async function audience(ctx: Ctx, target: unknown, includeChildren: unknown) {
+      if (includeChildren !== undefined && typeof includeChildren !== "boolean")
+        fail(400, "INVALID_REQUEST");
+      const targetId = target === undefined || target === null ? null : id(target);
+      const include = targetId !== null && includeChildren === true;
+      const unit = targetId && units ? await units(ctx, targetId, include) : null;
+      if (targetId && !unit) fail(404, "RESOURCE_NOT_FOUND");
+      const { rows } = await ctx.c.query<{ id: string; name: string }>(
+        `SELECT m.id,a.display_name AS name FROM members m JOIN accounts a ON a.id=m.account_id
+          WHERE m.organization_id=$1 AND m.member_type='MEMBER' AND m.status='ACTIVE'
+            AND ($2::uuid[] IS NULL OR m.id=ANY($2)) ORDER BY a.display_name,m.id`,
+        [ctx.org.id, unit?.members ?? null],
+      );
+      return { targetId, includeChildren: include, targetName: unit?.name ?? null, members: rows };
+    }
+
+    function formatFor(value: unknown, method: DeliberationMethod) {
+      if (value === undefined)
+        return method === "POSITION" ? "custom" :
+          Object.keys(deliberationFormats).find(key => deliberationFormats[key as DeliberationFormat] === method)!;
+      if (typeof value !== "string" || !Object.hasOwn(deliberationFormats, value) ||
+          deliberationFormats[value as DeliberationFormat] !== method)
+        return fail(400, "INVALID_REQUEST");
+      return value;
+    }
+
     async function loadDeliberation(ctx: Ctx, did: string) {
       const row = (
         await ctx.c.query(
-          "SELECT * FROM deliberations WHERE organization_id=$1 AND id=$2",
+          `SELECT d.*,a.display_name AS created_by_name
+           FROM deliberations d JOIN members m
+             ON m.organization_id=d.organization_id AND m.id=coalesce(d.original_author_id,d.created_by)
+           JOIN accounts a ON a.id=m.account_id WHERE d.organization_id=$1 AND d.id=$2`,
           [ctx.org.id, did],
         )
       ).rows[0];
@@ -120,50 +168,6 @@ export function createDeliberationModule(): OrgMapModule {
       return row;
     }
 
-    async function lockRound(ctx: Ctx, rid: string) {
-      await ctx.c.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended($1::text,0::bigint))",
-        ["deliberation:" + rid],
-      );
-    }
-
-    async function persistResult(ctx: Ctx, round: any) {
-      const ballots = (
-        await ctx.c.query(
-          "SELECT member_id,response FROM deliberation_ballots WHERE organization_id=$1 AND round_id=$2",
-          [ctx.org.id, round.id],
-        )
-      ).rows;
-      const result = tally(
-        round.method as DeliberationMethod,
-        round.config as DeliberationConfig,
-        round.options as DeliberationOption[],
-        ballots.map((b: any) => ({ memberId: b.member_id, response: b.response })),
-      );
-      await ctx.c.query(
-        `UPDATE deliberation_rounds
-            SET result=$3::jsonb,version=version+1,updated_at=clock_timestamp()
-          WHERE organization_id=$1 AND id=$2`,
-        [ctx.org.id, round.id, JSON.stringify(result)],
-      );
-    }
-
-    async function finalizeRound(ctx: Ctx, round: any) {
-      const closed = (
-        await ctx.c.query(
-          `UPDATE deliberation_rounds
-              SET state='CLOSED',
-                  closed_at=CASE WHEN closes_at IS NOT NULL AND closes_at <= clock_timestamp()
-                                  THEN closes_at ELSE clock_timestamp() END,
-                  updated_at=clock_timestamp()
-            WHERE organization_id=$1 AND id=$2 AND state='OPEN'
-            RETURNING *`,
-          [ctx.org.id, round.id],
-        )
-      ).rows[0];
-      if (closed) await persistResult(ctx, closed);
-    }
-
     async function notifyVoters(
       ctx: Ctx,
       event: "DeliberationOpened" | "DeliberationOutcomePublished",
@@ -181,11 +185,12 @@ export function createDeliberationModule(): OrgMapModule {
       await core.publishNotification(ctx, {
         eventId: uuid(),
         event,
+        includeActor: true,
         ref: { type: "deliberation", id: did },
-        recipients: voters.map((row: any) => ({
-          memberId: row.member_id,
-          nominal: true,
-        })),
+        recipients: [...new Set<string>([
+          ...voters.map(row => row.member_id),
+          ...(event === "DeliberationOutcomePublished" ? await managerRecipients(ctx, ctx.member.id) : []),
+        ])].map(memberId => ({ memberId, nominal: true })),
         context: { resourceTitle: title, excerpt: excerpt.slice(0, 500) },
       });
     }
@@ -219,25 +224,28 @@ export function createDeliberationModule(): OrgMapModule {
             )
           ).rows
         : [];
-      const counts = rids.length
-        ? (
-            await ctx.c.query(
-              `SELECT round_id,count(*)::int AS count FROM deliberation_round_voters
-                WHERE organization_id=$1 AND round_id=ANY($2::uuid[]) GROUP BY round_id`,
-              [ctx.org.id, rids],
-            )
-          ).rows
-        : [];
+      const voters = rids.length ? (await ctx.c.query<{
+        round_id: string; id: string; name: string; voted: boolean;
+      }>(
+        `SELECT v.round_id,v.member_id AS id,a.display_name AS name,v.voted
+           FROM deliberation_round_voters v JOIN members m
+             ON m.organization_id=v.organization_id AND m.id=v.member_id
+           JOIN accounts a ON a.id=m.account_id
+          WHERE v.organization_id=$1 AND v.round_id=ANY($2::uuid[]) ORDER BY a.display_name,m.id`,
+        [ctx.org.id, rids],
+      )).rows : [];
       const mineByRound = new Map(mine.map((b: any) => [b.round_id, b]));
       const outcomeByRound = new Map(outcomes.map((o: any) => [o.round_id, o]));
-      const countByRound = new Map(counts.map((c: any) => [c.round_id, c.count]));
-
+      const canManage = row.created_by === ctx.member.id || ctx.member.org_role === "OWNER";
+      const sourceRef = row.source_room_id && source && await source(ctx, row.source_room_id)
+        ? "/channels/" + row.source_room_id + "?fluxerMessage=" + row.source_message_id
+        : null;
       const roundViews = [];
       for (const round of rounds) {
         const effectiveClosed =
           round.state === "CLOSED" || (round.state === "OPEN" && round.expired === true);
         let result = round.result ?? null;
-        if (effectiveClosed && !result) {
+        if (effectiveClosed && !round.cancelled_at && !result) {
           const ballots = (
             await ctx.c.query(
               "SELECT member_id,response FROM deliberation_ballots WHERE organization_id=$1 AND round_id=$2",
@@ -254,6 +262,8 @@ export function createDeliberationModule(): OrgMapModule {
             })),
           );
         }
+        const roster = voters.filter(voter => voter.round_id === round.id);
+        const isEligible = roster.some(voter => voter.id === ctx.member.id);
         const ballot = mineByRound.get(round.id);
         const outcome = outcomeByRound.get(round.id);
         roundViews.push({
@@ -261,6 +271,9 @@ export function createDeliberationModule(): OrgMapModule {
           deliberationId: round.deliberation_id,
           ordinal: round.ordinal,
           method: round.method,
+          format: round.format,
+          cancelled: round.cancelled_at !== null,
+          closedByDeadline: round.deadline_notified_at !== null,
           config: round.config,
           options: round.options,
           state: round.state,
@@ -273,7 +286,11 @@ export function createDeliberationModule(): OrgMapModule {
           version: round.version,
           expired: round.expired === true,
           effectiveClosed,
-          voterCount: countByRound.get(round.id) ?? 0,
+          voterCount: roster.length,
+          eligibleCount: roster.length,
+          submittedCount: roster.filter(voter => voter.voted).length,
+          isEligible,
+          eligible: canManage || isEligible ? roster.map(({ id, name, voted }) => ({ id, name, voted })) : [],
           myBallot: ballot
             ? {
                 response: ballot.response,
@@ -306,7 +323,12 @@ export function createDeliberationModule(): OrgMapModule {
           title: row.title,
           description: row.description,
           descriptionRich: row.description_rich ?? null,
-          createdBy: row.created_by,
+          createdBy: row.original_author_id ?? row.created_by,
+          createdByName: row.created_by_name,
+          managedBy: row.created_by,
+          targetId: row.target_entity_id,
+          includeChildren: row.include_children,
+          sourceHref: sourceRef,
           publishedAt: iso(row.published_at),
           archivedAt: iso(row.archived_at),
           createdAt: iso(row.created_at),
@@ -314,8 +336,7 @@ export function createDeliberationModule(): OrgMapModule {
           version: row.version,
         },
         rounds: roundViews,
-        canManage:
-          row.created_by === ctx.member.id || ctx.member.org_role === "OWNER",
+        canManage,
       };
     }
 
@@ -335,28 +356,84 @@ export function createDeliberationModule(): OrgMapModule {
            RETURNING enabled`,
           [ctx.org.id, input.enabled],
         );
+        if (rows[0].enabled) {
+          const { rows: deadlines } = await ctx.c.query(
+            "SELECT created_by,closes_at FROM deliberation_rounds WHERE organization_id=$1 AND state='OPEN' AND closes_at IS NOT NULL",
+            [ctx.org.id],
+          );
+          for (const row of deadlines)
+            await scheduleDeadline(ctx, scheduling, row.created_by, row.closes_at);
+        }
         return { enabled: rows[0].enabled };
+      }),
+    );
+
+    app.post(base + "/audience-preview", (request) =>
+      core.tenant(request, scope("read"), async (ctx) => {
+        await requireEnabled(ctx);
+        const input = parseBody(request, ["targetId", "includeChildren"]);
+        const result = await audience(ctx, input.targetId, input.includeChildren);
+        return { ...result, eligibleCount: result.members.length };
       }),
     );
 
     app.get(base, (request) =>
       core.tenant(request, scope("read"), async (ctx) => {
         await requireEnabled(ctx);
-        const deliberations = (
-          await ctx.c.query(
-            "SELECT * FROM deliberations WHERE organization_id=$1 ORDER BY created_at DESC,id DESC",
-            [ctx.org.id],
-          )
-        ).rows;
-        const rounds = (
-          await ctx.c.query(
-            `SELECT id,deliberation_id,ordinal,method,state,opened_at,closes_at,closed_at,created_by,
-                    (closes_at IS NOT NULL AND closes_at <= clock_timestamp()) AS expired
-               FROM deliberation_rounds WHERE organization_id=$1
-              ORDER BY deliberation_id,ordinal`,
-            [ctx.org.id],
-          )
-        ).rows;
+        const query = request.query as Record<string, string>;
+        const q = typeof query.q === "string" ? query.q.trim().slice(0,200) : "";
+        const status = query.pending === "1" ? "pending" : query.status ?? "all";
+        if (!["all","open","closed","draft","archived","pending"].includes(status))
+          fail(400, "INVALID_REQUEST");
+        if (query.format && query.format !== "custom" && !Object.hasOwn(deliberationFormats, query.format))
+          fail(400, "INVALID_REQUEST");
+        const page = Number(query.page ?? 1);
+        if (!Number.isSafeInteger(page) || page < 1 || page > 10000) fail(400, "INVALID_REQUEST");
+        const from = parseDeadline(query.from);
+        const to = parseDeadline(query.to);
+        if (from && to && from > to) fail(400,"INVALID_REQUEST");
+        const params = [ctx.org.id, ctx.member.id, q,
+          query.entityId ? id(query.entityId) : null, query.format ?? null, status,
+          from, to, (page - 1) * 30];
+        const deliberations = (await ctx.c.query(
+          `SELECT d.*,a.display_name AS created_by_name
+             FROM deliberations d JOIN members m
+               ON m.organization_id=d.organization_id AND m.id=coalesce(d.original_author_id,d.created_by)
+             JOIN accounts a ON a.id=m.account_id
+            WHERE d.organization_id=$1 AND ($4::uuid IS NULL OR d.target_entity_id=$4)
+              AND ($7::timestamptz IS NULL OR d.created_at >= $7)
+              AND ($8::timestamptz IS NULL OR d.created_at < $8)
+              AND (($6='archived')=(d.archived_at IS NOT NULL))
+              AND ($3='' OR strpos(lower(d.title || ' ' || d.description), lower($3))>0
+                OR EXISTS (SELECT FROM deliberation_rounds r JOIN deliberation_outcomes o
+                   ON o.organization_id=r.organization_id AND o.round_id=r.id
+                   WHERE r.organization_id=d.organization_id AND r.deliberation_id=d.id
+                     AND strpos(lower(o.content), lower($3))>0))
+              AND EXISTS (SELECT FROM deliberation_rounds r
+                WHERE r.organization_id=d.organization_id AND r.deliberation_id=d.id
+                  AND ($5::text IS NULL OR r.format=$5)
+                  AND ($6 IN ('all','archived') OR CASE
+                    WHEN $6='draft' THEN r.state='DRAFT'
+                    WHEN $6='closed' THEN r.state='CLOSED' OR (r.state='OPEN' AND r.closes_at<=clock_timestamp())
+                    ELSE r.state='OPEN' AND (r.closes_at IS NULL OR r.closes_at>clock_timestamp())
+                      AND ($6='open' OR EXISTS (SELECT FROM deliberation_round_voters v
+                        WHERE v.organization_id=$1 AND v.round_id=r.id AND v.member_id=$2 AND NOT v.voted))
+                  END))
+            ORDER BY d.created_at DESC,d.id DESC LIMIT 31 OFFSET $9`, params,
+        )).rows;
+        const selected = deliberations.slice(0,30);
+        const rounds = (await ctx.c.query(
+          `SELECT r.*, count(v.member_id)::int AS eligible_count,
+                  count(v.member_id) FILTER (WHERE v.voted)::int AS submitted_count,
+                  coalesce(bool_or(v.member_id=$3),false) AS is_eligible,
+                  coalesce(bool_or(v.member_id=$3 AND v.voted),false) AS has_voted,
+                  (r.closes_at <= clock_timestamp()) IS TRUE AS expired
+             FROM deliberation_rounds r LEFT JOIN deliberation_round_voters v
+               ON v.organization_id=r.organization_id AND v.round_id=r.id
+            WHERE r.organization_id=$1 AND r.deliberation_id=ANY($2::uuid[])
+            GROUP BY r.organization_id,r.id ORDER BY r.deliberation_id,r.ordinal`,
+          [ctx.org.id, selected.map(d => d.id), ctx.member.id],
+        )).rows;
         const byDeliberation = new Map<string, any[]>();
         for (const round of rounds) {
           const list = byDeliberation.get(round.deliberation_id) ?? [];
@@ -366,6 +443,13 @@ export function createDeliberationModule(): OrgMapModule {
             id: round.id,
             ordinal: round.ordinal,
             method: round.method,
+            format: round.format,
+            eligibleCount: round.eligible_count,
+            submittedCount: round.submitted_count,
+            isEligible: round.is_eligible,
+            hasVoted: round.has_voted,
+            cancelled: round.cancelled_at !== null,
+            closedByDeadline: round.deadline_notified_at !== null,
             state: round.state,
             createdBy: round.created_by,
             openedAt: iso(round.opened_at),
@@ -376,11 +460,16 @@ export function createDeliberationModule(): OrgMapModule {
           byDeliberation.set(round.deliberation_id, list);
         }
         return {
-          deliberations: deliberations.map((d: any) => ({
+          hasMore: deliberations.length > selected.length,
+          deliberations: selected.map((d: any) => ({
             id: d.id,
             title: d.title,
             description: d.description,
-            createdBy: d.created_by,
+            createdBy: d.original_author_id ?? d.created_by,
+            createdByName: d.created_by_name,
+            managedBy: d.created_by,
+            targetId: d.target_entity_id,
+            includeChildren: d.include_children,
             publishedAt: iso(d.published_at),
             archivedAt: iso(d.archived_at),
             createdAt: iso(d.created_at),
@@ -401,7 +490,7 @@ export function createDeliberationModule(): OrgMapModule {
           "descriptionRich",
           "method",
           "config",
-          "options",
+          "options","format","targetId","includeChildren","source","open","closesAt",
         ]);
         const title = text(input.title, 200);
         let description = plainDescription(input.description);
@@ -413,13 +502,26 @@ export function createDeliberationModule(): OrgMapModule {
           if ([...description].length > 20000) fail(400, "INVALID_REQUEST");
         }
         const method = parseMethod(input.method);
+        const format = formatFor(input.format,method);
+        const destination = await audience(ctx,input.targetId,input.includeChildren);
         const options = parseOptions(input.options);
         const config = parseConfig(method, input.config, options);
         const did = uuid();
         const rid = uuid();
+        let origin: { roomId: string; messageId: string } | null = null;
+        if (input.source !== undefined) {
+          const roomId = id(input.source?.roomId);
+          const messageId = input.source?.messageId;
+          if (typeof messageId !== "string" || !/^[1-9][0-9]{15,19}$/.test(messageId))
+            fail(400, "INVALID_REQUEST");
+          if (!source || !await source(ctx, roomId, messageId))
+            fail(404, "RESOURCE_NOT_FOUND");
+          origin = { roomId, messageId };
+        }
         await ctx.c.query(
-          `INSERT INTO deliberations(organization_id,id,title,description,description_rich,created_by)
-           VALUES($1,$2,$3,$4,$5::jsonb,$6)`,
+          `INSERT INTO deliberations(organization_id,id,title,description,description_rich,created_by,
+                                      target_entity_id,include_children,source_room_id,source_message_id)
+           VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10)`,
           [
             ctx.org.id,
             did,
@@ -427,11 +529,12 @@ export function createDeliberationModule(): OrgMapModule {
             description,
             descriptionRich === null ? null : JSON.stringify(descriptionRich),
             ctx.member.id,
+            destination.targetId, destination.includeChildren, origin?.roomId ?? null, origin?.messageId ?? null,
           ],
         );
         await ctx.c.query(
-          `INSERT INTO deliberation_rounds(organization_id,deliberation_id,id,ordinal,method,config,options,created_by)
-           VALUES($1,$2,$3,1,$4,$5::jsonb,$6::jsonb,$7)`,
+          `INSERT INTO deliberation_rounds(organization_id,deliberation_id,id,ordinal,method,config,options,created_by,format,closes_at)
+           VALUES($1,$2,$3,1,$4,$5::jsonb,$6::jsonb,$7,$8,$9)`,
           [
             ctx.org.id,
             did,
@@ -439,9 +542,11 @@ export function createDeliberationModule(): OrgMapModule {
             method,
             JSON.stringify(config),
             JSON.stringify(options),
-            ctx.member.id,
+            ctx.member.id, format, parseDeadline(input.closesAt),
           ],
         );
+        if (input.open !== undefined && typeof input.open !== "boolean") fail(400,"INVALID_REQUEST");
+        if (input.open) await openRound(ctx, did, rid, parseDeadline(input.closesAt));
         return detail(ctx, did);
       });
       return reply.code(201).send(result);
@@ -458,11 +563,33 @@ export function createDeliberationModule(): OrgMapModule {
       core.tenant(request, scope("write"), async (ctx) => {
         await requireEnabled(ctx);
         const did = id((request.params as any).deliberationId);
+        const input = parseBody(request, [
+          "title","description","descriptionRich","targetId","includeChildren","method","format","options","config","closesAt",
+        ]);
+        const rid = (await ctx.c.query(
+          "SELECT id FROM deliberation_rounds WHERE organization_id=$1 AND deliberation_id=$2 ORDER BY ordinal DESC LIMIT 1",
+          [ctx.org.id, did],
+        )).rows[0]?.id;
+        if (!rid) fail(404, "RESOURCE_NOT_FOUND");
+        await lockRound(ctx, rid);
         const row = await loadDeliberation(ctx, did);
+        const round = await loadRound(ctx, did, rid);
         version(request, row.version);
         if (row.created_by !== ctx.member.id) fail(403, "ACTION_DENIED");
-        if (row.published_at) fail(422, "DOMAIN_INVARIANT");
-        const input = parseBody(request, ["title", "description", "descriptionRich"]);
+        if (row.published_at || row.archived_at || round.state !== "DRAFT")
+          fail(422, "DOMAIN_INVARIANT");
+        const destination = await audience(ctx, input.targetId === undefined ? row.target_entity_id : input.targetId,
+          input.includeChildren ?? row.include_children);
+        const method = input.method === undefined ? round.method : parseMethod(input.method);
+        const options = input.options === undefined ? round.options : parseOptions(input.options);
+        const config = parseConfig(method, input.config ?? round.config, options);
+        const format = input.format === undefined && method === round.method ? round.format : formatFor(input.format,method);
+        const closesAt = parseDeadline(input.closesAt === undefined ? iso(round.closes_at) : input.closesAt);
+        await ctx.c.query(
+          `UPDATE deliberation_rounds SET method=$3,options=$4::jsonb,config=$5::jsonb,format=$6,
+              closes_at=$7,updated_at=clock_timestamp(),version=version+1 WHERE organization_id=$1 AND id=$2`,
+          [ctx.org.id,rid,method,JSON.stringify(options),JSON.stringify(config),format,closesAt],
+        );
         const title = input.title !== undefined ? text(input.title, 200) : row.title;
         let description = row.description;
         let descriptionRich = row.description_rich ?? null;
@@ -476,10 +603,11 @@ export function createDeliberationModule(): OrgMapModule {
           }
         } else if (input.description !== undefined) {
           description = plainDescription(input.description);
+          if (description !== row.description) descriptionRich = null;
         }
         const updated = await ctx.c.query(
           `UPDATE deliberations
-              SET title=$3,description=$4,description_rich=$5::jsonb,
+              SET title=$3,description=$4,description_rich=$5::jsonb,target_entity_id=$7,include_children=$8,
                   updated_at=clock_timestamp(),version=version+1
             WHERE organization_id=$1 AND id=$2 AND version=$6
             RETURNING id`,
@@ -489,7 +617,7 @@ export function createDeliberationModule(): OrgMapModule {
             title,
             description,
             descriptionRich === null ? null : JSON.stringify(descriptionRich),
-            row.version,
+            row.version, destination.targetId, destination.includeChildren,
           ],
         );
         if (!updated.rowCount) fail(409, "VERSION_CONFLICT");
@@ -506,6 +634,15 @@ export function createDeliberationModule(): OrgMapModule {
         const row = await loadDeliberation(ctx, did);
         if (row.created_by !== ctx.member.id && ctx.member.org_role !== "OWNER")
           fail(403, "ACTION_DENIED");
+        const latest = (await ctx.c.query(
+          "SELECT id,state FROM deliberation_rounds WHERE organization_id=$1 AND deliberation_id=$2 ORDER BY ordinal DESC LIMIT 1",
+          [ctx.org.id,did],
+        )).rows[0];
+        if (latest) {
+          await lockRound(ctx, latest.id);
+          const round = await loadRound(ctx,did,latest.id);
+          if (round.state === "OPEN" || (!input.archived && round.cancelled_at)) fail(422,"DOMAIN_INVARIANT");
+        }
         const updated = await ctx.c.query(
           `UPDATE deliberations
               SET archived_at=CASE WHEN $3 THEN clock_timestamp() ELSE NULL END,
@@ -518,66 +655,164 @@ export function createDeliberationModule(): OrgMapModule {
       }),
     );
 
+    async function openRound(ctx: Ctx, did: string, rid: string, deadline?: string | null) {
+      await lockRound(ctx, rid);
+      const round = await loadRound(ctx, did, rid);
+      const closesAt = deadline === undefined ? iso(round.closes_at) : deadline;
+      if (round.created_by !== ctx.member.id) fail(403, "ACTION_DENIED");
+      if (round.state !== "DRAFT" || round.cancelled_at) fail(422, "DOMAIN_INVARIANT");
+      const deliberation = await loadDeliberation(ctx, did);
+      if (deliberation.archived_at) fail(422, "DOMAIN_INVARIANT");
+      const other = (
+        await ctx.c.query(
+          `SELECT 1 FROM deliberation_rounds
+            WHERE organization_id=$1 AND deliberation_id=$2
+              AND state IN ('DRAFT','OPEN') AND id<>$3`,
+          [ctx.org.id, did, rid],
+        )
+      ).rowCount;
+      if (other) fail(422, "DOMAIN_INVARIANT");
+      const voters = await audience(ctx, deliberation.target_entity_id, deliberation.include_children);
+      if (!voters.members.length) fail(422, "DELIBERATION_EMPTY_AUDIENCE");
+      await ctx.c.query(
+        `INSERT INTO deliberation_round_voters(organization_id,round_id,member_id,added_by)
+         SELECT $1,$2,unnest($4::uuid[]),$3`,
+        [ctx.org.id, rid, ctx.member.id, voters.members.map(member => member.id)],
+      );
+      const opened = await ctx.c.query(
+        `UPDATE deliberation_rounds
+            SET state='OPEN',opened_at=clock_timestamp(),closes_at=$3::timestamptz,
+                updated_at=clock_timestamp(),version=version+1
+          WHERE organization_id=$1 AND id=$2 AND state='DRAFT'
+            AND ($3::timestamptz IS NULL OR $3::timestamptz > clock_timestamp())
+          RETURNING id`,
+        [ctx.org.id, rid, closesAt],
+      );
+      if (!opened.rowCount) fail(400, "INVALID_REQUEST");
+      await ctx.c.query(
+        `UPDATE deliberations
+            SET published_at=coalesce(published_at,clock_timestamp()),
+                updated_at=clock_timestamp(),version=version+1
+          WHERE organization_id=$1 AND id=$2`,
+        [ctx.org.id, did],
+      );
+      await scheduleDeadline(ctx, scheduling, round.created_by, closesAt ? new Date(closesAt) : null);
+      await notifyVoters(
+        ctx,
+        "DeliberationOpened",
+        did,
+        rid,
+        deliberation.title,
+        deliberation.description || "",
+      );
+    }
+
     app.post(base + "/:deliberationId/rounds/:roundId/open", (request) =>
       core.tenant(request, scope("write"), async (ctx) => {
         await requireEnabled(ctx);
         const did = id((request.params as any).deliberationId);
         const rid = id((request.params as any).roundId);
         const input = readBody(request, ["closesAt"], true);
-        let closesAt: string | null = null;
-        if (input.closesAt !== undefined && input.closesAt !== null) {
-          if (typeof input.closesAt !== "string") fail(400, "INVALID_REQUEST");
-          const parsed = new Date(input.closesAt);
-          if (!Number.isFinite(parsed.getTime())) fail(400, "INVALID_REQUEST");
-          closesAt = parsed.toISOString();
-        }
-        await lockRound(ctx, rid);
-        const round = await loadRound(ctx, did, rid);
-        if (round.created_by !== ctx.member.id) fail(403, "ACTION_DENIED");
-        if (round.state !== "DRAFT") fail(422, "DOMAIN_INVARIANT");
-        const deliberation = await loadDeliberation(ctx, did);
-        if (deliberation.archived_at) fail(422, "DOMAIN_INVARIANT");
-        const other = (
-          await ctx.c.query(
-            `SELECT 1 FROM deliberation_rounds
-              WHERE organization_id=$1 AND deliberation_id=$2
-                AND state IN ('DRAFT','OPEN') AND id<>$3`,
-            [ctx.org.id, did, rid],
-          )
-        ).rowCount;
-        if (other) fail(422, "DOMAIN_INVARIANT");
-        await ctx.c.query(
-          `INSERT INTO deliberation_round_voters(organization_id,round_id,member_id,added_by)
-           SELECT $1,$2,m.id,$3 FROM members m
-            WHERE m.organization_id=$1 AND m.status='ACTIVE' AND m.member_type='MEMBER'`,
-          [ctx.org.id, rid, ctx.member.id],
-        );
-        const opened = await ctx.c.query(
-          `UPDATE deliberation_rounds
-              SET state='OPEN',opened_at=clock_timestamp(),closes_at=$3::timestamptz,
-                  updated_at=clock_timestamp(),version=version+1
-            WHERE organization_id=$1 AND id=$2 AND state='DRAFT'
-              AND ($3::timestamptz IS NULL OR $3::timestamptz > clock_timestamp())
-            RETURNING id`,
-          [ctx.org.id, rid, closesAt],
-        );
-        if (!opened.rowCount) fail(400, "INVALID_REQUEST");
-        await ctx.c.query(
-          `UPDATE deliberations
-              SET published_at=coalesce(published_at,clock_timestamp()),
-                  updated_at=clock_timestamp(),version=version+1
-            WHERE organization_id=$1 AND id=$2`,
-          [ctx.org.id, did],
-        );
-        await notifyVoters(
-          ctx,
-          "DeliberationOpened",
-          did,
-          rid,
-          deliberation.title,
-          deliberation.description || "",
-        );
+        await openRound(ctx,did,rid,input.closesAt === undefined ? undefined : parseDeadline(input.closesAt));
         return detail(ctx, did);
+      }),
+    );
+
+    app.patch(base + "/:deliberationId/rounds/:roundId", (request) =>
+      core.tenant(request, scope("write"), async (ctx) => {
+        await requireEnabled(ctx);
+        const did = id((request.params as any).deliberationId);
+        const rid = id((request.params as any).roundId);
+        const input = parseBody(request, ["closesAt"]);
+        const closesAt = parseDeadline(input.closesAt);
+        await lockRound(ctx,rid);
+        const round = await loadRound(ctx,did,rid);
+        if (round.created_by !== ctx.member.id && ctx.member.org_role !== "OWNER")
+          fail(403,"ACTION_DENIED");
+        version(request,round.version);
+        if (round.state !== "OPEN" || round.expired || !closesAt) return fail(422,"DOMAIN_INVARIANT");
+        const { rowCount } = await ctx.c.query(
+          `UPDATE deliberation_rounds SET closes_at=$3,
+              updated_at=clock_timestamp(),version=version+1
+            WHERE organization_id=$1 AND id=$2 AND state='OPEN'
+              AND $3::timestamptz>clock_timestamp()
+              AND (closes_at IS NULL OR (closes_at>clock_timestamp() AND $3::timestamptz>closes_at))`,
+          [ctx.org.id,rid,closesAt],
+        );
+        if (!rowCount) fail(422,"DOMAIN_INVARIANT");
+        await scheduleDeadline(ctx,scheduling,round.created_by,new Date(closesAt));
+        await core.changed(ctx,request,rid,"Deliberation.deadline-extended");
+        return detail(ctx,did);
+      }),
+    );
+
+    app.post(base + "/:deliberationId/rounds/:roundId/cancel", (request) =>
+      core.tenant(request, scope("write"), async (ctx) => {
+        await requireEnabled(ctx);
+        const did = id((request.params as any).deliberationId);
+        const rid = id((request.params as any).roundId);
+        readBody(request, [], true);
+        await lockRound(ctx,rid);
+        const round = await loadRound(ctx,did,rid);
+        if (round.created_by !== ctx.member.id && ctx.member.org_role !== "OWNER")
+          fail(403,"ACTION_DENIED");
+        if (round.cancelled_at) return detail(ctx,did);
+        if (round.state === "CLOSED" || round.expired && round.state === "OPEN")
+          fail(422,"DOMAIN_INVARIANT");
+        const { rowCount } = await ctx.c.query(
+          "SELECT 1 FROM deliberation_round_voters WHERE organization_id=$1 AND round_id=$2 AND voted LIMIT 1",
+          [ctx.org.id,rid],
+        );
+        if (rowCount) fail(422,"DOMAIN_INVARIANT");
+        // A discarded draft stays private. An opened round remains accessible by its link.
+        const cancelled = await ctx.c.query(
+          `UPDATE deliberation_rounds SET cancelled_at=clock_timestamp(),updated_at=clock_timestamp(),
+              version=version+1,state=CASE WHEN state='OPEN' THEN 'CLOSED' ELSE state END,
+              closed_at=CASE WHEN state='OPEN' THEN clock_timestamp() ELSE closed_at END
+            WHERE organization_id=$1 AND id=$2
+              AND (state='DRAFT' OR (state='OPEN' AND (closes_at IS NULL OR closes_at>clock_timestamp())))`,
+          [ctx.org.id,rid],
+        );
+        if (!cancelled.rowCount) fail(422,"DOMAIN_INVARIANT");
+        await ctx.c.query(
+          "UPDATE deliberations SET archived_at=clock_timestamp(),version=version+1,updated_at=clock_timestamp() WHERE organization_id=$1 AND id=$2",
+          [ctx.org.id,did],
+        );
+        await core.changed(ctx,request,rid,"Deliberation.cancelled");
+        return detail(ctx,did);
+      }),
+    );
+
+    app.post(base + "/:deliberationId/transfer", (request) =>
+      core.tenant(request, scope("write",true), async (ctx) => {
+        await requireEnabled(ctx);
+        const did = id((request.params as any).deliberationId);
+        const next = id(parseBody(request, ["memberId"]).memberId);
+        const current = await loadDeliberation(ctx,did);
+        if (!current.published_at) fail(422,"DOMAIN_INVARIANT");
+        if (!(await ctx.c.query(
+          "SELECT 1 FROM members WHERE organization_id=$1 AND id=$2 AND status='ACTIVE' AND member_type='MEMBER'",
+          [ctx.org.id,next],
+        )).rowCount) fail(404,"RESOURCE_NOT_FOUND");
+        const rounds = (await ctx.c.query(
+          "SELECT id FROM deliberation_rounds WHERE organization_id=$1 AND deliberation_id=$2 ORDER BY id",
+          [ctx.org.id,did],
+        )).rows;
+        for (const { id: rid } of rounds) await lockRound(ctx,rid);
+        await ctx.c.query(
+          `UPDATE deliberations SET original_author_id=coalesce(original_author_id,created_by),created_by=$3,
+              version=version+1,updated_at=clock_timestamp() WHERE organization_id=$1 AND id=$2`,
+          [ctx.org.id,did,next],
+        );
+        const { rows: updated } = await ctx.c.query(
+          `UPDATE deliberation_rounds SET created_by=$3,version=version+1,updated_at=clock_timestamp()
+            WHERE organization_id=$1 AND deliberation_id=$2 RETURNING state,closes_at`,
+          [ctx.org.id,did,next],
+        );
+        for (const round of updated) if (round.state === "OPEN")
+          await scheduleDeadline(ctx,scheduling,next,round.closes_at);
+        await core.changed(ctx,request,did,"Deliberation.transferred");
+        return detail(ctx,did);
       }),
     );
 
@@ -594,8 +829,8 @@ export function createDeliberationModule(): OrgMapModule {
           ctx.member.org_role !== "OWNER"
         )
           fail(403, "ACTION_DENIED");
-        if (round.state === "DRAFT") fail(422, "DOMAIN_INVARIANT");
-        if (round.state === "OPEN") await finalizeRound(ctx, round);
+        if (round.state === "DRAFT" || round.cancelled_at) fail(422, "DOMAIN_INVARIANT");
+        if (round.state === "OPEN") await finalizeRound(ctx, round, core, (await loadDeliberation(ctx,did)).title);
         else if (!round.result) await persistResult(ctx, round);
         return detail(ctx, did);
       }),
@@ -704,10 +939,10 @@ export function createDeliberationModule(): OrgMapModule {
           ctx.member.org_role !== "OWNER"
         )
           fail(403, "ACTION_DENIED");
-        if (round.state === "DRAFT") fail(422, "DOMAIN_INVARIANT");
+        if (round.state === "DRAFT" || round.cancelled_at) fail(422, "DOMAIN_INVARIANT");
         if (round.state === "OPEN") {
           if (!round.expired) fail(422, "DOMAIN_INVARIANT");
-          await finalizeRound(ctx, round);
+          await finalizeRound(ctx, round, core, deliberation.title);
         } else if (!round.result) {
           await persistResult(ctx, round);
         }
