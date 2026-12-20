@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { FeatureContext } from "../../feature-contract";
 import { RequestError } from "../../api";
+import { Sparkles } from "lucide-react";
 import "./assistant-settings.css";
 import {useLocalization} from "../../localization";
 import {assistantTranslator,type AssistantMessage} from "./assistant-messages";
@@ -56,8 +57,14 @@ function AssistantSettingsBody({context:c}:{context:FeatureContext}) {
   return <section className="admin-settings admin-security assistant-settings"><h2>{t(personalOnly ? 'personalTitle' : 'title')}</h2>
     {personalOnly && <button type="button" onClick={() => c.navigate("/account/general")}>{locale === "pt-BR" ? "Voltar à minha conta" : "Back to my account"}</button>}
     {organizationOnly && <button type="button" onClick={() => c.navigate("/assistant#preferences")}>{t('personalTitle')}</button>}
-    <div className="assistant-tabs" role="tablist" aria-label={t('title')}>{tabs.map(([id,label],i)=><button key={id} ref={el=>{buttons.current[i]=el;}} id={`assistant-tab-${id}`} type="button" role="tab" aria-selected={tab===id} aria-controls={`assistant-panel-${id}`} tabIndex={tab===id?0:-1} onClick={()=>setTab(id)} onKeyDown={e=>keys(e,i)}>{t(label)}</button>)}</div>
-    {status==='loading'?<p role="status">{t('loadingCapabilities')}</p>:status==='error'?<div><p role="alert">{t('statusError')}</p><button type="button" onClick={()=>{const signal=abort.current?.signal;if(signal)void loadStatus(signal);}}>{t('retry')}</button></div>:<div id={`assistant-panel-${tab}`} role="tabpanel" aria-labelledby={`assistant-tab-${tab}`} tabIndex={0}>
+    {!organizationOnly && !personalOnly && <div className="assistant-tabs" role="tablist" aria-label={t('title')}>{tabs.map(([id,label],i)=><button key={id} ref={el=>{buttons.current[i]=el;}} id={`assistant-tab-${id}`} type="button" role="tab" aria-selected={tab===id} aria-controls={`assistant-panel-${id}`} tabIndex={tab===id?0:-1} onClick={()=>setTab(id)} onKeyDown={e=>keys(e,i)}>{t(label)}</button>)}</div>}
+    {organizationOnly && status === "ready" && <div className="admin-assistant-status admin-setting-feature">
+      <span className="admin-feature-icon"><Sparkles size={22} aria-hidden="true" /></span>
+      <div><h3>{t('activation')}</h3><p>{t('activationHelp')}</p>
+        <details className="mare-disclosure"><summary>{t('knowledge')} · {t('usage')}</summary><p>{t('knowledgeHelp')}</p><p>{t('usageHelp')}</p></details>
+      </div>
+    </div>}
+    {status==='loading'?<p role="status">{t('loadingCapabilities')}</p>:status==='error'?<div><p role="alert">{t('statusError')}</p><button type="button" onClick={()=>{const signal=abort.current?.signal;if(signal)void loadStatus(signal);}}>{t('retry')}</button></div>:<div id={`assistant-panel-${tab}`} role={organizationOnly || personalOnly ? undefined : "tabpanel"} aria-labelledby={organizationOnly || personalOnly ? undefined : `assistant-tab-${tab}`} tabIndex={organizationOnly || personalOnly ? undefined : 0}>
       {tab==='activation'&&<><h3>{t('activation')}</h3><p>{t('activationHelp')}</p><button type="button" disabled>{t('activate')}</button></>}
       {tab==='preferences'&&editor('personal')}{tab==='instructions'&&editor('workspace')}
       {tab==='knowledge'&&<><h3>{t('knowledge')}</h3><p>{t('knowledgeHelp')}</p><button type="button" disabled>{t('activateKnowledge')}</button></>}

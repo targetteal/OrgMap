@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
   ArrowUpRight,
   Globe2,
@@ -10,6 +10,8 @@ import type { FeatureContext } from "../../feature-contract";
 import { ids, pluginNames, paths } from "./metadata";
 import { service, type Catalog } from "./model";
 import { Dialog } from "../../ui";
+import { ToolCard } from "../administration/ToolCard";
+import { useLocalization } from "../../localization";
 import "./settings.css";
 const description = {
   chat: "Canais temáticos, subcanais, discussões e mensagens diretas.",
@@ -25,7 +27,9 @@ const impact = {
 };
 type Plugin = (typeof ids)[number];
 const icons = { chat: MessagesSquare, pages: BookOpen, boards: PanelsTopLeft };
-export function CollaborationPluginSettings({ context: c }: { context: FeatureContext }) {
+export function CollaborationPluginSettings({ context: c, children, busy: settingsBusy }: { context: FeatureContext; children: (busy: boolean) => ReactNode; busy: boolean }) {
+  const { locale } = useLocalization();
+  const pt = locale === "pt-BR";
   const [confirmation, ask] = useState<Plugin>();
   const [status, announce] = useState("");
   const [enabled, set] = useState<Catalog["enabled"]>(),
@@ -108,56 +112,20 @@ export function CollaborationPluginSettings({ context: c }: { context: FeatureCo
     }
   }
   return (
-    <section className="om-plugins">
-      <h2>Plugins de colaboração</h2>
-      <span className="plugin-announcement" role="status">
-        {status}
-      </span>
-      <p>
-        {owner
-          ? "Escolha as ferramentas disponíveis para toda a organização. Cada uma pode ser reativada sem perder o conteúdo salvo."
-          : "A pessoa proprietária da organização pode ativar os plugins."}
-      </p>
+    <section className="admin-tool-catalog" aria-label={pt ? "Ferramentas da organização" : "Organization tools"}>
+      <p className="admin-catalog-feedback" role="status">{status}</p>
+      {!owner && <p className="admin-readonly-note">{pt ? "A pessoa proprietária pode ativar Canais, Base de conhecimento e Quadros." : "The organization owner can enable Channels, Knowledge Base and Boards."}</p>}
       {error && <p role="alert">{error}</p>}
-      {enabled
-        ? ids.map((id) => {
-            const Icon = icons[id],
-              active = enabled.includes(id);
-            return (
-              <div className="plugin-option" key={id} data-active={active}>
-                <span className="plugin-symbol">
-                  <Icon size={21} aria-hidden="true" />
-                </span>
-                <div>
-                  <h3>{pluginNames[id]}</h3>
-                  <p id={"plugin-description-" + id}>{description[id]}</p>
-                  {active && (
-                    <button
-                      className="plugin-open"
-                      aria-label={"Abrir " + pluginNames[id]}
-                      onClick={() => c.navigate(paths[id])}
-                    >
-                      Abrir <ArrowUpRight size={14} />
-                    </button>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-label={pluginNames[id]}
-                  aria-checked={active}
-                  aria-describedby={"plugin-description-" + id}
-                  disabled={!owner || busy}
-                  onClick={() => (active ? ask(id) : void change(id, true))}
-                >
-                  <span aria-hidden="true">
-                    <i />
-                  </span>
-                </button>
-              </div>
-            );
-          })
-        : !error && <p>Carregando…</p>}
+      {!enabled && !error && <p role="status">{pt ? "Carregando plugins de colaboração…" : "Loading collaboration plugins…"}</p>}
+      <div className="admin-tool-grid">
+        {children(busy)}
+        {enabled && ids.map(id => {
+          const active = enabled.includes(id);
+          return <ToolCard key={id} name={pluginNames[id]} description={description[id]} Icon={icons[id]}
+            active={active} canManage={owner} busy={busy || settingsBusy} language={pt ? "pt" : "en"}
+            onOpen={() => c.navigate(paths[id])} onChange={() => active ? ask(id) : void change(id, true)} />;
+        })}
+      </div>
       {confirmation && (
         <Dialog
           title={"Desativar " + pluginNames[confirmation] + "?"}
