@@ -259,6 +259,17 @@ test("multi-org Fluxer provisioning, per-member OIDC isolation, and member kick 
       assert.ok(rooms.some(r => r.kind === "channel" && r.title === "Geral"));
       return rooms;
     }
+    const inspect = (cookie: string, query = "?diagnostics=1") => app.inject({
+      method: "GET", url: `/api/v1/organizations/${orgA}/collaboration/plugins${query}`, headers: { cookie },
+    });
+    const priorCalls = remoteCalls;
+    const diagnosis = await inspect(cookie1);
+    assert.equal(diagnosis.statusCode, 200);
+    assert.equal(diagnosis.json().data.fluxerOrigin, fluxerPublicOrigin);
+    assert.deepEqual(Object.keys(diagnosis.json().data).sort(), ["enabled", "fluxerOrigin"]);
+    assert.equal((await inspect(cookie2)).statusCode, 403);
+    assert.equal((await inspect(cookie2, "")).json().data.fluxerOrigin, undefined);
+    assert.equal(remoteCalls, priorCalls);
     const resources1A = await readResources(orgA, cookie1, [personal, shared]);
     const resources1B = await readResources(orgB, cookie1, []);
     const resources2A = await readResources(orgA, cookie2, [shared]);

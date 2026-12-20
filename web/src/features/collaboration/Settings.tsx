@@ -1,3 +1,4 @@
+import { CollaborationHealth } from "./CollaborationHealth";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowUpRight,
@@ -158,6 +159,9 @@ function Settings({ context: c }: { context: FeatureContext }) {
             );
           })
         : !error && <p>Carregando…</p>}
+      {owner && enabled && <CollaborationHealth
+        key={[c.organizationId, c.session.account.id, c.bootstrap.membership.id,
+          c.bootstrap.authorizationRevision, enabled.join(",")].join(":")} context={c} />}
       {confirmation && (
         <Dialog
           title={"Desativar " + pluginNames[confirmation] + "?"}

@@ -383,11 +383,20 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
     });
   });
 
-  app.get(base + "/plugins", (request) =>
-    core.tenant(request, scope("read"), async (ctx) => ({
-      enabled: await enabled(ctx),
-    })),
-  );
+  app.get(base + "/plugins", (request, reply) => {
+    const inspect = (request.query as { diagnostics?: string }).diagnostics === "1";
+    if (inspect) reply.header("Cache-Control", "no-store");
+    return core.tenant(request, scope("read", inspect), async (ctx) => {
+      const active = await enabled(ctx);
+      // Public client address only. Never provision a user or probe private
+      // channel membership for the settings screen.
+      const origin = fluxer ? fluxer.origin : fluxerAdmin?.publicOrigin;
+      return {
+        enabled: active,
+        ...(inspect && active.includes("chat") && origin ? { fluxerOrigin: origin } : {}),
+      };
+    });
+  });
 
   app.get(base, async (request) => {
     // Base, boards and search need authorized room titles (including channel
