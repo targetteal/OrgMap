@@ -983,3 +983,14 @@
   inset: -5px 6px auto;
   border-top: 1px solid var(--mare-line);
 }
+
+/* The embedded header offers a way back to all workspace tools. Older
+   clients, the channel list and document views keep their usual controls. */
+@media (max-width: 767px) {
+  .app-shell .workspace:has(.co-shell) > .topbar:has(.fluxer-switcher[data-reading]) {
+    display: none;
+  }
+  .workspace:has(.fluxer-switcher[data-reading]) .co-shell {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

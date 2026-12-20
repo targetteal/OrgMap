@@ -161,6 +161,7 @@ export function Fluxer({
   const [integratedNav, setIntegratedNav] = useState(false);
   const [trigger, setTrigger] = useState<Extract<FluxerMessage, {type: "orgmap:action"}>>();
   const optionsRef = useRef<HTMLDivElement>(null);
+  const [compactMobile, setCompactMobile] = useState(false);
   const anchored = integratedNav && !documentActive;
   function channelCommand(action: "favorite" | "favorite-options" | "notifications" | "focus-menu") {
     if (!url || !trigger || !interactive.current) return;
@@ -555,6 +556,7 @@ export function Fluxer({
     openBots("");
     setStatus("checking");
     setIntegratedNav(false);
+    setCompactMobile(false);
     setTrigger(undefined);
     const timer = window.setTimeout(() => controller.abort(), 6000);
     void readiness.consume(url, controller.signal)
@@ -673,12 +675,17 @@ export function Fluxer({
     const origin = new URL(url).origin;
     const sync = () => toFluxer(frame.current?.contentWindow, {
       type: "orgmap:navigation", creation: visible ? creation : "none",
-      menuOpen: visible && menu && anchored,
+      menuOpen: visible && menu && anchored, compact: true,
     }, origin);
     function receive(event: MessageEvent) {
       const client = frame.current;
       const data = fromFluxer(event, client?.contentWindow, origin);
       if (!client || !data) return;
+      if (data.type === "orgmap:mobile-tools") {
+        setCompactMobile(data.compact);
+        if (data.compact) setMenu(false);
+        return;
+      }
       if (data.type === "orgmap:navigation-ready") {
         setIntegratedNav(data.enabled);
         if (!data.enabled) { setMenu(false); setTrigger(undefined); }
@@ -728,7 +735,7 @@ export function Fluxer({
     (verification === "checking" || verification === "login" || (verification === "confirmed" && !painted));
 
   const navigation = (
-    <nav className="fluxer-switcher" data-anchored={anchored || undefined} aria-label="Navegação das conversas">
+    <nav className="fluxer-switcher" data-reading={compactMobile && !documentActive || undefined} data-anchored={anchored || undefined} aria-label="Navegação das conversas">
       {documentActive ? (
         <button
           className="fluxer-tab"

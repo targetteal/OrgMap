@@ -16,7 +16,7 @@ export function patchNavigation(root, amend) {
   const sidebar = slot("app/components/layout/ChannelListContent", "ConversationNavigation", true);
   const dm = slot("channel/components/direct_message/DirectMessageList", "ConversationNavigation", true);
   const guild = slot("app/components/layout/GuildHeader", "useOrgMapNavigation");
-  const header = slot("channel/components/ChannelHeader", "ChannelMenu, useOrgMapNavigation");
+  const header = slot("channel/components/ChannelHeader", "ChannelMenu, MobileTools, useOrgMapNavigation");
   const members = slot("channel/components/MemberListContainer", "FoldPanel");
   const thread = slot("threads/components/ThreadSidePanel", "FoldPanel");
   const activity = slot("channel/components/active_now/ActiveNowSidebar", "FoldPanel");
@@ -33,6 +33,8 @@ export function patchNavigation(root, amend) {
   const guildImport = "import {useOrgMapNavigation} from '@app/orgmap-navigation';";
   guild(guildImport, guildImport + "\nimport {CreationTrigger} from '@app/orgmap-navigation';");
   guild("</GuildHeaderShell>", "</GuildHeaderShell>\n{orgMapNavigation && <CreationTrigger/>}");
+  const supplement = "{voiceCallHeaderSupplement && (";
+  header(supplement, "{isMobile && <MobileTools/>}"+supplement);
   header(mobile, mobile + "\n const orgMapNavigation = useOrgMapNavigation();");
   header('{!isMobile && <InboxButton data-flx="channel.channel-header.inbox-button" />}',
     '{!isMobile && (orgMapNavigation ? <ChannelMenu/> : <InboxButton data-flx="channel.channel-header.inbox-button" />)}');

@@ -150,11 +150,30 @@ export function connectOrgMap() {
     let creation: "space" | "channel" | "none" = "none";
     let menuOpen = false;
     let hostNavigation = false;
+    let mobileSupported = false;
+    let mobileExpanded = false;
+    let compact: boolean | undefined;
+    function mobileTools() {
+      const button = mobileSupported && window.innerWidth <= 767
+        ? document.querySelector<HTMLElement>("[data-om-mobile]") : null;
+      const present = !!button?.parentElement?.getClientRects().length;
+      if (!present) mobileExpanded = false;
+      const next = present && !mobileExpanded;
+      if (next !== compact) {
+        compact = next;
+        if (mobileSupported) send({type:"orgmap:mobile-tools", compact: next});
+      }
+      rootElement.toggleAttribute("data-om-mobile-tools", present);
+      rootElement.toggleAttribute("data-om-compact", next);
+      if (present && button?.getAttribute("aria-expanded") !== String(mobileExpanded))
+        button?.setAttribute("aria-expanded", String(mobileExpanded));
+    }
     let lastMenu: {request: string; trigger: HTMLButtonElement; path: string} | undefined;
     const favoriteSelector = '[data-flx="channel.channel-header.icon-button.toggle-favorite"]';
     const notificationSelector = '[data-flx="channel.channel-header.overflow-slot.notifications"] button';
     const nativeButton = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
     function syncNavigation() {
+      mobileTools();
       const wide = window.innerWidth > 800;
       const lane = wide && document.querySelector<HTMLElement>('[data-om-lane]');
       const enabled = !!(lane && lane.parentElement?.getClientRects().length);
@@ -255,6 +274,10 @@ export function connectOrgMap() {
       if (!data) return;
       if (data.type === "orgmap:navigation") {
         hostNavigation = true;
+        if (data.compact !== undefined && !mobileSupported) {
+          mobileSupported = true;
+          compact = undefined;
+        }
         creation = data.creation;
         menuOpen = data.menuOpen;
         syncNavigation();
@@ -525,10 +548,26 @@ export function connectOrgMap() {
         subtree: true,
       });
       window.addEventListener("resize", schedule);
+      document.addEventListener("keydown", event => {
+        if (mobileExpanded && event.key === "Escape" && !event.defaultPrevented &&
+            event.target instanceof Element && event.target.closest("[data-om-mobile]")) {
+          mobileExpanded = false;
+          mobileTools();
+        }
+      });
       document.addEventListener(
         "click",
         (event) => {
           if (!(event.target instanceof Element)) return;
+          if (event.target.closest("[data-om-mobile]")) {
+            mobileExpanded = !mobileExpanded;
+            mobileTools();
+            return;
+          }
+          if (mobileExpanded) {
+            mobileExpanded = false;
+            mobileTools();
+          }
           const control = event.target.closest<HTMLButtonElement>("[data-om-action],[data-om-fold],[data-om-reopen]");
           if (control) {
             if (selected) send({type: "orgmap:resume"});

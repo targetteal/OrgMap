@@ -19,7 +19,7 @@ test("navigation messages validate the viewport anchor, creation mode and comman
 
 test("navigation activates only with a pinned host and a desktop lane, then scopes commands to their originating conversation", async () => {
   const dom = new JSDOM(`<main id="root">
-    <div data-om-lane="channels"><button data-om-action="direct"></button></div>
+    <button data-om-mobile></button><div data-om-lane="channels"><button data-om-action="direct"></button></div>
     <button data-om-action="menu"></button>
     <button data-flx="channel.channel-header.icon-button.toggle-favorite" aria-pressed="false"></button>
     <span data-flx="channel.channel-header.overflow-slot.notifications"><button></button></span>
@@ -78,6 +78,18 @@ test("navigation activates only with a pinned host and a desktop lane, then scop
     window.innerWidth = 390;
     send(state);
     assert.equal(enabled(), false);
+    const compact = () => document.documentElement.hasAttribute("data-om-compact");
+    assert.equal(compact(), false);
+    send({...state, compact:true});
+    assert.equal(compact(), true);
+    click("[data-om-mobile]");
+    assert.equal(compact(), false);
+    click("[data-om-mobile]");
+    assert.equal(compact(), true);
+    document.querySelector("[data-om-mobile]").remove();
+    send({...state, compact:true});
+    assert.equal(compact(), false);
+    assert.deepEqual(received.filter(x=>x.type==="orgmap:mobile-tools").map(x=>x.compact), [true,false,true,false]);
     await new Promise(resolve => setImmediate(resolve));
   } finally {
     dom.window.close();

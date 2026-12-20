@@ -13,6 +13,11 @@ export function useOrgMapNavigation() {
   return useSyncExternalStore(subscribe, enabled, () => false);
 }
 
+export function MobileTools() {
+  return <button type="button" data-om-mobile="" aria-label="Opções do OrgMap"
+    aria-expanded="false"><mare.Ellipsis size={20}/></button>;
+}
+
 export function ChannelMenu() {
   return <button type="button" data-om-action="menu" aria-label="Mais opções de Canais"
     title="Mais opções de Canais" aria-expanded="false"><mare.Ellipsis size={18}/></button>;
