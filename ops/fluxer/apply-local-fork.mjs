@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { addGovernanceCommands, governanceComposer } from "./governance-composer.mjs";
 import { friendSelector, friendSelectorStyle, showFriendHandles, styleFriendHandles } from "./friend-identities.mjs";
 import { localOrigins, bindOrigins, forkRoot, standalone } from "./local-origins.mjs";
+import { patchEmbeddedBoot } from "./embedded-boot.mjs";
 // ORGMAP_FLUXER_SHELL_ORIGIN optionally pins the production shell origin;
 // without it, QA keeps the legacy local coordinates.
 const coordinates = localOrigins(process.env);
@@ -48,6 +49,7 @@ const modal = "fluxer_app/src/features/channel/components/modals/ChannelCreateMo
 const sidebar = "fluxer_app/src/features/app/components/layout/ChannelListContent.tsx";
 const links = "fluxer_app/src/features/channel/commands/LinkChannelCommands.ts";
 const licenseHeader = "// SPDX-License-Identifier: AGPL-3.0-or-later";
+patchEmbeddedBoot(amend, standalone);
 copyFileSync(
   new URL("../../packages/contracts/fluxer-bridge.ts", import.meta.url),
   new URL("fluxer_app/src/orgmap-bridge.ts", root),
