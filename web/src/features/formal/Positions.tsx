@@ -1,8 +1,12 @@
 import {
   Archive,
+  BookOpen,
   BriefcaseBusiness,
   ChevronDown,
+  ClipboardList,
   Coins,
+  Ellipsis,
+  Filter,
   FileText,
   Grid2X2,
   List,
@@ -10,9 +14,11 @@ import {
   Search,
   SlidersHorizontal,
   Tags,
+  Target,
+  X,
 } from "lucide-react";
 import { PositionFieldEdit } from "./PositionFieldEdit";
-import { useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import {
   fromPlainText,
@@ -734,6 +740,21 @@ function Positions({ context: c }: { context: FeatureContext }) {
     [creating, setCreating] = useState(false),
     [editing, setEditing] = useState(false),
     [fieldType, setFieldType] = useState("TEXT");
+  const [catalogTool, setCatalogTool] = useState<"base" | "properties" | null>(
+    null,
+  );
+  const filterId = useId();
+  const toolsId = useId();
+  const panelId = useId();
+  const tools = useRef<HTMLDivElement>(null);
+  const toolsButton = useRef<HTMLButtonElement>(null);
+  const panelHeading = useRef<HTMLHeadingElement>(null);
+  const filtersCount = Number(!!family) + Number(!!grade);
+  function showCatalogTool(tool: "base" | "properties") {
+    tools.current?.hidePopover();
+    setCatalogTool(tool);
+    requestAnimationFrame(() => panelHeading.current?.focus());
+  }
   const refresh = () => setTick((x) => x + 1);
   const enabled = c.bootstrap.modules.positions === true;
   const catalog = useResource<Catalog>(c, enabled ? "/positions" : null, tick);
@@ -1066,22 +1087,25 @@ function Positions({ context: c }: { context: FeatureContext }) {
   }
   return (
     <Workspace>
-      <div className="formal-toolbar formal-navigation">
-        <button aria-pressed={!practicing} onClick={() => open("/cargos")}>
-          Catálogo
+      <nav className="formal-catalog-nav" aria-label="Cargos">
+        <button
+          aria-current={!practicing ? "page" : undefined}
+          onClick={() => open("/cargos")}
+        >
+          <BriefcaseBusiness size={16} aria-hidden="true" /> Catálogo
         </button>
         <button
-          aria-pressed={practicing}
+          aria-current={practicing ? "page" : undefined}
           onClick={() => open("/cargos/escuta")}
         >
-          Escuta da prática
+          <ClipboardList size={16} aria-hidden="true" /> Escuta da prática
         </button>
         {c.bootstrap.modules.goals && (
           <button onClick={() => open("/goals/patterns")}>
-            Padrões de metas
+            <Target size={16} aria-hidden="true" /> Padrões de metas
           </button>
         )}
-      </div>
+      </nav>
       <Feedback error={error || history.error} busy={busy} />
       {practicing ? (
         <Practice
@@ -1094,7 +1118,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
         <>
           <div className="formal-toolbar formal-catalog-toolbar">
             <div
-              className="formal-switch"
+              className="formal-catalog-views"
               role="group"
               aria-label="Visualização"
             >
@@ -1126,36 +1150,251 @@ function Positions({ context: c }: { context: FeatureContext }) {
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
-            {capabilities.manage && (
+            <div className="formal-catalog-actions">
               <button
-                className="primary formal-catalog-new"
-                aria-expanded={creating}
-                onClick={() => setCreating(!creating)}
+                className="formal-tool formal-catalog-filter"
+                type="button"
+                popoverTarget={filterId}
+                aria-label="Filtrar catálogo"
+                aria-haspopup="dialog"
+                data-filtered={filtersCount > 0}
               >
-                <Plus size={17} /> Novo cargo
+                <Filter size={16} aria-hidden="true" /> <span>Filtros</span>
+                {filtersCount > 0 && (
+                  <b aria-label={filtersCount + " filtros ativos"}>
+                    {filtersCount}
+                  </b>
+                )}
               </button>
-            )}
+              <div
+                className="formal-popover formal-catalog-filter-menu"
+                id={filterId}
+                popover="auto"
+                role="dialog"
+                aria-label="Filtros do catálogo"
+              >
+                <Select
+                  label="Família"
+                  value={family}
+                  onChange={setFamily}
+                  options={[
+                    ["", "Todas"],
+                    ...families.map((x): [string, string] => [x, x]),
+                  ]}
+                />
+                <Select
+                  label="Filtrar por grade"
+                  value={grade}
+                  onChange={setGrade}
+                  options={[
+                    ["", "Todas"],
+                    ...grades.map((x): [string, string] => [x, x]),
+                  ]}
+                />
+                {filtersCount > 0 && (
+                  <button
+                    onClick={() => {
+                      setFamily("");
+                      setGrade("");
+                    }}
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+              {(baseCatalog.data?.available || capabilities.manage) && (
+                <>
+                  <button
+                    ref={toolsButton}
+                    className="formal-tool formal-icon-tool"
+                    type="button"
+                    popoverTarget={toolsId}
+                    title="Ferramentas do catálogo"
+                    aria-label="Ferramentas do catálogo"
+                    aria-haspopup="dialog"
+                  >
+                    <Ellipsis size={19} aria-hidden="true" />
+                  </button>
+                  <div
+                    className="formal-popover formal-catalog-tools-menu"
+                    ref={tools}
+                    id={toolsId}
+                    popover="auto"
+                    role="dialog"
+                    aria-label="Ferramentas do catálogo"
+                  >
+                    {capabilities.manage && (
+                      <button
+                        onClick={() => showCatalogTool("properties")}
+                        aria-current={
+                          catalogTool === "properties" ? "true" : undefined
+                        }
+                      >
+                        <SlidersHorizontal size={16} aria-hidden="true" />{" "}
+                        Propriedades da ficha
+                      </button>
+                    )}
+                    {baseCatalog.data?.available && (
+                      <button
+                        onClick={() => showCatalogTool("base")}
+                        aria-current={
+                          catalogTool === "base" ? "true" : undefined
+                        }
+                      >
+                        <BookOpen size={16} aria-hidden="true" /> Coleções na
+                        Base de conhecimento
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+              {capabilities.manage && (
+                <button
+                  className="primary formal-catalog-new"
+                  aria-label="Novo cargo"
+                  aria-expanded={creating}
+                  onClick={() => setCreating(!creating)}
+                >
+                  <Plus size={17} aria-hidden="true" /> <span>Novo cargo</span>
+                </button>
+              )}
+            </div>
           </div>
-          <div className="formal-catalog-filters">
-            <Select
-              label="Família"
-              value={family}
-              onChange={setFamily}
-              options={[
-                ["", "Todas"],
-                ...families.map((x): [string, string] => [x, x]),
-              ]}
-            />
-            <Select
-              label="Filtrar por grade"
-              value={grade}
-              onChange={setGrade}
-              options={[
-                ["", "Todas"],
-                ...grades.map((x): [string, string] => [x, x]),
-              ]}
-            />
-          </div>
+          {(baseCatalog.data?.available || capabilities.manage) && (
+            <section
+              className="formal-catalog-panel"
+              hidden={
+                !(
+                  (catalogTool === "base" && baseCatalog.data?.available) ||
+                  (catalogTool === "properties" && capabilities.manage)
+                )
+              }
+              aria-labelledby={panelId}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setCatalogTool(null);
+                  toolsButton.current?.focus();
+                }
+              }}
+            >
+              <header>
+                {catalogTool === "properties" ? (
+                  <SlidersHorizontal size={18} aria-hidden="true" />
+                ) : (
+                  <BookOpen size={18} aria-hidden="true" />
+                )}
+                <h2 id={panelId} ref={panelHeading} tabIndex={-1}>
+                  {catalogTool === "properties"
+                    ? "Propriedades da ficha"
+                    : "Coleções na Base de conhecimento"}
+                </h2>
+                <button
+                  className="formal-icon-tool"
+                  aria-label="Fechar painel do catálogo"
+                  onClick={() => {
+                    setCatalogTool(null);
+                    toolsButton.current?.focus();
+                  }}
+                >
+                  <X size={17} aria-hidden="true" />
+                </button>
+              </header>
+              {capabilities.manage && (
+                <div
+                  className="formal-catalog-property-panel"
+                  hidden={catalogTool !== "properties"}
+                >
+                  <ul>
+                    {fields.map((f) => (
+                      <li key={f.id}>
+                        <PositionFieldEdit
+                          context={c}
+                          field={f}
+                          refresh={refresh}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                  <Form
+                    label="Adicionar propriedade"
+                    busy={busy}
+                    onSubmit={(form) =>
+                      void save("/positions/fields", {
+                        label: str(form, "label"),
+                        type: fieldType,
+                        required: form.has("required"),
+                        options:
+                          fieldType === "CHOICE"
+                            ? str(form, "options")
+                                .split("\n")
+                                .map((x) => x.trim())
+                                .filter(Boolean)
+                            : [],
+                      })
+                    }
+                  >
+                    <h3>Nova propriedade</h3>
+                    <label>
+                      Nome
+                      <input name="label" required maxLength={180} />
+                    </label>
+                    <Select
+                      label="Tipo"
+                      options={[
+                        ["TEXT", "Texto"],
+                        ["NUMBER", "Número"],
+                        ["DATE", "Data"],
+                        ["CHOICE", "Seleção"],
+                        ["BOOLEAN", "Sim ou não"],
+                      ]}
+                      value={fieldType}
+                      onChange={setFieldType}
+                    />
+                    {fieldType === "CHOICE" && (
+                      <label>
+                        Opções · uma por linha
+                        <textarea name="options" required />
+                      </label>
+                    )}
+                    <label>
+                      <input type="checkbox" name="required" /> Obrigatório para
+                      completar a ficha
+                    </label>
+                  </Form>
+                </div>
+              )}
+              {baseCatalog.data?.available && (
+                <div
+                  className="formal-catalog-base-panel"
+                  hidden={catalogTool !== "base"}
+                >
+                  <p>
+                    As coleções são atualizadas ao salvar fichas. As faixas
+                    salariais e as respostas da escuta ficam em Cargos.
+                  </p>
+                  {baseCatalog.data.pages.map((page) => (
+                    <button
+                      key={page.id}
+                      onClick={() => c.navigate("/knowledge/" + page.id)}
+                    >
+                      {page.title} · {page.records}{" "}
+                      {page.records === 1 ? "cargo" : "cargos"}
+                    </button>
+                  ))}
+                  {c.bootstrap.membership.orgRole === "OWNER" && (
+                    <button
+                      disabled={busy}
+                      onClick={() => void save("/positions/base-catalog", {})}
+                    >
+                      {baseCatalog.data.pages.length
+                        ? "Sincronizar com a Base"
+                        : "Publicar catálogo na Base"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
           {creating && <Block title="Nova ficha de cargo">{edit()}</Block>}
           <div className="formal-stat-strip" aria-label="Resumo do catálogo">
             <div>
@@ -1328,99 +1567,6 @@ function Positions({ context: c }: { context: FeatureContext }) {
                     ))
                 )}
               </section>
-              <div className="formal-catalog-tools">
-                {baseCatalog.data?.available && (
-                  <details>
-                    <summary>Coleções na Base de conhecimento</summary>
-                    <p>
-                      As coleções são atualizadas ao salvar fichas. As faixas
-                      salariais e as respostas da escuta ficam em Cargos.
-                    </p>
-                    {baseCatalog.data.pages.map((page) => (
-                      <button
-                        key={page.id}
-                        onClick={() => c.navigate("/knowledge/" + page.id)}
-                      >
-                        {page.title} · {page.records}{" "}
-                        {page.records === 1 ? "cargo" : "cargos"}
-                      </button>
-                    ))}
-                    {c.bootstrap.membership.orgRole === "OWNER" && (
-                      <button
-                        disabled={busy}
-                        onClick={() => void save("/positions/base-catalog", {})}
-                      >
-                        {baseCatalog.data.pages.length
-                          ? "Sincronizar com a Base"
-                          : "Publicar catálogo na Base"}
-                      </button>
-                    )}
-                  </details>
-                )}
-              </div>
-              {capabilities.manage && (
-                <>
-                  <details className="formal-block">
-                    <summary>Propriedades da ficha</summary>
-                    <ul>
-                      {fields.map((f) => (
-                        <li key={f.id}>
-                          <PositionFieldEdit
-                            context={c}
-                            field={f}
-                            refresh={refresh}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                    <Form
-                      label="Adicionar propriedade"
-                      busy={busy}
-                      onSubmit={(form) =>
-                        void save("/positions/fields", {
-                          label: str(form, "label"),
-                          type: fieldType,
-                          required: form.has("required"),
-                          options:
-                            fieldType === "CHOICE"
-                              ? str(form, "options")
-                                  .split("\n")
-                                  .map((x) => x.trim())
-                                  .filter(Boolean)
-                              : [],
-                        })
-                      }
-                    >
-                      <label>
-                        Nome
-                        <input name="label" required maxLength={180} />
-                      </label>
-                      <Select
-                        label="Tipo"
-                        options={[
-                          ["TEXT", "Texto"],
-                          ["NUMBER", "Número"],
-                          ["DATE", "Data"],
-                          ["CHOICE", "Seleção"],
-                          ["BOOLEAN", "Sim ou não"],
-                        ]}
-                        value={fieldType}
-                        onChange={setFieldType}
-                      />
-                      {fieldType === "CHOICE" && (
-                        <label>
-                          Opções · uma por linha
-                          <textarea name="options" required />
-                        </label>
-                      )}
-                      <label>
-                        <input type="checkbox" name="required" /> Obrigatório
-                        para completar a ficha
-                      </label>
-                    </Form>
-                  </details>
-                </>
-              )}
             </div>
             {selected && (
               <aside

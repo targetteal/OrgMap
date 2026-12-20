@@ -681,10 +681,61 @@ await run("J03", async () => {
     matrix,
     "A matriz compara famílias e grades e mostra ocupação, vagas e completude.",
   );
+  await click("Filtrar catálogo");
+  const filtersDialog = main().getByRole("dialog", {
+    name: "Filtros do catálogo",
+  });
   await pick("Família", "Atendimento");
   await pick("Filtrar por grade", "G2");
+  await shot(
+    1,
+    filtersDialog,
+    "Os filtros ativos ficam junto à busca e preservam o recorte da matriz.",
+    page,
+    "-filtros",
+  );
+  await page.keyboard.press("Escape");
+  await filtersDialog.waitFor({ state: "hidden" });
   await visible(matrix.getByRole("button", { name: /Analista de operações/ }));
-  await expand("Propriedades da ficha");
+  await click("Filtrar catálogo");
+  await filtersDialog
+    .getByRole("button", { name: "Limpar filtros", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await visible(matrix.getByRole("rowheader", { name: /Comercial/ }));
+  await click("Ferramentas do catálogo");
+  const toolsDialog = main().getByRole("dialog", {
+    name: "Ferramentas do catálogo",
+  });
+  await shot(
+    2,
+    toolsDialog,
+    "Propriedades e integração com a Base ficam juntas nas ferramentas do catálogo.",
+    page,
+    "-ferramentas",
+  );
+  await toolsDialog
+    .getByRole("button", { name: "Propriedades da ficha", exact: true })
+    .click();
+  await shot(
+    2,
+    heading("Propriedades da ficha"),
+    "O painel de configuração abre em contexto antes da matriz.",
+    page,
+    "-propriedades-painel",
+  );
+  const properties = main().getByRole("region", {
+    name: "Propriedades da ficha",
+  });
+  const fieldDraft = properties.locator('input[name="label"]');
+  await fieldDraft.fill("Rascunho de propriedade");
+  await click("Fechar painel do catálogo");
+  await click("Ferramentas do catálogo");
+  await toolsDialog
+    .getByRole("button", { name: "Propriedades da ficha", exact: true })
+    .click();
+  assert.equal(await fieldDraft.inputValue(), "Rascunho de propriedade");
+  await fieldDraft.clear();
   await expand("Editar Jornada semanal");
   await pick("Tipo da propriedade", "NUMBER");
   await click("Revisar alteração da propriedade");
@@ -747,7 +798,21 @@ await run("J03", async () => {
     "Posições, vagas e pessoas estão acessíveis a partir da ficha.",
   );
   await go("/cargos");
-  await expand("Coleções na Base de conhecimento");
+  await click("Ferramentas do catálogo");
+  await main()
+    .getByRole("dialog", { name: "Ferramentas do catálogo" })
+    .getByRole("button", {
+      name: "Coleções na Base de conhecimento",
+      exact: true,
+    })
+    .click();
+  await shot(
+    5,
+    heading("Coleções na Base de conhecimento"),
+    "O painel da Base abre junto ao catálogo e oferece publicar a coleção.",
+    page,
+    "-base-painel",
+  );
   await click("Publicar catálogo na Base");
   const projected = await get("/positions/base-catalog");
   await click(/Catálogo de cargos · \d+ cargo/);
@@ -1377,6 +1442,21 @@ await run("J13", async () => {
         page,
         "-mobile",
       );
+      if (journey === "J03") {
+        await click("Ferramentas do catálogo");
+        const tools = main().getByRole("dialog", {
+          name: "Ferramentas do catálogo",
+        });
+        await shot(
+          1,
+          tools,
+          "As ferramentas ficam acessíveis sem adicionar uma linha de manutenção ao catálogo.",
+          page,
+          "-mobile-ferramentas",
+        );
+        await page.keyboard.press("Escape");
+        await tools.waitFor({ state: "hidden" });
+      }
       if (journey === "J08") {
         const first = target().locator('button[data-pillar="true"]').first();
         const bounds = await first.boundingBox();
