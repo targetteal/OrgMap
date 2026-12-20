@@ -5,7 +5,7 @@ import http from "node:http";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
-import { supportsOrgMapLogin } from "./sso-discovery.mjs";
+import { createReadinessHandler } from "./sso-discovery.mjs";
 import { attachmentRefreshBody } from "./attachment-refresh.mjs";
 
 const MIME_TYPES = {
@@ -92,6 +92,13 @@ export function createEdgeProxy(env = process.env) {
   const mareCss = readFileSync(new URL("./mare.css", import.meta.url), "utf8");
   const runtimeScript = `window.__ORGMAP_FLUXER_CONFIG__=Object.freeze({shell:${JSON.stringify(shell)},client:${JSON.stringify(origin)}});\n`;
 
+  const readiness = createReadinessHandler({
+    shell,
+    client: origin,
+    upstream: upstreamUrl.origin,
+    headers: { "x-forwarded-proto": publicProto, "x-forwarded-host": publicHost },
+  });
+
   function upstreamOptions(req) {
     const headers = {
       ...req.headers,
@@ -137,32 +144,7 @@ export function createEdgeProxy(env = process.env) {
       }).end(runtimeScript);
     }
 
-    if (pathname === "/orgmap-ready") {
-      if (req.headers.origin !== shell) return res.writeHead(403).end();
-      const finish = (status) => {
-        if (!res.writableEnded) {
-          res.writeHead(status, {
-            "access-control-allow-origin": shell,
-            "cache-control": "no-store",
-          }).end();
-        }
-      };
-      try {
-        const probe = await fetch(`${upstreamUrl.origin}/.well-known/fluxer`, {
-          headers: {
-            "x-forwarded-proto": publicProto,
-            "x-forwarded-host": publicHost,
-            "accept-encoding": "identity",
-          },
-          signal: AbortSignal.timeout(3500),
-        });
-        if (!probe.ok) return finish(503);
-        const body = await probe.json();
-        return finish(supportsOrgMapLogin(body, origin) ? 204 : 409);
-      } catch {
-        return finish(503);
-      }
-    }
+    if (pathname === "/orgmap-ready") return readiness(req, res);
 
     if (hasFork && (req.method === "GET" || req.method === "HEAD")) {
       if (/^\/(assets\/[a-zA-Z0-9_.-]+|sw\.js|version\.json|manifest\.json)$/.test(pathname)) {

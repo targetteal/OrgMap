@@ -8,8 +8,10 @@ import { brotliCompressSync, brotliDecompressSync, gzipSync, gunzipSync } from "
 import { createEdgeProxy, negotiateEncoding } from "./edge-proxy.mjs";
 
 test("edge-proxy injects runtime origins, rewrites CSP frame-ancestors, and rewrites sso/start to /orgmap-oidc", async () => {
+  const probes = [];
   const upstream = http.createServer((req, res) => {
     if (req.url === "/.well-known/fluxer") {
+      probes.push(req.headers);
       res.writeHead(200, { "content-type": "application/json" });
       return res.end(
         JSON.stringify({
@@ -70,6 +72,14 @@ test("edge-proxy injects runtime origins, rewrites CSP frame-ancestors, and rewr
     assert.equal(readyDenied.status, 403);
     const readyOk = await fetch(`${base}/orgmap-ready`, { headers: { origin: "https://app.orgmap.test" } });
     assert.equal(readyOk.status, 204);
+    assert.equal(readyOk.headers.get("cache-control"), "no-store");
+    const again = await fetch(base + "/orgmap-ready", {
+      headers: { origin: "https://app.orgmap.test" },
+    });
+    assert.equal(again.status, 204);
+    assert.equal(probes.length, 1);
+    assert.equal(probes[0]["x-forwarded-proto"], "https");
+    assert.equal(probes[0]["x-forwarded-host"], "chat.orgmap.test");
 
     // 4. HTML frame-ancestors & runtime script injection
     const htmlRes = await fetch(`${base}/channels/123/456`);
