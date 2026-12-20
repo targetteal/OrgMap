@@ -45,18 +45,6 @@ export function orgMapGovernanceCommand(
   toOrgMap({ type:"orgmap:governance-draft", kind, href:href?.slice(shell.length) },shell);
   return true;
 }
-// The login document is discarded on the OIDC redirect. Keep the chat state
-// graph out of that document and start one observer after account activation.
-let startThreadTracking: (() => void) | undefined;
-
-export function prefetchOrgMapCallback(prefetch: () => void) {
-  if (!shell || window.parent === window || !/^orgmap-guild-[1-9]\d{15,19}$/.test(window.name)) return;
-  // Start the code exchange first. A failed resource hint must never fail SSO.
-  queueMicrotask(() => {
-    try { prefetch(); } catch { /* Optional static hints only. */ }
-  });
-}
-
 export function connectOrgMap() {
   if (window.parent !== window) {
     const send = (message: FluxerMessage) => toOrgMap(message, shell);
@@ -94,38 +82,36 @@ export function connectOrgMap() {
         ...topic,
       });
     }
-    startThreadTracking = () => {
-      startThreadTracking = undefined;
-      void Promise.all([
-        import("mobx"),
-        import("@app/features/navigation/state/Navigation"),
-        import("@app/features/threads/state/ChannelThreads"),
-      ]).then(([{ autorun }, { default: navigation }, { default: threads }]) => {
-        currentThread = () => {
-          const [, guild, channel] =
-            /^\/channels\/(\d+)\/(\d+)(?:\/|$)/.exec(location.pathname) ?? [];
-          if (!guild || !channel || window.name !== "orgmap-guild-" + guild ||
-              navigation.guildId !== guild || navigation.channelId !== channel) return;
-          const id = navigation.threadId ?? channel;
-          if (!/^[1-9]\d{15,19}$/.test(id)) return;
-          const thread = threads.getThread(id);
-          if (thread?.guildId !== guild || thread.id !== id ||
-              !thread.parentId || !/^[1-9]\d{15,19}$/.test(thread.parentId) ||
-              thread.parentId === id) return;
-          if (thread.parentId === channel) return { threadId: id };
-          if (id === channel) return {
-            threadId: id,
-            parentPath: `/channels/${guild}/${thread.parentId}`,
-          };
-          return undefined;
+    // Load after bootstrap. Auth and navigation also import the embedded bridge.
+    void Promise.all([
+      import("mobx"),
+      import("@app/features/navigation/state/Navigation"),
+      import("@app/features/threads/state/ChannelThreads"),
+    ]).then(([{ autorun }, { default: navigation }, { default: threads }]) => {
+      currentThread = () => {
+        const [, guild, channel] =
+          /^\/channels\/(\d+)\/(\d+)(?:\/|$)/.exec(location.pathname) ?? [];
+        if (!guild || !channel || window.name !== "orgmap-guild-" + guild ||
+            navigation.guildId !== guild || navigation.channelId !== channel) return;
+        const id = navigation.threadId ?? channel;
+        if (!/^[1-9]\d{15,19}$/.test(id)) return;
+        const thread = threads.getThread(id);
+        if (thread?.guildId !== guild || thread.id !== id ||
+            !thread.parentId || !/^[1-9]\d{15,19}$/.test(thread.parentId) ||
+            thread.parentId === id) return;
+        if (thread.parentId === channel) return { threadId: id };
+        if (id === channel) return {
+          threadId: id,
+          parentPath: `/channels/${guild}/${thread.parentId}`,
         };
-        autorun(reportLocation);
-      }).catch(() => {
-        // The original path bridge stays available during a failed chunk load.
-        currentThread = () => undefined;
-        reportLocation();
-      });
-    };
+        return undefined;
+      };
+      autorun(reportLocation);
+    }).catch(() => {
+      // The original path bridge stays available during a failed chunk load.
+      currentThread = () => undefined;
+      reportLocation();
+    });
     function rightState() {
       reportLocation();
       if (/^\/channels\/\d+\/\d+/.test(location.pathname))
@@ -515,7 +501,6 @@ export async function reportOrgMapViewer(userId: string | null) {
         n.toString(16).padStart(2, "0"),
       ).join("");
       send(reportedViewer);
-      startThreadTracking?.();
     }
   } catch {
     if (revision === viewerRevision) send("unavailable");
