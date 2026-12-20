@@ -465,7 +465,7 @@ export function App() {
     >([]),
     [auditRead, setAuditRead] = useState<{state:"loading"|"ready"|"denied"|"error"; message?:string}>({state:"loading"}),
     [endRelation, setEndRelation] = useState<Relation | null>(null);
-  const mobileNavigation=useMobileNavigation(mobile,()=>setMobile(false));
+  const mobileNavigation=useMobileNavigation(mobile,()=>setMobile(false),/^\/channels(?:[/?#]|$)/.test(path));
   const generation = useRef(0);
   const installedAccount = useRef<string|null>(null);
   const accessDialog = useRef<HTMLDialogElement>(null);
@@ -579,8 +579,9 @@ export function App() {
   const contextualSettings = usesOrganizationSettingsFrame(matchPath + hash);
   const settingsSurface = contextualSettings || matchPath === "/structure/advanced" || /^\/(administration|settings)(?:\/|$)/.test(matchPath);
   const rail = useRailPreference(session?.account.id,orgId,focusedSurface);
-  const secondaryCollapsed = !rail.expanded;
-  useEffect(()=>{if(!mobileNavigation.narrow)setMobile(false)},[mobileNavigation.narrow]);
+  const secondaryCollapsed = mobileNavigation.layout === "rail" ? !mobile
+    : mobileNavigation.layout === "drawer" ? false : !rail.expanded;
+  useEffect(()=>{if(!mobileNavigation.overlay)setMobile(false)},[mobileNavigation.overlay]);
   const settingsPath =
     feature?.settingsPath ??
     (memberModule ? "/settings/members" : titlePlaceholder());
@@ -1662,13 +1663,19 @@ export function App() {
     </dialog>
     <WorkspaceBrandingShell organizationId={bootstrap?.organization.id ?? null} accountId={session.account.id}
       className={
-        "app-shell " + (secondaryCollapsed ? "secondary-collapsed" : "")
+        "app-shell " + (secondaryCollapsed ? "secondary-collapsed" : "") +
+        (mobileNavigation.layout === "drawer" ? " channel-drawer" :
+          mobileNavigation.layout === "rail" ? " channel-rail" : "")
       }
     >
-      {mobile && <div className="mobile-shade" onClick={() => setMobile(false)} />}
+      {mobileNavigation.modalOpen && <div className="mobile-shade" onClick={() => setMobile(false)} />}
       <aside onKeyDown={moveRailFocus} ref={mobileNavigation.sidebarRef} className={"sidebar mare-sidebar " + (mobile ? "open" : "")} aria-label={shellText('mainNavigation')} role={mobileNavigation.modalOpen ? "dialog" : undefined} aria-modal={mobileNavigation.modalOpen || undefined} inert={mobileNavigation.narrow && !mobile ? true : undefined}>
         {bootstrap && <>
-          <div className="mare-sidebar-head"><OrgMapHomeLink navigate={navigate} /><Button ariaLabel={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} title={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} onClick={() => mobileNavigation.narrow ? setMobile(false) : rail.toggle()}>{mobileNavigation.narrow ? <X size={20}/> : secondaryCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</Button></div>
+          <div className="mare-sidebar-head"><OrgMapHomeLink navigate={navigate} /><Button ariaLabel={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} title={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} onClick={event => {
+            if (!mobileNavigation.overlay) return rail.toggle();
+            if (!mobile) mobileNavigation.openerRef.current = event.currentTarget;
+            setMobile(!mobile);
+          }}>{mobileNavigation.narrow ? <X size={20}/> : secondaryCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</Button></div>
           <nav aria-label={shellText("mainNavigation")} className="mare-sidebar-scroll">
             {guestModuleAvailable(bootstrap, "structure") && <>
               <div className="mare-section-title"><StructureIcon/> <span>{shellText('structureSection')}</span></div>
@@ -1705,7 +1712,7 @@ export function App() {
             title={mobileNavigation.narrow ? (mobile ? shellText('closeNavigation') : shellText('openNavigation')) : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')}
             onClick={event => {
               mobileNavigation.openerRef.current = event.currentTarget;
-              if (!mobileNavigation.narrow)
+              if (!mobileNavigation.overlay)
                 rail.toggle();
               else setMobile(!mobile);
             }}
