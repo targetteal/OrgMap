@@ -39,6 +39,7 @@ import "./Fluxer.css";
 import "./FluxerSpaceModal.css";
 
 import { clientOrigin, readiness } from "./FluxerReadiness";
+import { WorkspaceSurface } from "../../WorkspaceSurface";
 import { ChannelRelated } from "./ChannelRelated";
 
 export function fluxerAvailable(configuredOrigin?: string) {
@@ -1180,7 +1181,7 @@ export function Fluxer({
       )}
       {rechecking && painted && (
         <div className="conversation-privacy" data-panel={right.open || undefined} aria-hidden="true">
-          <div /><div /><div />
+          <WorkspaceSurface area="chat" />
         </div>
       )}
       {access !== "visible" && access !== "checking" && (

@@ -1,3 +1,6 @@
+import { WorkspaceSurface } from "../../WorkspaceSurface";
+import { useLocalization } from "../../localization";
+import { watchCatalog } from "./watchCatalog";
 import { ChannelLoading } from "./ChannelLoading";
 import { PageAutomationLaunch } from "./PageAutomationLaunch";
 import { ResponseOnlyForm } from "./ResponseOnlyForm";
@@ -68,6 +71,7 @@ const Policy = lazy(() =>
 );
 type Create = { kind: Kind; personal: boolean; parent?: Room; channelLink?: string };
 function Workspace({ context: c }: { context: FeatureContext }) {
+  const { t } = useLocalization();
   const [catalog, set] = useState<Catalog>(),
     [dialog, show] = useState<Create>(),
     [busy, pending] = useState(false),
@@ -125,6 +129,8 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     (layout: Layout) => reportShelves({ scope: libraryScope, layout }),
     [libraryScope],
   );
+  // Retain only the home position across plugin switches. Changing the
+  // membership, authorization revision or filter invalidates it.
   const [libraryReturn, rememberLibrary] = useState<{
     scope: string;
     state: LibraryReturn;
@@ -192,7 +198,10 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     set((current) => current && restrictFluxerResources(current, fresh));
   }, []);
   const priorPlugins = useRef<string | undefined>(undefined);
-  const visitScope = useMemo(() => ({ controller: new AbortController() }), [plugin]);
+  const visitScope = useMemo(() => ({
+    controller: new AbortController(),
+    request: undefined as AbortController | undefined,
+  }), [plugin]);
   useLayoutEffect(() => {
     // StrictMode replays effects in development.
     if (visitScope.controller.signal.aborted) visitScope.controller = new AbortController();
@@ -203,8 +212,13 @@ function Workspace({ context: c }: { context: FeatureContext }) {
   }, [visitScope]);
   const outletRef = useRef<ReturnType<typeof useFluxerOutlet>>(null);
   async function load() {
-    const { signal } = visitScope.controller;
-    if (signal.aborted) return;
+    if (visitScope.controller.signal.aborted) return;
+    // A fresh foreground check or mutation supersedes the preceding read.
+    // Polling never preempts it, even when the server takes over 4.5 seconds.
+    visitScope.request?.abort();
+    const request = new AbortController();
+    visitScope.request = request;
+    const signal = AbortSignal.any([visitScope.controller.signal, request.signal]);
     const n = ++seq.current;
     try {
       const resuming = plugin === "chat" && outletRef.current?.isParked();
@@ -235,7 +249,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
         if (!modal.current?.open) report("");
       }
     } catch (e) {
-      if (seq.current === n) {
+      if (!signal.aborted && seq.current === n) {
         if (plugin === "chat") outletRef.current?.discardFrame();
         else outletRef.current?.checkResources();
         const code = (e as { code?: string }).code;
@@ -252,6 +266,8 @@ function Workspace({ context: c }: { context: FeatureContext }) {
             : "Não foi possível confirmar seu acesso. Confira se você está na organização certa ou peça ajuda a quem administra o espaço.",
         );
       }
+    } finally {
+      if (visitScope.request === request) visitScope.request = undefined;
     }
   }
   const ownsResume = useRef(false);
@@ -262,25 +278,12 @@ function Workspace({ context: c }: { context: FeatureContext }) {
   useLayoutEffect(() => { currentLoad.current = load; });
   useEffect(() => {
     void currentLoad.current();
-    const resume = () => {
-      if (!document.hidden && !(ownsResume.current && channelCheckPending(c))) void currentLoad.current();
-    };
-    // The mounted channel session already checks /me and the catalog in
-    // order. Do not start a parallel catalog load on visibility or reconnect.
-    let timer = setInterval(resume, 4500);
-    const onReturn = () => {
-      clearInterval(timer);
-      if (document.hidden) return;
-      if (!ownsResume.current) resume();
-      timer = setInterval(resume, 4500);
-    };
-    document.addEventListener("visibilitychange", onReturn);
-    window.addEventListener("online", onReturn);
-    return () => {
-      document.removeEventListener("visibilitychange", onReturn);
-      window.removeEventListener("online", onReturn);
-      clearInterval(timer);
-    };
+    return watchCatalog(
+      window, document,
+      () => void currentLoad.current(),
+      () => ownsResume.current,
+      () => !!visitScope.request || (ownsResume.current && channelCheckPending(c)),
+    );
   }, [plugin, c.bootstrap]);
   useEffect(() => {
     if (!dialog) return modal.current?.close();
@@ -352,7 +355,6 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     fold(new Set());
     setBrowsePages(false);
     reportShelves(undefined);
-    rememberLibrary(undefined);
     librarySearch.pick("");
   }
 
@@ -410,28 +412,26 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     },
   } : undefined);
   useLayoutEffect(() => { outletRef.current = outlet; }, [outlet]);
+  if (!catalog && !error) {
+    // Keep the collaboration toolbar in place, especially the bottom bar on
+    // phones. Only a cold channel boot needs the full startup animation.
+    const cold = plugin === "chat" && !outlet?.isParked();
+    return (
+      <div className="co-shell co-opening" role="status" aria-label={t("common.loading")}>
+        {cold ? <ChannelLoading /> : <WorkspaceSurface area={plugin} detail={!!id} />}
+      </div>
+    );
+  }
   if (!catalog)
     return (
       <div className="co-empty">
-        {error ? (
-          <>
-            <LockKeyhole size={26} aria-hidden="true" />
-            <h2>
-              Não foi possível abrir{" "}
-              {plugin === "pages"
-                ? "a Base de conhecimento"
-                : plugin === "chat"
-                  ? "os canais"
-                  : "os quadros"}
-            </h2>
-            <p role="status">{error}</p>
-            <button type="button" onClick={() => void load()}>
-              Tentar novamente
-            </button>
-          </>
-        ) : (
-          plugin === "chat" ? <ChannelLoading /> : "Carregando…"
-        )}
+        <LockKeyhole size={26} aria-hidden="true" />
+        <h2>
+          Não foi possível abrir{" "}
+          {plugin === "pages" ? "a Base de conhecimento" : plugin === "chat" ? "os canais" : "os quadros"}
+        </h2>
+        <p role="status">{error}</p>
+        <button type="button" onClick={() => void load()}>Tentar novamente</button>
       </div>
     );
   if (!catalog.enabled.includes(plugin))
