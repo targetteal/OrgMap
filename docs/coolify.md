@@ -96,3 +96,4 @@ para `fluxer-edge:8080` e preencha no painel:
 | `ORGMAP_FLUXER_CLIENT_ID` | Opcional; padrão `orgmap-fluxer`. |
 | `ORGMAP_FLUXER_ISSUER` | Opcional; padrão `${ORGMAP_PUBLIC_URL}/api/v1/fluxer-oidc`. |
 | `ORGMAP_FLUXER_EDGE_IMAGE` | Opcional; padrão `ghcr.io/targetteal/orgmap-fluxer-edge:latest`. |
+| `ORGMAP_DELIBERATION_CARDS_FILE` | Opcional. Caminho do arquivo privado das concessões de Deliberações, acessível pela API e pelo dispatcher. Veja o [piloto de Deliberações](pesquisas/loomio-2026-12-18/piloto-deliberacoes.md). |

@@ -31,13 +31,6 @@ const meetings: FeatureDefinition = {
   HeaderActions: MeetingsHeaderActions,
   Component: deferredFeature(() => import("./meetings")),
 };
-const pluginsPage: FeatureDefinition = {
-  id: "plugins",
-  label: "Plugins",
-  module: "platform",
-  matches: (path) => path === "/plugins",
-  Component: deferredFeature(() => import("./plugins-page")),
-};
 const goals: FeatureDefinition = {
   ...goalsMetadata,
   Component: deferredFeature(() => import("./goals")),
@@ -62,7 +55,6 @@ const publicationsFeature: FeatureDefinition = {
 };
 export const features: FeatureDefinition[] = [
   ...manifests.map(meta=>({...meta,Component:deferredFeature(()=>import("./collaboration"))})),
-  pluginsPage,
   governance,
   interoperability,
   structureAdvanced,

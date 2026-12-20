@@ -20,7 +20,20 @@ const providers = (schema: object) => ({
 });
 const uuid = {type:'string',pattern:'^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'};
 const snowflake = {type:'string',pattern:'^[1-9][0-9]{15,19}$'};
-const validate = new Ajv({ allErrors: false }).compile<HostConfiguration>(object({
+const deliberationCardsSchema = object({
+  apiOrigin: text,
+  publicOrigin: text,
+  channels: {
+    type: 'array', maxItems: 500,
+    items: object({
+      organizationId: uuid, roomId: uuid, guildId: snowflake, channelId: snowflake,
+      webhookId: snowflake, webhookToken: {type:'string',pattern:'^[A-Za-z0-9_.-]{16,256}$'},
+    }, ['organizationId','roomId','guildId','channelId','webhookId','webhookToken']),
+  },
+}, ['apiOrigin','publicOrigin','channels']);
+const ajv = new Ajv({ allErrors: false });
+const validateCardGrants = ajv.compile<FluxerDeliberationCardsConfig>(deliberationCardsSchema);
+const validate = ajv.compile<HostConfiguration>(object({
   localFluxer: object({
     api:text,publicUrl:text,org:uuid,guild:snowflake,
     channels:{type:'object', minProperties:1,propertyNames:uuid,additionalProperties:snowflake},
@@ -32,17 +45,7 @@ const validate = new Ajv({ allErrors: false }).compile<HostConfiguration>(object
     recipients:{type:'array', minItems:1,items:object({memberId:uuid,accountId:uuid,subject:snowflake,subjectToken:text},['memberId','accountId','subject','subjectToken'])}
   },['api','org','guild','channels','recipients']),
   blobsDirectory: text,
-  deliberationCards: object({
-    apiOrigin: text,
-    publicOrigin: text,
-    channels: {
-      type: 'array', maxItems: 500,
-      items: object({
-        organizationId: uuid, roomId: uuid, guildId: snowflake, channelId: snowflake,
-        webhookId: snowflake, webhookToken: {type:'string',pattern:'^[A-Za-z0-9_.-]{16,256}$'},
-      }, ['organizationId','roomId','guildId','channelId','webhookId','webhookToken']),
-    },
-  }, ['apiOrigin','publicOrigin','channels']),
+  deliberationCards: deliberationCardsSchema,
   smtp: object({ host: text, port: { type: 'integer', minimum: 1, maximum: 65535 } }, ['port']),
   oidc: providers(object({
     issuer: text, clientId: text, clientSecret: text, authorizationEndpoint: text,
@@ -111,7 +114,9 @@ function loadMultiOrgFluxerOptions(env = process.env): Pick<IntegrationOptions, 
 /** Operator-owned configuration shared by HTTP and background processes; no credentials in the repository. */
 export async function loadIntegrationOptions(path = process.env.ORGMAP_INTEGRATION_CONFIG): Promise<IntegrationOptions> {
   const multiOrgFluxer = loadMultiOrgFluxerOptions();
-  if (!path) return multiOrgFluxer;
+  const grantFile = process.env.ORGMAP_DELIBERATION_CARDS_FILE?.trim();
+  const cardGrants = grantFile ? await readDeliberationCardGrants(grantFile) : undefined;
+  if (!path) return { ...multiOrgFluxer, ...(cardGrants ? { deliberationCards: cardGrants } : {}) };
   let document: unknown;
   let fluxer: IntegrationOptions["fluxer"];
   try {
@@ -120,6 +125,7 @@ export async function loadIntegrationOptions(path = process.env.ORGMAP_INTEGRATI
       throw Error('invalid configuration file');
     document = JSON.parse(await readFile(path, 'utf8'));
     if (!validate(document)) throw Error('invalid configuration document');
+    if (cardGrants && document.deliberationCards) throw Error('duplicate deliberation cards configuration');
     if(document.localFluxer){const {localFluxerBridge}=await import('./fluxer-client.js');fluxer=localFluxerBridge(document.localFluxer);}
     if (process.env.ORGMAP_FLUXER_ACTIVE_CONFIG) {
       if (fluxer || !process.env.ORGMAP_FLUXER_ORG || !process.env.VITE_FLUXER_URL ||
@@ -136,6 +142,21 @@ export async function loadIntegrationOptions(path = process.env.ORGMAP_INTEGRATI
   return {
     ...options,
     ...(fluxer?{fluxer}:multiOrgFluxer),
+    ...(cardGrants ? { deliberationCards: cardGrants } : {}),
     ...(webhookSecrets ? { webhooks: { secrets: webhookSecrets, ports: {} } } : {}),
   };
+}
+
+async function readDeliberationCardGrants(path: string): Promise<FluxerDeliberationCardsConfig> {
+  try {
+    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const meta = await handle.stat();
+      if (!meta.isFile() || meta.size > 1024 * 1024 || (meta.mode & 0o077) !== 0 ||
+          (process.getuid && meta.uid !== process.getuid())) throw Error();
+      const data: unknown = JSON.parse(await handle.readFile('utf8'));
+      if (!validateCardGrants(data)) throw Error();
+      return data;
+    } finally { await handle.close(); }
+  } catch { throw Error('DELIBERATION_CARD_GRANTS_INVALID'); }
 }
