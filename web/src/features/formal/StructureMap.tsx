@@ -238,7 +238,7 @@ export function StructureMap({
                 data-root={root}
                 data-detail={detail}
                 aria-current={node.id === selected}
-                title={node.title}
+                title={[node.type, node.title].filter(Boolean).join(" · ")}
                 style={{ left: x, top: y, width: w, height: layout.cardHeight }}
                 onClick={(event) => onChoose(node.id, event.currentTarget)}
               >
@@ -415,16 +415,14 @@ export function CapacityMap({
     slices.some(({ unit }) => unit.levelId === level.id),
   );
   const visibleSeats = positions;
+  const occupied = visibleSeats.filter((seat) => seat.memberId).length;
+  const vacancies = visibleSeats.length - occupied;
   return (
     <section className="formal-capacity" aria-label="Capacidade por nível">
       <header className="formal-row">
-        <strong>
-          {visibleSeats.filter((seat) => seat.memberId).length} ocupadas
-        </strong>
-        <span>
-          {visibleSeats.filter((seat) => !seat.memberId).length} vagas
-        </span>
-        <span>{slices.length} unidades</span>
+        <strong>{occupied} {occupied === 1 ? "ocupada" : "ocupadas"}</strong>
+        <span>{vacancies} {vacancies === 1 ? "vaga" : "vagas"}</span>
+        <span>{slices.length} {slices.length === 1 ? "unidade" : "unidades"}</span>
       </header>
       {visibleLevels.map((level, index) => (
         <div className="formal-capacity-row" key={level.id}>
@@ -437,19 +435,16 @@ export function CapacityMap({
               .map(({ unit, start, length }) => {
                 const seats = rollup(unit.id);
                 const filled = seats.filter((seat) => seat.memberId).length;
+                const empty = seats.length - filled;
+                const goals = goalsFor(unit.id);
+                const occupiedLabel = filled + (filled === 1 ? " ocupada" : " ocupadas");
+                const vacancyLabel = empty + (empty === 1 ? " vaga" : " vagas");
                 const narrow = length / total < 0.09;
                 return (
                   <button
                     key={unit.id}
                     aria-current={selected === unit.id}
-                    title={
-                      unit.name +
-                      " · " +
-                      filled +
-                      " ocupadas · " +
-                      (seats.length - filled) +
-                      " vagas"
-                    }
+                    title={`${unit.name} · ${occupiedLabel} · ${vacancyLabel}`}
                     aria-label={unit.name}
                     data-narrow={narrow}
                     style={{
@@ -462,10 +457,10 @@ export function CapacityMap({
                     <strong>{unit.name}</strong>
                     <span>
                       {overlay === "vacant"
-                        ? seats.length - filled + " vagas"
+                        ? vacancyLabel
                         : overlay === "goals"
-                          ? goalsFor(unit.id) + " objetivos"
-                          : filled + " ocupadas"}
+                          ? goals + (goals === 1 ? " objetivo" : " objetivos")
+                          : occupiedLabel}
                     </span>
                   </button>
                 );

@@ -1,4 +1,5 @@
 import { DetailDrawer } from "./DetailDrawer";
+import { DetailList } from "./DetailList";
 import {
   ArrowLeft,
   Building2,
@@ -2163,8 +2164,8 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                     </strong>
                     <span>
                       {mode === "map"
-                        ? mapUnits.length + " unidades"
-                        : mapSeats.length + " posições"}
+                        ? mapUnits.length + (mapUnits.length === 1 ? " unidade" : " unidades")
+                        : mapSeats.length + (mapSeats.length === 1 ? " posição" : " posições")}
                     </span>
                     <span>
                       {level
@@ -2800,11 +2801,16 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                     <section className="formal-detail-section">
                       <h3>Posições e ocupantes</h3>
                       {selectedUnitSeats.length ? (
-                        <div className="formal-detail-list">
-                          {selectedUnitSeats
+                        <DetailList
+                          key={unit.id}
+                          items={selectedUnitSeats
                             .slice()
-                            .sort((a, b) => Number(b.head) - Number(a.head))
-                            .map((position) => (
+                            .sort((a, b) => Number(b.head) - Number(a.head))}
+                          searchLabel="Buscar posições ou ocupantes"
+                          searchText={(position) =>
+                            position.label + " " + (position.memberName ?? "Vaga")
+                          }
+                          renderItem={(position) => (
                               <button
                                 type="button"
                                 className="formal-detail-row"
@@ -2826,8 +2832,8 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                                 )}
                                 <ArrowUpRight size={15} aria-hidden="true" />
                               </button>
-                            ))}
-                        </div>
+                          )}
+                        />
                       ) : (
                         <p>
                           Nenhuma posição cadastrada diretamente nesta unidade.

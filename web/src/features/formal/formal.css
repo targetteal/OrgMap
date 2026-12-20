@@ -290,6 +290,7 @@
 .formal-workspace button.formal-map-node {
   position: absolute;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   gap: 4px;
   overflow: hidden;
@@ -309,7 +310,13 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.formal-map-node small { font-size: 12px; font-weight: 650; }
+.formal-map-node small {
+  font-size: 12px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .formal-map-node > span { font-size: 13px; line-height: 1.2; }
 .formal-map-node > span:not(.formal-map-counts) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .formal-map-node small, .formal-map-node > span { color: var(--mare-muted); }
@@ -394,7 +401,13 @@
 .formal-catalog-matrix table { min-width: max-content; border-collapse: separate; border-spacing: 0; }
 .formal-catalog-matrix :is(th, td) { border-inline-end: 1px solid var(--mare-line); }
 .formal-catalog-matrix thead { position: sticky; top: 0; z-index: 2; }
-.formal-catalog-matrix thead th { background: var(--mare-neutral); color: var(--mare-muted); font-size: 12px; }
+.formal-catalog-matrix thead th {
+  background: var(--mare-neutral);
+  color: var(--mare-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .formal-catalog-matrix thead th span { color: var(--mare-muted); margin-inline-start: 12px; font-weight: 450; }
 .formal-catalog-matrix th:first-child { position: sticky; left: 0; width: 154px; min-width: 154px; padding: 14px; }
 .formal-catalog-matrix thead th:first-child { z-index: 3; }
@@ -666,6 +679,7 @@
 .formal-profile-chevron { color: var(--mare-muted); }
 .formal-profile-section[open] .formal-profile-chevron { transform: rotate(180deg); }
 .formal-profile-section-body { display: grid; gap: 10px; padding: 12px; border-top: 1px solid var(--mare-line); }
+.formal-detail-body .formal-profile-section-body { grid-template-columns: minmax(0, 1fr); }
 .formal-profile-section-body label { font-size: 13px; }
 .formal-profile-editor textarea { min-height: 3.3rem; }
 .formal-profile-pay { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -873,7 +887,7 @@
   background: var(--mare-surface);
 }
 .formal-detail-header > div:first-child { min-width: 0; }
-.formal-detail-kicker { margin-bottom: 4px; color: var(--mare-muted); font-size: 12px; line-height: 1.4; }
+.formal-detail-kicker { margin-bottom: 4px; color: var(--mare-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .formal-detail-header h2 { margin: 0; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
 .formal-detail-actions { display: flex; flex-shrink: 0; align-items: center; gap: 5px; }
 :is(.formal-workspace, .goals-root) button.formal-detail-icon {
@@ -888,10 +902,10 @@
   color: var(--mare-muted);
 }
 :is(.formal-workspace, .goals-root) button.formal-detail-icon:hover { background: var(--mare-neutral); color: var(--mare-primary-ink); }
-.formal-detail-body { display: grid; gap: 14px; padding: 14px 16px 17px; }
-.formal-detail-section { display: grid; gap: 7px; min-width: 0; }
+.formal-detail-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px 16px 17px; }
+.formal-detail-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; }
 .formal-detail-section + .formal-detail-section { padding-top: 12px; border-top: 1px solid var(--mare-line); }
-.formal-detail-section h3 { margin: 0; font-size: 14px; line-height: 1.3; }
+.formal-detail-section h3 { margin: 0; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
 .formal-detail-section h3:not(:first-child) { margin-top: 5px; }
 .formal-detail-section p, .formal-detail-section li, .formal-detail-body > p {
   margin: 0;
@@ -911,8 +925,24 @@
 .formal-detail-stats > div + div { border-inline-start: 1px solid var(--mare-line); }
 .formal-detail-stats strong { font-size: 19px; line-height: 1; font-variant-numeric: tabular-nums; }
 .formal-detail-stats span, .formal-detail-row small, .formal-detail-definition dt { color: var(--mare-muted); font-size: 11px; }
-.formal-detail-list { display: grid; border: 1px solid var(--mare-line); border-radius: 9px; overflow: clip; }
+.formal-detail-list { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--mare-line); border-radius: 9px; overflow: clip; }
 .formal-detail-list > * + * { border-top: 1px solid var(--mare-line); }
+.formal-detail-list-browser {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.formal-detail-list-browser > input { width: 100%; min-width: 0; font-size: 13px; }
+.formal-detail-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  color: var(--mare-muted);
+  font-size: 12px;
+}
+.formal-detail-pagination button[aria-disabled="true"] { opacity: .5; cursor: default; }
 :is(.formal-workspace, .goals-root) button.formal-detail-row {
   display: flex;
   align-items: center;
@@ -927,11 +957,11 @@
   color: var(--mare-ink);
   font-size: 13px;
 }
-.formal-detail-row > span { display: grid; min-width: 0; gap: 2px; flex: 1; }
+.formal-detail-row > span { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 2px; flex: 1; overflow-wrap: anywhere; }
 .formal-detail-row strong { overflow-wrap: anywhere; font-weight: 650; }
 .formal-detail-row > svg { color: var(--mare-primary-ink); flex-shrink: 0; }
 :is(.formal-workspace, .goals-root) button.formal-detail-row:hover { background: var(--mare-neutral); }
-.formal-detail-badge { background: var(--mare-subtle); padding: 3px 6px; border-radius: 6px; white-space: nowrap; }
+.formal-detail-badge { flex-shrink: 0; background: var(--mare-subtle); padding: 3px 6px; border-radius: 6px; white-space: nowrap; }
 .formal-detail-split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 112px); align-items: center; }
 .formal-detail-split-row:has(> :only-child) { grid-template-columns: 1fr; }
 :is(.formal-workspace, .goals-root) button.formal-detail-link {
@@ -949,7 +979,7 @@
 }
 :is(.formal-workspace, .goals-root) button.formal-detail-link:hover { text-decoration: underline; }
 .formal-detail-split-row > .formal-detail-link { margin-inline-end: 6px; font-size: 12px; }
-.formal-detail-definition { display: grid; gap: 7px; margin: 0; }
+.formal-detail-definition { display: grid; gap: 7px; margin: 0; overflow-wrap: anywhere; }
 .formal-detail-definition dd { margin: 0; font-size: 13px; }
 .formal-catalog-matrix table { width: 100%; table-layout: fixed; }
 .formal-catalog-matrix td { min-width: 0; width: auto; }

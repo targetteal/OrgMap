@@ -1,4 +1,5 @@
 import { DetailDrawer } from "../formal/DetailDrawer";
+import { DetailList } from "../formal/DetailList";
 import {GoalModeSettings,type GoalModes} from "../formal/GoalModeSettings";
 import {GoalPatterns} from "../formal/GoalPatterns";
 import {useResource,type OrganogramData} from "../formal/shared";
@@ -15,6 +16,7 @@ import { errorMessage, RequestError } from "../../api";
 import "./goals.css";
 import { RichText, RichEditor } from "./rich-text";
 import { useLocalization } from "../../localization";
+import { formatDecimal } from "../../../../packages/i18n";
 import { goalTranslator } from "./messages";
 import { TraceOrigin, TraceReturnLink } from "../../traceability";
 function useGoalText() { const { locale } = useLocalization(); return goalTranslator(locale); }
@@ -304,7 +306,7 @@ function Goals({ context: c }: {
 }) {
     const t = useGoalText();
     const HEALTH = BASE_HEALTH.map(([key, label]) => [key, t(label)]), LIFE = BASE_LIFE.map(([key, label]) => [key, t(label)]), SOURCES = BASE_SOURCES.map(([key, label]) => [key, t(label)]);
-    const { formatDate, formatInstant, formatNumber } = useLocalization();
+    const { formatDate, formatInstant, formatNumber, locale } = useLocalization();
     const guest = c.bootstrap.membership.memberType === "GUEST";
     const formal = useResource<OrganogramData>(c,!guest&&c.bootstrap.modules?.organogram?"/organogram":null);
     const [sharedKeyResults, setSharedKeyResults] = useState<Goal[]>([]), [selectedKeyResult, setSelectedKeyResult] = useState<Goal | null>(null);
@@ -393,8 +395,9 @@ function Goals({ context: c }: {
 
     const loadedSurface = useRef("");
     const [refreshing, setRefreshing] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
     const [directUnavailable, setDirectUnavailable] = useState(false);
-    const surface = `${c.organizationId}:${c.path}:${tick}`;
+    const surface = `${c.organizationId}:${c.path}`;
     useEffect(() => {
         const ctrl = new AbortController();
         const changedSurface = loadedSurface.current !== surface;
@@ -402,6 +405,7 @@ function Goals({ context: c }: {
         setLoading(changedSurface);
         setRefreshing(true);
         setError("");
+        setLoadFailed(false);
         setDirectUnavailable(false);
         if (changedSurface) {
             setSelected(null);
@@ -486,8 +490,10 @@ function Goals({ context: c }: {
         }
         void loadSurface()
             .catch((e) => {
-            if (!ctrl.signal.aborted)
+            if (!ctrl.signal.aborted) {
+                setLoadFailed(true);
                 setError(errorMessage(e));
+            }
         })
             .finally(() => {
             if (!ctrl.signal.aborted) {
@@ -836,8 +842,8 @@ function Goals({ context: c }: {
             <small>{unit || (goal.category === "COMPANY" ? t("Organização") : goal.ownerName || t("Objetivo"))}</small>
             <strong>{goal.title}</strong>
             <span className="goals-board-value">
-                <b>{measurement?.currentValue != null ? formatNumber(Number(measurement.currentValue)) : percent(goal.progress.display)}</b>
-                {measurement && <span>{measurement.unit} · meta {formatNumber(Number(measurement.targetValue))}</span>}
+                <b>{measurement?.currentValue != null ? formatDecimal(measurement.currentValue, locale) : percent(goal.progress.display)}</b>
+                {measurement && <span>{measurement.unit} · {t("Meta")}: {formatDecimal(measurement.targetValue, locale)}</span>}
             </span>
             <ProgressBar value={goal.progress.display} />
             <span className="goals-board-status"><HealthBadge health={goal.health} label={healthLabel} />
@@ -854,20 +860,23 @@ function Goals({ context: c }: {
     function quickDetails(goal: Goal) {
         const measurement = goal.goalKind === "METRIC" ? goal.keyResults?.[0] : undefined;
         const parent = goal.parentId && visible.find((entry) => entry.id === goal.parentId);
+        const children = goalBranches.get(goal.id) ?? [];
         const unit = goal.formalUnit?.name ?? formal.data?.units.find((item) => item.id === goal.formalUnitId)?.name;
-        const kind = goal.goalKind === "METRIC" ? "Meta tradicional"
-            : goal.goalKind === "MILESTONE" ? "Marco"
-            : goal.goalKind === "CHECKLIST" ? "Lista de entregas" : "OKR";
+        const kind = goal.goalKind === "METRIC" ? t("Meta tradicional")
+            : goal.goalKind === "MILESTONE" ? t("Marco")
+            : goal.goalKind === "CHECKLIST" ? t("Lista de entregas") : "OKR";
         const healthLabel = HEALTH.find(([key]) => key === goal.health)?.[1];
-        const valueWithUnit = (value: string | number | null | undefined, unit: string | undefined) =>
-            value == null ? "—" : [formatNumber(Number(value)), unit].filter(Boolean).join(" ");
+        const current = formatDecimal(measurement?.currentValue, locale);
+        const target = formatDecimal(measurement?.targetValue, locale);
+        const valueWithUnit = (value: string) =>
+            value === "—" || !measurement?.unit ? value : <>{value} <span>{measurement.unit}</span></>;
         return <DetailDrawer headingId={quickHeadingId} panelId={quickHeadingId + "-panel"} title={goal.title} kicker={[kind, unit].filter(Boolean).join(" · ")}
-            closeLabel="Fechar consulta da meta" onClose={closeQuickGoal}>
+            closeLabel={t("Fechar consulta da meta")} onClose={closeQuickGoal}>
             {measurement ? <section className="formal-detail-section">
                 <h3>{measurement.title}</h3>
-                <dl className="goals-quick-values">
-                    <div><dt>Valor atual</dt><dd>{valueWithUnit(measurement.currentValue, measurement.unit)}</dd></div>
-                    <div><dt>Meta</dt><dd>{valueWithUnit(measurement.targetValue, measurement.unit)}</dd></div>
+                <dl className="goals-quick-values" data-wide-values={Math.max(current.length, target.length) > 14}>
+                    <div><dt>{t("Valor atual")}</dt><dd>{valueWithUnit(current)}</dd></div>
+                    <div><dt>{t("Meta")}</dt><dd>{valueWithUnit(target)}</dd></div>
                 </dl>
                 <ProgressBar value={goal.progress.display} />
                 <HealthBadge health={goal.health} label={healthLabel} />
@@ -878,16 +887,19 @@ function Goals({ context: c }: {
                 <HealthBadge health={goal.health} label={healthLabel} />
             </section>}
             {goal.parentId && <section className="formal-detail-section">
-                <h3>Objetivo superior</h3>
+                <h3>{t("Objetivo superior")}</h3>
                 {parent ? <button className="formal-detail-link" onClick={() => setQuickGoalId(parent.id)}>{parent.title}</button>
-                    : <p>O objetivo superior está fora do recorte atual.</p>}
+                    : <p>{t("O objetivo superior está fora do recorte atual.")}</p>}
             </section>}
-            {!!goalBranches.get(goal.id)?.length && <section className="formal-detail-section">
+            {!!children.length && <section className="formal-detail-section">
                 <h3>{t("Objetivos filhos")}</h3>
-                <div className="formal-detail-list">{goalBranches.get(goal.id)?.map((child) =>
-                    <button key={child.id} className="formal-detail-row" onClick={() => setQuickGoalId(child.id)}>
+                <DetailList key={goal.id} items={children}
+                    searchLabel={t("Buscar objetivos filhos")}
+                    searchText={(child) => child.title}
+                    translate={t}
+                    renderItem={(child) => <button key={child.id} className="formal-detail-row" onClick={() => setQuickGoalId(child.id)}>
                         <strong>{child.title}</strong><small>{percent(child.progress.display)}</small>
-                    </button>)}</div>
+                    </button>}/>
             </section>}
             {!measurement && !!goal.keyResults?.length && <section className="formal-detail-section">
                 <h3>{t("Resultados-chave")}</h3>
@@ -897,7 +909,7 @@ function Goals({ context: c }: {
             <button className="goals-quick-open" onClick={() => {
                 quickReturn.current = { id: goal.id, path: c.path };
                 c.navigate("/goals/" + goal.id + "?from=hierarchy");
-            }}>Abrir página completa <ArrowUpRight size={15} aria-hidden="true" /></button>
+            }}>{t("Abrir página completa")} <ArrowUpRight size={15} aria-hidden="true" /></button>
         </DetailDrawer>;
     }
     // Effects run after render; hide the previous organization or route immediately.
@@ -1217,7 +1229,7 @@ function Goals({ context: c }: {
             </div>
           </div>}
           {guest && sharedKeyResults.length > 0 && <div className="goals-list"><h3>{t("Resultados-chave compartilhados")}</h3>{sharedKeyResults.map(k => <button className="goals-row" key={k.id} onClick={() => c.navigate("/goals/key-results/" + k.id)}><Target size={17}/><span><strong>{k.title}</strong><small>{k.currentValue} / {k.targetValue} {k.unit}</small></span></button>)}</div>}
-          {!visible.length && guest && sharedKeyResults.length ? <p>{t("Nenhum objetivo compartilhado com você.")}</p> : !visible.length ? (<div className="goals-empty">
+          {!visible.length && loadFailed ? null : !visible.length && guest && sharedKeyResults.length ? <p>{t("Nenhum objetivo compartilhado com você.")}</p> : !visible.length ? (<div className="goals-empty">
               <span className="goals-empty-icon" aria-hidden="true">
                 <Target size={28} strokeWidth={1.65} />
               </span>

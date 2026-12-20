@@ -1041,6 +1041,7 @@
 .goals-cascade ul ul > li::before { content: ""; position: absolute; width: 13px; height: 1px; inset-inline-start: -14px; top: 22px; background: var(--mare-map-stroke); }
 .goals-root button.goals-board-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   min-width: 0;
   justify-items: start;
@@ -1058,6 +1059,8 @@
 .goals-board-card > strong { font-size: 14px; line-height: 1.32; overflow-wrap: anywhere; }
 .goals-board-card[data-pillar="true"] > strong { font-size: 17px; }
 .goals-board-card small, .goals-board-value > span { color: var(--mare-muted); font-size: 11px; font-weight: 650; }
+.goals-board-card > small, .goals-board-value { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.goals-board-value > * { min-width: 0; }
 .goals-board-card[data-pillar="true"] small, .goals-board-card[data-pillar="true"] .goals-board-value > span { color: color-mix(in srgb, var(--mare-surface) 82%, transparent); }
 .goals-board-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; }
 .goals-board-value b { font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -1311,6 +1314,17 @@
 }
 .goals-root .goals-hierarchy-context button.goals-board-card[data-pillar="true"] { padding: 13px; }
 .goals-hierarchy-context .goals-board-card[data-pillar="true"] > strong { font-size: 15px; }
+.goals-hierarchy-context .goals-board-card > :is(small, strong) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+.goals-hierarchy-context .goals-board-card > small {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
 .goals-hierarchy-context .goals-board-card[data-pillar="true"] .goals-board-value b { font-size: 27px; }
 .goals-root button.goals-board-card[aria-expanded="true"] {
   outline: 2px solid var(--mare-primary);
@@ -1320,21 +1334,28 @@
 .goals-hierarchy-context .goals-board-card[data-pillar="true"] .goals-board-status > small { display: none; }
 .goals-quick-values {
   display: grid;
+  container-type: inline-size;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   margin: 0;
   border: 1px solid var(--mare-line);
   border-radius: 9px;
   background: var(--mare-neutral);
 }
-.goals-quick-values > div { display: grid; gap: 3px; padding: 9px 10px; }
+.goals-quick-values > div { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 3px; padding: 9px 10px; }
 .goals-quick-values > div + div { border-inline-start: 1px solid var(--mare-line); }
+.goals-quick-values[data-wide-values="true"] { grid-template-columns: minmax(0, 1fr); }
+.goals-quick-values[data-wide-values="true"] > div + div { border-inline-start: 0; border-block-start: 1px solid var(--mare-line); }
 .goals-quick-values dt { color: var(--mare-muted); font-size: 12px; }
-.goals-quick-values dd { margin: 0; font-size: 19px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+.goals-quick-values dd { margin: 0; font-size: 19px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.goals-quick-values dd > span { color: var(--mare-muted); font-size: 13px; font-weight: 500; }
+.goals-quick-values[data-wide-values="true"] dd { font-size: clamp(14px, 6.6cqi, 19px); }
+.goals-quick-values[data-wide-values="true"] dd > span { display: block; margin-top: 2px; }
 .goals-quick-progress { font-size: 24px; line-height: 1.2; }
 .goals-hierarchy-context .formal-detail-section > .goals-bar { width: 100%; margin-top: 3px; }
 .goals-hierarchy-context .formal-detail-section > .goals-health { justify-self: start; }
 .goals-quick-result { display: flex; justify-content: space-between; gap: 8px; padding: 9px; font-size: 12px; }
-.goals-quick-result span { white-space: nowrap; color: var(--mare-muted); }
+.goals-quick-result strong { min-width: 0; overflow-wrap: anywhere; }
+.goals-quick-result span { flex-shrink: 0; white-space: nowrap; color: var(--mare-muted); }
 .goals-root button.goals-quick-open { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-color: var(--mare-line); background: var(--mare-neutral); font-size: 13px; }
 @media (max-width: 850px) {
   .goals-hierarchy-context { grid-template-columns: minmax(0,1fr); margin-inline: 16px; }

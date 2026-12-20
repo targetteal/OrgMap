@@ -1,4 +1,5 @@
 import { DetailDrawer } from "./DetailDrawer";
+import { DetailList } from "./DetailList";
 import {
   Archive,
   ArrowUpRight,
@@ -23,6 +24,7 @@ import {
 import { PositionFieldEdit } from "./PositionFieldEdit";
 import { useId, useRef, useState, type ReactNode } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
+import { useLocalization } from "../../localization";
 import {
   fromPlainText,
   toPlainText,
@@ -734,6 +736,7 @@ function Practice({
   );
 }
 function Positions({ context: c }: { context: FeatureContext }) {
+  const { formatNumber } = useLocalization();
   const [tick, setTick] = useState(0),
     [search, setSearch] = useState(""),
     [family, setFamily] = useState(""),
@@ -796,6 +799,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
       </Workspace>
     );
   const { items, fields, capabilities } = catalog.data;
+  const membersById = new Map(c.members.map((member) => [member.id, member]));
   const families = [...new Set(items.map((x) => x.family))];
   const grades = [...new Set(items.map((x) => x.grade).filter(Boolean))].sort(
     (a, b) => a.localeCompare(b, "pt-BR", { numeric: true }),
@@ -1488,6 +1492,10 @@ function Positions({ context: c }: { context: FeatureContext }) {
                             const profiles = list.filter(
                               (item) => item.family === group,
                             );
+                            const positions = profiles.reduce(
+                              (sum, item) => sum + (item.occupancy?.positions ?? 0),
+                              0,
+                            );
                             return (
                               <tr key={group}>
                                 <th scope="row">
@@ -1496,12 +1504,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
                                     {profiles.length}{" "}
                                     {profiles.length === 1 ? "cargo" : "cargos"}{" "}
                                     ·{" "}
-                                    {profiles.reduce(
-                                      (sum, item) =>
-                                        sum + (item.occupancy?.positions ?? 0),
-                                      0,
-                                    )}{" "}
-                                    posições
+                                    {positions} {positions === 1 ? "posição" : "posições"}
                                   </small>
                                 </th>
                                 {gradeColumns.map((level) => {
@@ -1667,11 +1670,17 @@ function Positions({ context: c }: { context: FeatureContext }) {
                         <section className="formal-detail-section">
                           <h3>Posições e ocupantes</h3>
                           {selected.occupancy.seats?.length ? (
-                            <div className="formal-detail-list">
-                              {selected.occupancy.seats.map((seat) => {
-                                const member = c.members.find(
-                                  (person) => person.id === seat.memberId,
-                                );
+                            <DetailList
+                              key={selected.id}
+                              items={selected.occupancy.seats}
+                              searchLabel="Buscar posições ou ocupantes"
+                              searchText={(seat) => seat.label + " " + (
+                                seat.memberId
+                                  ? membersById.get(seat.memberId)?.displayName ?? "Ocupada"
+                                  : "Vaga"
+                              )}
+                              renderItem={(seat) => {
+                                const member = seat.memberId ? membersById.get(seat.memberId) : undefined;
                                 return (
                                   <div
                                     className="formal-detail-split-row"
@@ -1716,25 +1725,27 @@ function Positions({ context: c }: { context: FeatureContext }) {
                                     )}
                                   </div>
                                 );
-                              })}
-                            </div>
+                              }}
+                            />
                           ) : selected.occupancy.members.length ? (
-                            <div className="formal-detail-list">
-                              {selected.occupancy.members.map((id) => (
+                            <DetailList
+                              key={selected.id}
+                              items={selected.occupancy.members}
+                              searchLabel="Buscar ocupantes"
+                              searchText={(id) => membersById.get(id)?.displayName ?? "Pessoa ocupante"}
+                              renderItem={(id) => (
                                 <button
                                   className="formal-detail-row"
                                   key={id}
                                   onClick={() => c.navigate("/members/" + id)}
                                 >
                                   <strong>
-                                    {c.members.find(
-                                      (member) => member.id === id,
-                                    )?.displayName ?? "Pessoa ocupante"}
+                                    {membersById.get(id)?.displayName ?? "Pessoa ocupante"}
                                   </strong>
                                   <ArrowUpRight size={14} aria-hidden="true" />
                                 </button>
-                              ))}
-                            </div>
+                              )}
+                            />
                           ) : (
                             <p>Nenhuma posição vinculada visível.</p>
                           )}
@@ -1805,8 +1816,11 @@ function Positions({ context: c }: { context: FeatureContext }) {
                         )}
                         {selected.salary && (
                           <p>
-                            Faixa salarial · {selected.salary.minimum} a{" "}
-                            {selected.salary.maximum} {selected.salary.currency}
+                            Faixa salarial · {formatNumber(selected.salary.minimum, {
+                              style: "currency", currency: selected.salary.currency,
+                            })} a {formatNumber(selected.salary.maximum, {
+                              style: "currency", currency: selected.salary.currency,
+                            })}
                           </p>
                         )}
                         {selected.basePage && (

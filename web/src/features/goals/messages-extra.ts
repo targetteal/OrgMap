@@ -182,7 +182,18 @@ rows.push(
 '目標と主要な結果の機能上の割り当ては、役割の担当とは独立しています。',
 'Functionele toewijzingen van doelen en kernresultaten staan los van rolbezetting.'],
 ['Nenhum objetivo filho.','No child goals.','No hay objetivos hijos.','Aucun objectif enfant.','Keine untergeordneten Ziele.','Nessun obiettivo figlio.','子目標はありません。','Geen onderliggende doelen.'],
-['Nenhuma atividade registrada.','No activity recorded.','No hay actividad registrada.','Aucune activité enregistrée.','Keine Aktivität erfasst.','Nessuna attività registrata.','記録されたアクティビティはありません。','Geen activiteit vastgelegd.']
+['Nenhuma atividade registrada.','No activity recorded.','No hay actividad registrada.','Aucune activité enregistrée.','Keine Aktivität erfasst.','Nessuna attività registrata.','記録されたアクティビティはありません。','Geen activiteit vastgelegd.'],
+['Meta tradicional','Traditional goal','Meta tradicional','Objectif classique','Klassisches Ziel','Obiettivo tradizionale','従来型の目標','Traditioneel doel'],
+['Lista de entregas','Deliverables checklist','Lista de entregables','Liste des livrables','Checkliste der Lieferergebnisse','Elenco dei risultati da consegnare','成果物のチェックリスト','Checklist met op te leveren resultaten'],
+['Fechar consulta da meta','Close goal preview','Cerrar vista rápida de la meta','Fermer l’aperçu de l’objectif','Zielvorschau schließen','Chiudi l’anteprima dell’obiettivo','目標のプレビューを閉じる','Doelvoorbeeld sluiten'],
+['Objetivo superior','Parent goal','Objetivo superior','Objectif parent','Übergeordnetes Ziel','Obiettivo superiore','上位目標','Bovenliggend doel'],
+['O objetivo superior está fora do recorte atual.','The parent goal is outside the current view.','El objetivo superior no está en la vista actual.','L’objectif parent ne figure pas dans la vue actuelle.','Das übergeordnete Ziel liegt außerhalb der aktuellen Ansicht.','L’obiettivo superiore non è nella vista attuale.','上位目標は現在の表示範囲外です。','Het bovenliggende doel valt buiten de huidige weergave.'],
+['Abrir página completa','Open full goal page','Abrir la página completa','Ouvrir la page complète','Vollständige Zielseite öffnen','Apri la pagina completa','目標ページを開く','Volledige doelpagina openen'],
+['Buscar objetivos filhos','Search child goals','Buscar objetivos hijos','Rechercher des objectifs enfants','Untergeordnete Ziele suchen','Cerca obiettivi subordinati','下位目標を検索','Onderliggende doelen zoeken'],
+['Nenhum item nesta busca.','No items match your search.','No hay resultados para esta búsqueda.','Aucun résultat pour cette recherche.','Keine Suchergebnisse.','Nessun risultato per questa ricerca.','該当する項目がありません。','Geen zoekresultaten.'],
+['Anterior','Previous','Anterior','Précédent','Zurück','Precedente','前へ','Vorige'],
+['Próxima','Next','Siguiente','Suivant','Weiter','Successiva','次へ','Volgende'],
+['{first}–{last} de {total}','{first}–{last} of {total}','{first}–{last} de {total}','{first}–{last} sur {total}','{first}–{last} von {total}','{first}–{last} di {total}','{total} 件中 {first}～{last} 件','{first}–{last} van {total}']
 );
 
 const locales:Locale[]=['pt-BR','en-US','es-ES','fr-FR','de-DE','it-IT','ja-JP','nl-NL'];
