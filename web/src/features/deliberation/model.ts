@@ -82,6 +82,7 @@ export type DeliberationRound = {
   result: DeliberationResult | null;
   outcome: DeliberationOutcome | null;
   channelCardStatus?: "PENDING" | "SENT" | "UNCONFIRMED";
+  channelCardResultStatus?: "PENDING" | "UPDATED" | "UNCONFIRMED" | null;
   channelCardHref?: string | null;
 };
 

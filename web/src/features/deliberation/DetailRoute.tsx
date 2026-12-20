@@ -26,10 +26,10 @@ export function DetailRoute({ c, id, edit = false, inChannel = false }: {
   },[c.api,c.organizationId,id,revision,locale]);
   const round = detail?.rounds.at(-1);
   useEffect(() => {
-    if (round?.channelCardStatus !== "PENDING" || error) return;
+    if ((round?.channelCardStatus !== "PENDING" && round?.channelCardResultStatus !== "PENDING") || error) return;
     const timer = window.setTimeout(() => reload(value => value + 1), 3000);
     return () => clearTimeout(timer);
-  }, [round?.id, round?.channelCardStatus, revision, error]);
+  }, [round?.id, round?.channelCardStatus, round?.channelCardResultStatus, revision, error]);
   useEffect(() => {
     if (round?.state !== "OPEN" || round.effectiveClosed || !round.closesAt) return;
     const delay = Date.parse(round.closesAt) - Date.now();

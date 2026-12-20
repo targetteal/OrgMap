@@ -7,11 +7,26 @@ export type DeliberationUnitPort = (ctx: Ctx, id: string, includeChildren: boole
 /** With messageId, resolve that exact message using the caller's channel authority. */
 export type DeliberationSourcePort = (ctx: Ctx, roomId: string, messageId?: string) => Promise<boolean>;
 
+export type ChannelCardResult = {
+  ballots: number;
+  eligible: number;
+  metric: "count" | "points" | "average";
+  options: { label: string; value: number }[];
+  tied: boolean;
+};
+export type DeliberationChannelCard = {
+  title: string;
+  deliberationId: string;
+  roundId: string;
+  state?: { kind: "closed"; result: ChannelCardResult } | { kind: "cancelled" };
+};
+
 export interface DeliberationChannelPort {
   resolve(ctx: Ctx, roomId: string): Promise<{
     channelId: string;
     name: string;
-    publish(card: { title: string; deliberationId: string; roundId: string }): Promise<string>;
+    publish(card: DeliberationChannelCard): Promise<string>;
+    edit(messageId: string, card: DeliberationChannelCard): Promise<void>;
   } | null>;
 }
 

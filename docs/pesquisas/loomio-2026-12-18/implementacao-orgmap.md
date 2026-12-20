@@ -51,8 +51,12 @@ antes de escrever. O envio usa o mesmo nonce nas tentativas dentro da janela
 de deduplicação e fica pendente até haver confirmação. **Copiar link** segue
 disponível para outros canais ou para um envio sem confirmação.
 
-O card guarda o título publicado e o link. Edição automática no fechamento e
-publicação de card de resultado permanecem fora deste incremento.
+Quando a votação encerra manualmente ou por prazo, o dispatcher edita a mesma
+mensagem no Fluxer. O card mostra o estado, a participação e até quatro
+opções com os valores agregados, sem nomes ou motivos individuais. Em caso
+de empate ou ausência de votos, o card indica esse estado. O link abre o
+resultado completo, sujeito às permissões do OrgMap. Cancelar uma votação
+aberta sinaliza o cancelamento no mesmo card.
 
 [API de mensagens do Fluxer](https://docs.fluxer.com/http-api/messages/) ·
 [API de webhooks do Fluxer](https://docs.fluxer.com/http-api/webhooks/)
@@ -65,6 +69,7 @@ publicação de card de resultado permanecem fora deste incremento.
 | 957 | 958 | `9d8845919882ab101b78f8ef5426479998ff7bedc84ecb0577060e94880ccc37` |
 | 959 | 960 | `7365c3b7b21eb8737ab7747beb3d31b6636b6910cd2e240d448b0cd996e36c79` |
 | 961 | 962 | `60043d1899d98e85730bdb6a4075cdbc961d5b32b2f0f76b6e055f17d7f2901c` |
+| 963 | 964 | `e60bb0f6e3692cbe6da9754a749b5d0d77c9b54b4e1d448ac1d2a810519884b8` |
 
 Cada fingerprint foi medido em dois bancos descartáveis. Os pares têm manifests
 em `server/migrations/reviewed` e digests no plano de migração. A base 954 é o
@@ -78,7 +83,9 @@ voto, comentários, encerramento, outcome, observador, link e retorno pós-login
 O dispatcher consolidou um prazo real, gerou um único aviso à pessoa responsável
 e lembrou uma pessoa que ainda não tinha votado. O sino abriu o detalhe e o
 coletor SMTP recebeu o deep link. O QA de Canais usa uma instância Fluxer isolada
-na porta `18982` e um webhook de teste vinculado a `#operacoes`.
+na porta `18982` e um webhook de teste vinculado a `#operacoes`. No encerramento
+manual e no encerramento por prazo, o Fluxer confirmou a atualização do mesmo
+ID de mensagem. O teste por prazo verificou também a apresentação sem votos.
 
 As verificações incluíram typecheck, build, 32 testes de servidor nas áreas de
 Deliberações, plano de migrações, deleção e apresentação de notificações, 5 testes

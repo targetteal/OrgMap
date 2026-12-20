@@ -1,7 +1,8 @@
 import { createDeliberationUnitPort } from '../modules/structure/deliberation-audience.js';
 import { createDeliberationSourcePort } from '../modules/collaboration/fluxer-events.js';
 import { createFluxerDeliberationCards, type FluxerDeliberationCardsConfig } from '../modules/collaboration/fluxer-deliberation-cards.js';
-import { channelCardParticipant, createDeliberationCardWorker } from '../modules/deliberation/channel-cards.js';
+import { createDeliberationCardWorker } from '../modules/deliberation/channel-cards.js';
+import { channelCardParticipant } from '../modules/deliberation/channel-card-result.js';
 import { createDeliberationWorker } from '../modules/deliberation/worker.js';
 import { baseDeliveries } from '../modules/interoperability/base-deliveries.js';
 import { presentBaseAutomation } from '../modules/collaboration/automation-payload.js';

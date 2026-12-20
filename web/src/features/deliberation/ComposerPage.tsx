@@ -185,7 +185,8 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
           <input type="datetime-local" value={deadline} onChange={e => setDeadline(e.target.value)}/></label></section>
         {error && <p role="alert" className="delib-alert">{error}</p>}
         {publicationChannel && <p className="delib-meta">
-          {t("Ao abrir a votação, o título e o link serão publicados em #{channel}.", { channel: publicationChannel })}
+          {t("Ao abrir a votação, o título e o link serão publicados em #{channel}.", { channel: publicationChannel })}{" "}
+          {t("O canal receberá um resumo dos votos ao encerrar.")}
         </p>}
         <footer className="delib-composer-footer">
           <button type="submit" className="delib-secondary" disabled={!canSave || busy || checkingPublication}>{t("Salvar rascunho")}</button>

@@ -1,7 +1,7 @@
 import { deliberationFormats, type DeliberationFormat } from "../../../packages/contracts/deliberation.js";
 import { createPlatformScheduling, type ScopeSchedulingPort } from "../platform/scheduling.js";
 import { lockRound, persistResult, finalizeRound, scheduleDeadline, managerRecipients } from "./lifecycle.js";
-import { channelCardScheduling } from "./channel-cards.js";
+import { channelCardScheduling, queueChannelCardResult } from "./channel-card-result.js";
 import type { DeliberationUnitPort, DeliberationSourcePort, DeliberationChannelPort } from "./ports.js";
 import type { FastifyRequest } from "fastify";
 import type { Ctx, OrgMapModule, TenantOptions } from "../../src/runtime.js";
@@ -244,7 +244,7 @@ export function createDeliberationModule({
         ? "/channels/" + row.source_room_id + "?fluxerMessage=" + row.source_message_id
         : null;
       const publication = row.publication_room_id && canManage
-        ? await channels?.resolve(ctx, row.publication_room_id)
+        ? await channels?.resolve(ctx, row.publication_room_id).catch(() => null)
         : null;
       const roundViews = [];
       for (const round of rounds) {
@@ -293,6 +293,9 @@ export function createDeliberationModule({
           expired: round.expired === true,
           ...(canManage && round.channel_card_status ? {
             channelCardStatus: round.channel_card_status,
+            channelCardResultStatus: round.channel_card_result_updated_at ? "UPDATED" :
+              round.channel_card_result_due_at ? "PENDING" :
+                round.channel_card_result_attempts ? "UNCONFIRMED" : null,
             channelCardHref: publication && round.channel_card_target_id === publication.channelId && round.channel_card_message_id
               ? "/channels/" + row.publication_room_id + "?fluxerMessage=" + round.channel_card_message_id : null,
           } : {}),
@@ -808,6 +811,7 @@ export function createDeliberationModule({
           [ctx.org.id,rid],
         );
         if (!cancelled.rowCount) fail(422,"DOMAIN_INVARIANT");
+        await queueChannelCardResult(ctx, rid);
         await ctx.c.query(
           "UPDATE deliberations SET archived_at=clock_timestamp(),version=version+1,updated_at=clock_timestamp() WHERE organization_id=$1 AND id=$2",
           [ctx.org.id,did],
@@ -840,13 +844,16 @@ export function createDeliberationModule({
         );
         const { rows: updated } = await ctx.c.query(
           `UPDATE deliberation_rounds SET created_by=$3,version=version+1,updated_at=clock_timestamp()
-            WHERE organization_id=$1 AND deliberation_id=$2 RETURNING state,closes_at,channel_card_status,channel_card_due_at`,
+            WHERE organization_id=$1 AND deliberation_id=$2
+            RETURNING state,closes_at,channel_card_status,channel_card_due_at,channel_card_result_due_at`,
           [ctx.org.id,did,next],
         );
         for (const round of updated) {
           if (round.state === "OPEN") await scheduleDeadline(ctx,scheduling,next,round.closes_at);
           if (round.channel_card_status === "PENDING")
             await channelCardScheduling.schedule(ctx, { memberId: next, availableAt: round.channel_card_due_at });
+          if (round.channel_card_result_due_at)
+            await channelCardScheduling.schedule(ctx, { memberId: next, availableAt: round.channel_card_result_due_at });
         }
         await core.changed(ctx,request,did,"Deliberation.transferred");
         return detail(ctx,did);

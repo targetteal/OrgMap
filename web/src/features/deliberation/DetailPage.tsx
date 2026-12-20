@@ -113,6 +113,12 @@ export function DetailPage({
       {!inChannel && round?.channelCardStatus === "UNCONFIRMED" && <p className="delib-meta" role="status">
         {t("A publicação no canal não foi confirmada.")}
       </p>}
+      {!inChannel && round?.channelCardResultStatus === "PENDING" && <p className="delib-meta" role="status">
+        {t("Atualizando o resultado no canal…")}
+      </p>}
+      {!inChannel && round?.channelCardResultStatus === "UNCONFIRMED" && <p className="delib-meta" role="status">
+        {t("A atualização do card não foi confirmada.")}
+      </p>}
       {!inChannel && round?.channelCardHref && <p className="delib-meta">
         <a href={round.channelCardHref}>{t("Ver card no canal")}</a>
       </p>}
@@ -158,7 +164,9 @@ export function DetailPage({
           {confirm && <section className="delib-confirm" aria-label={t("Confirmar ação")}>
             {confirm === "extend" ? <label className="delib-field">{t("Novo prazo")}
               <input type="datetime-local" value={deadline} onChange={event => setDeadline(event.target.value)}/>
-            </label> : <p>{t(confirm === "cancel" ? "A deliberação será arquivada como cancelada." : "O resultado será congelado ao encerrar a votação.")}</p>}
+            </label> : <p>{t(confirm === "cancel" ? "A deliberação será arquivada como cancelada." : "O resultado será congelado ao encerrar a votação.")}
+              {confirm === "close" && deliberation.publicationChannel && <> {t("O canal receberá um resumo dos votos ao encerrar.")}</>}
+            </p>}
             <div className="delib-actions">
               <button className="delib-secondary" onClick={() => setConfirm(null)}>{t("Voltar")}</button>
               <button className="delib-primary" disabled={busy || confirm === "extend" && !deadline}

@@ -2,6 +2,7 @@ import type { Ctx, ModuleRuntime } from "../../src/runtime.js";
 import { uuid } from "../../src/core.js";
 import { tally, type DeliberationMethod, type DeliberationOption, type DeliberationConfig } from "./domain.js";
 import type { ScopeSchedulingPort } from "../platform/scheduling.js";
+import { queueChannelCardResult } from "./channel-card-result.js";
 
 export const reminderLeadMs = 24 * 60 * 60 * 1000;
 
@@ -53,6 +54,7 @@ export async function persistResult(ctx: Ctx, round: any) {
       WHERE organization_id=$1 AND id=$2`,
     [ctx.org.id, round.id, JSON.stringify(result)],
   );
+  await queueChannelCardResult(ctx, round.id);
 }
 
 export async function finalizeRound(ctx: Ctx, round: any, core: ModuleRuntime, title: string) {
