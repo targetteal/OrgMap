@@ -57,12 +57,18 @@ mapeamento inequívoco e preserva as posições históricas como `custom`.
 
 O QA usou Chrome em 1440×1000 e 390×844, em `qa.orgmap.localhost:5232`, API
 `127.0.0.1:3332`, PostgreSQL 18 isolado em `127.0.0.1:55462` e um coletor SMTP local.
-O fluxo passou pelo catálogo, composer, lista de elegíveis da unidade, abertura,
+O fluxo passou pelo catálogo, prévia interativa dos nove formatos, composer, lista de elegíveis da unidade, abertura,
 voto, comentários, encerramento, outcome, observador, link e retorno pós-login.
 O dispatcher consolidou um prazo real, gerou um único aviso à pessoa responsável
 e lembrou uma pessoa que ainda não tinha votado. O sino abriu o detalhe e o
 coletor SMTP recebeu o deep link. A prova de Fluxer é de documentação e código
 do contrato de integração. O QA de navegador não anexou uma instância Fluxer.
+
+As verificações incluíram typecheck, build, 32 testes de servidor nas áreas de
+Deliberações, plano de migrações, deleção e apresentação de notificações, 5 testes
+de migrations de fundação e 31 testes de eventos, bridge e acesso do Fluxer.
+A suíte web passou com 761 testes e o DOM do editor com 8 testes.
+Os registros e as capturas da execução ficam em `.orgmap/qa/` desta worktree.
 
 ## Escopo estacionado
 

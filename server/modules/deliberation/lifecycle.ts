@@ -80,4 +80,3 @@ export async function finalizeRound(ctx: Ctx, round: any, core: ModuleRuntime, t
     context: { resourceTitle: title },
   });
 }
-

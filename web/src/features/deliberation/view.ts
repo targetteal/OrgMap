@@ -46,4 +46,3 @@ export function destinationName(c: FeatureContext, d: { targetId?: string | null
     ? c.structure.nodes.find(node => node.entityId === d.targetId)?.name ?? t("Unidade da estrutura")
     : t("Organização inteira");
 }
-

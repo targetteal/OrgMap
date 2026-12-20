@@ -284,4 +284,3 @@ function ballotSummary(round: DeliberationRound) {
   if (selected) return selected.map((key: string) => round.options.find(option => option.key === key)?.label).join(" · ");
   return round.options.map(option => option.label + " (" + (ballot.scores?.[option.key] ?? ballot.points?.[option.key] ?? 0) + ")").join(" · ");
 }
-
