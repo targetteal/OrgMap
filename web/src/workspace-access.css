@@ -21,3 +21,69 @@ dialog.workspace-access::backdrop {
   backdrop-filter: none;
 }
 .workspace-access p { margin: 0; }
+
+/* The browser may paint a foregrounded tab before the network responds.
+   Keep the same neutral shell edges without an authentication interstitial. */
+dialog.workspace-access[open]:not([data-retry]) {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  cursor: default;
+  background:
+    linear-gradient(var(--mare-line), var(--mare-line)) var(--return-rail) 0 / 1px 100% no-repeat,
+    linear-gradient(var(--mare-neutral, #f4f8f8), var(--mare-neutral, #f4f8f8)) 0 0 / var(--return-rail) 100% no-repeat,
+    linear-gradient(var(--mare-line), var(--mare-line)) 0 var(--return-bar) / 100% 1px no-repeat,
+    var(--mare-surface, #fff);
+}
+.workspace-privacy {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--mare-muted);
+  text-align: left;
+}
+.workspace-privacy .privacy-rail {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--return-rail);
+  height: var(--return-bar);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.privacy-rail .orgmap-brand { width: 30px; height: 30px; }
+.workspace-privacy .privacy-bar, .workspace-privacy .privacy-body {
+  margin-inline-start: var(--return-rail);
+  display: flex;
+}
+.workspace-privacy .privacy-bar, .privacy-list > div, .privacy-conversation > div:first-child {
+  padding: 0 22px;
+  gap: 12px;
+  height: var(--return-bar);
+  display: flex;
+  align-items: center;
+}
+.workspace-privacy svg { width: 18px; height: 18px; }
+.workspace-privacy i { width: 52px; height: 9px; background: var(--mare-subtle); border-radius: 6px; }
+.workspace-privacy .privacy-bar svg:nth-last-child(3) { margin-inline-start: auto; }
+.workspace-privacy .privacy-bar i:last-child { width: 110px; }
+.privacy-body { height: calc(100% - var(--return-bar)); }
+.privacy-list { width: var(--return-list); overflow: hidden; background: var(--mare-neutral); border-right: 1px solid var(--mare-line); }
+.privacy-list > div:first-child, .privacy-conversation > div:first-child { border-bottom: 1px solid var(--mare-line); }
+.privacy-list > div:first-child i { width: 84px; }
+.privacy-list > div + div { height: 40px; }
+.privacy-list > div:last-child i { width: 100px; }
+.privacy-conversation { flex: 1; display: flex; flex-direction: column; }
+.privacy-compose { margin: auto 10px 10px; height: 56px; border: 1px solid var(--mare-line); border-radius: 12px; }
+.workspace-access:not([data-chat]) :is(.privacy-body, .privacy-bar > :nth-child(-n+6)) { display: none; }
+@media (max-width: 800px) {
+  .workspace-privacy .privacy-list, .workspace-privacy .privacy-bar { display: none; }
+  .workspace-privacy .privacy-body { margin: 0; height: calc(100% - 56px); }
+  .workspace-privacy .privacy-conversation > div:first-child { height: 60px; }
+}

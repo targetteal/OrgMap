@@ -2,8 +2,10 @@ import { SettingsFrame } from "./features/administration/SettingsFrame";
 import { settingsHome, usesOrganizationSettingsFrame } from "./features/administration/settings-navigation";
 import { AvatarProvider, PersonAvatar, PHOTO_CHANGED } from "./PersonAvatar";
 import {lazy,Suspense} from "react";
+import { announceChannelSession } from "./features/collaboration/FluxerSession";
 import { watchWorkspaceReturn } from "./workspace-access";
 import "./workspace-access.css";
+import { WorkspacePrivacy } from "./WorkspacePrivacy";
 import {useRailPreference,moveRailFocus,RailHint} from "./WorkspaceNavigation";
 import "./workspace-navigation.css";
 import { AccountMenu } from "./AccountMenu";
@@ -628,6 +630,8 @@ export function App() {
     if (requestedSpace && s.organizations.some(o=>o.id===requestedSpace))
       sessionStorage.setItem("orgmap.activeOrg", requestedSpace);
     if (installedAccount.current !== s.account.id || s.organizations.length) setAccessLostAccount("");
+    if (installedAccount.current && installedAccount.current !== s.account.id)
+      announceChannelSession();
     installedAccount.current=s.account.id;
     setSessionError(null);
     setSession((previous) =>
@@ -865,7 +869,18 @@ export function App() {
       // authorize the next visit. Keep unsent edits mounted behind the dialog.
       pending?.abort();
       pending = undefined;
-      if (dialog && !dialog.open) dialog.showModal();
+      if (dialog && !dialog.open) {
+        // Preserve only geometry. No screenshot, message or account label is
+        // allowed to show through the membership boundary, including portals.
+        const rail = document.querySelector(".app-shell .mare-sidebar")?.getBoundingClientRect();
+        const bar = document.querySelector(".app-shell .topbar")?.getBoundingClientRect();
+        dialog.style.setProperty("--return-rail", Math.max(0, rail?.right ?? 0) + "px");
+        dialog.style.setProperty("--return-bar", Math.max(0, bar?.bottom ?? 0) + "px");
+        const panel = document.querySelector<HTMLElement>('.co-shell[data-plugin="chat"]');
+        dialog.toggleAttribute("data-chat", !!panel);
+        dialog.style.setProperty("--return-list", panel?.style.getPropertyValue("--fluxer-left") || "0px");
+        dialog.showModal();
+      }
     };
     const verify = (event: Event) => {
       if ((event as CustomEvent).detail?.organizationId === orgId) void check();
@@ -1197,6 +1212,7 @@ export function App() {
     if (!canNavigate()) return;
     try {
       await request("/auth/logout", { method: "POST", body: {} });
+      announceChannelSession();
       clearTenantContext();
       installedAccount.current=null;
       admissionCapability.current=null;
@@ -1531,7 +1547,7 @@ export function App() {
           sessionIssue={sessionError ? sessionError.kind==='expired' ? publicAuthTranslator(publicLocale)('sessionExpired') : formatError(sessionError.error,publicLocale) : undefined}
           onRetrySession={() => void loadSession()}
           brandingRef={new URLSearchParams(matchPath.split('?')[1] ?? '').get('branding')}
-          onSession={(value) => { implicitEntryLanding.current = !sessionStorage.getItem("orgmap.returnTo") || sessionStorage.getItem("orgmap.returnTo") === "/"; installSession(value); }}
+          onSession={(value) => { announceChannelSession(); implicitEntryLanding.current = !sessionStorage.getItem("orgmap.returnTo") || sessionStorage.getItem("orgmap.returnTo") === "/"; installSession(value); }}
           navigate={navigate}
         />
     );
@@ -1634,10 +1650,14 @@ export function App() {
       <AvatarProvider accountId={session.account.id} organizationId={bootstrap?.organization.id} revision={photoRevision + (bootstrap?.authorizationRevision ?? 0)}>
       <GlobalAccessibilityProvider accountId={session.account.id} organizationId={orgId || null} reducedMotion={accountPreferences?.reducedMotion}>
     <AccessibilitySkipLink />
-    <dialog className="workspace-access" ref={accessDialog} aria-labelledby="access-check-status" onCancel={event=>event.preventDefault()}>
-      <OrgMapBrand variant="symbol" />
-      <p id="access-check-status" role="status">{shellText(accessRetry ? "checkAccessFailed" : "checkingAccess")}</p>
-      {accessRetry && <Button className="primary">{shellText("retryAccess")}</Button>}
+    <dialog className="workspace-access" ref={accessDialog} data-retry={accessRetry || undefined}
+      aria-label={accessRetry ? shellText("checkAccessFailed") : shellText("mainNavigation")}
+      onCancel={event=>event.preventDefault()}>
+      {!accessRetry && <WorkspacePrivacy />}
+      {accessRetry && <>
+        <p role="alert">{shellText("checkAccessFailed")}</p>
+        <Button className="primary">{shellText("retryAccess")}</Button>
+      </>}
     </dialog>
     <WorkspaceBrandingShell organizationId={bootstrap?.organization.id ?? null} accountId={session.account.id}
       className={

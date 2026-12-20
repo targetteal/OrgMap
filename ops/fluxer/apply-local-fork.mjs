@@ -6,6 +6,8 @@ import { addGovernanceCommands, governanceComposer } from "./governance-composer
 import { friendSelector, friendSelectorStyle, showFriendHandles, styleFriendHandles } from "./friend-identities.mjs";
 import { localOrigins, bindOrigins, forkRoot, standalone } from "./local-origins.mjs";
 import { patchSpaceDialog } from "./space-dialog.mjs";
+import { patchVisualIcons } from "./visual-icons.mjs";
+import { patchNavigation } from "./navigation.mjs";
 import { patchPreLogin } from "./pre-login.mjs";
 import { patchConversationStart } from "./conversation-start.mjs";
 import { patchEmbeddedBoot } from "./embedded-boot.mjs";
@@ -120,7 +122,8 @@ const manrope = readFileSync(
 writeFileSync(
   new URL("fluxer_app/src/orgmap-mare.css", root),
   `@font-face{font-family:Manrope;src:url(data:font/woff2;base64,${manrope}) format('woff2');font-weight:200 800;font-display:swap}\n` +
-    readFileSync(new URL("./mare.css", import.meta.url), "utf8"),
+    readFileSync(new URL("./mare.css", import.meta.url), "utf8") + "\n" +
+    readFileSync(new URL("./navigation.css", import.meta.url), "utf8"),
 );
 amend(
   "fluxer_app/src/index.tsx",
@@ -774,6 +777,9 @@ amend(loginLayout, "await navigateToExternalURL(authorizationUrl);",
   `const orgMapHistory = RouterUtils.getHistory();
             if (orgMapHistory && await inlineSso(authorizationUrl, orgMapState, url => orgMapHistory.replace(url))) return;
             await navigateToExternalURL(authorizationUrl);`);
+
+patchNavigation(root, amend);
+patchVisualIcons(root);
 
 writeFileSync(previousFile, JSON.stringify(coordinates.runtime ? {runtime: true} : {
   VITE_FLUXER_SHELL: coordinates.shell,

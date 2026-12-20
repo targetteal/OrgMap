@@ -770,3 +770,142 @@
   box-shadow: none !important;
   border: 0 !important;
 }
+
+/* Use the shell's control scale in the embedded client. Keep text zoom and
+   individual status, role, unread, destructive and active-call colors. */
+:root[data-orgmap-shell] {
+  --om-control-icon: 18px;
+  --om-control-radius: 8px;
+  --om-panel-radius: 12px;
+}
+:root[data-orgmap-shell] :is(
+  [data-flx="channel.channel-header-components.channel-header-icon.button-icon"],
+  [data-flx^="channel.channel-header.button-icon"],
+  [data-flx^="channel.channel-header.channel-icon"],
+  [data-flx="channel.textarea.textarea-button.icon"],
+  [data-flx="channel.voice-message-recorder.microphone-icon"],
+  [data-flx^="app.user-area.user-area-inner.control-icon"],
+  [data-flx="app.channel-list-content.guild-page-row.row-icon"],
+  [data-flx="guild.guild-header-popout.guild-header-popout-item.icon-medium"]
+) {
+  width: var(--om-control-icon);
+  height: var(--om-control-icon);
+  flex-shrink: 0;
+}
+
+:root[data-orgmap-shell] [data-flx^="channel.channel-header.channel-name"] {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+:root[data-orgmap-shell] :is(
+  [data-flx="app.guild-header.guild-name"],
+  [data-flx="channel.member-list-item.name"],
+  [data-flx="app.user-area.user-area-inner.user-name"]
+) {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+:root[data-orgmap-shell] [data-flx="channel.member-list-group-header"] {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+:root[data-orgmap-shell] :is(
+  [data-flx="channel.channel-header.header-container"] button,
+  [data-flx="channel.textarea.textarea-button.button-compact.click"],
+  [data-flx^="app.user-area.user-area-inner.control-button"],
+  [data-flx="app.user-area.user-area-inner.user-info"],
+  [data-flx="channel.member-list-item.button.context-menu"],
+  [role="menuitem"]
+) {
+  border-radius: var(--om-control-radius);
+}
+:root[data-orgmap-shell] [data-flx="app.user-area.user-area-inner.user-area-container"] {
+  gap: 6px;
+  padding-inline: 8px;
+}
+:root[data-orgmap-shell] [data-flx="app.user-area.user-area-inner.controls-container"] {
+  gap: 2px;
+}
+
+@media (forced-colors: none) {
+  :root[data-orgmap-shell][data-orgmap-theme] {
+    --text-primary: var(--om-ink) !important;
+    --text-primary-muted: var(--om-muted) !important;
+    --text-secondary: var(--om-muted) !important;
+    --user-area-divider-color: var(--om-line) !important;
+    --floating-surface-ring-color: var(--om-line) !important;
+    --surface-interactive-hover-bg: var(--om-subtle) !important;
+    --control-button-normal-text: var(--om-muted) !important;
+    --control-button-hover-text: var(--om-primary-ink) !important;
+  }
+
+  /* The header over live video has its own high-contrast colors. */
+  :root[data-orgmap-shell][data-orgmap-theme]
+    [data-flx="channel.channel-header.header-container"]:not([class*="headerContainerCallActive"]) {
+    --channel-header-text-primary: var(--om-ink);
+    --channel-header-text-muted: var(--om-muted);
+    --channel-header-divider-color: var(--om-line);
+    --channel-header-mobile-button-color: var(--om-muted);
+    --channel-header-mobile-button-background: transparent;
+    --channel-header-mobile-button-background-pressed: var(--om-subtle);
+  }
+  :root[data-orgmap-shell][data-orgmap-theme]
+    [data-flx="channel.channel-header.header-container"]:not([class*="headerContainerCallActive"])
+    button:is(:enabled:hover, [aria-pressed="true"], [aria-expanded="true"]):has(> svg),
+  :root[data-orgmap-shell][data-orgmap-theme]
+    [data-flx="channel.textarea.textarea-button.button-compact.click"]:is(:enabled:hover, [aria-pressed="true"]) {
+    color: var(--om-primary-ink);
+    background: var(--om-subtle);
+  }
+  :root[data-orgmap-shell][data-orgmap-theme] :is(
+    [data-flx="app.user-area.user-area-inner.section"],
+    [data-flx="voice.voice-connection-status.voice-connection-status-inner.voice-connection-container"]
+  ) {
+    background-color: var(--om-neutral);
+    box-shadow: none;
+  }
+  :root[data-orgmap-shell][data-orgmap-theme] :is(
+    [data-flx="channel.member-list-group-header"],
+    [data-flx="app.user-area.user-area-inner.user-status"],
+    [data-flx="app.channel-item-content.category-name"]
+  ) {
+    color: var(--om-muted);
+  }
+  :root[data-orgmap-shell][data-orgmap-theme] :is(
+    [data-flx="guild.guild-header-popout.container"],
+    [data-flx="app.floating.user-area-popout.status-menu.status-menu"],
+    [role="menu"]:not([role="menu"] [role="menu"])
+  ) {
+    --guild-header-popout-border: var(--om-line);
+    --guild-header-popout-hover-background: var(--om-subtle);
+    border-radius: var(--om-panel-radius);
+    box-shadow: 0 10px 30px rgb(14 54 55 / 14%), 0 0 0 1px var(--om-line);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  :root[data-orgmap-shell][data-orgmap-theme]
+    [data-flx="guild.guild-header-popout.guild-header-popout-item.item-button.select"] {
+    flex-direction: row-reverse;
+    gap: 10px;
+    justify-content: flex-end;
+  }
+}
+
+/* Keep touch targets independent from their line icons. Never hide actions
+   or shrink a user's typing area to fit an extra button. */
+@media (max-width: 767px), (pointer: coarse) {
+  :root[data-orgmap-shell] [data-flx="channel.channel-header.header-container"] {
+    --channel-header-action-size-mobile: 44px;
+  }
+  :root[data-orgmap-shell] :is(
+    [data-flx="channel.channel-header.back-button.back-click"],
+    [data-flx^="channel.channel-header.icon-button-mobile"],
+    [data-flx="guild.guild-header-popout.guild-header-popout-item.item-button.select"]
+  ) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

@@ -37,7 +37,13 @@ const colors = (v: unknown): v is Record<string, string> =>
 const channelKind = oneOf(0, 2, 5, 13, 15, 16, 998);
 const kinds = (value: unknown): value is number[] =>
   Array.isArray(value) && value.length <= 7 && value.every(channelKind);
+const coordinate = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 65536;
 const shell = {
+  "orgmap:navigation": { creation: oneOf("none", "space", "channel"), menuOpen: bool },
+  "orgmap:channel-command": {
+    action: oneOf("favorite", "favorite-options", "notifications", "focus-menu"), request: optional(uuid),
+  },
   "orgmap:space-dialog": {
     request: uuid, action: oneOf("accept", "cancel", "submit"), requestId: optional(uuid),
     space: optional(fields({ type: channelKind, name: text, url: optional(text), isPrivate: optional(bool) })),
@@ -65,6 +71,11 @@ const shell = {
   },
 };
 const client = {
+  "orgmap:navigation-ready": { enabled: bool },
+  "orgmap:action": {
+    action: oneOf("menu", "direct", "channels", "create"), x: coordinate, y: coordinate,
+    favorite: optional(bool), notifications: optional(bool), request: optional(uuid),
+  },
   "orgmap:ready": {},
   "orgmap:resume": {},
   "orgmap:viewer": { value: (v: unknown): v is string =>

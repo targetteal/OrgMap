@@ -4,7 +4,7 @@ import { ResponseOnlyForm } from "./ResponseOnlyForm";
 import { resourceLocations } from "./RoomVisits";
 import { RoomBoundary } from "./RoomBoundary";
 import { isFluxerResource, restrictFluxerResources } from "./FluxerResources";
-import { announceChannelSession, channelGrant, resumeCatalog } from "./FluxerSession";
+import { announceChannelSession, channelCheckPending, channelGrant, resumeCatalog } from "./FluxerSession";
 import { useFluxerOutlet } from "./FluxerMount";
 import { takeChannelOpening } from "./ChannelOpening";
 import { fluxerAnchor, fluxerDestination } from "./FluxerRoutes";
@@ -263,7 +263,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
   useEffect(() => {
     void currentLoad.current();
     const resume = () => {
-      if (!document.hidden) void currentLoad.current();
+      if (!document.hidden && !(ownsResume.current && channelCheckPending(c))) void currentLoad.current();
     };
     // The mounted channel session already checks /me and the catalog in
     // order. Do not start a parallel catalog load on visibility or reconnect.
@@ -281,7 +281,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
       window.removeEventListener("online", onReturn);
       clearInterval(timer);
     };
-  }, [plugin]);
+  }, [plugin, c.bootstrap]);
   useEffect(() => {
     if (!dialog) return modal.current?.close();
     modal.current?.showModal();

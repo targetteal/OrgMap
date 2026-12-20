@@ -16,6 +16,9 @@ import type { Catalog, Room } from "./model";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import {
   Bot,
+  Bell,
+  Star,
+  Settings2,
   FilePlus2,
   LockKeyhole,
   WifiOff,
@@ -155,13 +158,28 @@ export function Fluxer({
         ? "Copiar link do tópico"
         : "Copiar link do canal";
   const [menu, setMenu] = useState(false);
+  const [integratedNav, setIntegratedNav] = useState(false);
+  const [trigger, setTrigger] = useState<Extract<FluxerMessage, {type: "orgmap:action"}>>();
+  const optionsRef = useRef<HTMLDivElement>(null);
+  const anchored = integratedNav && !documentActive;
+  function channelCommand(action: "favorite" | "favorite-options" | "notifications" | "focus-menu") {
+    if (!url || !trigger || !interactive.current) return;
+    setMenu(false);
+    toFluxer(frame.current?.contentWindow, {
+      type: "orgmap:channel-command", action, request: trigger.request,
+    }, new URL(url).origin);
+  }
+  function focusMenu() {
+    if (anchored) channelCommand("focus-menu");
+    else menuTrigger.current?.focus({preventScroll: true});
+  }
   const [loginSlow, setLoginSlow] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const [directory, showDirectory] = useState(false);
   const [directoryCircle, setDirectoryCircle] = useState("");
   function closeDirectory() {
     showDirectory(false);
-    requestAnimationFrame(() => menuTrigger.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(focusMenu);
   }
   const tools = document.getElementById("orgmap-page-tools");
   useEffect(() => {
@@ -172,13 +190,14 @@ export function Fluxer({
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         close();
-        menuTrigger.current?.focus();
+        focusMenu();
       }
     };
     const outside = (event: Event) => {
       if (
         event.target instanceof Node &&
-        !menuTrigger.current?.parentElement?.contains(event.target)
+        !optionsRef.current?.contains(event.target) &&
+        !menuTrigger.current?.contains(event.target)
       )
         close();
     };
@@ -186,13 +205,15 @@ export function Fluxer({
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     window.addEventListener("blur", close);
+    window.addEventListener("resize", close);
     return () => {
       document.removeEventListener("keydown", escape);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
       window.removeEventListener("blur", close);
+      window.removeEventListener("resize", close);
     };
-  }, [menu]);
+  }, [menu, trigger, anchored]);
   const [started, start] = useState(active);
   const frame = useRef<HTMLIFrameElement>(null);
   const { access, verifyAgain, restore } = useFluxerSession(
@@ -533,6 +554,8 @@ export function Fluxer({
     setRight({ kind: "none", open: false });
     openBots("");
     setStatus("checking");
+    setIntegratedNav(false);
+    setTrigger(undefined);
     const timer = window.setTimeout(() => controller.abort(), 6000);
     void readiness.consume(url, controller.signal)
       .then(result => { if (live) setStatus(result); })
@@ -642,6 +665,56 @@ export function Fluxer({
     return () => window.clearTimeout(timer);
   }, [verification, attempt]);
 
+  // Only delegate controls after the exact embedded client confirms its
+  // toolbar is mounted. Older clients and compact layouts keep the host UI.
+  const creation = showSpaceTrigger ? "space" : showCreationTrigger ? "channel" : "none";
+  useEffect(() => {
+    if (!url || !active || status !== "ready") return;
+    const origin = new URL(url).origin;
+    const sync = () => toFluxer(frame.current?.contentWindow, {
+      type: "orgmap:navigation", creation: visible ? creation : "none",
+      menuOpen: visible && menu && anchored,
+    }, origin);
+    function receive(event: MessageEvent) {
+      const client = frame.current;
+      const data = fromFluxer(event, client?.contentWindow, origin);
+      if (!client || !data) return;
+      if (data.type === "orgmap:navigation-ready") {
+        setIntegratedNav(data.enabled);
+        if (!data.enabled) { setMenu(false); setTrigger(undefined); }
+        sync();
+        return;
+      }
+      if (data.type === "orgmap:ready") sync();
+      if (!visible || data.type !== "orgmap:action" || documentActive || !integratedNav) return;
+      switch (data.action) {
+        case "channels": switchSection(false); break;
+        case "direct": switchSection(true); break;
+        case "create":
+          if (showSpaceTrigger && guild) { setNativeSpace(undefined); setSpaceGuild(guild); }
+          else if (showCreationTrigger) setOpenCreation(creationScope);
+          break;
+        case "menu": {
+          const rect = client.getBoundingClientRect();
+          setTrigger({...data, x: rect.left + data.x, y: rect.top + data.y});
+          setMenu(true);
+          break;
+        }
+      }
+    }
+    window.addEventListener("message", receive);
+    sync();
+    return () => window.removeEventListener("message", receive);
+  }, [url, active, status, visible, direct, destination, documentActive, integratedNav, creation,
+    guild, creationScope, menu, anchored]);
+  useLayoutEffect(() => {
+    const panel = optionsRef.current;
+    if (!menu || !anchored || !trigger || !panel) return;
+    panel.style.left = Math.max(8, Math.min(window.innerWidth - 8, trigger.x) - panel.offsetWidth) + "px";
+    panel.style.top = Math.max(8, Math.min(trigger.y + 6, window.innerHeight - panel.offsetHeight - 8)) + "px";
+    panel.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({preventScroll:true});
+  }, [menu, anchored, trigger]);
+  useEffect(() => { setMenu(false); }, [nativePath, documentActive, active]);
   // Compatibility with a previously cached client that lacks the paint signal.
   useEffect(() => {
     if (verification !== "confirmed" || painted) return;
@@ -655,7 +728,7 @@ export function Fluxer({
     (verification === "checking" || verification === "login" || (verification === "confirmed" && !painted));
 
   const navigation = (
-    <nav className="fluxer-switcher" aria-label="Navegação das conversas">
+    <nav className="fluxer-switcher" data-anchored={anchored || undefined} aria-label="Navegação das conversas">
       {documentActive ? (
         <button
           className="fluxer-tab"
@@ -766,6 +839,7 @@ export function Fluxer({
         </button>
         {visible && menu && (
           <div
+            ref={optionsRef}
             className="fluxer-options"
             role="group"
             aria-label="Opções de Canais"
@@ -828,6 +902,20 @@ export function Fluxer({
                 Anotar na Base pessoal
               </button>
             )}
+            {anchored && trigger?.favorite !== undefined && (
+              <button className="fluxer-preferences"
+                onClick={() => channelCommand("favorite")}
+                onContextMenu={event => { event.preventDefault(); channelCommand("favorite-options"); }}
+              >
+                <Star size={18} fill={trigger.favorite ? "currentColor" : "none"} />
+                {trigger.favorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+              </button>
+            )}
+            {anchored && trigger?.notifications && (
+              <button onClick={() => channelCommand("notifications")}>
+                <Bell size={18} /> Notificações deste canal
+              </button>
+            )}
             {channel && (
               <button
                 onClick={() => {
@@ -875,13 +963,13 @@ export function Fluxer({
                 Explorar canais
               </button>
             )}
-            <button onClick={reconnect}>
+            <button className="fluxer-maintenance" onClick={reconnect}>
               <RefreshCw size={15} />
               Recarregar conversas
             </button>
             {onPolicy && (
               <button onClick={() => { setMenu(false); onPolicy(); }}>
-                Permissões de criação de canais
+                <Settings2 size={18} /> Permissões de criação de canais
               </button>
             )}
           </div>
@@ -903,7 +991,7 @@ export function Fluxer({
         ((visible || rechecking) &&
           status === "ready" &&
           (nativePath || direct))) &&
-        (tools ? createPortal(navigation, tools) : navigation)}
+        (anchored ? (menu && navigation) : tools ? createPortal(navigation, tools) : navigation)}
       {visible && channel && bots === channel.id && (
         <FluxerBots
           key={bots}
@@ -911,9 +999,7 @@ export function Fluxer({
           room={channel}
           close={() => {
             openBots("");
-            requestAnimationFrame(() =>
-              menuTrigger.current?.focus({ preventScroll: true }),
-            );
+            requestAnimationFrame(focusMenu);
           }}
         />
       )}
@@ -934,7 +1020,7 @@ export function Fluxer({
           preferred={governanceDraft.preferred} defaultCircle={originCircle}
           close={() => {
             showGovernanceDraft(undefined);
-            requestAnimationFrame(() => menuTrigger.current?.focus({ preventScroll: true }));
+            requestAnimationFrame(focusMenu);
           }} />
       )}
       {visible && !documentActive && directory && (
@@ -1074,7 +1160,11 @@ export function Fluxer({
           </div>
         </div>
       )}
-      {rechecking && painted && <div className="fluxer-resuming"><ChannelLoading /></div>}
+      {rechecking && painted && (
+        <div className="conversation-privacy" data-panel={right.open || undefined} aria-hidden="true">
+          <div /><div /><div />
+        </div>
+      )}
       {access !== "visible" && access !== "checking" && (
           <div className="fluxer-status fluxer-session" role="status">
             {access === "unavailable" ? (
