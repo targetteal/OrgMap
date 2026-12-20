@@ -2,14 +2,18 @@ import {
   ArrowLeft,
   Building2,
   ChartNoAxesColumnIncreasing,
+  Check,
   ChevronDown,
+  CircleDot,
   Ellipsis,
   History as HistoryIcon,
+  Layers3,
   Search,
   Settings2,
   Target,
   Upload,
   UserRound,
+  UserRoundPlus,
   Workflow,
 } from "lucide-react";
 import { StructureMap, CapacityMap } from "./StructureMap";
@@ -184,9 +188,9 @@ const viewIcons = {
   settings: Settings2,
 };
 const mapRepresentations = [
-  ["tree", "Árvore"],
-  ["layers", "Camadas"],
-  ["circles", "Círculos"],
+  ["tree", "Árvore", Workflow],
+  ["layers", "Camadas", Layers3],
+  ["circles", "Círculos", CircleDot],
 ] as const;
 type Sheet = { headers: string[]; rows: string[][] };
 function guessColumns(sheet: Sheet): Record<string, string> {
@@ -1771,6 +1775,15 @@ function Organogram({ context: c }: { context: FeatureContext }) {
     .sort(
       (a, b) => (b[metric as "vacant"] ?? 0) - (a[metric as "vacant"] ?? 0),
     );
+  const [, shapeLabel, ShapeIcon] =
+    mapRepresentations.find(([key]) => key === shape) ?? mapRepresentations[0];
+  const overlays = [
+    ["all", "Tudo", Layers3] as const,
+    ["vacant", "Vagas", UserRoundPlus] as const,
+    ...(c.bootstrap.modules.goals
+      ? [["goals", "Objetivos", Target] as const]
+      : []),
+  ];
   return (
     <Workspace>
       <div
@@ -1779,7 +1792,7 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       >
         {mode === "map" || mode === "people" ? (
           <div
-            className="formal-switch"
+            className="formal-view-switch"
             role="group"
             aria-label="Lente do mapa"
           >
@@ -1830,9 +1843,8 @@ function Organogram({ context: c }: { context: FeatureContext }) {
               aria-label="Apresentação do mapa"
               aria-haspopup="dialog"
             >
-              <Workflow size={16} aria-hidden="true" />
-              {mapRepresentations.find(([key]) => key === shape)?.[1] ??
-                "Árvore"}
+              <ShapeIcon size={16} aria-hidden="true" />
+              {shapeLabel}
               <ChevronDown size={13} aria-hidden="true" />
             </button>
             <div
@@ -1843,8 +1855,9 @@ function Organogram({ context: c }: { context: FeatureContext }) {
               role="dialog"
               aria-label="Apresentação do mapa"
             >
-              {mapRepresentations.map(([key, label]) => (
+              {mapRepresentations.map(([key, label, Icon]) => (
                 <button
+                  className="formal-menu-choice"
                   key={key}
                   aria-pressed={shape === key}
                   onClick={() => {
@@ -1852,20 +1865,44 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                     mapOptions.current?.hidePopover();
                   }}
                 >
-                  {label}
+                  <Icon size={16} aria-hidden="true" /> {label}
+                  {shape === key && (
+                    <Check
+                      className="formal-menu-check"
+                      size={15}
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               ))}
               {shape === "tree" && (
-                <Select
-                  label="Detalhe"
-                  options={[
-                    ["detail", "Detalhe"],
-                    ["names", "Nomes"],
-                    ["map", "Visão geral"],
-                  ]}
-                  value={zoom}
-                  onChange={setZoom}
-                />
+                <div className="formal-menu-section">
+                  <span className="formal-menu-caption">Detalhe</span>
+                  <div
+                    className="formal-view-switch"
+                    role="group"
+                    aria-label="Detalhe"
+                  >
+                    {(
+                      [
+                        ["detail", "Completo"],
+                        ["names", "Nomes"],
+                        ["map", "Visão geral"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        aria-pressed={zoom === key}
+                        onClick={() => {
+                          setZoom(key);
+                          mapOptions.current?.hidePopover();
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
             {c.bootstrap.modules.goals && (
@@ -1929,45 +1966,70 @@ function Organogram({ context: c }: { context: FeatureContext }) {
           role="dialog"
           aria-label="Mais opções do organograma"
         >
-          {modes
-            .slice(2)
-            .filter(
-              ([key]) =>
-                (key !== "import" || capabilities.import) &&
-                (key !== "settings" || capabilities.manage),
-            )
-            .map(([key, label]) => {
-              const Icon = viewIcons[key];
-              return (
+          {[modes.slice(2, 5), modes.slice(5)].map((group, index) => (
+            <div
+              className={index ? "formal-menu-section" : "formal-menu-items"}
+              key={index}
+            >
+              {group
+                .filter(
+                  ([key]) =>
+                    (key !== "import" || capabilities.import) &&
+                    (key !== "settings" || capabilities.manage),
+                )
+                .map(([key, label]) => {
+                  const Icon = viewIcons[key];
+                  return (
+                    <button
+                      className="formal-menu-choice"
+                      key={key}
+                      aria-current={mode === key ? "page" : undefined}
+                      onClick={() => {
+                        more.current?.hidePopover();
+                        open(key, selected);
+                      }}
+                    >
+                      <Icon size={16} aria-hidden="true" /> {label}
+                      {mode === key && (
+                        <Check
+                          className="formal-menu-check"
+                          size={15}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+            </div>
+          ))}
+          {(mode === "map" || mode === "people") && (
+            <div
+              className="formal-menu-section"
+              role="group"
+              aria-label="Realçar"
+            >
+              <span className="formal-menu-caption">Realçar</span>
+              {overlays.map(([key, label, Icon]) => (
                 <button
+                  className="formal-menu-choice"
                   key={key}
-                  aria-current={mode === key}
+                  aria-pressed={filter === key}
                   onClick={() => {
+                    setFilter(key);
                     more.current?.hidePopover();
-                    open(key, selected);
                   }}
                 >
-                  <Icon size={16} aria-hidden="true" />
-                  {label}
+                  <Icon size={16} aria-hidden="true" /> {label}
+                  {filter === key && (
+                    <Check
+                      className="formal-menu-check"
+                      size={15}
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
-              );
-            })}
-          {(mode === "map" || mode === "people") && (
-            <Select
-              label="Realçar"
-              options={[
-                ["all", "Tudo"],
-                ["vacant", "Vagas"],
-                ...(c.bootstrap.modules.goals
-                  ? [["goals", "Objetivos"] as [string, string]]
-                  : []),
-              ]}
-              value={filter}
-              onChange={(value) => {
-                setFilter(value);
-                more.current?.hidePopover();
-              }}
-            />
+              ))}
+            </div>
           )}
         </div>
       </div>

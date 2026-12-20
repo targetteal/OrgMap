@@ -1118,7 +1118,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
         <>
           <div className="formal-toolbar formal-catalog-toolbar">
             <div
-              className="formal-catalog-views"
+              className="formal-view-switch"
               role="group"
               aria-label="Visualização"
             >

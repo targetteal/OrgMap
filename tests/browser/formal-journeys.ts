@@ -928,7 +928,19 @@ await run("J05", async () => {
     "-zoom",
   );
   await click("Apresentação do mapa");
-  await click("Círculos");
+  const representations = main().getByRole("dialog", {
+    name: "Apresentação do mapa",
+  });
+  await shot(
+    3,
+    representations,
+    "As representações e o nível de detalhe têm seleção explícita.",
+    page,
+    "-apresentacao",
+  );
+  await representations
+    .getByRole("button", { name: "Círculos", exact: true })
+    .click();
   await shot(
     3,
     main().locator("svg.formal-map"),
@@ -939,7 +951,19 @@ await run("J05", async () => {
   await click("Apresentação do mapa");
   await click("Camadas");
   await click("Mais opções do organograma");
-  await pick("Realçar", "vacant");
+  const organogramTools = main().getByRole("dialog", {
+    name: "Mais opções do organograma",
+  });
+  await shot(
+    3,
+    organogramTools,
+    "As leituras, a manutenção e os realces ficam agrupados no menu.",
+    page,
+    "-ferramentas",
+  );
+  await organogramTools
+    .getByRole("button", { name: "Vagas", exact: true })
+    .click();
   const layers = main().getByRole("region", { name: "Capacidade por nível" });
   await shot(
     3,
@@ -947,7 +971,9 @@ await run("J05", async () => {
     "As faixas preservam os níveis e mostram as vagas no recorte.",
   );
   await click("Mais opções do organograma");
-  await pick("Realçar", "all");
+  await organogramTools
+    .getByRole("button", { name: "Tudo", exact: true })
+    .click();
   const targetUnit = layers.getByRole("button", {
     name: "Atendimento",
     exact: true,
@@ -1072,6 +1098,54 @@ await run("J08", async () => {
     "O resumo de saúde antecede os objetivos superiores e seus desdobramentos.",
     page,
     "-hierarquia",
+  );
+  await click("Mais opções de objetivos");
+  const desktopOptions = main().getByRole("dialog", {
+    name: "Mais opções de objetivos",
+  });
+  const individualGoals = desktopOptions.getByRole("switch", {
+    name: "Incluir objetivos individuais",
+  });
+  await individualGoals.check();
+  assert(await individualGoals.isChecked());
+  await shot(
+    1,
+    desktopOptions,
+    "Lista, linha do tempo e configurações de leitura ficam no menu de objetivos.",
+    page,
+    "-opcoes",
+  );
+  await individualGoals.uncheck();
+  await desktopOptions
+    .getByRole("button", { name: "Lista", exact: true })
+    .click();
+  await visible(
+    main()
+      .locator(".goals-list")
+      .getByRole("button", { name: /Crescer a receita recorrente/ }),
+  );
+  await click("Hierarquia");
+  await visible(cascade);
+  await click("Filtrar");
+  const goalFilters = main().getByRole("dialog", {
+    name: "Filtrar",
+    exact: true,
+  });
+  await shot(
+    1,
+    goalFilters,
+    "Os filtros abrem ao lado da barra e preservam o quadro ao fundo.",
+    page,
+    "-filtros",
+  );
+  await goalFilters.getByLabel("Tipo de meta").selectOption("METRIC");
+  await visible(
+    cascade.getByRole("button", { name: /Reduzir tempo de resposta/ }),
+  );
+  await goalFilters.getByRole("button", { name: "Limpar filtros" }).click();
+  await click("Fechar filtros");
+  await visible(
+    cascade.getByRole("button", { name: /Crescer a receita recorrente/ }),
   );
   await click("Por unidade");
   await shot(
@@ -1442,6 +1516,21 @@ await run("J13", async () => {
         page,
         "-mobile",
       );
+      if (journey === "J05") {
+        await click("Mais opções do organograma");
+        const tools = main().getByRole("dialog", {
+          name: "Mais opções do organograma",
+        });
+        await shot(
+          1,
+          tools,
+          "As opções e os realces permanecem acessíveis no mapa do celular.",
+          page,
+          "-mobile-ferramentas",
+        );
+        await page.keyboard.press("Escape");
+        await tools.waitFor({ state: "hidden" });
+      }
       if (journey === "J03") {
         await click("Ferramentas do catálogo");
         const tools = main().getByRole("dialog", {
@@ -1477,7 +1566,18 @@ await run("J13", async () => {
         await menu.getByRole("button", { name: "Por unidade" }).click();
         await visible(heading("Atendimento"));
         await click("Filtrar");
+        const mobileFilters = main().getByRole("dialog", {
+          name: "Filtrar",
+          exact: true,
+        });
         await visible(label("Tipo de meta"));
+        await shot(
+          1,
+          mobileFilters,
+          "Os filtros ficam reunidos em uma janela compacta no celular.",
+          page,
+          "-mobile-filtros",
+        );
         await click("Fechar filtros");
         await click("Adicionar objetivo");
         await visible(page.getByRole("dialog", { name: "Adicionar objetivo" }));
