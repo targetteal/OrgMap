@@ -1,12 +1,12 @@
 import type { AdmissionAvailability } from "./admission-settings";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
-import { Button, Field, Notice } from "../../ui";
+import { Button, Dialog, Field, Notice } from "../../ui";
 import { RequestError, errorMessage } from "../../api";
 import { useLocalization } from "../../localization";
 import { admissionLinkPath } from "../../admission-route";
 import { InvitationTracking } from "./InvitationTracking";
-import { InvitationComposer } from "./InvitationComposer";
+import { InvitationComposer, invitationEmails, type InvitationComposerDraft } from "./InvitationComposer";
 import "./administration.css";
 type Resource = { context: string; kind: string; id: string; title: string };
 type Plan = {
@@ -116,6 +116,8 @@ export function InvitationManagement({
     [busy, setBusy] = useState(false),
     [advanced, setAdvanced] = useState(advancedRequested),
     [batch, setBatch] = useState(false),
+    [simpleDraft, setSimpleDraft] = useState<InvitationComposerDraft>(),
+    [separateDrafts, setSeparateDrafts] = useState(false),
     [rows, setRows] = useState<Row[]>([blank()]),
     [personalMessage, setPersonalMessage] = useState(""),
     [editing, setEditing] = useState<Invite | null>(null),
@@ -127,6 +129,7 @@ export function InvitationManagement({
     [links, setLinks] = useState<any>(null),
     [loadedLinkPolicy, setLinkPolicy] = useState<AdmissionAvailability | null>(null),
     [oneTimeLink, setOneTimeLink] = useState(""),
+    [reviewLinkAction, setReviewLinkAction] = useState<"replace" | "revoke" | null>(null),
     [unsupportedPlan, setUnsupportedPlan] = useState(false);
   const linkPolicy = updatedAdmission && updatedAdmission.policy.revision >= (loadedLinkPolicy?.policy.revision ?? -1)
     ? updatedAdmission : loadedLinkPolicy;
@@ -160,11 +163,15 @@ export function InvitationManagement({
     setRows([blank()]);
     setEditing(null);
     setAdvanced(advancedRequested);
+    setSimpleDraft(undefined);
+    setSeparateDrafts(false);
+    setBatch(false);
     setResults([]);
     setSelected([]);
     setEntryAccess(false);
     setPersonalMessage("");
     setOneTimeLink("");
+    setReviewLinkAction(null);
     setLinks(null);
     setLinkPolicy(null);
     commandKey.current = null;
@@ -176,9 +183,13 @@ export function InvitationManagement({
         if (!controller.signal.aborted) setReady(true);
       });
     return () => controller.abort();
-  }, [base, owner, advancedRequested]);
+  }, [base, owner]);
+  useEffect(() => {
+    if (advancedRequested && !advanced && !editing) openAdvanced(simpleDraft ?? { addresses: "", personalMessage: "" });
+  }, [advancedRequested]);
   useEffect(() => {
     if (!ready || !allowed || c.hash !== "#invitations") return;
+    if (requestedFocus === "compose") document.getElementById("invitation-compose-title")?.focus();
     if (requestedFocus === "tracking") followHeading();
     if (requestedFocus === "link") linkHeading();
   }, [ready, allowed, requestedFocus, c.hash]);
@@ -303,6 +314,7 @@ export function InvitationManagement({
   ).sort((a, b) => compareText(a.title, b.title));
   const edit = (invite: Invite) => {
     setAdvanced(true);
+    setSeparateDrafts(false);
     setEditing(invite);
     setBatch(false);
     setRows([
@@ -360,13 +372,55 @@ export function InvitationManagement({
     setResults([]);
     setError("");
   };
-  const hasGuest = owner && rows.some((row) => row.memberType === "GUEST");
+  const visibleRows = batch ? rows : rows.slice(0, 1);
+  const hasGuest = owner && visibleRows.some(row => row.memberType === "GUEST");
+  function openAdvanced(draft: InvitationComposerDraft) {
+    setSimpleDraft(draft);
+    if (!separateDrafts) {
+      const recipients = invitationEmails(draft.addresses);
+      const previous = [...rows];
+      setRows(recipients.length ? recipients.map(email => {
+        const index = previous.findIndex(row => row.email === email);
+        return index < 0 ? { ...blank(), email } : previous.splice(index, 1)[0];
+      }) : [blank()]);
+      setPersonalMessage(draft.personalMessage);
+      setBatch(recipients.length > 1);
+    }
+    setAdvanced(true);
+  }
+  function openSimple() {
+    const needsAdvanced = rows.some(row => row.memberType === "GUEST" || row.firstName || row.lastName)
+      || selected.length > 0 || entryAccess;
+    setSeparateDrafts(Boolean(needsAdvanced));
+    if (!needsAdvanced) {
+      setSimpleDraft({ addresses: rows.map(row => row.email).filter(Boolean).join("\n"), personalMessage });
+    }
+    setAdvanced(false);
+  }
   const canIssueLink = linkPolicy?.supported === true &&
     linkPolicy.policy.invitationLinkEnabled && linkPolicy.policy.registrationMode !== "DISABLED";
   const issuedLink = links?.link;
   const linkState = !issuedLink ? "Nenhum link emitido" : issuedLink.revokedAt ? "Link revogado"
     : Date.parse(issuedLink.expiresAt) <= Date.now() ? "Link expirado"
     : !canIssueLink ? "Bloqueado pela política" : "Válido até " + formatInstant(issuedLink.expiresAt);
+  function generateLink() {
+    if (!links || !canIssueLink) return;
+    void run(async () => {
+      const result = await command<any>(base + "/invitation-links", {}, links.version);
+      setLinks(result.data);
+      setOneTimeLink(result.data.linkToken ?? "");
+      setReviewLinkAction(null);
+    });
+  }
+  function revokeLink() {
+    if (!links || !issuedLink) return;
+    void run(async () => {
+      await command(base + "/invitation-links/" + issuedLink.id + "/revoke", {}, links.version);
+      setOneTimeLink("");
+      setReviewLinkAction(null);
+      await load();
+    });
+  }
   return (
     <section
       className="admin-settings admin-security"
@@ -402,44 +456,33 @@ export function InvitationManagement({
               <p className="admin-state-label" data-tone={issuedLink && canIssueLink && !issuedLink.revokedAt && Date.parse(issuedLink.expiresAt) > Date.now() ? "success" : "neutral"}>
                 {linkState}
               </p>
-              <Button
-                disabled={busy || !canIssueLink}
-                onClick={() =>
-                  void run(async () => {
-                    setOneTimeLink("");
-                    const result = await command<any>(
-                      base + "/invitation-links",
-                      {},
-                      links.version,
-                    );
-                    setLinks(result.data);
-                    if (result.data.linkToken)
-                      setOneTimeLink(result.data.linkToken);
-                  })
-                }
-              >
-                {links.link && !links.link.revokedAt
-                  ? "Gerar novo link e invalidar o anterior"
-                  : "Gerar link de inscrição"}
+              {!oneTimeLink && <p className="muted">Ao gerar um link, copie antes de sair da tela. O endereço completo só é exibido na geração.</p>}
+              <Button disabled={busy || !canIssueLink}
+                onClick={() => {
+                  if (issuedLink && !issuedLink.revokedAt && Date.parse(issuedLink.expiresAt) > Date.now())
+                    setReviewLinkAction("replace");
+                  else generateLink();
+                }}>
+                {issuedLink && !issuedLink.revokedAt && Date.parse(issuedLink.expiresAt) > Date.now()
+                  ? "Substituir link de inscrição" : "Gerar link de inscrição"}
               </Button>
-              {links.link && !links.link.revokedAt && (
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      setOneTimeLink("");
-                      await command(
-                        base + "/invitation-links/" + links.link.id + "/revoke",
-                        {},
-                        links.version,
-                      );
-                      await load();
-                    })
-                  }
-                >
-                  Revogar link
-                </Button>
-              )}
+              {issuedLink && !issuedLink.revokedAt &&
+                <Button disabled={busy} onClick={() => setReviewLinkAction("revoke")}>Revogar link</Button>}
+              {reviewLinkAction && <Dialog
+                title={reviewLinkAction === "replace" ? "Substituir link de inscrição?" : "Revogar link de inscrição?"}
+                hideClose={busy} onClose={() => { if (!busy) setReviewLinkAction(null); }}>
+                <p>{reviewLinkAction === "replace"
+                  ? "O endereço anterior deixará de funcionar imediatamente. Copie o novo link assim que ele for gerado."
+                  : "O endereço deixará de servir para novas inscrições. Os membros atuais e os convites enviados por e-mail continuam como estão."}</p>
+                {error && <Notice>{error}</Notice>}
+                <div className="form-actions">
+                  <Button className="danger" disabled={busy || (reviewLinkAction === "replace" && !canIssueLink)}
+                    onClick={reviewLinkAction === "replace" ? generateLink : revokeLink}>
+                    {reviewLinkAction === "replace" ? "Gerar novo link" : "Confirmar revogação"}
+                  </Button>
+                  <Button className="primary" disabled={busy} onClick={() => setReviewLinkAction(null)}>Manter link atual</Button>
+                </div>
+              </Dialog>}
               {!canIssueLink && (
                 <div>
                   <p>Habilite o link em uma política de cadastro operacional para emitir.</p>
@@ -447,7 +490,8 @@ export function InvitationManagement({
                 </div>
               )}
               {oneTimeLink ? (
-                <>
+                <div className="admin-link-receipt">
+                  <p role="status">Link gerado. Copie o endereço antes de sair.</p>
                   <Field
                     label="Link gerado — disponível somente nesta sessão"
                     name="one-time-invitation-link"
@@ -484,11 +528,10 @@ export function InvitationManagement({
                   >
                     Copiar link gerado
                   </Button>
-                </>
+                </div>
               ) : links.link && !links.link.revokedAt ? (
                 <p>
-                  O segredo não pode ser recuperado após recarregar. Gere outro link
-                  se precisar substituí-lo.
+                  O endereço completo não pode ser recuperado depois de recarregar. Use a cópia já compartilhada ou substitua o link.
                 </p>
               ) : null}
             </section>
@@ -497,26 +540,29 @@ export function InvitationManagement({
           <section className="admin-invite-composition" aria-labelledby="invitation-compose-title">
           <h3 id="invitation-compose-title" tabIndex={-1}>{editing ? "Editar convite" : "Enviar convites"}</h3>
           {!advanced && !editing ? (
+            <>
+            {separateDrafts && <p role="status">Os dados de convidados, nomes e recursos ficaram no convite avançado.</p>}
             <InvitationComposer
               context={c}
               onComplete={() => { void load().catch((e) => setError(message(e))); }}
-              onAdvanced={owner ? () => setAdvanced(true) : undefined}
+              initialDraft={simpleDraft}
+              onDraftChange={setSimpleDraft}
+              onAdvanced={owner ? openAdvanced : undefined}
               onTrack={followHeading}
             />
+            </>
           ) : (
           <>
-          {!editing && <Button disabled={busy} onClick={() => setAdvanced(false)}>Voltar ao convite simples</Button>}
+          {!editing && <Button disabled={busy} onClick={openSimple}>Voltar ao convite simples</Button>}
           <div role="group" aria-label="Formato dos convites">
             <Button
               disabled={busy || !!editing}
-              onClick={() => {
-                setBatch(false);
-                setRows([rows[0] ?? blank()]);
-              }}
+              pressed={!batch}
+              onClick={() => setBatch(false)}
             >
               Um convite
             </Button>
-            <Button disabled={busy || !!editing} onClick={() => setBatch(true)}>
+            <Button disabled={busy || !!editing} pressed={batch} onClick={() => setBatch(true)}>
               Em lote
             </Button>
           </div>
@@ -527,7 +573,7 @@ export function InvitationManagement({
               }
               disabled={busy}
             >
-              {rows.map((row, index) => (
+              {visibleRows.map((row, index) => (
                 <div className="admin-section" key={row.clientRef}>
                   <h3>Destinatário {index + 1}</h3>
                   <Field label="E-mail" name={"invite-email-" + row.clientRef}>

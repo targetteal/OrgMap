@@ -20,7 +20,7 @@ import { localeOptions, timeZoneGroups } from "./regional-options";
 import { RichTextEditor, RichTextView } from "../../editor";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
-import { Button, Field, Notice } from "../../ui";
+import { Button, Dialog, Field, Notice } from "../../ui";
 import { errorMessage, RequestError } from "../../api";
 import {
   Building2,
@@ -248,32 +248,37 @@ const blank: Record<string, any> = {
 const presets = [
   {
     name: "Vitrine da organização",
+    headings: ["Nosso propósito", "Como trabalhamos", "Contato"],
     description:
       "Apresente o propósito e a forma de trabalhar da sua organização.",
     Icon: Building2,
   },
   {
     name: "Página de recrutamento",
+    headings: ["Como é trabalhar aqui", "Oportunidades", "Como se candidatar"],
     description: "Convide pessoas a conhecer oportunidades e seu propósito.",
     Icon: Users,
   },
   {
     name: "Painel de transparência",
+    headings: ["Compromissos", "Resultados", "Documentos públicos"],
     description:
       "Compartilhe informações que sua organização escolheu tornar públicas.",
     Icon: Eye,
   },
   {
     name: "Landing minimalista",
+    headings: ["Nossa proposta", "Próximo passo"],
     description: "Seu propósito e uma chamada de ação clara.",
     Icon: Sparkles,
   },
   {
     name: "Cultura e governança",
+    headings: ["Valores", "Como decidimos", "Como participar"],
     description: "Destaque seus valores e modelo de governança.",
     Icon: Heart,
   },
-  { name: "Começar do zero", description: "", Icon: FileText },
+  { name: "Começar do zero", description: "", Icon: FileText, headings: ["Novo título"] },
 ];
 const emptyCopy: Record<string, { Icon: LucideIcon; title: SettingsMessageKey; body: SettingsMessageKey; action: SettingsMessageKey }> = {
   policies: { Icon: ScrollText, title: "emptyPoliciesTitle", body: "emptyPoliciesBody", action: "addPolicy" },
@@ -303,6 +308,15 @@ const sectionDescriptions: Partial<Record<OrganizationSection, readonly [string,
   notifications: ["Controle os e-mails de atividade enviados por esta organização.", "Control activity emails sent by this organization."],
   privacy: ["Defina o alcance da supervisão sobre conteúdo privado.", "Set the scope of oversight over private content."],
 };
+const welcomeDestinations = [
+  { value: "HOME", label: "Página inicial" },
+  { value: "STRUCTURE", label: "Estrutura" },
+  { value: "GOALS", label: "Objetivos", module: "goals" },
+  { value: "WORK", label: "Projetos", module: "work" },
+  { value: "MEETINGS", label: "Reuniões", module: "meetings" },
+] as const;
+const welcomeAudiences = { MEMBER: "Membros", GUEST: "Convidados", ALL: "Membros e convidados" } as const;
+
 const directorySurfaces = [
   { key: "directoryFields", title: "No diretório", limit: 2 },
   { key: "hoverFields", title: "No cartão de perfil", limit: 3 },
@@ -365,10 +379,16 @@ function Administration({ context: c }: { context: FeatureContext }) {
     [stamp, setStamp] = useState(0),
     [fields, setFields] = useState<Row[]>([]),
     [preview, setPreview] = useState<any>(null),
+    [changePublicAddress, setChangePublicAddress] = useState(false),
     [confirmRevoke, setConfirmRevoke] = useState(false),
+    [confirmDiscard, setConfirmDiscard] = useState(false),
+    [groupPersonQuery, setGroupPersonQuery] = useState(""),
+    [grantToRevoke, setGrantToRevoke] = useState<Row | null>(null),
     [publicUrl, setPublicUrl] = useState(""),
     [plan, setPlan] = useState<any>(null),
     [history, setHistory] = useState<any[]>([]);
+  const editorDirty = Boolean(draft && JSON.stringify(draft) !== JSON.stringify(selected?.value ?? blank[tab] ??
+    { memberId: "", action: "settings.manage", resourceId: null }));
   const previewTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (preview) previewTitle.current?.focus();
@@ -385,6 +405,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
     setLoading(true);
     setPreview(null);
     setConfirmRevoke(false);
+    setGrantToRevoke(null);
     setPublicUrl("");
     setPlan(null);
     setHistory([]);
@@ -441,17 +462,27 @@ function Administration({ context: c }: { context: FeatureContext }) {
     return()=>window.removeEventListener('keydown',escape);
   },[previewColorTheme]);
   useEffect(() => {
-    if (!hasSettingsDraft && !busy) return;
+    if (!hasSettingsDraft && !editorDirty && !busy) return;
     const unregister = c.registerNavigationGuard?.(destination => {
       if (busy) return "Aguarde a confirmação da alteração antes de sair.";
+      if (editorDirty) return "Salve ou descarte a edição antes de sair.";
       if (destination?.split(/[?#]/, 1)[0].replace(/\/$/, "") === "/administration/settings") return null;
       return "Há rascunhos nas configurações da organização. Salve ou descarte as alterações antes de sair.";
     });
     const beforeUnload = (event:BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", beforeUnload);
     return () => { unregister?.(); window.removeEventListener("beforeunload", beforeUnload); };
-  }, [hasSettingsDraft, busy, c.registerNavigationGuard]);
+  }, [hasSettingsDraft, editorDirty, busy, c.registerNavigationGuard]);
+  function closeEditor() {
+    setConfirmDiscard(false);
+    setDraft(null);
+    setSelected(null);
+    setPreview(null);
+    setError("");
+  }
   const edit = (row?: Row) => {
+    setConfirmDiscard(false);
+    setGroupPersonQuery("");
     setContentConflict(false);
     setSelected(row ?? null);
     setDraft(
@@ -621,11 +652,14 @@ function Administration({ context: c }: { context: FeatureContext }) {
       .toLocaleLowerCase(locale)
       .includes(search.toLocaleLowerCase(locale)),
   );
-  const pageDirty = tab === "pages" && Boolean(selected && draft) && JSON.stringify(draft) !== JSON.stringify(selected?.value);
+  const pageDirty = tab === "pages" && editorDirty;
   const showPublicationReview = Boolean(preview && !pageDirty);
   const collectionIcon = emptyCopy[tab]?.Icon;
   const RowIcon = collectionIcon ?? FileText;
   const currentWelcome = settings?.settings.onboarding;
+  const welcomeDestination = welcomeDestinations.find(item => item.value === currentWelcome?.destination) ?? welcomeDestinations[0];
+  const welcomeUnavailable = "module" in welcomeDestination && settings?.settings.modules[welcomeDestination.module] === false;
+  const welcomeAudience = welcomeAudiences[currentWelcome?.audience as keyof typeof welcomeAudiences] ?? welcomeAudiences.MEMBER;
   const description = tab === "settings" ? sectionDescriptions[section]?.[locale === "pt-BR" ? 0 : 1]
     : tab === "pages" ? (locale === "pt-BR" ? "Crie páginas e controle as versões acessíveis por link público." : "Create pages and manage the versions people can access by public link.")
     : emptyCopy[tab] ? ts(emptyCopy[tab].body) : undefined;
@@ -948,19 +982,15 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   })
                 }
               >
-                {Object.entries({
-                  HOME: "Página inicial",
-                  STRUCTURE: "Estrutura",
-                  GOALS: "Objetivos",
-                  WORK: "Projetos",
-                  MEETINGS: "Reuniões",
-                }).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
+                {welcomeDestinations.map(item => {
+                  const unavailable = "module" in item && settings.settings.modules[item.module] === false;
+                  return <option key={item.value} value={item.value} disabled={unavailable}>
+                    {item.label}{unavailable ? " (módulo inativo)" : ""}
+                  </option>;
+                })}
               </select>
             </Field>
+            {welcomeUnavailable && <p role="status">A página escolhida está indisponível. Ao entrar, a equipe será encaminhada para Estrutura.</p>}
             <Field label="Exibir mensagem para" name="entry-audience">
               <select
                 disabled={!cap.manage}
@@ -1029,6 +1059,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 {currentWelcome.enabled ? <RichTextView value={currentWelcome.body} /> : <p>A entrada usa a mensagem padrão do OrgMap.</p>}
                 {currentWelcome.enabled && currentWelcome.videoUrl && <p>Vídeo de apresentação</p>}
                 {currentWelcome.enabled && currentWelcome.attachmentUrl && <p>Material de apoio</p>}
+                <small>{currentWelcome.enabled ? "Mensagem para " + welcomeAudience.toLocaleLowerCase(locale) + ". " : ""}
+                  Depois do login, membros vão para {welcomeUnavailable ? "Estrutura" : welcomeDestination.label}.</small>
               </div>
             </aside>
             </div>
@@ -1100,18 +1132,21 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   <div className="admin-directory-preview" aria-label={"Prévia " + title.toLowerCase()}>
                     <span className="admin-sample-avatar" aria-hidden="true">AP</span>
                     <div><strong>Alex Pereira</strong>
-                      {selectedFields.length ? <dl>{selectedFields.map(field => <div key={field.id}><dt>{field.value.label}</dt><dd>Valor do perfil</dd></div>)}</dl> : <p>Apenas o nome</p>}
+                      {selectedFields.length ? key === "directoryFields"
+                        ? <ul className="admin-directory-tags">{selectedFields.map(field => <li key={field.id}>{field.value.label}</li>)}</ul>
+                        : <dl>{selectedFields.map(field => <div key={field.id}><dt>{field.value.label}</dt><dd>Valor de exemplo</dd></div>)}</dl>
+                      : <p>Apenas o nome</p>}
                     </div>
                   </div>
                   <p>{current.length} de {limit} campos selecionados</p>
                   {visibleFields.map(field => {
                     const fieldKey = field.value.key;
                     const checked = current.includes(fieldKey);
-                    return <label className="admin-field-choice" key={field.id}><input type="checkbox"
+                    return <label className="admin-check admin-field-choice" key={field.id}><input type="checkbox"
                       disabled={!cap.manage || (!checked && current.length >= limit)} checked={checked}
                       onChange={event => setSettings({ ...settings, settings: { ...settings.settings,
                         display: { ...settings.settings.display, [key]: event.target.checked ? [...current, fieldKey] : current.filter(item => item !== fieldKey) },
-                      } })} />{field.value.label}</label>;
+                      } })} /><span>{field.value.label}</span></label>;
                   })}
                   {!visibleFields.length && <Button onClick={() => c.navigate("/administration/fields")}>Ver campos de perfil</Button>}
                 </section>;
@@ -1177,7 +1212,10 @@ function Administration({ context: c }: { context: FeatureContext }) {
               <input type="checkbox" checked={oversightConfirmed} onChange={event => setOversightConfirmed(event.target.checked)} />
               {locale === "pt-BR" ? "Revisei o efeito desta alteração na supervisão de conteúdo privado." : "I reviewed how this change affects oversight of private content."}
             </label>}
-            <Button onClick={() => c.navigate("/my-indicator-permissions")}>{locale === "pt-BR" ? "Permissões dos meus indicadores" : "My indicator permissions"}</Button>
+            <div className="admin-related-link">
+              <div><strong>Só para você</strong><p>Consulte quem pode acessar seus indicadores.</p></div>
+              <Button onClick={() => c.navigate("/my-indicator-permissions")}>{locale === "pt-BR" ? "Permissões dos meus indicadores" : "My indicator permissions"} <ArrowUpRight size={14} aria-hidden="true" /></Button>
+            </div>
             </fieldset>
             {cap.manage && <div className={"admin-settings-actions" + (settingsDirty ? " dirty" : "")}>
               <span role="status">{settingsDirty ? ts("unsaved") : ts("noChanges")}</span>
@@ -1198,7 +1236,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
           </div>}
           <div className="admin-progressive-settings" hidden={showSettingsForm}>
             {opened("invitations") && <div hidden={section !== "invitations"}>
-              {cap.manage && <InvitationManagement context={c} onReviewAdmission={focusAdmission} updatedAdmission={updatedAdmission} />}
+              {cap.manage && <InvitationManagement key={c.organizationId + ":" + c.bootstrap.membership.id} context={c} onReviewAdmission={focusAdmission} updatedAdmission={updatedAdmission} />}
               <AdmissionPolicySettings context={c} onSaved={setUpdatedAdmission}
                 onReturnToLink={returnToLink ? focusRegistrationLink : undefined} />
             </div>}
@@ -1218,14 +1256,19 @@ function Administration({ context: c }: { context: FeatureContext }) {
         >
           <Button
             className="admin-back"
-            onClick={() => {
-              setDraft(null);
-              setSelected(null);
-            }}
+            disabled={busy}
+            onClick={() => editorDirty ? setConfirmDiscard(true) : closeEditor()}
           >
             <ArrowLeft size={16} />
             Voltar
           </Button>
+          {confirmDiscard && <Dialog title="Descartar alterações?" onClose={() => setConfirmDiscard(false)}>
+            <p>O que foi alterado desde o último salvamento será perdido.</p>
+            <div className="form-actions">
+              <Button className="danger" onClick={closeEditor}>Descartar alterações</Button>
+              <Button className="primary" onClick={() => setConfirmDiscard(false)}>Continuar editando</Button>
+            </div>
+          </Dialog>}
           {selected && !mayEdit && (
             <Notice>Somente leitura para sua conta.</Notice>
           )}
@@ -1239,7 +1282,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                     <span className="admin-state-label" data-tone={publicUrl ? "success" : "neutral"}>{publicUrl ? "Publicada" : "Rascunho privado"}</span>
                     <p>{showPublicationReview ? "Confira a prévia antes de publicar esta versão." : pageDirty
                       ? "Salve as alterações para revisar a nova versão."
-                      : publicUrl ? "Uma nova publicação substitui a versão e invalida o link público anterior." : "Revise a versão salva antes de gerar um link público."}</p>
+                      : publicUrl ? "Uma nova revisão pode manter o link público já divulgado." : "Revise a versão salva antes de gerar um link público."}</p>
                     {publicUrl && <div className="admin-publication-link">
                       <a href={publicUrl} target="_blank" rel="noreferrer">Abrir página pública <ArrowUpRight size={14} aria-hidden="true" /></a>
                       {selected.publication && <small>Versão {formatNumber(selected.publication.revision)}</small>}
@@ -1250,7 +1293,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
               <div className="admin-page-title">
                 <input
                   autoFocus={!selected}
-                  disabled={!mayEdit}
+                  disabled={!mayEdit || busy}
                   aria-label="Título da página"
                   required
                   placeholder="Digite um título"
@@ -1259,7 +1302,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 />
                 <span>/</span>
                 <input
-                  disabled={!mayEdit}
+                  disabled={!mayEdit || busy}
                   aria-label="Endereço da página"
                   required
                   placeholder="url-da-página"
@@ -1275,6 +1318,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   </button>
                 )}
               </div>
+              {publicUrl && selected?.publication && draft.slug !== selected.publication.slug &&
+                <p>Endereço no ar: <strong>{selected.publication.slug}</strong>. O novo endereço só será usado se for escolhido na revisão.</p>}
               {!selected && draft.sections.length === 0 ? (
                 <div className="admin-models">
                   <h2>Começar com um modelo</h2>
@@ -1283,20 +1328,11 @@ function Administration({ context: c }: { context: FeatureContext }) {
                     branco.
                   </p>
                   <div className="admin-model-grid">
-                    {presets.map(({ name, description, Icon }) => (
+                    {presets.map(({ name, description, Icon, headings }) => (
                       <Button
                         key={name}
                         onClick={() =>
-                          value("sections", [
-                            {
-                              heading:
-                                name === "Começar do zero"
-                                  ? "Novo título"
-                                  : "Nosso propósito",
-                              text: "",
-                              link: null,
-                            },
-                          ])
+                          value("sections", headings.map(heading => ({ heading, text: "", link: null })))
                         }
                       >
                         <Icon size={21} />
@@ -1339,6 +1375,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                             />
                           ) : (
                             <input
+                              disabled={busy || !mayEdit}
                               required={key === "heading"}
                               type={key === "link" ? "url" : "text"}
                               value={s[key] ?? ""}
@@ -1357,6 +1394,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                         </Field>
                       ))}
                       <Button
+                        disabled={busy || !mayEdit}
                         onClick={() =>
                           value(
                             "sections",
@@ -1371,6 +1409,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                     </fieldset>
                   ))}
                   <Button
+                    disabled={busy || !mayEdit}
                     onClick={() =>
                       value("sections", [
                         ...draft.sections,
@@ -1439,7 +1478,11 @@ function Administration({ context: c }: { context: FeatureContext }) {
               </Field>
               <fieldset>
                 <legend>Pessoas do grupo</legend>
-                {c.members.map((m) => (
+                <Field label="Buscar pessoas para o grupo" name="group-person-query">
+                  <input type="search" value={groupPersonQuery} onChange={event => setGroupPersonQuery(event.target.value)} />
+                </Field>
+                <p role="status">{formatNumber(draft.memberIds.length)} selecionadas</p>
+                {c.members.filter(member => member.displayName.toLocaleLowerCase(locale).includes(groupPersonQuery.trim().toLocaleLowerCase(locale))).map((m) => (
                   <label className="admin-check" key={m.id}>
                     <input
                       type="checkbox"
@@ -1725,6 +1768,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   const res = await c.api<any>(base + "/pages/" + selected.id + "/preview", {
                     method: "POST", body: {}, version: selected.version,
                   });
+                  setChangePublicAddress(false);
                   setPreview(res.data);
                 })}>Pré-visualizar versão salva</Button>
             )}
@@ -1751,18 +1795,31 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   )}
                 </section>
               ))}
+              {publicUrl && selected?.publication && (
+                <div className="admin-publication-address">
+                  <p>O endereço atual continua funcionando após publicar esta revisão.</p>
+                  {preview.snapshot.slug !== selected.publication.slug && <label className="admin-check">
+                    <input type="checkbox" checked={changePublicAddress} disabled={busy}
+                      onChange={event => setChangePublicAddress(event.target.checked)} />
+                    Usar o novo endereço e invalidar o link anterior
+                  </label>}
+                  {changePublicAddress && <p>Novo endereço da página: <strong>{preview.snapshot.slug}</strong></p>}
+                </div>
+              )}
               {selected && <div className="admin-publication-review-actions">
                 <Button disabled={busy} onClick={() => setPreview(null)}>Voltar à edição</Button>
                 <Button className="primary" disabled={busy || contentConflict || !mayEdit}
                   onClick={() => void run(async () => {
                     const res = await c.api<any>(base + "/pages/" + selected.id + "/publish", {
-                      method: "POST", body: { approvedRevision: preview.revision }, version: selected.version,
+                      method: "POST",
+                      body: { approvedRevision: preview.revision, reusePublishedAddress: Boolean(publicUrl && !changePublicAddress) },
+                      version: selected.version,
                     });
                     setPublicUrl(res.data.url);
                     const page: Row = {
                       ...res.data.page,
                       capabilities: selected.capabilities,
-                      publication: { active: true, revision: res.data.revision, slug: res.data.page.value.slug, token: res.data.apiUrl.split("/").at(-1) },
+                      publication: { active: true, revision: res.data.revision, slug: res.data.url.split("/").at(-1), token: res.data.apiUrl.split("/").at(-1) },
                     };
                     setSelected(page);
                     setRows(old => old.map(row => row.id === page.id ? page : row));
@@ -1899,16 +1956,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
               {tab === "grants" ? (
                 <Button
                   disabled={busy || !(row as any).active}
-                  onClick={() =>
-                    void run(async () => {
-                      await c.api(base + "/grants/" + row.id + "/revoke", {
-                        method: "POST",
-                        body: {},
-                        version: row.version,
-                      });
-                      setStamp((x) => x + 1);
-                    })
-                  }
+                  onClick={() => { setError(""); setGrantToRevoke(row); }}
                 >
                   {(row as any).active ? "Revogar" : "Revogado"}
                 </Button>
@@ -1919,6 +1967,23 @@ function Administration({ context: c }: { context: FeatureContext }) {
           ))}
         </div>
       )}
+      {grantToRevoke && <Dialog title="Revogar permissão administrativa?" hideClose={busy}
+        onClose={() => { if (!busy) setGrantToRevoke(null); }}>
+        <p><strong>{c.members.find(member => member.id === (grantToRevoke as any).member_id)?.displayName ?? ts("unknownPerson")}</strong></p>
+        <p>A concessão de <strong>{permissionKeys[String((grantToRevoke as any).action).split(".")[0]]
+          ? ts(permissionKeys[String((grantToRevoke as any).action).split(".")[0]]) : String((grantToRevoke as any).action)}</strong> será revogada. Outras autorizações da pessoa continuam valendo.</p>
+        {error && <Notice>{error}</Notice>}
+        <div className="form-actions">
+          <Button className="danger" disabled={busy} onClick={() => void run(async () => {
+            await c.api(base + "/grants/" + grantToRevoke.id + "/revoke", {
+              method: "POST", body: {}, version: grantToRevoke.version,
+            });
+            setGrantToRevoke(null);
+            setStamp(value => value + 1);
+          })}>Confirmar revogação</Button>
+          <Button className="primary" disabled={busy} onClick={() => setGrantToRevoke(null)}>Manter permissão</Button>
+        </div>
+      </Dialog>}
     </section></SettingsFrame>
   );
 }

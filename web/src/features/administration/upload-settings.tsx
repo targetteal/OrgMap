@@ -14,7 +14,7 @@ type Policy = {
 };
 const modes = {
   ANY: "Qualquer arquivo (download)",
-  ALLOWLIST: "Somente classes permitidas",
+  ALLOWLIST: "Somente tipos selecionados",
   DISABLED: "Novos envios desativados",
 };
 const kinds: Record<Kind, string> = {
@@ -28,7 +28,7 @@ function message(error: unknown) {
     POLICY_CONSUMER_UNAVAILABLE:
       "O serviço de arquivos ainda não pode aplicar esta política. A revisão anterior foi preservada.",
     UPLOAD_KINDS_REQUIRED:
-      "Selecione ao menos uma classe, ou escolha novos envios desativados.",
+      "Marque pelo menos um tipo de arquivo ou desative novos envios.",
     INVALID_UPLOAD_POLICY:
       "Revise o modo e as classes de arquivo selecionadas.",
   };
@@ -88,7 +88,7 @@ export function UploadPolicySettings({
     try {
       const result = await c.api<{ policy: Policy; supported: boolean }>(path, {
         method: "PUT",
-        body: { mode: policy.mode, allowedKinds: policy.allowedKinds },
+        body: { mode: policy.mode, allowedKinds: policy.mode === "ALLOWLIST" ? policy.allowedKinds : [] },
         version: policy.revision,
       });
       setPolicy(result.data.policy);
@@ -143,7 +143,6 @@ export function UploadPolicySettings({
                     setPolicy({
                       ...policy,
                       mode: e.target.value as Policy["mode"],
-                      allowedKinds: [],
                     })
                   }
                 >
@@ -157,7 +156,7 @@ export function UploadPolicySettings({
               {policy.mode === "ALLOWLIST" && (
                 <div
                   role="group"
-                  aria-label="Classes verificadas pelo servidor"
+                  aria-label="Tipos de arquivo permitidos"
                 >
                   {(Object.entries(kinds) as [Kind, string][]).map(
                     ([kind, label]) => (

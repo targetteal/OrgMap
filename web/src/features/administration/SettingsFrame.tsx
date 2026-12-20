@@ -32,6 +32,8 @@ export function SettingsFrame({ context, children }: { context: FeatureContext; 
   const [expanded, setExpanded] = useState<string>();
   const [overviewArea, setOverviewArea] = useState<string>();
   const mobile = useRef<HTMLDetailsElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const resultList = useRef<HTMLUListElement>(null);
   const active = selectedPath(context);
   const owner = context.bootstrap.membership.orgRole === "OWNER";
   const areas = settingsAreas.map(area => ({ ...area, pages: area.pages.filter(page => !page.owner || owner) }));
@@ -88,18 +90,34 @@ export function SettingsFrame({ context, children }: { context: FeatureContext; 
   return <div className="settings-frame"><div className="settings-frame-wrap"><div className="settings-frame-layout">
     <nav className="settings-frame-nav" aria-label={navLabel}>{menu("settings-desktop-")}</nav>
     <details ref={mobile} className="settings-mobile-menu">
-      <summary><span>{area?.title[language] ?? overview}</span><ChevronDown size={17} /></summary>
+      <summary><span>{area?.pages.find(page => page.path === active)?.title[language] ?? overview}</span><ChevronDown size={17} /></summary>
       <nav aria-label={navLabel}>{menu("settings-mobile-")}</nav>
     </details>
     <div className="settings-frame-content">
       <form className="settings-search" role="search" onSubmit={event => {
         event.preventDefault();
-        if (results[0]) context.navigate(results[0].page.path);
+        if (results.length === 1) context.navigate(results[0].page.path);
+        if (results.length > 1) resultList.current?.querySelector("a")?.focus();
+      }} onKeyDown={event => {
+        if (event.key === "Escape" && search) {
+          event.preventDefault();
+          setSearch("");
+          searchInput.current?.focus();
+        }
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        const links = Array.from(resultList.current?.querySelectorAll("a") ?? []);
+        if (!links.length) return;
+        event.preventDefault();
+        const current = links.findIndex(link => link === document.activeElement);
+        const index = event.key === "ArrowDown" ? Math.min(current + 1, links.length - 1)
+          : current === -1 ? links.length - 1 : current - 1;
+        const focusTarget = index < 0 ? searchInput.current : links[index];
+        focusTarget?.focus();
       }}>
-        <label><Search size={17} aria-hidden="true" /><input type="search" aria-label={searchLabel}
+        <label><Search size={17} aria-hidden="true" /><input ref={searchInput} type="search" aria-label={searchLabel}
           placeholder={searchLabel} value={search} onChange={event => setSearch(event.target.value)} /></label>
         {search.trim() && <div className="settings-search-results">
-          {results.length ? <ul>{results.map(({ area: group, page }) =>
+          {results.length ? <ul ref={resultList}>{results.map(({ area: group, page }) =>
             <li key={page.path}>{anchor(page.path, <><strong>{page.title[language]}</strong><small>{group.title[language]}</small></>)}</li>)}</ul>
             : <p role="status">{language ? "No settings found." : "Nenhuma configuração encontrada."}</p>}
         </div>}
@@ -108,10 +126,11 @@ export function SettingsFrame({ context, children }: { context: FeatureContext; 
         <header><h1>{navLabel}</h1><p>{context.bootstrap.organization.name}</p></header>
         <div className="settings-area-grid">{areas.map(group => <section key={group.id} className="settings-overview-card">
           <header><span className="settings-overview-icon"><group.Icon size={19} /></span><div>
-            <h2><button type="button" className="settings-overview-toggle" aria-expanded={overviewArea === group.id}
-              onClick={() => setOverviewArea(overviewArea === group.id ? undefined : group.id)}>{group.title[language]}
-              {overviewArea === group.id ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-            </button></h2><p>{group.description[language]}</p>
+            <h2>{group.pages.length <= 3 ? group.title[language] :
+              <button type="button" className="settings-overview-toggle" aria-expanded={overviewArea === group.id}
+                onClick={() => setOverviewArea(overviewArea === group.id ? undefined : group.id)}>{group.title[language]}
+                {overviewArea === group.id ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+              </button>}</h2><p>{group.description[language]}</p>
           </div></header>
           <ul>{(overviewArea === group.id ? group.pages : group.pages.slice(0, 3)).map(page => <li key={page.path}>{anchor(page.path, page.title[language])}</li>)}</ul>
         </section>)}</div>
