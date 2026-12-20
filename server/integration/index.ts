@@ -1,3 +1,6 @@
+import {createOrganogram,organogramPorts,organogramImportAdapter,formalUnitSearch} from "../modules/organogram/index.js";
+import {createPositions,positionProfilePort,positionProfileSearch,fromPlainText} from "../modules/positions/index.js";
+import {Governance} from "../modules/governance/service.js";
 import { baseDeliveries } from '../modules/interoperability/base-deliveries.js';
 import { presentBaseAutomation } from '../modules/collaboration/automation-payload.js';
 import { resolve } from 'node:path';
@@ -124,6 +127,8 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
   core.registerAdmissionPolicyProvider({ resolve: readAdmissionPolicy });
   if (options.smtp) core.registerAdmissionMailTransport({ host: options.smtp.host ?? '127.0.0.1', port: options.smtp.port });
   for (const scope of [
+    { module: 'organogram' as const, routePrefixes: [`${base}/organogram`], resourceTypes: ['organogram-draft','organogram-unit'] },
+    { module: 'positions' as const, routePrefixes: [`${base}/positions`], resourceTypes: ['position-profile'] },
     { module: 'work' as const, routePrefixes: [`${base}/work`], resourceTypes: ['project', 'task', 'work-export'] },
     { module: 'goals' as const, routePrefixes: [`${base}/goals`, `${base}/goal-periods`], resourceTypes: ['goal', 'key-result'] },
     { module: 'governance' as const, routePrefixes: ['governance', 'tensions', 'proposals', 'document-types', 'documents'].map(path => `${base}/${path}`), resourceTypes: ['proposal', 'tension', 'agreement'] },
@@ -358,6 +363,9 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     'public-page': publicPageResourceAdapter(),
   };
   for (const [type, adapter] of Object.entries(adapters)) registry.registerResourceAdapter(type, availableAdapter(core, type, adapter));
+  registry.registerResourceAdapter("organogram-draft",availableAdapter(core,"organogram-draft",organogramImportAdapter(core,canManage,positionProfilePort(core))));
+  registry.registerResourceAdapter("organogram-unit",availableAdapter(core,"organogram-unit",formalUnitSearch(core)));
+  registry.registerResourceAdapter("position-profile",availableAdapter(core,"position-profile",positionProfileSearch(core)));
   governance.notifyProposal = async (ctx, input) => {
     await core.assertModuleAvailable(ctx,'governance');
     await enqueueNotification(ctx,registry,{eventId:input.eventId,event:input.event,ref:{type:'proposal',id:input.proposalId},recipients:input.recipients,context:input.context,includeActor:input.includeActor,actorName:input.actorName});
@@ -471,7 +479,37 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
       options.enrollment ?? {},
       presentBaseAutomation,
     );
+    const formal=organogramPorts(core), readProfile=positionProfilePort(core);
     const plugins = [
+      createOrganogram({can:canManage,readProfile,readLive:async ctx=>{
+        if((await core.organizationSettings(ctx)).settings.modules.structure===false) return [];
+        return (await ctx.c.query(`SELECT DISTINCT o.member_id AS "memberId", r.id AS "roleId",r.name AS role,c.id AS "circleId",c.name AS circle
+          FROM occupancies o JOIN entities r ON r.organization_id=o.organization_id AND r.id=o.role_id AND NOT r.archived
+          JOIN entities c ON c.organization_id=r.organization_id AND c.id=r.parent_id AND NOT c.archived
+          WHERE o.organization_id=$1 AND o.starts_at<=now() AND (o.ends_at IS NULL OR o.ends_at>now())`,[ctx.org.id])).rows;
+      }}),
+      createPositions({can:canManage,positions:formal.positions,
+        readBasePage:async(ctx,id)=>{
+          const room=await lookupRoom(ctx,id);
+          return room?.destination.startsWith("/knowledge/")?room:null;
+        },
+        governance:{
+        async create(ctx,r,input){
+          await core.assertModuleAvailable(ctx,"governance");
+          const g=new Governance(ctx,r,environment.governance);
+          if(!await g.participates(input.circleId)) throw new Failure(403,"ACTION_DENIED");
+          const proposal=await g.proposal({kind:"DOCUMENT",title:input.title,circleId:input.circleId,
+            newDocument:{title:input.title,richContent:fromPlainText(input.body)}});
+          return {id:proposal.id};
+        },
+        async state(ctx,r,id){
+          if((await core.organizationSettings(ctx)).settings.modules.governance!==true) return null;
+          const g=new Governance(ctx,r,environment.governance);
+          const row=await g.row("gov_proposals",id);
+          if(row.author_id!==g.actor&&!await g.participates(row.circle_id)) return null;
+          return {id,state:row.state,revision:row.revision,verdict:row.verdict,applyState:row.apply_state};
+        },
+      }}),
       createGovernanceModelModule(),
       createStructureModule(environment.structureOptions),
       createAdministration({
@@ -489,7 +527,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
         agentDirectory(options.collaborationAgents ?? (() => [])),
         options.externalBots ?? (() => []),
       ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin, options.fluxerOidc?.publicOrigin),
-      createGoalsModule({ resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
+      createGoalsModule({formalUnit:formal.unit,formalPositions:formal.positions,formalProfile:readProfile, resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
       createMeetings(environment.meetings),
       interop,
       createPlatform({ registry: environment.registry, blobs: environment.blobs, comments: environment.comments, uploads: environment.uploads, reportPackages: environment.reportPackages }),

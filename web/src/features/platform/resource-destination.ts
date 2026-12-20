@@ -18,6 +18,8 @@ export function resourceDestination(type: string, id: string, from?: string, boo
     circle: "/circles/",
     role: "/roles/",
     member: "/members/",
+    "organogram-unit": "/organograma?item=",
+    "position-profile": "/cargos/",
     project: "/projects/",
     task: "/projects/tasks/",
     goal: "/goals/",

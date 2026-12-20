@@ -1,0 +1,234 @@
+.formal-workspace {
+  display: grid;
+  gap: 24px;
+  padding: 24px;
+  align-content: start;
+  color: var(--mare-ink);
+  min-width: 0;
+}
+.formal-workspace h2,
+.formal-workspace h3 {
+  margin: 0;
+}
+.formal-workspace ul,
+.formal-workspace ol {
+  margin: 0;
+  padding-inline-start: 22px;
+}
+.formal-workspace li + li {
+  margin-block-start: 8px;
+}
+.formal-workspace input,
+.formal-workspace select,
+.formal-workspace textarea {
+  width: 100%;
+  min-width: 0;
+}
+.formal-workspace label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.formal-workspace select,
+.formal-workspace input:not([type="checkbox"]),
+.formal-workspace textarea {
+  padding: 8px;
+  border: 1px solid var(--mare-border, #d4e1e4);
+  border-radius: 8px;
+  background: var(--mare-surface, #fff);
+  color: inherit;
+}
+.formal-workspace textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+.formal-workspace button:not(.primary) {
+  min-height: 36px;
+}
+.formal-workspace button[aria-pressed="true"],
+.formal-workspace button[aria-current="true"] {
+  background: var(--mare-selected-bg, #fce9df);
+  color: var(--mare-selected-ink, #7e3423);
+}
+.formal-workspace label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.formal-workspace input[type="checkbox"] {
+  width: auto;
+}
+.formal-toolbar {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.formal-toolbar label {
+  min-width: min(150px, 100%);
+  flex: 0 1 auto;
+}
+.formal-workspace .formal-block {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--mare-border, #d4e1e4);
+  border-radius: 12px;
+  background: var(--mare-surface, #fff);
+  min-width: 0;
+}
+.formal-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.formal-stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.formal-form fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.formal-form button {
+  justify-self: start;
+}
+.formal-responsive-table {
+  overflow: auto;
+  max-width: 100%;
+}
+.formal-responsive-table table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.formal-responsive-table th,
+.formal-responsive-table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--mare-border, #d4e1e4);
+  vertical-align: top;
+}
+.formal-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.formal-branch {
+  border-inline-start: 1px solid var(--mare-border, #d4e1e4);
+  padding-inline-start: 14px;
+  display: grid;
+  gap: 10px;
+}
+.formal-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+.formal-card {
+  padding: 12px;
+  border: 1px solid var(--mare-border, #d4e1e4);
+  border-radius: 10px;
+  background: var(--mare-surface, #fff);
+}
+.formal-card[data-circle="true"] {
+  border-radius: 28px;
+}
+.formal-drawer {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100dvh - 90px);
+  overflow: auto;
+}
+.formal-muted {
+  font-size: 0.9em;
+  color: var(--mare-muted, #4c676e);
+}
+.formal-import {
+  font-family: monospace;
+  min-height: 170px !important;
+}
+@media (max-width: 850px) {
+  .formal-workspace {
+    padding: 16px;
+  }
+  .formal-columns {
+    grid-template-columns: 1fr;
+  }
+  .formal-drawer {
+    position: static;
+    max-height: none;
+    grid-row: 1;
+  }
+  .formal-workspace button {
+    min-height: 44px !important;
+  }
+}
+
+.formal-map {
+  width: 100%;
+  min-height: 220px;
+  max-height: 60vh;
+}
+.formal-map g {
+  cursor: pointer;
+}
+.formal-map g:focus-visible > circle:first-of-type,
+.formal-map g[aria-pressed="true"] > circle:first-of-type {
+  stroke: var(--mare-primary-ink);
+  stroke-width: 3;
+}
+.formal-map circle {
+  stroke: var(--mare-primary-ink);
+  stroke-width: 0.8;
+  fill: var(--mare-surface, #fff);
+}
+.formal-map circle[data-layer="1"] {
+  fill: var(--mare-map-level-1, #dcefed);
+}
+.formal-map circle[data-layer="2"] {
+  fill: var(--mare-map-level-2, #e4f2ee);
+}
+.formal-map circle[data-layer="3"] {
+  fill: var(--mare-map-level-3, #edf6f2);
+}
+.formal-map text {
+  font:
+    600 12px Manrope,
+    sans-serif;
+  fill: var(--mare-ink);
+  pointer-events: none;
+}
+.formal-map .formal-map-seat {
+  fill: var(--mare-primary-ink);
+}
+.formal-map .formal-map-seat[data-vacant="true"] {
+  fill: var(--mare-surface, #fff);
+  stroke-dasharray: 2 1;
+}
+.formal-layer {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.formal-layer > div {
+  flex-basis: 150px;
+  min-width: 0;
+}
+.formal-layer button {
+  width: 100%;
+  height: 100%;
+}
+.formal-band {
+  display: grid;
+  gap: 7px;
+}

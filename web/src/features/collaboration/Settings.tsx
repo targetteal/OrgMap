@@ -1,3 +1,4 @@
+import {FormalPluginCards} from "../formal/PluginCards";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowUpRight,
@@ -158,6 +159,7 @@ function Settings({ context: c }: { context: FeatureContext }) {
             );
           })
         : !error && <p>Carregando…</p>}
+      <FormalPluginCards context={c}/>
       {confirmation && (
         <Dialog
           title={"Desativar " + pluginNames[confirmation] + "?"}

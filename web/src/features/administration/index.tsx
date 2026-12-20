@@ -1545,6 +1545,11 @@ function Administration({ context: c }: { context: FeatureContext }) {
                       {ts(permissionKeys[k])}
                     </option>
                   ))}
+                  <option value="organogram.manage">Manter o organograma</option>
+                  <option value="organogram.import">Conciliar importações do organograma</option>
+                  <option value="positions.manage">Manter fichas de cargo</option>
+                  <option value="positions.salary">Acessar faixas salariais</option>
+                  <option value="positions.practice">Conduzir escuta de prática</option>
                 </select>
               </Field>
             </>

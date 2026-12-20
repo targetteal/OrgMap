@@ -46,6 +46,7 @@ export function settings(v: unknown) {
     "onboarding",
     "legal",
     "display",
+    "goalModes",
     "notifications",
   ]);
   text(x.name);
@@ -75,9 +76,13 @@ export function settings(v: unknown) {
     fail(422, "INVALID_BRANDING");
   object(x.vocabulary, ["circle", "role", "member"]);
   Object.values(x.vocabulary).forEach((v) => text(v, 80));
-  object(x.modules, ["goals", "work", "meetings", "governance"]);
+  object(x.modules, ["goals", "work", "meetings", "governance", "organogram", "positions"]);
   if (Object.values(x.modules).some((v) => typeof v !== "boolean"))
     fail(422, "INVALID_MODULES");
+  if (x.goalModes!==undefined) {
+    const modes=object(x.goalModes,["cascade","formalUnit","patterns"]);
+    if(["cascade","formalUnit","patterns"].some(key=>typeof modes[key]!=="boolean")) fail(422,"INVALID_GOAL_MODES");
+  }
   object(x.oversight, ["readMeeting", "privateOperationalExport"]);
   if (Object.values(x.oversight).some((v) => typeof v !== "boolean"))
     fail(422, "INVALID_OVERSIGHT");
@@ -174,7 +179,7 @@ export const defaults = (
   timezone,
   branding: { color: "#0B7077", colorTheme: "mare", logoUrl: null, showOrganizationName: true },
   vocabulary: { circle: "Círculo", role: "Papel", member: "Membro" },
-  modules: { goals: false, work: true, meetings: true, governance: true },
+  modules: { goals: false, work: true, meetings: true, governance: true, organogram: false, positions: false },
   oversight: { readMeeting: false, privateOperationalExport: false },
   notifications: { emailEnabled: true },
   onboarding: {
