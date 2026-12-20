@@ -36,7 +36,6 @@
 .settings-overview-card h2 a{color:var(--mare-ink);text-decoration:none}
 .settings-overview-card ul{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0 45px}
 .settings-overview-card li a{font-size:13px;color:var(--mare-primary-ink);text-underline-offset:3px}
-.settings-frame-content .om-plugins{max-width:none;margin:0 0 14px;padding:18px 22px;border:1px solid var(--mare-line);border-radius:14px;background:var(--mare-surface)}
 .settings-frame :is(a,summary):focus-visible{outline:2px solid var(--mare-primary-ink);outline-offset:2px}
 
 /* Conteúdo */
@@ -147,7 +146,6 @@
  .settings-frame-content .admin-heading h1,.settings-frame-content .o2-heading h1,.settings-frame-content .sa-page>.page-heading h1,.settings-frame-content .admin-heading h2,.settings-frame-content .o2-heading h2{font-size:22px}
  .settings-area-grid{grid-template-columns:minmax(0,1fr)}
  .settings-overview-card ul{margin-inline-start:0}
- .settings-frame-content .om-plugins{padding:16px}
  .admin-form-grid,.admin-form-grid.three{grid-template-columns:minmax(0,1fr)}
  .admin-settings-actions>span{flex-basis:100%}
  .admin-settings-actions>button{flex:1}

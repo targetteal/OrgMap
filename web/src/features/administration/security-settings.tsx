@@ -3,6 +3,7 @@ import type { FeatureContext } from "../../feature-contract";
 import { Button, Field, Notice } from "../../ui";
 import { RequestError, errorMessage } from "../../api";
 import { useLocalization } from "../../localization";
+import { ShieldCheck } from "lucide-react";
 type Configuration = {
   complexity: boolean;
   strength: "LOW" | "MEDIUM" | "HIGH";
@@ -36,6 +37,7 @@ export function CredentialPolicySettings({
 }) {
   const { formatInstant, formatNumber } = useLocalization();
   const [policy, setPolicy] = useState<Policy | null>(null),
+    [applied, setApplied] = useState<Policy | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [history, setHistory] = useState<any[]>([]),
@@ -46,13 +48,17 @@ export function CredentialPolicySettings({
   useEffect(() => {
     const controller = new AbortController();
     setPolicy(null);
+    setApplied(null);
     setError("");
     setHidden(false);
     setStale(false);
     setHistory([]);
     c.api<Policy>(path, { signal: controller.signal })
       .then((r) => {
-        if (!controller.signal.aborted) setPolicy(r.data);
+        if (!controller.signal.aborted) {
+          setPolicy(r.data);
+          setApplied(r.data);
+        }
       })
       .catch((e) => {
         if (controller.signal.aborted) return;
@@ -79,6 +85,7 @@ export function CredentialPolicySettings({
         version: policy.version,
       });
       setPolicy(result.data);
+      setApplied(result.data);
       c.notify("Política de segurança salva.");
       c.refresh();
     } catch (e) {
@@ -110,18 +117,24 @@ export function CredentialPolicySettings({
               para consulta.
             </Notice>
           )}
-          <p>
-            Estado:{" "}
-            {!policy.supported
-              ? "Configuração necessária"
-              : policy.enabled
-                ? "Ativa"
-                : "Desativada"}{" "}
-            · Versão {formatNumber(policy.version)}
-          </p>
+          {applied && <div className="admin-setting-feature admin-policy-summary">
+            <span className="admin-feature-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
+            <div>
+              <h3>Política em vigor</h3>
+              <span className="admin-state-label" data-tone={applied.supported && applied.enabled ? "success" : "neutral"}>
+                {!applied.supported ? "Configuração necessária" : applied.enabled ? "Ativa" : "Desativada"}
+              </span>
+              <p>{applied.enabled && applied.supported
+                ? (applied.configuration.mfaEnforced ? "Dois fatores obrigatórios. " : "Dois fatores opcionais. ") +
+                  (applied.configuration.expirationDays ? "Senha expira em " + formatNumber(applied.configuration.expirationDays) + " dias." : "Sem expiração da senha por idade.")
+                : "Os requisitos adicionais desta política não são aplicados ao entrar."}</p>
+              <small>Versão {formatNumber(applied.version)}</small>
+            </div>
+          </div>}
           <form onSubmit={save}>
               <fieldset aria-label="Requisitos de segurança" disabled={busy || !policy.supported || stale}>
-              <label className="admin-check">
+              <legend>Requisitos de acesso</legend>
+              <label className="admin-check admin-field-choice">
                 <input
                   type="checkbox"
                   checked={policy.enabled}

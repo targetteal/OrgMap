@@ -8,6 +8,7 @@ import {
   Search,
   Star,
   Download,
+  Upload,
   Paperclip,
   Bell,
   RefreshCw,
@@ -1203,18 +1204,19 @@ function Jobs({ context }: Props) {
   return (
     <>
       <div className="platform-row">
-        <h1>Importação e exportação</h1>
+        <div className="admin-heading-copy"><h1>Importação e exportação</h1>
+          <p>Traga dados para um recurso ou acompanhe os arquivos que sua conta pode acessar.</p>
+        </div>
         <Button onClick={() => setRev((n) => n + 1)}>
           <RefreshCw size={16} /> Atualizar
         </Button>
       </div>
       {(error || jobs.error) && <Notice>{error || jobs.error}</Notice>}
-      <p className="muted">
-        As exportações ficam disponíveis por 24 horas e seguem suas permissões
-        atuais.
-      </p>
-      <section className="platform-section">
-        <h2>Importar arquivo OrgMap</h2>
+      <div className="admin-transfer-grid">
+        <section className="platform-section admin-transfer-card">
+          <span className="admin-feature-icon"><Upload size={22} aria-hidden="true" /></span>
+          <h2>Importar arquivo OrgMap</h2>
+          <p>Selecione um arquivo, escolha o destino e revise as mudanças antes de confirmar.</p>
         <Field name="import-file" label="Arquivo OrgMap (JSON, CSV ou XLSX)">
           <input
             type="file"
@@ -1354,8 +1356,18 @@ function Jobs({ context }: Props) {
             </Button>
           </div>
         )}
-      </section>
-      <section className="platform-section">
+        </section>
+        <section className="platform-section admin-transfer-card">
+          <span className="admin-feature-icon"><Download size={22} aria-hidden="true" /></span>
+          <h2>Exportar um recurso</h2>
+          <p>Abra o recurso que quer exportar e use a opção Exportar quando ela estiver disponível para sua conta.</p>
+          {context.bootstrap.modules.work !== false && <><p>Em projetos e tarefas, a opção fica na área de conversa do recurso.</p>
+            <Button onClick={() => context.navigate("/projects")}>Abrir projetos</Button></>}
+          <small>Os arquivos concluídos ficam disponíveis no histórico por 24 horas.</small>
+        </section>
+      </div>
+
+      <section className="platform-section admin-transfer-history">
         <h2>Histórico</h2>
         {!jobs.data ? (
           <p role="status">Carregando operações…</p>

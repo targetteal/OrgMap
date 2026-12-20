@@ -246,7 +246,12 @@ function ModelSettings({ context: c }: { context: FeatureContext }) {
         >
           <ArrowLeft size={17} />
         </Button>
-        <h2 id={titleId}>{activeSettingsSection==='essential'?'Papéis Essenciais':activeSettingsSection==='circle-options'?'Opções do círculo':'Estrutura e governança'}</h2>
+        <div className="admin-heading-copy">
+          <h2 id={titleId}>{activeSettingsSection === "essential" ? "Papéis essenciais" : activeSettingsSection === "circle-options" ? "Opções dos círculos" : "Modelo de governança"}</h2>
+          <p>{activeSettingsSection === "essential" ? "Revise as definições e atribuições dos papéis essenciais por círculo."
+            : activeSettingsSection === "circle-options" ? "Escolha o círculo para consultar ou ajustar suas regras."
+            : "Acompanhe o modelo da organização, sua preparação e as regras em vigor."}</p>
+        </div>
       </header>
       <div className="o2-settings-body">
         {error && <Notice>{error}</Notice>}

@@ -5,6 +5,7 @@ import { useLocalization } from "../../localization";
 import { findSettings, settingsAreas } from "./settings-catalog";
 import { organizationSection, settingsHome } from "./settings-navigation";
 import "./settings-frame.css";
+import "./admin-interiors.css";
 
 function selectedPath(context: FeatureContext) {
   const path = context.path.split(/[?#]/, 1)[0].replace(/\/$/, "");

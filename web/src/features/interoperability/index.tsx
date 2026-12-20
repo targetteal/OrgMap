@@ -1,3 +1,4 @@
+import { CalendarDays, Download, Plug } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import {interoperabilityMetadata} from './metadata';
@@ -298,7 +299,11 @@ function Integrations({ context: c }: { context: FeatureContext }) {
         </p>
       </div>
       {personalDestination && <Button onClick={() => c.navigate("/account/general")}>Voltar à minha conta</Button>}
-      {connectionsDestination && <Button onClick={() => c.navigate("/interoperability#personal")}>Minhas chaves pessoais</Button>}
+      {connectionsDestination && <nav className="admin-interop-nav" aria-label="Nesta página">
+        <Button onClick={() => document.getElementById("interop-connections")?.focus()}>Conexões</Button>
+        <Button onClick={() => document.getElementById("interop-calendar")?.focus()}>Calendário</Button>
+        <Button onClick={() => c.navigate("/interoperability#personal")}>Minhas chaves pessoais</Button>
+      </nav>}
       {error && <Notice>{error}</Notice>}
       {!state && !error && <p role="status">Carregando integrações…</p>}
       {state && (
@@ -434,8 +439,9 @@ function Integrations({ context: c }: { context: FeatureContext }) {
               </form>
             )}
           </section>}
-          {!personalDestination && <>
+          {!personalDestination && <div className={connectionsDestination ? "admin-integration-grid" : undefined}>
           <section aria-labelledby="interop-connections">
+            {connectionsDestination && <span className="admin-feature-icon"><Plug size={22} aria-hidden="true" /></span>}
             <h2 id="interop-connections" tabIndex={-1}>Conexões</h2>
             <p className="muted">
               Cada provedor exige cadastro e credenciais próprios antes da
@@ -479,6 +485,9 @@ function Integrations({ context: c }: { context: FeatureContext }) {
               </ul>
             )}
             {state.capabilities.manageConnections && (
+              <details className="admin-interop-disclosure mare-disclosure">
+              <summary>Registrar uma conexão</summary>
+              <p>Escolha um provedor. O cadastro cria a conexão no OrgMap. A sincronização depende das credenciais do provedor.</p>
               <form className="interop-form" onSubmit={addConnection}>
                 <Field
                   label="Nome da conexão"
@@ -499,16 +508,18 @@ function Integrations({ context: c }: { context: FeatureContext }) {
                   Registrar configuração
                 </button>
               </form>
+              </details>
             )}
           </section>
           <section aria-labelledby="interop-calendar">
-            <h2 id="interop-calendar">Calendário</h2>
+            {connectionsDestination && <span className="admin-feature-icon"><CalendarDays size={22} aria-hidden="true" /></span>}
+            <h2 id="interop-calendar" tabIndex={-1}>Calendário</h2>
             <p className="muted">
               Eventos locais e atualizações recebidas pelas conexões
               autorizadas.
             </p>
-            <a href={"/api/v1" + base + "/calendar.ics"} download="orgmap.ics">
-              Baixar calendário ICS
+            <a className="admin-ics-link" href={"/api/v1" + base + "/calendar.ics"} download="orgmap.ics">
+              <Download size={15} aria-hidden="true" /> Baixar calendário ICS
             </a>
             {events.length === 0 ? (
               <p className="empty-state">Nenhum evento local registrado.</p>
@@ -538,6 +549,8 @@ function Integrations({ context: c }: { context: FeatureContext }) {
               </ul>
             )}
             {state.capabilities.manageConnections && (
+              <details className="admin-interop-disclosure mare-disclosure">
+              <summary>Criar evento local</summary>
               <form className="interop-form" onSubmit={createEvent}>
                 <Field
                   label="Nome do evento"
@@ -561,9 +574,10 @@ function Integrations({ context: c }: { context: FeatureContext }) {
                   Registrar evento
                 </button>
               </form>
+              </details>
             )}
           </section>
-          </>}
+          </div>}
         </>
       )}
     </section>

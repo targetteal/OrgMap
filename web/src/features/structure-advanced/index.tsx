@@ -312,7 +312,13 @@ function StructureAdvanced({ context: c }: { context: FeatureContext }) {
   return (
     <SettingsFrame context={c}><div className="sa-page">
       <div className="page-heading">
-        <h1>Estrutura avançada</h1>
+        <div className="admin-heading-copy">
+          <h1>{tab === "fields" ? "Campos da estrutura" : tab === "indicators" ? "Métricas e checklists" : tab === "history" ? "Histórico da estrutura" : "Modelos de papéis e ocupações"}</h1>
+          <p>{tab === "fields" ? "Escolha uma entidade para consultar e definir seus campos."
+            : tab === "indicators" ? "Consulte indicadores, medições e checklists da estrutura."
+            : tab === "history" ? "Consulte capturas e alterações de uma entidade ao longo do tempo."
+            : "Revise modelos reutilizáveis e as regras de ocupação dos papéis."}</p>
+        </div>
         <Button onClick={() => c.navigate("/structure")}>
           Abrir estrutura
         </Button>
