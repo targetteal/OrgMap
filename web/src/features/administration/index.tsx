@@ -3,12 +3,16 @@ import {administrationMetadata} from './metadata';
 import {OrganizationColorTheme} from "./OrganizationColorTheme";
 import {SettingsFrame} from "./SettingsFrame";
 import { CredentialPolicySettings } from "./security-settings";
-import { AdmissionPolicySettings } from "./admission-settings";
+import { AdmissionPolicySettings, type AdmissionAvailability } from "./admission-settings";
 import { UploadPolicySettings } from "./upload-settings";
 import { BrandingSettings } from "./branding-settings";
 import { CloseOrganization } from "../../organization-deletion/CloseOrganization";
 import { createBrandingTransport } from "./branding-transport";
-import { MemberIndicatorConsentSettings } from "./member-indicator-consents";
+import { CollaborationPluginSettings } from "../collaboration/Settings";
+import { ModuleCards } from "./ModuleCards";
+import { organizationSection, settingsHome, type OrganizationSection } from "./settings-navigation";
+import { settingsAreas } from "./settings-catalog";
+import { changedSettings, settingsFields, settingsWithSections } from "./settings-drafts";
 import { InvitationManagement } from "./invitation-management";
 import { useLocalization, createMessageTranslator } from "../../localization";
 import { administrationMessages, settingsMessages, type SettingsMessageKey } from "./messages";
@@ -16,7 +20,7 @@ import { localeOptions, timeZoneGroups } from "./regional-options";
 import { RichTextEditor, RichTextView } from "../../editor";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
-import { Button, Field, Notice } from "../../ui";
+import { Button, Dialog, Field, Notice } from "../../ui";
 import { errorMessage, RequestError } from "../../api";
 import {
   Building2,
@@ -28,6 +32,11 @@ import {
   Plus,
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
+  Globe2,
+  Bell,
+  PanelTop,
+  ShieldCheck,
   Search,
   ScrollText,
   TextCursorInput,
@@ -239,32 +248,37 @@ const blank: Record<string, any> = {
 const presets = [
   {
     name: "Vitrine da organização",
+    headings: ["Nosso propósito", "Como trabalhamos", "Contato"],
     description:
       "Apresente o propósito e a forma de trabalhar da sua organização.",
     Icon: Building2,
   },
   {
     name: "Página de recrutamento",
+    headings: ["Como é trabalhar aqui", "Oportunidades", "Como se candidatar"],
     description: "Convide pessoas a conhecer oportunidades e seu propósito.",
     Icon: Users,
   },
   {
     name: "Painel de transparência",
+    headings: ["Compromissos", "Resultados", "Documentos públicos"],
     description:
       "Compartilhe informações que sua organização escolheu tornar públicas.",
     Icon: Eye,
   },
   {
     name: "Landing minimalista",
+    headings: ["Nossa proposta", "Próximo passo"],
     description: "Seu propósito e uma chamada de ação clara.",
     Icon: Sparkles,
   },
   {
     name: "Cultura e governança",
+    headings: ["Valores", "Como decidimos", "Como participar"],
     description: "Destaque seus valores e modelo de governança.",
     Icon: Heart,
   },
-  { name: "Começar do zero", description: "", Icon: FileText },
+  { name: "Começar do zero", description: "", Icon: FileText, headings: ["Novo título"] },
 ];
 const emptyCopy: Record<string, { Icon: LucideIcon; title: SettingsMessageKey; body: SettingsMessageKey; action: SettingsMessageKey }> = {
   policies: { Icon: ScrollText, title: "emptyPoliciesTitle", body: "emptyPoliciesBody", action: "addPolicy" },
@@ -284,6 +298,30 @@ const permissionKeys: Record<string, SettingsMessageKey> = {
   profile: "permProfile",
   page: "permPage",
 };
+const sectionDescriptions: Partial<Record<OrganizationSection, readonly [string, string]>> = {
+  organization: ["Nome, idioma, fuso e termos usados no espaço de trabalho.", "Name, language, time zone and terminology used in the workspace."],
+  appearance: ["Ajuste as cores e a identidade visual que a equipe vê no OrgMap.", "Set the colors and visual identity your team sees in OrgMap."],
+  welcome: ["Defina a mensagem e o destino de quem entra no espaço de trabalho.", "Set what people see when they enter the workspace."],
+  "profile-display": ["Escolha as informações que ajudam as pessoas a se reconhecer no diretório.", "Choose the information that helps people recognize each other in the directory."],
+  invitations: ["Acompanhe quem está entrando e controle as formas de ingresso.", "Follow who is joining and manage how people can enter."],
+  modules: ["Escolha as ferramentas disponíveis para a equipe. Ativações são aplicadas na hora.", "Choose the tools available to your team. Activation changes take effect immediately."],
+  notifications: ["Controle os e-mails de atividade enviados por esta organização.", "Control activity emails sent by this organization."],
+  privacy: ["Defina o alcance da supervisão sobre conteúdo privado.", "Set the scope of oversight over private content."],
+};
+const welcomeDestinations = [
+  { value: "HOME", label: "Página inicial" },
+  { value: "STRUCTURE", label: "Estrutura" },
+  { value: "GOALS", label: "Objetivos", module: "goals" },
+  { value: "WORK", label: "Projetos", module: "work" },
+  { value: "MEETINGS", label: "Reuniões", module: "meetings" },
+] as const;
+const welcomeAudiences = { MEMBER: "Membros", GUEST: "Convidados", ALL: "Membros e convidados" } as const;
+
+const directorySurfaces = [
+  { key: "directoryFields", title: "No diretório", limit: 2 },
+  { key: "hoverFields", title: "No cartão de perfil", limit: 3 },
+] as const;
+
 function Navigation({ context: c }: { context: FeatureContext }) {
   const { locale } = useLocalization();
   const translate = createMessageTranslator(locale, administrationMessages);
@@ -310,7 +348,24 @@ function Administration({ context: c }: { context: FeatureContext }) {
     [search, setSearch] = useState("");
   const tab = resolveAdministrationRoute(c.path) ?? "settings";
   const base = "/organizations/" + c.organizationId + "/administration";
-  const appearanceMode=tab === "settings" && (c.hash || c.path.split("#")[1] || "").replace(/^#/, "") === "appearance";
+  const section = organizationSection(c.path, c.hash);
+  const appearanceMode = tab === "settings" && section === "appearance";
+  const showSettingsForm = section !== "modules" && Boolean(settingsFields[section]);
+  const owner = c.bootstrap.membership.orgRole === "OWNER";
+  const [updatedAdmission, setUpdatedAdmission] = useState<AdmissionAvailability>();
+  const [visited, setVisited] = useState<ReadonlySet<OrganizationSection>>(() => new Set());
+  useEffect(() => {
+    setVisited(current => current.has(section) ? current : new Set([...current, section]));
+  }, [section]);
+  const opened = (target: OrganizationSection) => section === target || visited.has(target);
+  const [returnToLink, setReturnToLink] = useState(false);
+  const focusAdmission = () => {
+    setReturnToLink(true);
+    document.getElementById("admission-mode")?.focus();
+  };
+  const focusRegistrationLink = () => document.getElementById("invitation-link-heading")?.focus();
+  const sectionPath = "/administration/settings" + (section === "organization" ? "" : "#" + section);
+  const sectionTitle = settingsAreas.flatMap(area => area.pages).find(page => page.path === sectionPath)?.title[locale === "pt-BR" ? 0 : 1];
   const brandingTransport = useMemo(() => createBrandingTransport(c.organizationId, c.api), [c.organizationId, c.api]);
   const savedSettings = useRef<any>(null);
   const [rows, setRows] = useState<Row[]>([]),
@@ -324,9 +379,20 @@ function Administration({ context: c }: { context: FeatureContext }) {
     [stamp, setStamp] = useState(0),
     [fields, setFields] = useState<Row[]>([]),
     [preview, setPreview] = useState<any>(null),
+    [changePublicAddress, setChangePublicAddress] = useState(false),
+    [confirmRevoke, setConfirmRevoke] = useState(false),
+    [confirmDiscard, setConfirmDiscard] = useState(false),
+    [groupPersonQuery, setGroupPersonQuery] = useState(""),
+    [grantToRevoke, setGrantToRevoke] = useState<Row | null>(null),
     [publicUrl, setPublicUrl] = useState(""),
     [plan, setPlan] = useState<any>(null),
     [history, setHistory] = useState<any[]>([]);
+  const editorDirty = Boolean(draft && JSON.stringify(draft) !== JSON.stringify(selected?.value ?? blank[tab] ??
+    { memberId: "", action: "settings.manage", resourceId: null }));
+  const previewTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (preview) previewTitle.current?.focus();
+  }, [preview]);
   useEffect(() => {
     const controller = new AbortController();
     setRows([]);
@@ -338,6 +404,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
     setError("");
     setLoading(true);
     setPreview(null);
+    setConfirmRevoke(false);
+    setGrantToRevoke(null);
     setPublicUrl("");
     setPlan(null);
     setHistory([]);
@@ -370,13 +438,18 @@ function Administration({ context: c }: { context: FeatureContext }) {
       });
     return () => controller.abort();
   }, [c.organizationId, tab, stamp]);
-  const settingsDirty = tab === "settings" && settings && savedSettings.current && JSON.stringify(settings.settings) !== JSON.stringify(savedSettings.current);
+  const dirtySections = tab === "settings" && settings && savedSettings.current
+    ? changedSettings(settings.settings, savedSettings.current) : [];
+  const hasSettingsDraft = dirtySections.length > 0;
+  const settingsDirty = dirtySections.includes(section);
+  const otherDrafts = dirtySections.filter(item => item !== section);
+  const [oversightConfirmed, setOversightConfirmed] = useState(false);
   const currentLocale = settings?.settings?.locale ?? "";
   const currentTimeZone = settings?.settings?.timezone ?? "";
   const localeChoices = useMemo(() => localeOptions(locale, currentLocale), [locale, currentLocale]);
   const timeZoneChoices = useMemo(() => timeZoneGroups(locale, currentTimeZone, ts("tzOther")), [locale, currentTimeZone]);
   const savedColorTheme=savedSettings.current?.branding?.colorTheme??"mare";
-  const previewColorTheme=tab==="settings"&&cap.manageTheme===true&&settings?.settings.branding.colorTheme!==savedColorTheme?settings?.settings.branding.colorTheme??null:null;
+  const previewColorTheme=appearanceMode&&cap.manageTheme===true&&settings?.settings.branding.colorTheme!==savedColorTheme?settings?.settings.branding.colorTheme??null:null;
   const cancelThemePreview=()=>setSettings((current:any)=>current?{...current,settings:{...current.settings,branding:{...current.settings.branding,colorTheme:savedSettings.current?.branding?.colorTheme??"mare"}}}:current);
   useEffect(()=>{
     previewOrganizationTheme(c.organizationId,c.session.account.id,previewColorTheme);
@@ -389,13 +462,27 @@ function Administration({ context: c }: { context: FeatureContext }) {
     return()=>window.removeEventListener('keydown',escape);
   },[previewColorTheme]);
   useEffect(() => {
-    if (!settingsDirty && !busy) return;
-    const unregister = c.registerNavigationGuard?.(() => busy ? "Aguarde a confirmação da alteração antes de sair." : "Há alterações das configurações ainda não salvas.");
+    if (!hasSettingsDraft && !editorDirty && !busy) return;
+    const unregister = c.registerNavigationGuard?.(destination => {
+      if (busy) return "Aguarde a confirmação da alteração antes de sair.";
+      if (editorDirty) return "Salve ou descarte a edição antes de sair.";
+      if (destination?.split(/[?#]/, 1)[0].replace(/\/$/, "") === "/administration/settings") return null;
+      return "Há rascunhos nas configurações da organização. Salve ou descarte as alterações antes de sair.";
+    });
     const beforeUnload = (event:BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", beforeUnload);
     return () => { unregister?.(); window.removeEventListener("beforeunload", beforeUnload); };
-  }, [settingsDirty, busy, c.registerNavigationGuard]);
+  }, [hasSettingsDraft, editorDirty, busy, c.registerNavigationGuard]);
+  function closeEditor() {
+    setConfirmDiscard(false);
+    setDraft(null);
+    setSelected(null);
+    setPreview(null);
+    setError("");
+  }
   const edit = (row?: Row) => {
+    setConfirmDiscard(false);
+    setGroupPersonQuery("");
     setContentConflict(false);
     setSelected(row ?? null);
     setDraft(
@@ -409,6 +496,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
       ),
     );
     setPreview(null);
+    setConfirmRevoke(false);
     setPublicUrl(
       row?.publication?.active
         ? "/public/pages/" + row.publication.token + "/" + row.publication.slug
@@ -431,20 +519,48 @@ function Administration({ context: c }: { context: FeatureContext }) {
       setBusy(false);
     }
   };
+  async function saveSettingsSection(target: OrganizationSection, next: any, remaining: OrganizationSection[]) {
+    const res = await c.api<any>(base + "/settings", {
+      method: "PUT",
+      body: {
+        settings: settingsWithSections(savedSettings.current, next, [target]),
+        ...(target === "privacy" ? { oversightAcknowledged: true } : {}),
+      },
+      version: settings.version,
+    });
+    savedSettings.current = structuredClone(res.data.settings);
+    setSettings({ ...res.data, settings: settingsWithSections(res.data.settings, next, remaining) });
+    if (target === "privacy") setOversightConfirmed(false);
+    if (target === "appearance") window.dispatchEvent(new Event("orgmap:branding-changed"));
+    if (c.refreshOrganizationSettings) {
+      try { await c.refreshOrganizationSettings(); }
+      catch { c.notify("Alterações salvas. A navegação ainda pode estar desatualizada."); }
+    } else if (!remaining.length) c.refresh();
+  }
+  const moduleWrite = useRef(false);
+  async function changeModule(module: string, enabled: boolean) {
+    if (moduleWrite.current || busy || contentConflict || !cap.manage || settings.settings.modules[module] === enabled) return false;
+    moduleWrite.current = true;
+    let saved = false;
+    try {
+      await run(async () => {
+        const next = { ...settings.settings, modules: { ...settings.settings.modules, [module]: enabled } };
+        await saveSettingsSection("modules", next, otherDrafts);
+        c.notify(enabled ? "Módulo ativado." : "Módulo desativado.");
+        saved = true;
+      });
+      return saved;
+    } finally {
+      moduleWrite.current = false;
+    }
+  }
   const save = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
       if (tab === "settings") {
-        const res = await c.api<any>(base + "/settings", {
-          method: "PUT",
-          body: { settings: settings.settings, oversightAcknowledged: true },
-          version: settings.version,
-        });
-        savedSettings.current = structuredClone(res.data.settings);
-        setSettings(res.data);
-        window.dispatchEvent(new Event('orgmap:branding-changed'));
-        c.notify("Configurações salvas.");
-        c.refresh();
+        if (!settingsDirty || (section === "privacy" && !oversightConfirmed)) return;
+        await saveSettingsSection(section, settings.settings, otherDrafts);
+        c.notify("Alterações desta seção salvas.");
         return;
       }
       const response = await c.api<Row>(
@@ -465,12 +581,10 @@ function Administration({ context: c }: { context: FeatureContext }) {
       );
       c.notify("Alterações salvas.");
       if (tab === "pages") {
-        setSelected({ ...response.data, capabilities: selected?.capabilities });
-        setDraft(response.data.value);
-        setRows((old) => [
-          ...old.filter((r) => r.id !== response.data.id),
-          response.data,
-        ]);
+        const page = { ...response.data, publication: selected?.publication, capabilities: response.data.capabilities ?? selected?.capabilities };
+        setSelected(page);
+        setDraft(page.value);
+        setRows(old => old.some(row => row.id === page.id) ? old.map(row => row.id === page.id ? page : row) : [...old, page]);
         setPreview(null);
       } else setStamp((x) => x + 1);
     });
@@ -533,19 +647,32 @@ function Administration({ context: c }: { context: FeatureContext }) {
   const mayEdit =
     (selected ? (selected.capabilities?.update ?? cap.manage) : cap.create) &&
     !(tab === "policies" && !operationalPolicy);
-  useEffect(() => {
-    if (!loading && settings && appearanceMode) document.getElementById("settings-appearance")?.scrollIntoView?.({block:"start"});
-  }, [loading, Boolean(settings), appearanceMode]);
   const visibleRows = rows.filter((row) =>
     JSON.stringify(row.value ?? row)
       .toLocaleLowerCase(locale)
       .includes(search.toLocaleLowerCase(locale)),
   );
+  const pageDirty = tab === "pages" && editorDirty;
+  const showPublicationReview = Boolean(preview && !pageDirty);
+  const collectionIcon = emptyCopy[tab]?.Icon;
+  const RowIcon = collectionIcon ?? FileText;
+  const currentWelcome = settings?.settings.onboarding;
+  const welcomeDestination = welcomeDestinations.find(item => item.value === currentWelcome?.destination) ?? welcomeDestinations[0];
+  const welcomeUnavailable = "module" in welcomeDestination && settings?.settings.modules[welcomeDestination.module] === false;
+  const welcomeAudience = welcomeAudiences[currentWelcome?.audience as keyof typeof welcomeAudiences] ?? welcomeAudiences.MEMBER;
+  const description = tab === "settings" ? sectionDescriptions[section]?.[locale === "pt-BR" ? 0 : 1]
+    : tab === "pages" ? (locale === "pt-BR" ? "Crie páginas e controle as versões acessíveis por link público." : "Create pages and manage the versions people can access by public link.")
+    : emptyCopy[tab] ? ts(emptyCopy[tab].body) : undefined;
+  const sectionOwnsHeading = tab === "settings" && !loading && Boolean(settings) &&
+    (section === "security" || section === "uploads" || (section === "closure" && owner));
   return (
     <SettingsFrame context={c}><section className="admin-surface" aria-busy={loading || busy}>
-      {!(tab === "pages" && draft) && (
+      {!sectionOwnsHeading && !(tab === "pages" && draft) && (
         <header className="admin-heading">
-          <h2>{tab === "settings" && appearanceMode ? "Aparência" : translate(tab)}</h2>
+          <div className="admin-heading-copy">
+            <h2>{tab === "settings" ? sectionTitle ?? translate(tab) : translate(tab)}</h2>
+            {description && <p>{description}</p>}
+          </div>
           {tab === "pages" && !draft && !loading && rows.length > 0 && (
         <div className="admin-search">
           {searchOpen && (
@@ -583,9 +710,31 @@ function Administration({ context: c }: { context: FeatureContext }) {
         </div>
       ) : tab === "settings" && settings ? (
         <>
-          {!cap.manage && !appearanceMode && <p className="admin-readonly-note">Você está consultando as configurações. A edição está disponível para quem administra esta organização.</p>}
-          <form className="admin-settings" onSubmit={save} onInvalidCapture={event=>{let parent=(event.target as HTMLElement).parentElement;while(parent && parent!==event.currentTarget){if(parent.tagName === "DETAILS")(parent as HTMLDetailsElement).open=true;parent=parent.parentElement;}}}>
-            <fieldset className="admin-settings-group" hidden={appearanceMode} disabled={appearanceMode}>
+          {!cap.manage && showSettingsForm && !appearanceMode && <p className="admin-readonly-note">Você está consultando as configurações. A edição está disponível para quem administra esta organização.</p>}
+          {otherDrafts.length > 0 && <div className="admin-other-drafts">
+            <span>{locale === "pt-BR" ? "Rascunhos em outras seções" : "Drafts in other sections"}</span>
+            {otherDrafts.map(item => {
+              const path = "/administration/settings" + (item === "organization" ? "" : "#" + item);
+              const title = settingsAreas.flatMap(area => area.pages).find(page => page.path === path)?.title[locale === "pt-BR" ? 0 : 1];
+              return <Button key={item} onClick={() => c.navigate(path)}>{title}</Button>;
+            })}
+          </div>}
+          {section === "modules" && <>
+            {contentConflict && <Button disabled={busy} onClick={() => void run(async () => {
+              const current = await c.api<any>(base + "/settings");
+              savedSettings.current = structuredClone(current.data.settings);
+              setSettings({ ...current.data, settings: settingsWithSections(current.data.settings, settings.settings, otherDrafts) });
+              setCap(current.data.capabilities);
+              setContentConflict(false);
+            })}>Recarregar a configuração</Button>}
+            <CollaborationPluginSettings key={c.organizationId + c.bootstrap.membership.id} context={c} busy={busy}>
+              {pluginsBusy => <ModuleCards values={settings.settings.modules} canManage={cap.manage === true}
+                busy={busy || contentConflict || pluginsBusy} language={locale === "pt-BR" ? "pt" : "en"}
+                navigate={c.navigate} change={changeModule} error={error} />}
+            </CollaborationPluginSettings>
+          </>}
+          <form hidden={!showSettingsForm} className="admin-settings" onSubmit={save} onInvalidCapture={event=>{let parent=(event.target as HTMLElement).parentElement;while(parent && parent!==event.currentTarget){if(parent.tagName === "DETAILS")(parent as HTMLDetailsElement).open=true;parent=parent.parentElement;}}}>
+            <fieldset className="admin-settings-group" hidden={section !== "organization"} disabled={busy || section !== "organization"}>
             <section className="admin-form-section" aria-labelledby="admin-org-data-title">
             <header><h3 id="admin-org-data-title">Dados da organização</h3><p>{ts("orgDataHint")}</p></header>
             <div className="admin-form-grid">
@@ -682,7 +831,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
             </div>
             </section>
             </fieldset>
-            <fieldset id="settings-appearance" className="admin-settings-group" hidden={!appearanceMode} disabled={!appearanceMode}>
+            <fieldset id="settings-appearance" className="admin-settings-group" hidden={!appearanceMode} disabled={busy || !appearanceMode}>
             <p className="muted">Cores compartilhadas pela organização, com a mesma tipografia e os mesmos componentes.</p>
             <OrganizationColorTheme preview={!!previewColorTheme} onCancelPreview={cancelThemePreview} value={settings.settings.branding.colorTheme ?? "mare"} disabled={cap.manageTheme !== true} onChange={colorTheme=>setSettings({...settings,settings:{...settings.settings,branding:{...settings.settings.branding,colorTheme}}})}/>
             <details className="admin-brand-identity mare-disclosure"><summary>Identidade e logotipo</summary>
@@ -748,9 +897,9 @@ function Administration({ context: c }: { context: FeatureContext }) {
             </label>
             </details>
             </fieldset>
-            <fieldset className="admin-settings-group" hidden={appearanceMode} disabled={appearanceMode}>
-            <details className="admin-settings-progressive mare-disclosure"><summary>Boas-vindas e página inicial</summary>
-            <h3>Boas-vindas</h3>
+            <fieldset className="admin-settings-group" hidden={section !== "welcome"} disabled={busy || section !== "welcome"}>
+            <div className="admin-preview-layout">
+            <div className="admin-welcome-options">
             <label className="admin-check">
               <input
                 type="checkbox"
@@ -833,19 +982,15 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   })
                 }
               >
-                {Object.entries({
-                  HOME: "Página inicial",
-                  STRUCTURE: "Estrutura",
-                  GOALS: "Objetivos",
-                  WORK: "Projetos",
-                  MEETINGS: "Reuniões",
-                }).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
+                {welcomeDestinations.map(item => {
+                  const unavailable = "module" in item && settings.settings.modules[item.module] === false;
+                  return <option key={item.value} value={item.value} disabled={unavailable}>
+                    {item.label}{unavailable ? " (módulo inativo)" : ""}
+                  </option>;
+                })}
               </select>
             </Field>
+            {welcomeUnavailable && <p role="status">A página escolhida está indisponível. Ao entrar, a equipe será encaminhada para Estrutura.</p>}
             <Field label="Exibir mensagem para" name="entry-audience">
               <select
                 disabled={!cap.manage}
@@ -868,6 +1013,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 <option value="ALL">Membros e convidados</option>
               </select>
             </Field>
+            <details className="mare-disclosure"><summary>Vídeo e material de apoio</summary>
             {["videoUrl", "attachmentUrl"].map((key) => (
               <Field
                 key={key}
@@ -897,13 +1043,29 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 />
               </Field>
             ))}
+            </details>
             <p>
               Sem mensagem personalizada, a entrada usa as boas-vindas padrão.
               Convidados entram nos recursos compartilhados. Links externos são
               abertos somente por ação da pessoa.
             </p>
-            </details>
-            <details className="admin-settings-progressive mare-disclosure"><summary>Informações legais e contatos</summary>
+            </div>
+            <aside className="admin-preview-pane" aria-label="Prévia das boas-vindas">
+              <span className="admin-feature-icon"><PanelTop size={22} aria-hidden="true" /></span>
+              <p className="admin-preview-caption">Prévia das boas-vindas</p>
+              <div className="admin-welcome-sample">
+                <small>{settings.settings.name}</small>
+                <h3>{currentWelcome.enabled && currentWelcome.title.trim() ? currentWelcome.title : "Boas-vindas"}</h3>
+                {currentWelcome.enabled ? <RichTextView value={currentWelcome.body} /> : <p>A entrada usa a mensagem padrão do OrgMap.</p>}
+                {currentWelcome.enabled && currentWelcome.videoUrl && <p>Vídeo de apresentação</p>}
+                {currentWelcome.enabled && currentWelcome.attachmentUrl && <p>Material de apoio</p>}
+                <small>{currentWelcome.enabled ? "Mensagem para " + welcomeAudience.toLocaleLowerCase(locale) + ". " : ""}
+                  Depois do login, membros vão para {welcomeUnavailable ? "Estrutura" : welcomeDestination.label}.</small>
+              </div>
+            </aside>
+            </div>
+            </fieldset>
+            <fieldset className="admin-settings-group" hidden={section !== "organization"} disabled={busy || section !== "organization"}>
             <h3>Informações legais</h3>
             {[
               "name",
@@ -957,104 +1119,78 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 />
               </Field>
             ))}
-            </details>
-            <details className="admin-settings-progressive mare-disclosure"><summary>Exibição de perfis</summary>
-            <p className="muted">
-              Escolha até dois campos para o diretório e três para o cartão de
-              perfil. Campos privados não podem ser exibidos.
-            </p>
-            {["directoryFields", "hoverFields"].map((key, i) => (
-              <Field
-                key={key}
-                label={
-                  i === 0 ? "Campos do diretório" : "Campos do cartão de perfil"
-                }
-                name={key}
-              >
-                <select
-                  multiple
-                  disabled={!cap.manage}
-                  value={settings.settings.display[key]}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        display: {
-                          ...settings.settings.display,
-                          [key]: Array.from(
-                            e.target.selectedOptions,
-                            (o) => o.value,
-                          ),
-                        },
-                      },
-                    })
-                  }
-                >
-                  {fields
-                    .filter((f) => f.value.visibility === "organization")
-                    .map((f) => (
-                      <option key={f.id} value={f.value.key}>
-                        {f.value.label}
-                      </option>
-                    ))}
-                </select>
-              </Field>
-            ))}
-            </details>
-            {c.bootstrap.membership.orgRole==="OWNER"&&<button type="button" onClick={()=>c.navigate("/plugins")}>Gerenciar plugins de canais, conhecimento e quadros</button>}
-            <details className="admin-settings-progressive mare-disclosure"><summary>Módulos e notificações</summary>
-            <h3>Módulos</h3>
-            {Object.entries(settings.settings.modules).map(([key, val]) => (
-              <label className="admin-check" key={key}>
-                <input
-                  type="checkbox"
-                  disabled={!cap.manage}
-                  checked={val as boolean}
-                  onChange={(e) =>
-                    setSettings({
-                      ...settings,
-                      settings: {
-                        ...settings.settings,
-                        modules: {
-                          ...settings.settings.modules,
-                          [key]: e.target.checked,
-                        },
-                      },
-                    })
-                  }
-                />
-                {{
-                  goals: "Objetivos",
-                  work: "Projetos e tarefas",
-                  meetings: "Reuniões",
-                  governance: "Governança",
-                }[key] ?? key}
-              </label>
-            ))}
-            <h3>Notificações</h3>
-            <label className="admin-check">
-              <input type="checkbox" disabled={!cap.manage}
-                checked={settings.settings.notifications?.emailEnabled !== false}
-                onChange={(e) => setSettings({ ...settings, settings: { ...settings.settings,
-                  notifications: { ...settings.settings.notifications, emailEnabled: e.target.checked } } })} />
-              Enviar notificações por e-mail
-            </label>
-            <p className="muted">Esta opção não interrompe convites, recuperação de acesso ou confirmação de e-mail.</p>
-            </details>
-            <details className="admin-settings-progressive mare-disclosure"><summary>Supervisão de conteúdo privado</summary>
-            <p className="muted">
+            </fieldset>
+            <fieldset className="admin-settings-group" hidden={section !== "profile-display"} disabled={busy || section !== "profile-display"}>
+            <legend className="mare-sr-only">Campos visíveis</legend>
+            <div className="admin-directory-grid">
+              {directorySurfaces.map(({ key, title, limit }) => {
+                const visibleFields = fields.filter(field => field.value.visibility === "organization");
+                const current: string[] = settings.settings.display[key];
+                const selectedFields = current.flatMap(key => visibleFields.find(field => field.value.key === key) ?? []);
+                return <section className="admin-directory-card" key={key} aria-labelledby={key + "-title"}>
+                  <h3 id={key + "-title"}>{title}</h3>
+                  <div className="admin-directory-preview" aria-label={"Prévia " + title.toLowerCase()}>
+                    <span className="admin-sample-avatar" aria-hidden="true">AP</span>
+                    <div><strong>Alex Pereira</strong>
+                      {selectedFields.length ? key === "directoryFields"
+                        ? <ul className="admin-directory-tags">{selectedFields.map(field => <li key={field.id}>{field.value.label}</li>)}</ul>
+                        : <dl>{selectedFields.map(field => <div key={field.id}><dt>{field.value.label}</dt><dd>Valor de exemplo</dd></div>)}</dl>
+                      : <p>Apenas o nome</p>}
+                    </div>
+                  </div>
+                  <p>{current.length} de {limit} campos selecionados</p>
+                  {visibleFields.map(field => {
+                    const fieldKey = field.value.key;
+                    const checked = current.includes(fieldKey);
+                    return <label className="admin-check admin-field-choice" key={field.id}><input type="checkbox"
+                      disabled={!cap.manage || (!checked && current.length >= limit)} checked={checked}
+                      onChange={event => setSettings({ ...settings, settings: { ...settings.settings,
+                        display: { ...settings.settings.display, [key]: event.target.checked ? [...current, fieldKey] : current.filter(item => item !== fieldKey) },
+                      } })} /><span>{field.value.label}</span></label>;
+                  })}
+                  {!visibleFields.length && <Button onClick={() => c.navigate("/administration/fields")}>Ver campos de perfil</Button>}
+                </section>;
+              })}
+            </div>
+            <p className="muted">Você pode escolher apenas campos visíveis na organização.</p>
+            </fieldset>
+            <fieldset className="admin-settings-group" hidden={section !== "notifications"} disabled={busy || section !== "notifications"}>
+            <div className="admin-setting-feature">
+              <span className="admin-feature-icon"><Bell size={22} aria-hidden="true" /></span>
+              <div>
+                <h3>E-mails de atividade</h3>
+                <p>Defina se o OrgMap pode enviar notificações de atividade por e-mail para integrantes da organização.</p>
+                <p className="muted">Convites, recuperação de acesso e confirmações de e-mail continuam funcionando.</p>
+                <label className="admin-check admin-field-choice">
+                  <input type="checkbox" disabled={!cap.manage}
+                    checked={settings.settings.notifications?.emailEnabled !== false}
+                    onChange={(e) => setSettings({ ...settings, settings: { ...settings.settings,
+                      notifications: { ...settings.settings.notifications, emailEnabled: e.target.checked } } })} />
+                  Enviar notificações por e-mail
+                </label>
+              </div>
+            </div>
+            <div className="admin-related-link">
+              <div><strong>Só para você</strong><p>Escolha quais avisos quer receber na sua conta.</p></div>
+              <Button onClick={() => c.navigate("/platform/preferences")}>{locale === "pt-BR" ? "Minhas preferências de notificações" : "My notification preferences"} <ArrowUpRight size={14} aria-hidden="true" /></Button>
+            </div>
+            </fieldset>
+            <fieldset className="admin-settings-group" hidden={section !== "privacy"} disabled={busy || section !== "privacy"}>
+            <div className="admin-setting-feature">
+            <span className="admin-feature-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
+            <div><h3>Acesso excepcional</h3><p className="muted">
               A supervisão permite leitura explícita de conteúdo privado. Ela
               não permite edição e não substitui restrições do recurso. A
               alteração fica registrada no histórico de auditoria.
-            </p>
+            </p></div></div>
             {Object.entries(settings.settings.oversight).map(([key, val]) => (
-              <label className="admin-check" key={key}>
+              <label className="admin-check admin-field-choice" key={key}>
                 <input
                   type="checkbox"
                   disabled={!cap.manage}
                   checked={val as boolean}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setOversightConfirmed(false);
                     setSettings({
                       ...settings,
                       settings: {
@@ -1064,46 +1200,51 @@ function Administration({ context: c }: { context: FeatureContext }) {
                           [key]: e.target.checked,
                         },
                       },
-                    })
-                  }
+                    });
+                  }}
                 />
                 {key === "readMeeting"
                   ? "Permitir supervisão de reuniões"
                   : "Permitir exportação operacional privada"}
               </label>
             ))}
-            </details>
+            {section === "privacy" && settingsDirty && <label className="admin-check">
+              <input type="checkbox" checked={oversightConfirmed} onChange={event => setOversightConfirmed(event.target.checked)} />
+              {locale === "pt-BR" ? "Revisei o efeito desta alteração na supervisão de conteúdo privado." : "I reviewed how this change affects oversight of private content."}
+            </label>}
+            <div className="admin-related-link">
+              <div><strong>Só para você</strong><p>Consulte quem pode acessar seus indicadores.</p></div>
+              <Button onClick={() => c.navigate("/my-indicator-permissions")}>{locale === "pt-BR" ? "Permissões dos meus indicadores" : "My indicator permissions"} <ArrowUpRight size={14} aria-hidden="true" /></Button>
+            </div>
             </fieldset>
-            {cap.manage && <div className={"admin-settings-actions" + (settingsDirty ? " dirty" : "")}><span role="status">{settingsDirty ? ts("unsaved") : ts("noChanges")}</span><Button disabled={busy || !settingsDirty} onClick={() => {setSettings({...settings,settings:structuredClone(savedSettings.current)});setContentConflict(false);setError("");}}>Descartar</Button><button className="primary" disabled={busy || contentConflict || !settingsDirty}>{busy ? translate("saving") : translate("save")}</button></div>}
+            {cap.manage && <div className={"admin-settings-actions" + (settingsDirty ? " dirty" : "")}>
+              <span role="status">{settingsDirty ? ts("unsaved") : ts("noChanges")}</span>
+              <Button disabled={busy || !settingsDirty} onClick={() => {
+                setSettings({ ...settings, settings: settingsWithSections(settings.settings, savedSettings.current, [section]) });
+                if (section === "privacy") setOversightConfirmed(false);
+                setContentConflict(false);
+                setError("");
+              }}>{locale === "pt-BR" ? "Descartar nesta seção" : "Discard in this section"}</Button>
+              <button className="primary" disabled={busy || contentConflict || !settingsDirty || (section === "privacy" && !oversightConfirmed)}>
+                {busy ? translate("saving") : locale === "pt-BR" ? "Salvar esta seção" : "Save this section"}
+              </button>
+            </div>}
+
           </form>
-          <div hidden={!appearanceMode} className="admin-appearance-assets">{cap.manage && <BrandingSettings key={'branding-' + c.organizationId} organizationId={c.organizationId} transport={brandingTransport} locale={locale} />}</div>
-          <div hidden={appearanceMode} className="admin-progressive-settings">
-          <details className="admin-settings-progressive mare-disclosure"><summary>Acesso, segurança e arquivos</summary>
-          <CredentialPolicySettings key={c.organizationId} context={c} />
-          <AdmissionPolicySettings
-            key={"admission-" + c.organizationId}
-            context={c}
-          />
-          <UploadPolicySettings
-            key={"upload-" + c.organizationId}
-            context={c}
-          />
-          </details>
-          <details className="admin-settings-progressive mare-disclosure"><summary>Indicadores e privacidade</summary>
-          <MemberIndicatorConsentSettings
-            key={"indicator-consents-" + c.organizationId}
-            context={c}
-          />
-          </details>
-          {cap.manage && <details className="admin-settings-progressive mare-disclosure" open={new URLSearchParams(c.path.split('?')[1]??'').get('section')==='invitations' || undefined}><summary>Convites</summary>
-            <InvitationManagement
-              key={"invitations-" + c.organizationId}
-              context={c}
-            />
-          </details>}
-          <details className="admin-settings-progressive mare-disclosure"><summary>Encerrar organização</summary>
-          <CloseOrganization key={"closure-"+c.organizationId} context={c} />
-          </details>
+          {opened("appearance") && cap.manage && <div hidden={!appearanceMode} className="admin-appearance-assets">
+            <BrandingSettings key={c.organizationId} organizationId={c.organizationId} transport={brandingTransport} locale={locale} />
+          </div>}
+          <div className="admin-progressive-settings" hidden={showSettingsForm}>
+            {opened("invitations") && <div hidden={section !== "invitations"}>
+              {cap.manage && <InvitationManagement key={c.organizationId + ":" + c.bootstrap.membership.id} context={c} onReviewAdmission={focusAdmission} updatedAdmission={updatedAdmission} />}
+              <AdmissionPolicySettings context={c} onSaved={setUpdatedAdmission}
+                onReturnToLink={returnToLink ? focusRegistrationLink : undefined} />
+            </div>}
+            {opened("security") && <div hidden={section !== "security"}><CredentialPolicySettings key={c.organizationId} context={c} /></div>}
+            {opened("uploads") && <div hidden={section !== "uploads"}><UploadPolicySettings key={c.organizationId} context={c} /></div>}
+            {section === "closure" && (owner
+              ? <CloseOrganization key={c.organizationId} context={c} />
+              : <Notice>{locale === "pt-BR" ? "Somente pessoas proprietárias podem solicitar o encerramento." : "Only organization owners can request closure."}</Notice>)}
           </div>
         </>
       ) : draft ? (
@@ -1115,22 +1256,44 @@ function Administration({ context: c }: { context: FeatureContext }) {
         >
           <Button
             className="admin-back"
-            onClick={() => {
-              setDraft(null);
-              setSelected(null);
-            }}
+            disabled={busy}
+            onClick={() => editorDirty ? setConfirmDiscard(true) : closeEditor()}
           >
             <ArrowLeft size={16} />
             Voltar
           </Button>
+          {confirmDiscard && <Dialog title="Descartar alterações?" onClose={() => setConfirmDiscard(false)}>
+            <p>O que foi alterado desde o último salvamento será perdido.</p>
+            <div className="form-actions">
+              <Button className="danger" onClick={closeEditor}>Descartar alterações</Button>
+              <Button className="primary" onClick={() => setConfirmDiscard(false)}>Continuar editando</Button>
+            </div>
+          </Dialog>}
           {selected && !mayEdit && (
             <Notice>Somente leitura para sua conta.</Notice>
           )}
           {tab === "pages" ? (
             <>
+              {selected && <section className="admin-publication-status" aria-labelledby="admin-publication-title">
+                <div className="admin-setting-feature">
+                  <span className="admin-feature-icon"><Globe2 size={22} aria-hidden="true" /></span>
+                  <div>
+                    <h2 id="admin-publication-title">Publicação na web</h2>
+                    <span className="admin-state-label" data-tone={publicUrl ? "success" : "neutral"}>{publicUrl ? "Publicada" : "Rascunho privado"}</span>
+                    <p>{showPublicationReview ? "Confira a prévia antes de publicar esta versão." : pageDirty
+                      ? "Salve as alterações para revisar a nova versão."
+                      : publicUrl ? "Uma nova revisão pode manter o link público já divulgado." : "Revise a versão salva antes de gerar um link público."}</p>
+                    {publicUrl && <div className="admin-publication-link">
+                      <a href={publicUrl} target="_blank" rel="noreferrer">Abrir página pública <ArrowUpRight size={14} aria-hidden="true" /></a>
+                      {selected.publication && <small>Versão {formatNumber(selected.publication.revision)}</small>}
+                    </div>}
+                  </div>
+                </div>
+              </section>}
               <div className="admin-page-title">
                 <input
-                  autoFocus
+                  autoFocus={!selected}
+                  disabled={!mayEdit || busy}
                   aria-label="Título da página"
                   required
                   placeholder="Digite um título"
@@ -1139,6 +1302,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 />
                 <span>/</span>
                 <input
+                  disabled={!mayEdit || busy}
                   aria-label="Endereço da página"
                   required
                   placeholder="url-da-página"
@@ -1154,6 +1318,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   </button>
                 )}
               </div>
+              {publicUrl && selected?.publication && draft.slug !== selected.publication.slug &&
+                <p>Endereço no ar: <strong>{selected.publication.slug}</strong>. O novo endereço só será usado se for escolhido na revisão.</p>}
               {!selected && draft.sections.length === 0 ? (
                 <div className="admin-models">
                   <h2>Começar com um modelo</h2>
@@ -1162,20 +1328,11 @@ function Administration({ context: c }: { context: FeatureContext }) {
                     branco.
                   </p>
                   <div className="admin-model-grid">
-                    {presets.map(({ name, description, Icon }) => (
+                    {presets.map(({ name, description, Icon, headings }) => (
                       <Button
                         key={name}
                         onClick={() =>
-                          value("sections", [
-                            {
-                              heading:
-                                name === "Começar do zero"
-                                  ? "Novo título"
-                                  : "Nosso propósito",
-                              text: "",
-                              link: null,
-                            },
-                          ])
+                          value("sections", headings.map(heading => ({ heading, text: "", link: null })))
                         }
                       >
                         <Icon size={21} />
@@ -1218,6 +1375,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                             />
                           ) : (
                             <input
+                              disabled={busy || !mayEdit}
                               required={key === "heading"}
                               type={key === "link" ? "url" : "text"}
                               value={s[key] ?? ""}
@@ -1236,6 +1394,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                         </Field>
                       ))}
                       <Button
+                        disabled={busy || !mayEdit}
                         onClick={() =>
                           value(
                             "sections",
@@ -1250,6 +1409,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                     </fieldset>
                   ))}
                   <Button
+                    disabled={busy || !mayEdit}
                     onClick={() =>
                       value("sections", [
                         ...draft.sections,
@@ -1318,7 +1478,11 @@ function Administration({ context: c }: { context: FeatureContext }) {
               </Field>
               <fieldset>
                 <legend>Pessoas do grupo</legend>
-                {c.members.map((m) => (
+                <Field label="Buscar pessoas para o grupo" name="group-person-query">
+                  <input type="search" value={groupPersonQuery} onChange={event => setGroupPersonQuery(event.target.value)} />
+                </Field>
+                <p role="status">{formatNumber(draft.memberIds.length)} selecionadas</p>
+                {c.members.filter(member => member.displayName.toLocaleLowerCase(locale).includes(groupPersonQuery.trim().toLocaleLowerCase(locale))).map((m) => (
                   <label className="admin-check" key={m.id}>
                     <input
                       type="checkbox"
@@ -1562,11 +1726,11 @@ function Administration({ context: c }: { context: FeatureContext }) {
               </select>
             </Field>
           )}
-          <div className="form-actions">
-            {(selected || tab !== "pages") && (
+          <div className={"form-actions" + (tab === "pages" ? " admin-publication-actions" : "")}>
+            {(tab !== "pages" || (selected && pageDirty)) && (
               <button
-                className="primary"
-                disabled={busy || contentConflict || !mayEdit}
+                className={tab !== "pages" || pageDirty ? "primary" : undefined}
+                disabled={busy || contentConflict || !mayEdit || (tab === "pages" && !pageDirty)}
               >
                 {busy
                   ? translate("saving")
@@ -1598,67 +1762,15 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 Verificar alteração de schema
               </Button>
             )}
-            {selected && tab === "pages" && (
-              <>
-                <Button
-                  disabled={busy || contentConflict || !mayEdit}
-                  onClick={() =>
-                    void run(async () => {
-                      const res = await c.api<any>(
-                        base + "/pages/" + selected.id + "/preview",
-                        { method: "POST", body: {}, version: selected.version },
-                      );
-                      setPreview(res.data);
-                    })
-                  }
-                >
-                  Pré-visualizar versão salva
-                </Button>
-                <Button
-                  disabled={busy || contentConflict || !mayEdit || !preview}
-                  onClick={() =>
-                    void run(async () => {
-                      const res = await c.api<any>(
-                        base + "/pages/" + selected.id + "/publish",
-                        {
-                          method: "POST",
-                          body: { approvedRevision: preview.revision },
-                          version: selected.version,
-                        },
-                      );
-                      setPublicUrl(res.data.url);
-                      setSelected({
-                        ...res.data.page,
-                        capabilities: selected.capabilities,
-                      });
-                      setPreview(null);
-                      c.notify("Página publicada localmente.");
-                    })
-                  }
-                >
-                  Publicar versão revisada
-                </Button>
-                <Button
-                  disabled={busy || contentConflict || !mayEdit}
-                  onClick={() =>
-                    void run(async () => {
-                      const res = await c.api<any>(
-                        base + "/pages/" + selected.id + "/unpublish",
-                        { method: "POST", body: {}, version: selected.version },
-                      );
-                      setPublicUrl("");
-                      setSelected({
-                        ...res.data.page,
-                        capabilities: selected.capabilities,
-                      });
-                      setPreview(null);
-                      c.notify("Publicação revogada.");
-                    })
-                  }
-                >
-                  Revogar publicação
-                </Button>
-              </>
+            {selected && tab === "pages" && !showPublicationReview && (
+              <Button className={pageDirty ? undefined : "primary"} disabled={busy || contentConflict || !mayEdit || pageDirty}
+                onClick={() => void run(async () => {
+                  const res = await c.api<any>(base + "/pages/" + selected.id + "/preview", {
+                    method: "POST", body: {}, version: selected.version,
+                  });
+                  setChangePublicAddress(false);
+                  setPreview(res.data);
+                })}>Pré-visualizar versão salva</Button>
             )}
           </div>
           {plan && (
@@ -1668,18 +1780,10 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 : `Alteração bloqueada: ${plan.incompatible.length} perfis incompatíveis. Corrija os valores antes de alterar o tipo.`}
             </Notice>
           )}
-          {publicUrl && (
-            <p role="status">
-              Página publicada:{" "}
-              <a href={publicUrl} target="_blank" rel="noreferrer">
-                Abrir página pública
-              </a>
-            </p>
-          )}
-          {preview && (
+          {showPublicationReview && (
             <article className="admin-preview">
               <p className="muted">Prévia da versão {preview.revision}</p>
-              <h1>{preview.snapshot.title}</h1>
+              <h2 tabIndex={-1} ref={previewTitle}>{preview.snapshot.title}</h2>
               {preview.snapshot.sections.map((s: any, i: number) => (
                 <section key={i}>
                   <h2>{s.heading}</h2>
@@ -1691,8 +1795,60 @@ function Administration({ context: c }: { context: FeatureContext }) {
                   )}
                 </section>
               ))}
+              {publicUrl && selected?.publication && (
+                <div className="admin-publication-address">
+                  <p>O endereço atual continua funcionando após publicar esta revisão.</p>
+                  {preview.snapshot.slug !== selected.publication.slug && <label className="admin-check">
+                    <input type="checkbox" checked={changePublicAddress} disabled={busy}
+                      onChange={event => setChangePublicAddress(event.target.checked)} />
+                    Usar o novo endereço e invalidar o link anterior
+                  </label>}
+                  {changePublicAddress && <p>Novo endereço da página: <strong>{preview.snapshot.slug}</strong></p>}
+                </div>
+              )}
+              {selected && <div className="admin-publication-review-actions">
+                <Button disabled={busy} onClick={() => setPreview(null)}>Voltar à edição</Button>
+                <Button className="primary" disabled={busy || contentConflict || !mayEdit}
+                  onClick={() => void run(async () => {
+                    const res = await c.api<any>(base + "/pages/" + selected.id + "/publish", {
+                      method: "POST",
+                      body: { approvedRevision: preview.revision, reusePublishedAddress: Boolean(publicUrl && !changePublicAddress) },
+                      version: selected.version,
+                    });
+                    setPublicUrl(res.data.url);
+                    const page: Row = {
+                      ...res.data.page,
+                      capabilities: selected.capabilities,
+                      publication: { active: true, revision: res.data.revision, slug: res.data.url.split("/").at(-1), token: res.data.apiUrl.split("/").at(-1) },
+                    };
+                    setSelected(page);
+                    setRows(old => old.map(row => row.id === page.id ? page : row));
+                    setPreview(null);
+                    setConfirmRevoke(false);
+                    c.notify("Versão publicada.");
+                  })}>Publicar versão revisada</Button>
+              </div>}
             </article>
           )}
+          {tab === "pages" && publicUrl && selected && mayEdit && <div className="admin-publication-revoke">
+            {!confirmRevoke ? <Button disabled={busy || contentConflict} onClick={() => setConfirmRevoke(true)}>Revogar publicação</Button> :
+              <div role="group" aria-label="Confirmar revogação da publicação">
+                <p>O link atual deixará de funcionar. O conteúdo continuará disponível para edição.</p>
+                <Button disabled={busy} onClick={() => setConfirmRevoke(false)}>Manter publicada</Button>
+                <Button className="danger" disabled={busy || contentConflict} onClick={() => void run(async () => {
+                  const res = await c.api<any>(base + "/pages/" + selected.id + "/unpublish", {
+                    method: "POST", body: {}, version: selected.version,
+                  });
+                  const page = { ...res.data.page, capabilities: selected.capabilities };
+                  setPublicUrl("");
+                  setSelected(page);
+                  setRows(old => old.map(row => row.id === page.id ? page : row));
+                  setPreview(null);
+                  setConfirmRevoke(false);
+                  c.notify("Publicação revogada.");
+                })}>Confirmar revogação</Button>
+              </div>}
+          </div>}
           {selected && (selected.capabilities?.history ?? cap.manage) && (
             <>
               <Button
@@ -1764,7 +1920,8 @@ function Administration({ context: c }: { context: FeatureContext }) {
       ) : (
         <div className="admin-list">
           {visibleRows.map((row) => (
-            <div className="admin-row" key={row.id}>
+            <div className="admin-row admin-collection-row" key={row.id}>
+              <span className="admin-feature-icon"><RowIcon size={17} aria-hidden="true" /></span>
               <div>
                 <strong>
                   {tab === "grants" ? c.members.find((m) => m.id === (row as any).member_id)?.displayName ?? ts("unknownPerson") : row.value?.title ??
@@ -1776,37 +1933,30 @@ function Administration({ context: c }: { context: FeatureContext }) {
                       ?.displayName ??
                     (row as any).action}
                 </strong>
-                <small>
-                  {tab === "grants"
-                    ? (permissionKeys[String((row as any).action).split(".")[0]] ? ts(permissionKeys[String((row as any).action).split(".")[0]]) : String((row as any).action)) + ((row as any).active ? "" : " · " + ts("grantRevoked"))
-                    : tab === "pages"
-                    ? row.publication?.active
-                      ? "Publicado · snapshot v" + row.publication.revision
-                      : "Rascunho · versão " + row.version
-                    : row.value?.visibility === "private"
-                      ? "Privado"
-                      : row.value?.managerId
-                        ? "Gestão: " +
-                          (c.members.find((m) => m.id === row.value.managerId)
-                            ?.displayName ?? "Pessoa indisponível")
-                        : translate("version", {
-                            version: formatNumber(row.version),
-                          })}
-                </small>
+                <div className="admin-collection-meta">
+                  {tab === "pages" ? <>
+                    <span className="admin-state-label" data-tone={row.publication?.active ? "success" : "neutral"}>
+                      {row.publication?.active ? "Publicado" : "Rascunho"}
+                    </span>
+                    <small>{row.publication?.active ? "Versão pública " + formatNumber(row.publication.revision) : "Versão " + formatNumber(row.version)}</small>
+                  </> : tab === "grants" ? <>
+                    <span className="admin-state-label" data-tone={(row as any).active ? "success" : "neutral"}>{(row as any).active ? "Ativa" : ts("grantRevoked")}</span>
+                    <small>{permissionKeys[String((row as any).action).split(".")[0]]
+                      ? ts(permissionKeys[String((row as any).action).split(".")[0]]) : String((row as any).action)}</small>
+                  </> : <small>{
+                    tab === "groups" ? formatNumber(row.value?.memberIds?.length ?? 0) + " integrantes"
+                    : tab === "templates" ? formatNumber(row.value?.fields?.length ?? 0) + " campos"
+                    : tab === "fields" ? [readableValue(row.value?.type), row.value?.visibility === "private" ? "Privado" : "Organização", row.value?.required ? "Obrigatório" : "Opcional"].join(" · ")
+                    : row.value?.visibility === "private" ? "Privado"
+                    : row.value?.managerId ? "Gestão: " + (c.members.find(m => m.id === row.value.managerId)?.displayName ?? "Pessoa indisponível")
+                    : translate("version", { version: formatNumber(row.version) })
+                  }</small>}
+                </div>
               </div>
               {tab === "grants" ? (
                 <Button
                   disabled={busy || !(row as any).active}
-                  onClick={() =>
-                    void run(async () => {
-                      await c.api(base + "/grants/" + row.id + "/revoke", {
-                        method: "POST",
-                        body: {},
-                        version: row.version,
-                      });
-                      setStamp((x) => x + 1);
-                    })
-                  }
+                  onClick={() => { setError(""); setGrantToRevoke(row); }}
                 >
                   {(row as any).active ? "Revogar" : "Revogado"}
                 </Button>
@@ -1817,11 +1967,30 @@ function Administration({ context: c }: { context: FeatureContext }) {
           ))}
         </div>
       )}
+      {grantToRevoke && <Dialog title="Revogar permissão administrativa?" hideClose={busy}
+        onClose={() => { if (!busy) setGrantToRevoke(null); }}>
+        <p><strong>{c.members.find(member => member.id === (grantToRevoke as any).member_id)?.displayName ?? ts("unknownPerson")}</strong></p>
+        <p>A concessão de <strong>{permissionKeys[String((grantToRevoke as any).action).split(".")[0]]
+          ? ts(permissionKeys[String((grantToRevoke as any).action).split(".")[0]]) : String((grantToRevoke as any).action)}</strong> será revogada. Outras autorizações da pessoa continuam valendo.</p>
+        {error && <Notice>{error}</Notice>}
+        <div className="form-actions">
+          <Button className="danger" disabled={busy} onClick={() => void run(async () => {
+            await c.api(base + "/grants/" + grantToRevoke.id + "/revoke", {
+              method: "POST", body: {}, version: grantToRevoke.version,
+            });
+            setGrantToRevoke(null);
+            setStamp(value => value + 1);
+          })}>Confirmar revogação</Button>
+          <Button className="primary" disabled={busy} onClick={() => setGrantToRevoke(null)}>Manter permissão</Button>
+        </div>
+      </Dialog>}
     </section></SettingsFrame>
   );
 }
 export const feature: FeatureDefinition = {
   ...administrationMetadata,
-  Component: Administration,
+  Component: ({ context }) => context.path.split(/[?#]/, 1)[0].replace(/\/$/, "") === settingsHome
+    ? <SettingsFrame context={context} />
+    : <Administration context={context} />,
   sidebar: Navigation,
 };

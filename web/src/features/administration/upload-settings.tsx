@@ -3,6 +3,7 @@ import type { FeatureContext } from "../../feature-contract";
 import { Button, Field, Notice } from "../../ui";
 import { RequestError, errorMessage } from "../../api";
 import { useLocalization } from "../../localization";
+import { Paperclip } from "lucide-react";
 type Kind = "PNG" | "PDF" | "JSON" | "UTF8_TEXT";
 type Policy = {
   schemaVersion: 1;
@@ -12,8 +13,8 @@ type Policy = {
   allowedKinds: Kind[];
 };
 const modes = {
-  ANY: "Qualquer arquivo — somente download",
-  ALLOWLIST: "Somente classes permitidas",
+  ANY: "Qualquer arquivo (download)",
+  ALLOWLIST: "Somente tipos selecionados",
   DISABLED: "Novos envios desativados",
 };
 const kinds: Record<Kind, string> = {
@@ -27,7 +28,7 @@ function message(error: unknown) {
     POLICY_CONSUMER_UNAVAILABLE:
       "O serviço de arquivos ainda não pode aplicar esta política. A revisão anterior foi preservada.",
     UPLOAD_KINDS_REQUIRED:
-      "Selecione ao menos uma classe, ou escolha novos envios desativados.",
+      "Marque pelo menos um tipo de arquivo ou desative novos envios.",
     INVALID_UPLOAD_POLICY:
       "Revise o modo e as classes de arquivo selecionadas.",
   };
@@ -42,6 +43,7 @@ export function UploadPolicySettings({
 }) {
   const { formatInstant, formatNumber } = useLocalization();
   const [policy, setPolicy] = useState<Policy | null>(null),
+    [applied, setApplied] = useState<Policy | null>(null),
     [supported, setSupported] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -53,6 +55,7 @@ export function UploadPolicySettings({
   useEffect(() => {
     const controller = new AbortController();
     setPolicy(null);
+    setApplied(null);
     setSupported(false);
     setError("");
     setHidden(false);
@@ -64,6 +67,7 @@ export function UploadPolicySettings({
       .then((r) => {
         if (!controller.signal.aborted) {
           setPolicy(r.data.policy);
+          setApplied(r.data.policy);
           setSupported(r.data.supported);
         }
       })
@@ -84,10 +88,11 @@ export function UploadPolicySettings({
     try {
       const result = await c.api<{ policy: Policy; supported: boolean }>(path, {
         method: "PUT",
-        body: { mode: policy.mode, allowedKinds: policy.allowedKinds },
+        body: { mode: policy.mode, allowedKinds: policy.mode === "ALLOWLIST" ? policy.allowedKinds : [] },
         version: policy.revision,
       });
       setPolicy(result.data.policy);
+      setApplied(result.data.policy);
       setSupported(result.data.supported);
       c.notify("Política de arquivos salva.");
     } catch (e) {
@@ -120,7 +125,12 @@ export function UploadPolicySettings({
               somente para consulta.
             </Notice>
           )}
-          <p>Versão {formatNumber(policy.revision)}</p>
+          {applied && <div className="admin-setting-feature admin-policy-summary">
+            <span className="admin-feature-icon"><Paperclip size={22} aria-hidden="true" /></span>
+            <div><h3>Regra para novos anexos</h3><p>{supported
+              ? applied.mode === "ALLOWLIST" ? applied.allowedKinds.map(kind => kinds[kind]).join(" · ") || modes.ALLOWLIST : modes[applied.mode]
+              : "Configuração do serviço necessária"}</p><small>Versão {formatNumber(applied.revision)}</small></div>
+          </div>}
           <form onSubmit={save}>
             <fieldset
               aria-label="Política de novos anexos"
@@ -133,7 +143,6 @@ export function UploadPolicySettings({
                     setPolicy({
                       ...policy,
                       mode: e.target.value as Policy["mode"],
-                      allowedKinds: [],
                     })
                   }
                 >
@@ -147,7 +156,7 @@ export function UploadPolicySettings({
               {policy.mode === "ALLOWLIST" && (
                 <div
                   role="group"
-                  aria-label="Classes verificadas pelo servidor"
+                  aria-label="Tipos de arquivo permitidos"
                 >
                   {(Object.entries(kinds) as [Kind, string][]).map(
                     ([kind, label]) => (

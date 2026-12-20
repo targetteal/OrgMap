@@ -19,12 +19,13 @@ export type FeatureContext = {
   navigate: (path: string) => void;
   api: typeof request;
   refresh: () => void;
+  refreshOrganizationSettings?: () => Promise<void>;
   notify: (message: string) => void;
   accountPreferences?: import("./account/formatting").RegionalPreferences;
   formatDate?: (value: string | Date, includeTime?: boolean) => string;
   refreshSession?: () => Promise<void>;
   onOrganizationClosed?: (result: {organizationId:string;jobId:string;reauthenticationRequired:boolean}) => Promise<void>;
-  registerNavigationGuard?: (guard: () => string | null) => () => void;
+  registerNavigationGuard?: (guard: (destination?: string) => string | null) => () => void;
 };
 export type FeatureModule =
   | "structure"

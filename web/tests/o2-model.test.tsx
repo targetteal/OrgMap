@@ -125,8 +125,8 @@ test("essential settings edit future O2 definitions with revision, restore the r
   const input=async(node:HTMLTextAreaElement,value:string)=>act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype,"value")!.set!.call(node,value);node.dispatchEvent(new dom.window.Event("input",{bubbles:true}));});
   try{
     await act(async()=>root.render(<LocalizationProvider preferences={{locale:"pt-BR"}}><feature.Component context={context}/></LocalizationProvider>));
-    await act(async()=>button("Papéis Essenciais").click());assert.equal(navigation.at(-1),"/settings/governance-model#essential");
-    await act(async()=>button("Modelos de papéis").click());assert.equal(navigation.at(-1),"/structure/advanced#role-templates");
+    assert.equal(container.querySelector('a[href="/settings/governance-model#essential"]')?.getAttribute("aria-current"),"page");
+    await act(async()=>container.querySelector<HTMLAnchorElement>('a[href="/structure/advanced#role-templates"]')!.click());assert.equal(navigation.at(-1),"/structure/advanced#role-templates");
     assert.match(container.textContent!,/somente nos novos círculos/);
     const select=container.querySelector('.o2-essential-definitions select') as HTMLSelectElement;
     await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLSelectElement.prototype,"value")!.set!.call(select,"FACILITATOR");select.dispatchEvent(new dom.window.Event("change",{bubbles:true}));});
@@ -384,9 +384,9 @@ test('settings navigate to real sections and circle changes preserve authority, 
  try{
   await act(async()=>root.render(<LocalizationProvider preferences={{locale:'pt-BR'}}><feature.Component context={context}/></LocalizationProvider>));
   const nav=container.querySelector('.settings-frame-nav')!;
-  await act(async()=>[...nav.querySelectorAll('button')].find(button=>button.textContent?.includes('Papéis Essenciais'))!.click());
+  await act(async()=>nav.querySelector<HTMLAnchorElement>('a[href="/settings/governance-model#essential"]')!.click());
   assert.equal(destinations.at(-1),'/settings/governance-model#essential');
-  await act(async()=>[...nav.querySelectorAll('button')].find(button=>button.textContent?.includes('Modelos de papéis'))!.click());
+  await act(async()=>nav.querySelector<HTMLAnchorElement>('a[href="/structure/advanced#role-templates"]')!.click());
   assert.equal(destinations.at(-1),'/structure/advanced#role-templates');
   const section=container.querySelector('#settings-circle-options')!, select=section.querySelector('select') as HTMLSelectElement;
   await act(async()=>{select.value='c1';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}))});

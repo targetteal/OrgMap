@@ -27,6 +27,10 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
   value: true,
   configurable: true,
 });
+Object.defineProperties(dom.window.HTMLDialogElement.prototype, {
+  showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } },
+  close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute("open"); } },
+});
 const { createRoot } = await import("react-dom/client");
 const vite = await createServer({
   root: new URL("../../../", import.meta.url).pathname,
@@ -404,6 +408,11 @@ test("link capability is one-time masked memory and explicit copy uses fragment 
     );
     assert.match(ui.container.textContent ?? "", /não pode ser recuperado/);
     await click(button(ui.container, "Revogar link"));
+    assert.equal(calls.filter(call => call.path.endsWith("/revoke")).length, 0);
+    await click(button(ui.container, "Manter link atual"));
+    assert.equal(calls.filter(call => call.path.endsWith("/revoke")).length, 0);
+    await click(button(ui.container, "Revogar link"));
+    await click(button(ui.container, "Confirmar revogação"));
     assert.match(ui.container.textContent ?? "", /Link revogado/);
     assert.equal(
       ui.container.querySelectorAll('input[type="password"]').length,

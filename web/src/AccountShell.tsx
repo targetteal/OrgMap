@@ -29,12 +29,21 @@ export function AccountShell({session,bootstrap:tenantBootstrap,context:tenantCo
  useEffect(()=>{if(identity)identityPanel.current?.focus({preventScroll:true});},[identity]);
  const closeIdentityMenu=()=>{setIdentity(false);setOrgQuery('');menu.current?.querySelector<HTMLButtonElement>('.identity-button')?.focus({preventScroll:true});};
  const hasOrganization = session.organizations.length > 0;
+ const personalResources = bootstrap && bootstrap.membership.memberType !== "GUEST" ? [
+   {path:"/platform/preferences",label:locale === "pt-BR" ? "Preferências de notificações" : "Notification preferences"},
+   {path:"/assistant#preferences",label:locale === "pt-BR" ? "Instruções pessoais do assistente" : "Personal assistant instructions"},
+   {path:"/interoperability#personal",label:locale === "pt-BR" ? "Chaves pessoais" : "Personal keys"},
+   {path:"/my-indicator-permissions",label:locale === "pt-BR" ? "Permissões dos meus indicadores" : "My indicator permissions"},
+ ] : [];
  return <WorkspaceBrandingShell organizationId={bootstrap?.organization.id??null} accountId={session.account.id} className="app-shell account-shell mare-account-shell">
   <AccessibilitySkipLink targetId="account-content"/>
   {open&&<div className="mobile-shade" onClick={()=>{setOpen(false);opener.current?.focus();}}/>}
   <aside ref={mobileNavigation.sidebarRef} inert={mobileNavigation.narrow&&!open?true:undefined} role={mobileNavigation.modalOpen?"dialog":undefined} aria-modal={mobileNavigation.modalOpen||undefined} className={'sidebar mare-sidebar account-navigation '+(open?'open':'')} aria-label={a('accountNavigation')} onKeyDown={event=>{if(event.key==='Escape'){setOpen(false);opener.current?.focus();}}}>
    <div className="mare-sidebar-head"><OrgMapHomeLink href={hasOrganization ? "/structure" : "/organizations/new"} navigate={navigate}/><button type="button" className="account-nav-close" aria-label={a('closeNavigation')} onClick={()=>{setOpen(false);opener.current?.focus();}}><X size={19}/></button></div>
-   <div className="mare-sidebar-scroll"><div className="account-nav-heading">{a('myAccount')}</div><nav aria-label={a('accountSettings')}><AccountNavigation context={{path,navigate:next=>{setOpen(false);navigate(next);}}}/></nav></div>
+   <div className="mare-sidebar-scroll"><div className="account-nav-heading">{a('myAccount')}</div><nav aria-label={a('accountSettings')}><AccountNavigation context={{path,navigate:next=>{setOpen(false);navigate(next);}}}/>
+    {personalResources.map(resource => <Button className="nav-item" key={resource.path}
+      onClick={()=>{setOpen(false);navigate(resource.path);}}>{resource.label}</Button>)}
+   </nav></div>
   </aside>
   <div className="workspace" inert={mobileNavigation.modalOpen?true:undefined}><header className="topbar">
    <button ref={element=>{opener.current=element;mobileNavigation.openerRef.current=element;}} type="button" className="account-nav-toggle" aria-label={a('openNavigation')} aria-expanded={open} onClick={()=>setOpen(value=>!value)}><Menu size={20}/></button>

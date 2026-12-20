@@ -516,7 +516,7 @@ test("administration real PG: versions, schema, isolation, publication and RLS",
     await call(
       "PUT",
       p + "/pages/" + page.id,
-      { value: { ...page.value, title: "Rascunho novo" } },
+      { value: { ...page.value, title: "Rascunho novo", slug: "novo-endereco" } },
       a,
       2,
     ),
@@ -525,8 +525,21 @@ test("administration real PG: versions, schema, isolation, publication and RLS",
     (await app.inject({ url: published.apiUrl })).json().data.title,
     "Conheça Aurora",
   );
-  data(await call("POST", p + "/pages/" + page.id + "/unpublish", {}, a, 3));
+  const updated = data(await call("POST", p + "/pages/" + page.id + "/publish",
+    { approvedRevision: 3, reusePublishedAddress: true }, a, 3));
+  assert.equal(updated.url, published.url);
+  assert.equal(updated.apiUrl, published.apiUrl);
+  assert.equal((await app.inject({ url: published.url })).statusCode, 200);
+  assert.equal((await app.inject({ url: published.apiUrl })).json().data.title, "Rascunho novo");
+  data(await call("POST", p + "/pages/" + page.id + "/unpublish", {}, a, 4));
   assert.equal((await app.inject({ url: published.apiUrl })).statusCode, 404);
+  const republished = data(await call("POST", p + "/pages/" + page.id + "/publish",
+    { approvedRevision: 5, reusePublishedAddress: true }, a, 5));
+  assert.notEqual(republished.apiUrl, published.apiUrl);
+  assert.ok(republished.url.endsWith("/novo-endereco"));
+  assert.equal((await app.inject({ url: published.apiUrl })).statusCode, 404);
+  assert.equal((await app.inject({ url: republished.apiUrl })).statusCode, 200);
+  data(await call("POST", p + "/pages/" + page.id + "/unpublish", {}, a, 6));
   await transaction(async (c) => {
     assert.equal(
       (await c.query("SELECT * FROM administration_records")).rowCount,

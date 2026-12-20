@@ -1,4 +1,6 @@
 import type { FeatureDefinition, FeatureModule } from "./feature-contract";
+import { canonicalSettingsRoute } from "./features/administration/settings-navigation";
+
 export const moduleLinks = [
   {
     path: "/structure",
@@ -45,7 +47,8 @@ export function canonicalRoute(value: string) {
     .replace(/^\/structure\/circle\//, "/circles/")
     .replace(/^\/structure\/role\//, "/roles/");
   if(path==='/enrollment'||path==='/reset-password'){for(const key of ['token','code','enrollmentToken','recoveryToken','access_token','id_token','password','newPassword','secret'])url.searchParams.delete(key);url.hash='';}
-  return path + url.search + url.hash;
+  url.pathname = path;
+  return canonicalSettingsRoute(url);
 }
 export function routeParts(value: string) {
   const canonical = canonicalRoute(value),
@@ -78,17 +81,17 @@ export function resolveRoute(
 }
 
 export class NavigationGate {
-  private guards = new Map<symbol, () => string | null>();
-  register(guard: () => string | null) {
+  private guards = new Map<symbol, (destination?: string) => string | null>();
+  register(guard: (destination?: string) => string | null) {
     const id = Symbol();
     this.guards.set(id, guard);
     return () => {
       this.guards.delete(id);
     };
   }
-  reason() {
+  reason(destination?: string) {
     for (const guard of this.guards.values()) {
-      const reason = guard();
+      const reason = guard(destination);
       if (reason) return reason;
     }
     return null;

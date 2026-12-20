@@ -1,6 +1,7 @@
 import { recent, recentResources } from "../collaboration/RoomVisits";
 import type { Catalog } from "../../../../packages/contracts/collaboration";
 import { CommentsThread } from "./CommentsThread";
+import { ResourceExportForm, type ExportCapabilities } from "./ResourceExportForm";
 export { CommentsThread } from "./CommentsThread";
 export type { CommentsThreadProps } from "./CommentsThread";
 import { useEffect, useId, useState, useRef } from "react";
@@ -8,6 +9,7 @@ import {
   Search,
   Star,
   Download,
+  Upload,
   Paperclip,
   Bell,
   RefreshCw,
@@ -566,10 +568,7 @@ export function ResourcePanel({
   const path = base(context) + "/resources/" + type + "/" + resourceId,
     [rev, setRev] = useState(0),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [format, setFormat] = useState("JSON"),
-    [exportKind, setExportKind] = useState(""),
-    [privateIntentPath, setPrivateIntentPath] = useState("");
+    [error, setError] = useState("");
   const caps = useRead<{
       actions: Record<string, boolean>;
       favorite: boolean;
@@ -588,8 +587,6 @@ export function ResourcePanel({
     files = useRead<{
       items: { id: string; name: string; size: number; mime: string }[];
     }>(context, path + "/files", rev);
-  const includePrivate =
-    privateIntentPath === path && caps.data?.actions["export-private"] === true;
   const followT=platformTranslator(notificationLocale(caps.data?.locale,locale));
   async function action(suffix: string, body: unknown) {
     setBusy(true);
@@ -639,73 +636,8 @@ export function ResourcePanel({
         </button>
         <details className="structure-export-disclosure">
           <summary>Exportar</summary>
-          <div className="structure-export-options">
-        <label className="field">
-          Conteúdo
-          <select
-            value={exportKind || caps.data?.exportKinds?.[0] || "RESOURCES"}
-            onChange={(e) => setExportKind(e.target.value)}
-          >
-            {caps.data?.exportKinds?.map((kind) => (
-              <option key={kind} value={kind}>{kind === "task-definitions-v2" ? "Tarefas com responsáveis" : kind}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Formato
-          <select value={format} onChange={(e) => setFormat(e.target.value)}>
-            <option>JSON</option>
-            <option>CSV</option>
-            <option>XLSX</option>
-          </select>
-        </label>
-        {caps.data?.actions["export-private"] && (
-          <label className="platform-private-intent">
-            <input
-              type="checkbox"
-              checked={includePrivate}
-              disabled={busy}
-              onChange={(event) =>
-                setPrivateIntentPath(event.target.checked ? path : "")
-              }
-            />
-            Incluir dados privados neste recurso
-          </label>
-        )}
-        <Button
-          disabled={
-            !(includePrivate
-              ? caps.data?.actions["export-private"]
-              : caps.data?.actions.export) || busy
-          }
-          onClick={async () => {
-            setBusy(true);
-            setError("");
-            try {
-              await context.api(base(context) + "/exports", {
-                method: "POST",
-                body: {
-                  resourceType: type,
-                  resourceIds: [resourceId],
-                  kind:
-                    exportKind || caps.data?.exportKinds?.[0] || "RESOURCES",
-                  format,
-                  includePrivate,
-                },
-              });
-              setPrivateIntentPath("");
-              context.notify("Exportação na fila.");
-              context.navigate("/platform/jobs");
-            } catch (e) {
-              setError(errorMessage(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <Download size={15} /> Exportar
-        </Button>
-          </div>
+          <ResourceExportForm key={path} context={context} resource={{ type, id: resourceId }}
+            capabilities={caps.data} disabled={busy} onQueued={() => context.navigate("/platform/jobs")} />
         </details>
       </div>
       <CommentsThread context={context} type={type} resourceId={resourceId} />
@@ -1095,6 +1027,65 @@ function Preferences({ context }: Props) {
     </div>
   );
 }
+function JobsExportPanel({ context, onQueued }: Props & { onQueued: () => void }) {
+  const { locale } = useLocalization();
+  const t = platformTranslator(locale);
+  const [query, setQuery] = useState("");
+  const [submitted, setSubmitted] = useState("");
+  const [selected, setSelected] = useState<{ id: string; title: string; type: string }>();
+  const [revision, refresh] = useSearchRevision();
+  const focus = useRef<HTMLInputElement>(null);
+  const title = useId();
+  const results = useRead<{ items: { id: string; title: string; type: string }[] }>(context,
+    submitted ? base(context) + "/search?q=" + encodeURIComponent(submitted) : null, revision, false);
+  const caps = useRead<ExportCapabilities>(context,
+    selected ? base(context) + "/resources/" + encodeURIComponent(selected.type) + "/" + encodeURIComponent(selected.id) + "/capabilities" : null,
+    revision, false);
+  useEffect(() => {
+    if (context.hash === "#export") focus.current?.focus();
+  }, [context.hash]);
+
+  return <section id="export" className="platform-section admin-transfer-card" aria-labelledby={title}>
+    <span className="admin-feature-icon"><Download size={22} aria-hidden="true" /></span>
+    <h2 id={title}>Exportar um recurso</h2>
+    <p>Encontre um recurso, escolha o formato e acompanhe o arquivo no histórico.</p>
+    <form className="platform-export-search" onSubmit={event => {
+      event.preventDefault();
+      if (query.trim() === submitted) refresh(value => value + 1);
+      setSubmitted(query.trim());
+    }}>
+      <Field name="platform-export-query" label="Nome do recurso">
+        <input ref={focus} maxLength={200} value={query} placeholder="Ex.: nome de um projeto"
+          onChange={event => { setQuery(event.target.value); setSubmitted(""); setSelected(undefined); }} />
+      </Field>
+      <button type="submit" disabled={!query.trim() || results.loading}>Buscar recursos</button>
+    </form>
+    {results.error && <Notice>{results.error}</Notice>}
+    {results.loading && <p role="status">Buscando recursos…</p>}
+    {results.data && !results.data.items.length && <p role="status">Nenhum recurso encontrado. Tente outro nome.</p>}
+    {!selected && Boolean(results.data?.items.length) && <ul className="platform-export-results">
+      {results.data?.items.slice(0, 20).map(item => <li key={item.type + ":" + item.id}>
+        <Button onClick={() => setSelected(item)}><strong>{item.title}</strong><small>{resourceLabel(item.type, t)}</small></Button>
+      </li>)}
+    </ul>}
+    {!selected && (results.data?.items.length ?? 0) > 20 && <p>Refine a busca para ver outros recursos.</p>}
+    {selected && <div className="platform-export-selection">
+      <div className="platform-row">
+        <strong>{selected.title}</strong>
+        <Button onClick={() => setSelected(undefined)}>Escolher outro recurso</Button>
+      </div>
+      {caps.error && <Notice>{caps.error}</Notice>}
+      {caps.loading && <p role="status">Conferindo o acesso à exportação…</p>}
+      {caps.data && !caps.data.actions.export && !caps.data.actions["export-private"] &&
+        <p>O recurso está disponível para consulta. A exportação depende da permissão neste recurso.</p>}
+      {caps.data && (caps.data.actions.export || caps.data.actions["export-private"]) &&
+        <ResourceExportForm key={selected.type + ":" + selected.id} context={context} resource={selected}
+          capabilities={caps.data} onQueued={onQueued} />}
+    </div>}
+    <small>Os arquivos concluídos ficam disponíveis no histórico por 24 horas.</small>
+  </section>;
+}
+
 function Jobs({ context }: Props) {
   const [rev, setRev] = useState(0),
     [error, setError] = useState(""),
@@ -1203,18 +1194,19 @@ function Jobs({ context }: Props) {
   return (
     <>
       <div className="platform-row">
-        <h1>Importação e exportação</h1>
+        <div className="admin-heading-copy"><h1>Importação e exportação</h1>
+          <p>Traga dados para um recurso ou acompanhe os arquivos que sua conta pode acessar.</p>
+        </div>
         <Button onClick={() => setRev((n) => n + 1)}>
           <RefreshCw size={16} /> Atualizar
         </Button>
       </div>
       {(error || jobs.error) && <Notice>{error || jobs.error}</Notice>}
-      <p className="muted">
-        As exportações ficam disponíveis por 24 horas e seguem suas permissões
-        atuais.
-      </p>
-      <section className="platform-section">
-        <h2>Importar arquivo OrgMap</h2>
+      <div className="admin-transfer-grid">
+        <section className="platform-section admin-transfer-card">
+          <span className="admin-feature-icon"><Upload size={22} aria-hidden="true" /></span>
+          <h2>Importar arquivo OrgMap</h2>
+          <p>Selecione um arquivo, escolha o destino e revise as mudanças antes de confirmar.</p>
         <Field name="import-file" label="Arquivo OrgMap (JSON, CSV ou XLSX)">
           <input
             type="file"
@@ -1354,8 +1346,12 @@ function Jobs({ context }: Props) {
             </Button>
           </div>
         )}
-      </section>
-      <section className="platform-section">
+        </section>
+        <JobsExportPanel key={context.organizationId + ":" + context.bootstrap.membership.id}
+          context={context} onQueued={() => setRev(value => value + 1)} />
+      </div>
+
+      <section className="platform-section admin-transfer-history">
         <h2>Histórico</h2>
         {!jobs.data ? (
           <p role="status">Carregando operações…</p>

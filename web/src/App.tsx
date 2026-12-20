@@ -1,3 +1,5 @@
+import { SettingsFrame } from "./features/administration/SettingsFrame";
+import { settingsHome, usesOrganizationSettingsFrame } from "./features/administration/settings-navigation";
 import { AvatarProvider, PersonAvatar, PHOTO_CHANGED } from "./PersonAvatar";
 import {lazy,Suspense} from "react";
 import { watchWorkspaceReturn } from "./workspace-access";
@@ -125,7 +127,7 @@ const unavailable: Record<string, string> = {
   "/settings/structure": "Configurações de estrutura",
   "/settings/members": "Configurações de membros",
 };
-function useRoute(canNavigate: () => boolean = () => true, clean: (value:string)=>string = value=>value) {
+function useRoute(canNavigate: (destination?: string) => boolean = () => true, clean: (value:string)=>string = value=>value) {
   const read = () => clean(canonicalRoute(location.pathname + location.search + location.hash));
   const [path, setPath] = useState(read);
   const current = useRef(path),
@@ -137,7 +139,7 @@ function useRoute(canNavigate: () => boolean = () => true, clean: (value:string)
     const fn = () => {
       const next = read();
       if (next === current.current) return;
-      if (!check.current()) {
+      if (!check.current(next)) {
         history.pushState({}, "", current.current);
         return;
       }
@@ -155,7 +157,7 @@ function useRoute(canNavigate: () => boolean = () => true, clean: (value:string)
   }, []);
   const navigate = useCallback((value: string, replace = false) => {
     const next = clean(canonicalRoute(value));
-    if (next === current.current || !check.current()) return;
+    if (next === current.current || !check.current(next)) return;
     if(replace) history.replaceState({}, "", next); else history.pushState({}, "", next);
     const changedPage = next.split("?")[0] !== current.current.split("?")[0];
     current.current = next;
@@ -324,8 +326,8 @@ const Lume = lazy(() => import("./features/lume").then(module => ({ default: mod
 export function App() {
   const navigationGuards = useRef(new NavigationGate());
   const [navigationIssue, setNavigationIssue] = useState("");
-  const canNavigate = useCallback(() => {
-    const reason = navigationGuards.current.reason();
+  const canNavigate = useCallback((destination?: string) => {
+    const reason = navigationGuards.current.reason(destination);
     if (reason) {
       setNavigationIssue(reason);
       return false;
@@ -333,7 +335,7 @@ export function App() {
     setNavigationIssue("");
     return true;
   }, []);
-  const registerNavigationGuard = useCallback((guard: () => string | null) => {
+  const registerNavigationGuard = useCallback((guard: (destination?: string) => string | null) => {
     const unregister = navigationGuards.current.register(guard);
     return () => {
       unregister();
@@ -413,7 +415,7 @@ export function App() {
     }
     return applyAccountTheme(accountPreferences.theme);
   }, [session?.account.id, accountPreferences?.theme]);
-  const { t } = localizationValue(accountPreferences);
+  const { t, locale } = localizationValue(accountPreferences);
   const shellText=shellTranslator(accountPreferences?.locale??'pt-BR');
   const moduleLabel = (module: string, fallback: string) => {
     const key: Record<string, MessageKey> = { structure: "nav.structure", goals: "nav.goals", projects: "nav.work", meetings: "nav.meetings", members: "nav.members" };
@@ -571,7 +573,8 @@ export function App() {
   const feature = features.find((f) => f.matches(matchPath));
   const globalSearchFeature = features.find((f) => f.GlobalSearch);
   const focusedSurface = !!feature?.collapseSidebar?.(matchPath);
-  const settingsSurface = matchPath === "/structure/advanced" || /^\/(administration|settings)(?:\/|$)/.test(matchPath);
+  const contextualSettings = usesOrganizationSettingsFrame(matchPath + hash);
+  const settingsSurface = contextualSettings || matchPath === "/structure/advanced" || /^\/(administration|settings)(?:\/|$)/.test(matchPath);
   const rail = useRailPreference(session?.account.id,orgId,focusedSurface);
   const secondaryCollapsed = !rail.expanded;
   useEffect(()=>{if(!mobileNavigation.narrow)setMobile(false)},[mobileNavigation.narrow]);
@@ -1280,6 +1283,18 @@ export function App() {
           formatDate: (value, includeTime) =>
             formatAccountDate(value, accountPreferences, includeTime),
           refresh: () => setRefresh((x) => x + 1),
+          refreshOrganizationSettings: async () => {
+            const epoch = generation.current;
+            const current = await request<Bootstrap>(`/organizations/${orgId}/bootstrap`);
+            if (epoch !== generation.current) return;
+            if (current.data.membership.id !== bootstrap.membership.id ||
+                current.data.membership.orgRole !== bootstrap.membership.orgRole ||
+                current.data.membership.memberType !== bootstrap.membership.memberType) {
+              setRefresh(value => value + 1);
+              return;
+            }
+            setBootstrap({ ...current.data, capabilities: current.data.capabilities ?? current.capabilities });
+          },
           notify: setToast,
         }
       : null;
@@ -1310,7 +1325,7 @@ export function App() {
   const dialog = form === 'invite' ? featureContext && (
     <Dialog title={formTitle.invite} onClose={()=>{if(!navigationGuards.current.reason())setForm(null);}}>
       <InvitationComposer context={featureContext} onTrack={()=>{setForm(null);navigate("/organization-invitations");}}
-        onAdvanced={bootstrap?.membership.orgRole==='OWNER'?()=>{setForm(null);navigate('/administration/settings?section=invitations&advanced=1');}:undefined}/>
+        onAdvanced={bootstrap?.membership.orgRole==='OWNER'?()=>{setForm(null);navigate('/administration/settings?advanced=1#invitations');}:undefined}/>
       <div className="form-actions"><Button onClick={()=>{if(!navigationGuards.current.reason())setForm(null);}}>Fechar</Button></div>
     </Dialog>
   ) : form && (
@@ -1647,9 +1662,12 @@ export function App() {
             <div className="mare-rail-group"><div className="mare-section-title"><span>{shellText("work")}</span></div>
             {modules.filter(m => ["projects", "goals", "meetings", "members"].includes(m.module) && guestRailPath(bootstrap,m.module,m.path)!==null).map(m => <Button key={m.path} className={"nav-item " + (path===m.path||path.startsWith(m.path+'/') ? "selected" : "")} title={m.module === "members" ? membersNavLabel : moduleLabel(m.module,m.label)} ariaCurrent={path===m.path||path.startsWith(m.path+'/') ? "page" : undefined} onClick={() => { navigate(guestRailPath(bootstrap,m.module,m.path) ?? m.path); setMobile(false); }}><SourceIcon name={m.icon}/><span>{m.module === "members" ? membersNavLabel : moduleLabel(m.module,m.label)}</span></Button>)}
 
+            {!isGuest && featureContext && <Button className={"nav-item" + (path === "/publications" ? " selected" : "")}
+              title={locale === "pt-BR" ? "Publicações" : "Publications"} ariaCurrent={path === "/publications" ? "page" : undefined}
+              onClick={() => { navigate("/publications"); setMobile(false); }}><SourceIcon name="agreements"/><span>{locale === "pt-BR" ? "Publicações" : "Publications"}</span></Button>}
             </div>
           </nav>
-          {!isGuest && <Button className={"nav-item settings-link" + (settingsSurface ? " selected" : "")} title={shellText('settings')} ariaCurrent={settingsSurface ? "page" : undefined} onClick={() => { navigate("/administration/settings"); setMobile(false); }}><Settings2 size={16}/><span>{shellText('settings')}</span></Button>}
+          {!isGuest && <Button className={"nav-item settings-link" + (settingsSurface ? " selected" : "")} title={shellText('settings')} ariaCurrent={settingsSurface ? "page" : undefined} onClick={() => { navigate(settingsHome); setMobile(false); }}><Settings2 size={16}/><span>{shellText('settings')}</span></Button>}
         </>}
       </aside>
       {secondaryCollapsed&&!mobileNavigation.narrow&&<RailHint/>}
@@ -1672,7 +1690,7 @@ export function App() {
           <h1 className="mare-page-title">{primaryPage || title}</h1>
           <div id="orgmap-workspace-links" style={{ display: "contents" }} />
           <div id="orgmap-page-tools" style={{ display: "contents" }} />
-          {globalSearchFeature?.GlobalSearch && featureContext ? (
+          {settingsSurface ? null : globalSearchFeature?.GlobalSearch && featureContext ? (
             <globalSearchFeature.GlobalSearch
               key={orgId}
               context={featureContext}
@@ -1825,7 +1843,7 @@ export function App() {
           ) : isGuest && path === "/structure" && !guestModuleAvailable(bootstrap,"structure") ? (
             <div className="empty-state"><h2>Recursos compartilhados</h2><p>Escolha um dos módulos disponíveis para abrir os recursos compartilhados com você.</p></div>
           ) : feature && featureContext ? (
-            <feature.Component key={orgId} context={featureContext} />
+            contextualSettings ? <SettingsFrame context={featureContext}><feature.Component key={orgId} context={featureContext} /></SettingsFrame> : <feature.Component key={orgId} context={featureContext} />
           ) : isUnavailable ? (
             <div className="unavailable">
               <h2>{unavailable[isUnavailable]}</h2>
