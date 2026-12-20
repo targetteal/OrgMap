@@ -1,3 +1,4 @@
+import {createPositionCatalogPort,isPositionCatalogPage,type PositionCatalogPort} from "./position-catalog.js";
 import { registerAutomationDataRoutes } from "./automation-data-routes.js";
 import { registerAutomations, type AutomationDeliveryPort } from "./automations.js";
 import { registerAutomationDestinations, type AutomationDestinationsPort } from "./automation-destinations.js";
@@ -221,7 +222,7 @@ export const drawingFileAdapters = {
 const pathRoomId = (request: FastifyRequest) =>
   id((request.params as { roomId: string }).roomId);
 
-export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: FluxerBridge, automationDelivery?: AutomationDeliveryPort & AutomationDestinationsPort, fluxerAdmin?: FluxerAdminClient, shellOrigin?: string): OrgMapModule => async (app, core) => {
+export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: FluxerBridge, automationDelivery?: AutomationDeliveryPort & AutomationDestinationsPort, fluxerAdmin?: FluxerAdminClient, shellOrigin?: string, connectCatalog?: (port:PositionCatalogPort)=>void): OrgMapModule => async (app, core) => {
   const base = "/api/v1/organizations/:organizationId/collaboration";
   if (fluxer) await fluxerEvents(fluxer)(app,core);
   if (fluxerAdmin) {
@@ -252,6 +253,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
 
   registerAutomationDataRoutes(app, core, base, scope);
   const emitAutomation = registerAutomations(app, core, base, scope, automationDelivery);
+  connectCatalog?.(createPositionCatalogPort(emitAutomation));
   if (automationDelivery) registerAutomationDestinations(app, core, base, scope, automationDelivery);
   const wake = registerLive(app, core, base, scope, room);
   registerDrawing(app, core, base, scope, room, wake.drawing);
@@ -403,15 +405,21 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
           ),
         ],
       );
+      const view = (entry: Room) => ({
+        ...roomView(entry),
+        ...(entry.kind === "page" && isPositionCatalogPage(ctx.org.id, entry.id)
+          ? { managedBy: "positions" as const }
+          : {}),
+      });
       const archived = rows
         .filter((entry) => entry.archived)
         .map((entry) => ({
-          ...roomView(entry),
+          ...view(entry),
           ...(entry.kind === "channel"
             ? { createdAt: entry.created_at.toISOString() }
             : {}),
         }));
-      const rooms = rows.filter((entry) => !entry.archived).map(roomView);
+      const rooms = rows.filter((entry) => !entry.archived).map(view);
       if (fluxer && active.includes("chat")) verify = await prepareFluxerCatalog(ctx, rooms, fluxer);
       else if (fluxerAdmin && active.includes("chat")) verifyMultiOrg = await prepareMultiOrgFluxerCatalog(ctx, fluxerAdmin);
       return {
@@ -661,6 +669,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
       if((await managedRoom(ctx,roomId)).kind!=="page") return fail(422,"DOMAIN_INVARIANT");
       const {locked}=body(request,["locked"]);
       if(typeof locked!=="boolean") return fail(400,"INVALID_REQUEST");
+      if(!locked && isPositionCatalogPage(ctx.org.id,roomId)) return fail(403,"ACTION_DENIED");
       const updated=await ctx.c.query("UPDATE collaboration_rooms SET page_locked=$3 WHERE organization_id=$1 AND id=$2 AND NOT archived AND page_locked<>$3",[ctx.org.id,roomId,locked]);
       if(!updated.rowCount) return fail(409,"VERSION_CONFLICT");
       return {id:roomId};

@@ -1,3 +1,11 @@
+import {
+  projectScenario,
+  scenarioInput,
+  scenarioSummary,
+  type StructureFrame,
+  type ScenarioState,
+  type StoredScenario,
+} from "./scenarios.js";
 import { decodeWorkbookRows } from "../platform/xlsx.js";
 import { z } from "zod";
 import type { FastifyRequest } from "fastify";
@@ -34,19 +42,48 @@ const rowInput = z.strictObject({
   parent: z.string().trim().max(180).default(""),
   position: name,
   positionKey: name,
-  reportsTo: z.string().trim().max(180).default(""),
-  memberId: nullable,
-  profileId: nullable,
+  reportsTo: z.string().trim().max(180).optional(),
+  memberId: ref.nullable().optional(),
+  profileId: ref.nullable().optional(),
+  existingPositionId: ref.optional(),
+  sourcePage: z.number().int().min(1).max(10000).optional(),
 });
 const rowsInput = z.array(rowInput).min(1).max(750);
+const evidenceInput = z
+  .strictObject({
+    name,
+    format: z.enum(["PDF", "PPTX"]),
+    pages: z
+      .array(
+        z.strictObject({
+          number: z.number().int().min(1).max(10000),
+          lines: z.array(z.string().max(1000)).max(100),
+        }),
+      )
+      .min(1)
+      .max(80),
+  })
+  .refine(
+    (source) =>
+      source.pages.reduce(
+        (n, page) => n + page.lines.reduce((sum, line) => sum + line.length, 0),
+        0,
+      ) <= 120000,
+  );
 const importInput = z.union([
   z.strictObject({ sourceName: name, rows: rowsInput }),
+  z.strictObject({
+    sourceName: name,
+    rows: rowsInput.min(0),
+    evidence: evidenceInput,
+  }),
   z.strictObject({
     sourceName: name,
     workbookBase64: z
       .string()
       .max(900_000)
       .regex(/^[a-zA-Z0-9+/]+={0,2}$/),
+    evidence: evidenceInput.optional(),
   }),
 ]);
 function workbookSource(value: string) {
@@ -68,9 +105,13 @@ function workbookSource(value: string) {
         parent: get("unidade_pai"),
         position: get("posicao"),
         positionKey: get("chave"),
-        reportsTo: get("reporte"),
-        memberId: get("membro_id") || null,
-        profileId: get("cargo_id") || null,
+        ...(headers.includes("reporte") ? { reportsTo: get("reporte") } : {}),
+        ...(headers.includes("membro_id")
+          ? { memberId: get("membro_id") || null }
+          : {}),
+        ...(headers.includes("cargo_id")
+          ? { profileId: get("cargo_id") || null }
+          : {}),
       };
     }),
   );
@@ -100,6 +141,18 @@ type Options = {
     ctx: Ctx,
     id: string,
   ) => Promise<{ id: string; title: string; archived?: boolean } | null>;
+  governance: {
+    create(
+      ctx: Ctx,
+      r: FastifyRequest,
+      input: { circleId: string; title: string; body: string },
+    ): Promise<{ id: string }>;
+    state(
+      ctx: Ctx,
+      r: FastifyRequest,
+      id: string,
+    ): Promise<ScenarioState | null>;
+  };
   readLive: (ctx: Ctx) => Promise<
     {
       memberId: string;
@@ -123,6 +176,12 @@ function entityId(r: FastifyRequest) {
 }
 async function values(ctx: Ctx, sql: string, args: unknown[] = []) {
   return (await ctx.c.query(sql, [ctx.org.id, ...args])).rows.map(camel);
+}
+async function lockMap(ctx: Ctx) {
+  await ctx.c.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))", [
+    "organogram-map",
+    ctx.org.id,
+  ]);
 }
 async function revision(ctx: Ctx) {
   return String(
@@ -189,13 +248,15 @@ export function organogramPorts(core: ModuleRuntime) {
   };
   return { unit, positions };
 }
-function plan(rows: SourceRow[]) {
+function plan(rows: SourceRow[], available: Set<string> = new Set()) {
   const units = new Map<
     string,
     { name: string; level: string; parent: string }
   >();
   const seats = new Map<string, SourceRow>();
-  const conflicts: string[] = [];
+  const conflicts: string[] = rows.length
+    ? []
+    : ["Adicione ao menos uma posição ao lote."];
   const key = (value: string) => value.toLocaleLowerCase("pt-BR");
   for (const [index, row] of rows.entries()) {
     const unit = units.get(key(row.unit));
@@ -219,12 +280,14 @@ function plan(rows: SourceRow[]) {
     items: Map<string, T>,
     parent: (node: T) => string,
     label: string,
+    external: Set<string> = new Set(),
   ) {
     for (const [name, item] of items) {
       const seen = new Set([name]);
       let cursor = key(parent(item));
       while (cursor) {
         const next = items.get(cursor);
+        if (!next && external.has(cursor)) break;
         if (!next || seen.has(cursor)) {
           conflicts.push(
             `${label} ${name}: ${next ? "ciclo" : "referência ausente"} (${cursor}).`,
@@ -237,7 +300,7 @@ function plan(rows: SourceRow[]) {
     }
   }
   validate(units, (node) => node.parent, "Unidade");
-  validate(seats, (node) => node.reportsTo, "Posição");
+  validate(seats, (node) => node.reportsTo ?? "", "Posição", available);
   return {
     units: [...units.values()],
     positions: [...seats.values()],
@@ -282,20 +345,87 @@ function reusableMappings(
   });
 }
 
+const normalizeImportKey = (value: string) => value.toLocaleLowerCase("pt-BR");
+type Bindings = Record<string, string>;
+
+async function sourceBindings(ctx: Ctx, sourceName: string): Promise<Bindings> {
+  const [prior] = await values(
+    ctx,
+    `SELECT plan->'positionBindings' AS bindings FROM organogram_imports
+    WHERE organization_id=$1 AND source_name=$2 AND stage='PUBLISHED' AND plan?'positionBindings'
+    ORDER BY plan->>'publishedAt' DESC NULLS LAST,id DESC LIMIT 1`,
+    [sourceName],
+  );
+  return prior?.bindings ?? {};
+}
+async function reviewedImport(ctx: Ctx, sourceName: string, rows: SourceRow[]) {
+  const inherited = await sourceBindings(ctx, sourceName);
+  const draft = plan(rows, new Set(Object.keys(inherited)));
+  const claimed = new Set(Object.values(inherited));
+  const matchLocally = rows.some((row) => row.existingPositionId);
+  const available = new Set<string>(
+    matchLocally
+      ? (
+          await values(
+            ctx,
+            "SELECT id FROM organogram_positions WHERE organization_id=$1",
+          )
+        ).map((row) => row.id)
+      : [],
+  );
+  const otherClaims = new Set<string>();
+  if (matchLocally) {
+    const found = await values(
+      ctx,
+      `SELECT DISTINCT binding.value AS id FROM organogram_imports
+       CROSS JOIN LATERAL jsonb_each_text(plan->'positionBindings') binding
+       WHERE organization_id=$1 AND stage='PUBLISHED' AND source_name<>$2`,
+      [sourceName],
+    );
+    for (const row of found) otherClaims.add(row.id);
+  }
+  const bindings = new Map(Object.entries(inherited));
+  for (const row of rows) {
+    if (!row.existingPositionId) continue;
+    const key = normalizeImportKey(row.positionKey),
+      target = row.existingPositionId;
+    if (bindings.get(key) === target) continue;
+    if (
+      bindings.has(key) ||
+      !available.has(target) ||
+      claimed.has(target) ||
+      otherClaims.has(target)
+    ) {
+      draft.conflicts.push(
+        `Posição ${row.positionKey}: o ID escolhido não pode ser vinculado nesta origem.`,
+      );
+      continue;
+    }
+    claimed.add(target);
+    bindings.set(key, target);
+  }
+  const touched = rows.filter((row) =>
+    bindings.has(normalizeImportKey(row.positionKey)),
+  );
+  return {
+    ...draft,
+    bindings: Object.fromEntries(bindings),
+    updates: touched.length,
+  };
+}
 async function publishDraft(
   ctx: Ctx,
   rid: string,
   raw: unknown,
   readProfile: Options["readProfile"],
 ) {
-  const row = { plan: raw };
-  const draft = row.plan as ReturnType<typeof plan>;
+  const draft = raw as Awaited<ReturnType<typeof reviewedImport>>;
   if (draft.conflicts.length) fail(422, "IMPORT_UNRESOLVED_CONFLICTS");
   const existingLevels = await values(
     ctx,
     "SELECT id,name,depth FROM organogram_levels WHERE organization_id=$1",
   );
-  const normalize = (value: string) => value.toLocaleLowerCase("pt-BR");
+  const normalize = normalizeImportKey;
   const levels = new Map<string, { id: string; depth: number }>(
     existingLevels.map((l) => [
       normalize(l.name),
@@ -307,9 +437,48 @@ async function publishDraft(
     "SELECT id,name,parent_id,level_id FROM organogram_units WHERE organization_id=$1",
   );
   const units = new Map(draft.units.map((u) => [normalize(u.name), uuid()]));
+  const persisted = new Map(Object.entries(draft.bindings ?? {}));
   const seats = new Map(
-    draft.positions.map((p) => [normalize(p.positionKey), uuid()]),
+    draft.positions.map((p) => {
+      const key = normalize(p.positionKey);
+      return [key, persisted.get(key) ?? uuid()];
+    }),
   );
+  const existingSeats = await values(
+    ctx,
+    `SELECT p.id,p.unit_id,p.reports_to,p.profile_id,p.head,o.member_id FROM organogram_positions p
+    LEFT JOIN organogram_occupancies o ON o.organization_id=p.organization_id AND o.position_id=p.id AND o.ends_at IS NULL
+    WHERE p.organization_id=$1`,
+  );
+  const known = new Map(existingSeats.map((row) => [row.id, row]));
+  const graph = new Map(
+    existingSeats.map((row) => [
+      row.id,
+      { id: row.id, reportsTo: row.reportsTo as string | null },
+    ]),
+  );
+  for (const p of draft.positions) {
+    const positionId = seats.get(normalize(p.positionKey))!;
+    if (persisted.has(normalize(p.positionKey)) && !known.has(positionId))
+      fail(409, "IMPORT_POSITION_BINDING_MISSING");
+    graph.set(positionId, {
+      id: positionId,
+      reportsTo:
+        p.reportsTo === undefined
+          ? (known.get(positionId)?.reportsTo ?? null)
+          : (seats.get(normalize(p.reportsTo)) ??
+            persisted.get(normalize(p.reportsTo)) ??
+            null),
+    });
+  }
+  const graphNodes = [...graph.values()];
+  for (const p of draft.positions)
+    chain(
+      graphNodes,
+      graph.get(seats.get(normalize(p.positionKey))!)!,
+      (node) => node.reportsTo,
+    );
+
   const pending = [...draft.units];
   const inserted = new Set<string>();
   while (pending.length) {
@@ -366,51 +535,67 @@ async function publishDraft(
     if (count === pending.length) fail(422, "IMPORT_UNRESOLVED_CONFLICTS");
   }
   for (const p of draft.positions) {
-    if (p.profileId) {
+    const positionId = seats.get(normalize(p.positionKey))!,
+      current = known.get(positionId);
+    const profileId =
+      p.profileId === undefined ? (current?.profileId ?? null) : p.profileId;
+    if (p.profileId && p.profileId !== current?.profileId) {
       const profile = await readProfile(ctx, p.profileId);
       if (!profile || profile.archived) fail(404, "RESOURCE_NOT_FOUND");
     }
-    const positionId = seats.get(normalize(p.positionKey));
-    await ctx.c.query(
-      "INSERT INTO organogram_positions(organization_id,id,unit_id,profile_id,label) VALUES($1,$2,$3,$4,$5)",
-      [
-        ctx.org.id,
-        positionId,
-        units.get(normalize(p.unit)),
-        p.profileId,
-        p.position,
-      ],
-    );
-    if (p.memberId) {
-      if (
-        !(
-          await values(
-            ctx,
-            "SELECT id FROM members WHERE organization_id=$1 AND id=$2 AND status='ACTIVE' AND member_type<>'GUEST'",
-            [p.memberId],
-          )
-        ).length
+    const unitId = units.get(normalize(p.unit));
+    if (
+      current?.head &&
+      current.unitId !== unitId &&
+      existingSeats.some(
+        (seat) => seat.id !== positionId && seat.unitId === unitId && seat.head,
       )
-        fail(404, "RESOURCE_NOT_FOUND");
+    )
+      fail(409, "ORGANOGRAM_HEAD_EXISTS");
+    await ctx.c.query(
+      `INSERT INTO organogram_positions(organization_id,id,unit_id,profile_id,label)
+       VALUES($1,$2,$3,$4,$5) ON CONFLICT(organization_id,id)
+       DO UPDATE SET unit_id=excluded.unit_id,profile_id=excluded.profile_id,label=excluded.label`,
+      [ctx.org.id, positionId, unitId, profileId, p.position],
+    );
+    if (p.memberId === undefined || p.memberId === (current?.memberId ?? null))
+      continue;
+    if (
+      p.memberId &&
+      !(
+        await values(
+          ctx,
+          "SELECT id FROM members WHERE organization_id=$1 AND id=$2 AND status='ACTIVE' AND member_type<>'GUEST'",
+          [p.memberId],
+        )
+      ).length
+    )
+      fail(404, "RESOURCE_NOT_FOUND");
+    await ctx.c.query(
+      "UPDATE organogram_occupancies SET ends_at=now() WHERE organization_id=$1 AND position_id=$2 AND ends_at IS NULL",
+      [ctx.org.id, positionId],
+    );
+    if (p.memberId)
       await ctx.c.query(
         "INSERT INTO organogram_occupancies(organization_id,id,position_id,member_id) VALUES($1,$2,$3,$4)",
         [ctx.org.id, uuid(), positionId, p.memberId],
       );
-    }
   }
-  for (const p of draft.positions)
-    if (p.reportsTo)
-      await ctx.c.query(
-        "UPDATE organogram_positions SET reports_to=$3 WHERE organization_id=$1 AND id=$2",
-        [
-          ctx.org.id,
-          seats.get(normalize(p.positionKey)),
-          seats.get(normalize(p.reportsTo)),
-        ],
-      );
+  for (const positionId of seats.values())
+    await ctx.c.query(
+      "UPDATE organogram_positions SET reports_to=$3 WHERE organization_id=$1 AND id=$2",
+      [ctx.org.id, positionId, graph.get(positionId)!.reportsTo],
+    );
   await ctx.c.query(
     "UPDATE organogram_imports SET stage='PUBLISHED',version=version+1,plan=plan||$3::jsonb WHERE organization_id=$1 AND id=$2",
-    [ctx.org.id, rid, { publishedAt: new Date().toISOString() }],
+    [
+      ctx.org.id,
+      rid,
+      {
+        publishedAt: new Date().toISOString(),
+        positionBindings: Object.fromEntries([...persisted, ...seats]),
+      },
+    ],
   );
   await ctx.c.query(
     "INSERT INTO organogram_journal(organization_id,actor_id,kind,data) VALUES($1,$2,'organogram.import.published',$3)",
@@ -428,7 +613,10 @@ async function publishDraft(
     "organogram.import.published",
     ctx.requestId ?? uuid(),
   );
-  return { idMap: Object.fromEntries([...units, ...seats]) };
+  return {
+    idMap: Object.fromEntries([...units, ...seats]),
+    positionBindings: Object.fromEntries(seats),
+  };
 }
 
 export function formalUnitSearch(core: ModuleRuntime): ResourceAccessPort {
@@ -523,6 +711,7 @@ export function organogramImportAdapter(
       return { plan: ref, warnings: [] };
     },
     async applyImport(ctx, data) {
+      await lockMap(ctx);
       const ref = input(reference, data),
         row = await prepare(ctx, ref);
       return row.stage === "PUBLISHED"
@@ -537,7 +726,11 @@ export function createOrganogram(options: Options): OrgMapModule {
     const root = "/api/v1/organizations/:organizationId/organogram";
     const manage = {
       mode: "write" as const,
-      authorize: (ctx: Ctx) => options.can(ctx, "organogram.manage"),
+      async authorize(ctx: Ctx) {
+        const allowed = await options.can(ctx, "organogram.manage");
+        if (allowed) await lockMap(ctx);
+        return allowed;
+      },
     };
     const imports = {
       mode: "write" as const,
@@ -857,7 +1050,7 @@ export function createOrganogram(options: Options): OrgMapModule {
         return {
           items: await values(
             ctx,
-            "SELECT id,label,captured_at FROM organogram_captures WHERE organization_id=$1 ORDER BY captured_at DESC LIMIT 100",
+            "SELECT id,label,captured_at FROM organogram_captures WHERE organization_id=$1 AND NOT (data ? 'proposalId') ORDER BY captured_at DESC LIMIT 100",
           ),
         };
       }),
@@ -867,7 +1060,7 @@ export function createOrganogram(options: Options): OrgMapModule {
         regular(ctx);
         const [row] = await values(
           ctx,
-          "SELECT id,label,captured_at,data FROM organogram_captures WHERE organization_id=$1 AND id=$2",
+          "SELECT id,label,captured_at,data FROM organogram_captures WHERE organization_id=$1 AND id=$2 AND NOT (data ? 'proposalId')",
           [entityId(r)],
         );
         if (!row) fail(404, "RESOURCE_NOT_FOUND");
@@ -892,6 +1085,152 @@ export function createOrganogram(options: Options): OrgMapModule {
         return { id: rid, label };
       }),
     );
+    async function scenario(ctx: Ctx, r: FastifyRequest, id: string) {
+      const [record] = await values(
+        ctx,
+        "SELECT id,label,captured_at,data FROM organogram_captures WHERE organization_id=$1 AND id=$2 AND data->>'kind'='SCENARIO'",
+        [id],
+      );
+      if (!record) return fail(404, "RESOURCE_NOT_FOUND");
+      const data = record.data as StoredScenario;
+      const proposal = await options.governance.state(ctx, r, data.proposalId);
+      if (!proposal) return fail(404, "RESOURCE_NOT_FOUND");
+      return {
+        id: record.id as string,
+        label: record.label as string,
+        capturedAt: record.capturedAt as string,
+        data,
+        proposal,
+      };
+    }
+    app.get(root + "/scenarios", (r) =>
+      core.tenant(r, false, async (ctx) => {
+        regular(ctx);
+        const rows = await values(
+          ctx,
+          "SELECT id,label,captured_at,data->>'proposalId' AS proposal_id,data->>'plannedFor' AS planned_for,data->>'appliedAt' AS applied_at FROM organogram_captures WHERE organization_id=$1 AND data->>'kind'='SCENARIO' ORDER BY captured_at DESC LIMIT 100",
+        );
+        const items = [];
+        for (const row of rows) {
+          const proposal = await options.governance.state(
+            ctx,
+            r,
+            row.proposalId,
+          );
+          if (proposal) items.push({ ...row, proposal });
+        }
+        return { items };
+      }),
+    );
+    app.get(root + "/scenarios/:itemId", (r) =>
+      core.tenant(r, false, async (ctx) => {
+        regular(ctx);
+        const row = await scenario(ctx, r, entityId(r));
+        return {
+          ...row,
+          stale: row.data.baseRevision !== (await revision(ctx)),
+        };
+      }),
+    );
+    app.post(root + "/scenarios", (r) =>
+      core.tenant(r, manage, async (ctx) => {
+        await assertRevision(ctx, r);
+        const plan = input(scenarioInput, r.body),
+          current = await organization(ctx),
+          rid = uuid();
+        const before: StructureFrame = {
+          ...current,
+          levels: current.levels.map((l) => ({
+            id: l.id,
+            name: l.name,
+            depth: l.depth,
+          })),
+          positions: current.positions.map(
+            ({ profileId: _, profileTitle: __, ...seat }) => seat,
+          ),
+        };
+        const computed = projectScenario(before, plan),
+          lines = scenarioSummary(before, computed.after, computed.changes);
+        const proposal = await options.governance.create(ctx, r, {
+          circleId: plan.circleId,
+          title: plan.label,
+          body: [
+            `Cenário formal previsto para ${plan.plannedFor}`,
+            plan.reason,
+            ...lines,
+          ].join("\n\n"),
+        });
+        const data: StoredScenario = {
+          kind: "SCENARIO",
+          proposalId: proposal.id,
+          plannedFor: plan.plannedFor,
+          baseRevision: before.revision,
+          before,
+          ...computed,
+        };
+        await ctx.c.query(
+          "INSERT INTO organogram_captures(organization_id,id,label,data) VALUES($1,$2,$3,$4)",
+          [ctx.org.id, rid, plan.label, data],
+        );
+        await core.changed(ctx, r, rid, "organogram.scenario.created");
+        return { id: rid };
+      }),
+    );
+    app.post(root + "/scenarios/:itemId/apply", (r) =>
+      core.tenant(r, manage, async (ctx) => {
+        const { id, data, proposal } = await scenario(ctx, r, entityId(r));
+        if (data.appliedAt) return { id, appliedAt: data.appliedAt };
+        if (
+          proposal.verdict !== "ADOPT" ||
+          proposal.applyState !== "APPLIED" ||
+          proposal.revision !== 1
+        )
+          fail(409, "ORGANOGRAM_SCENARIO_UNAPPROVED");
+        if (data.baseRevision !== (await revision(ctx)))
+          fail(409, "ORGANOGRAM_SCENARIO_STALE");
+        // Stage names and heads before the final write so valid swaps do not violate uniqueness mid-command.
+        for (const unitId of data.changes.units)
+          await ctx.c.query(
+            "UPDATE organogram_units SET name=$3 WHERE organization_id=$1 AND id=$2",
+            [ctx.org.id, unitId, "#" + uuid()],
+          );
+        await ctx.c.query(
+          "UPDATE organogram_positions SET head=false WHERE organization_id=$1 AND id=ANY($2::uuid[])",
+          [ctx.org.id, data.changes.positions],
+        );
+        for (const unit of data.after.units.filter((u) =>
+          data.changes.units.includes(u.id),
+        ))
+          await ctx.c.query(
+            "UPDATE organogram_units SET name=$3,parent_id=$4 WHERE organization_id=$1 AND id=$2",
+            [ctx.org.id, unit.id, unit.name, unit.parentId],
+          );
+        for (const seat of data.after.positions.filter((p) =>
+          data.changes.positions.includes(p.id),
+        ))
+          await ctx.c.query(
+            "UPDATE organogram_positions SET label=$3,unit_id=$4,reports_to=$5,head=$6 WHERE organization_id=$1 AND id=$2",
+            [
+              ctx.org.id,
+              seat.id,
+              seat.label,
+              seat.unitId,
+              seat.reportsTo,
+              seat.head,
+            ],
+          );
+        const appliedAt = new Date().toISOString();
+        await ctx.c.query(
+          "UPDATE organogram_captures SET data=data||$3::jsonb WHERE organization_id=$1 AND id=$2",
+          [ctx.org.id, id, { appliedAt }],
+        );
+        await change(ctx, r, id, "organogram.scenario.applied", {
+          proposalId: proposal.id,
+          changes: data.changes,
+        });
+        return { id, appliedAt };
+      }),
+    );
     app.get(root + "/imports", (r) =>
       core.tenant(
         r,
@@ -907,7 +1246,7 @@ export function createOrganogram(options: Options): OrgMapModule {
         }),
       ),
     );
-    app.post(root + "/imports", (r) =>
+    app.post(root + "/imports", { bodyLimit: 1_500_000 }, (r) =>
       core.tenant(r, imports, async (ctx) => {
         const source = input(importInput, r.body);
         const rows =
@@ -922,7 +1261,14 @@ export function createOrganogram(options: Options): OrgMapModule {
           [source.sourceName],
         );
         const suggestions = (previous?.mappings ?? []) as Mapping[];
-        const draft = { ...plan(rows), originalRows: rows, suggestions },
+        const draft = {
+            ...(await reviewedImport(ctx, source.sourceName, rows)),
+            originalRows: rows,
+            suggestions,
+            ...("evidence" in source && source.evidence
+              ? { evidence: source.evidence }
+              : {}),
+          },
           rid = uuid(),
           baseRevision = await revision(ctx);
         await ctx.c.query(
@@ -939,7 +1285,7 @@ export function createOrganogram(options: Options): OrgMapModule {
         return { id: rid, plan: draft, version: 1, baseRevision, rows };
       }),
     );
-    app.patch(root + "/imports/:itemId", (r) =>
+    app.patch(root + "/imports/:itemId", { bodyLimit: 1_000_000 }, (r) =>
       core.tenant(r, imports, async (ctx) => {
         const rid = entityId(r);
         const request = Array.isArray(r.body)
@@ -954,16 +1300,17 @@ export function createOrganogram(options: Options): OrgMapModule {
         const rows = request.rows;
         const [row] = await values(
           ctx,
-          "SELECT stage,version,plan,source_rows FROM organogram_imports WHERE organization_id=$1 AND id=$2",
+          "SELECT stage,version,plan,source_rows,source_name FROM organogram_imports WHERE organization_id=$1 AND id=$2 FOR UPDATE",
           [rid],
         );
         if (!row) fail(404, "RESOURCE_NOT_FOUND");
         version(r, row.version);
         if (row.stage !== "DRAFT") fail(409, "STATE_CONFLICT");
         const draft = {
-          ...plan(rows),
+          ...(await reviewedImport(ctx, row.sourceName, rows)),
           originalRows: row.plan.originalRows ?? row.sourceRows,
           suggestions: row.plan.suggestions ?? [],
+          ...(row.plan.evidence ? { evidence: row.plan.evidence } : {}),
           ...(request.remember
             ? {
                 mappings: reusableMappings(
@@ -990,10 +1337,11 @@ export function createOrganogram(options: Options): OrgMapModule {
             (await options.can(ctx, "organogram.manage")),
         },
         async (ctx) => {
+          await lockMap(ctx);
           const rid = entityId(r);
           const [row] = await values(
             ctx,
-            "SELECT stage,version,base_revision,plan FROM organogram_imports WHERE organization_id=$1 AND id=$2",
+            "SELECT stage,version,base_revision,plan FROM organogram_imports WHERE organization_id=$1 AND id=$2 FOR UPDATE",
             [rid],
           );
           if (!row) fail(404, "RESOURCE_NOT_FOUND");
@@ -1001,8 +1349,13 @@ export function createOrganogram(options: Options): OrgMapModule {
           version(r, row.version);
           if (row.baseRevision !== (await revision(ctx)))
             fail(409, "IMPORT_PREVIEW_STALE");
-          await publishDraft(ctx, rid, row.plan, options.readProfile);
-          return { id: rid, stage: "PUBLISHED" };
+          const published = await publishDraft(
+            ctx,
+            rid,
+            row.plan,
+            options.readProfile,
+          );
+          return { id: rid, stage: "PUBLISHED", ...published };
         },
       ),
     );

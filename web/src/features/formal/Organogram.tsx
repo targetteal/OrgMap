@@ -1,3 +1,8 @@
+import {
+  type OrganogramEvidence,
+  type DocumentRow,
+} from "./document-extraction";
+import { OrganogramScenarios } from "./OrganogramScenarios";
 import { ResourcePanel } from "../platform";
 import { hierarchy, pack } from "d3-hierarchy";
 import { useRef, useState } from "react";
@@ -18,16 +23,7 @@ import {
   type ProfileDigest,
 } from "./shared";
 
-type DraftRow = {
-  level: string;
-  unit: string;
-  parent: string;
-  position: string;
-  positionKey: string;
-  reportsTo: string;
-  memberId: string | null;
-  profileId: string | null;
-};
+type DraftRow = DocumentRow & { existingPositionId?: string };
 type Draft = {
   id: string;
   sourceName: string;
@@ -35,6 +31,8 @@ type Draft = {
   plan: {
     conflicts: string[];
     positionsCount: number;
+    updates?: number;
+    evidence?: OrganogramEvidence;
     originalRows?: DraftRow[];
     suggestions?: {
       field: "level" | "unit" | "parent";
@@ -75,6 +73,8 @@ function equivalentRows(rows: DraftRow[]) {
       row.reportsTo,
       row.memberId,
       row.profileId,
+      row.existingPositionId,
+      row.sourcePage,
     ]);
     if (seen.has(fingerprint)) return false;
     seen.add(fingerprint);
@@ -85,9 +85,11 @@ function unchanged(a: DraftRow[], b: DraftRow[]) {
   return (
     a.length === b.length &&
     a.every((row, index) =>
-      (Object.keys(row) as (keyof DraftRow)[]).every(
-        (key) => row[key] === b[index]?.[key],
-      ),
+      (
+        [
+          ...new Set([...Object.keys(row), ...Object.keys(b[index] ?? {})]),
+        ] as (keyof DraftRow)[]
+      ).every((key) => row[key] === b[index]?.[key]),
     )
   );
 }
@@ -155,11 +157,34 @@ function parseCsv(raw: string): DraftRow[] {
       parent: get("unidade_pai"),
       position: get("posicao"),
       positionKey: get("chave"),
-      reportsTo: get("reporte"),
-      memberId: get("membro_id") || null,
-      profileId: get("cargo_id") || null,
+      ...(header.includes("reporte") ? { reportsTo: get("reporte") } : {}),
+      ...(header.includes("membro_id")
+        ? { memberId: get("membro_id") || null }
+        : {}),
+      ...(header.includes("cargo_id")
+        ? { profileId: get("cargo_id") || null }
+        : {}),
     };
   });
+}
+function EvidenceReadout({ source }: { source: OrganogramEvidence }) {
+  return (
+    <div className="formal-stack">
+      <strong>{source.name}</strong>
+      {source.pages.map((page) => (
+        <details key={page.number}>
+          <summary>
+            {source.format === "PDF" ? "Página" : "Slide"} {page.number}
+          </summary>
+          {page.lines.length ? (
+            <pre className="formal-excerpt">{page.lines.join("\n")}</pre>
+          ) : (
+            <p>Sem texto extraível.</p>
+          )}
+        </details>
+      ))}
+    </div>
+  );
 }
 function ImportView({
   context: c,
@@ -167,12 +192,14 @@ function ImportView({
   refresh,
   members,
   profiles,
+  positions,
 }: {
   context: FeatureContext;
   tick: number;
   refresh: () => void;
   members: [string, string][];
   profiles: [string, string][];
+  positions: [string, string][];
 }) {
   const { data, error: readError } = useResource<{ items: Draft[] }>(
     c,
@@ -182,6 +209,10 @@ function ImportView({
   const [selected, setSelected] = useState(""),
     [rows, setRows] = useState<DraftRow[]>([]);
   const [remember, setRemember] = useState(false);
+  const [evidence, setEvidence] = useState<OrganogramEvidence | null>(null),
+    [reading, setReading] = useState(false);
+  const [sampleRows, setSamples] = useState<DraftRow[]>([]);
+  const documentEpoch = useRef(0);
   const [jobId, setJob] = useState(""),
     [jobTick, setJobTick] = useState(0);
   const job = useResource<{ state: string; errorCode?: string }>(
@@ -230,9 +261,10 @@ function ImportView({
       )}
       <Block title="Arquivo e prévia">
         <p className="formal-muted">
-          Colunas obrigatórias: nivel, unidade, posicao e chave. Use
-          unidade_pai, reporte, membro_id e cargo_id para vincular registros. A
-          publicação acrescenta o lote à estrutura vigente.
+          Colunas obrigatórias: nivel, unidade, posicao e chave. Reenvie com o
+          mesmo nome de arquivo e as mesmas chaves para atualizar posições já
+          importadas. Colunas de reporte, pessoa e cargo omitidas preservam os
+          vínculos existentes.
         </p>
         <label>
           Arquivo CSV ou XLSX
@@ -279,9 +311,73 @@ function ImportView({
             }
           />
         </label>
+        <label>
+          Extrair evidências de PDF ou apresentação PPTX
+          <input
+            type="file"
+            accept=".pdf,.pptx"
+            disabled={reading}
+            onChange={async (event) => {
+              const source = event.target.files?.[0];
+              if (!source) return;
+              const epoch = ++documentEpoch.current;
+              setReading(true);
+              setError("");
+              setEvidence(null);
+              setSamples([]);
+              try {
+                const { extractOrganogramDocument, suggestDocumentRows } =
+                  await import("./document-extraction");
+                const picked = await extractOrganogramDocument(source);
+                let budget = 120000;
+                picked.pages = picked.pages.map((page) => ({
+                  ...page,
+                  lines: page.lines.filter((line) => {
+                    if (line.length > budget) return false;
+                    budget -= line.length;
+                    return true;
+                  }),
+                }));
+                if (epoch !== documentEpoch.current) return;
+                setEvidence(picked);
+                setSamples(suggestDocumentRows(picked.pages).slice(0, 750));
+              } catch (error) {
+                if (epoch === documentEpoch.current)
+                  setError(
+                    error instanceof Error
+                      ? error.message
+                      : "Não foi possível ler o documento.",
+                  );
+              } finally {
+                if (epoch === documentEpoch.current) setReading(false);
+              }
+            }}
+          />
+        </label>
+        {reading && <p role="status">Extraindo texto do documento…</p>}
+        {evidence && (
+          <div className="formal-stack">
+            <EvidenceReadout source={evidence} />
+            <p>
+              {sampleRows.length
+                ? sampleRows.length === 1
+                  ? "1 posição sugerida para conferir."
+                  : sampleRows.length + " posições sugeridas para conferir."
+                : "Organize manualmente o texto em posições. Se o documento contém apenas imagens, envie a versão com texto pesquisável."}
+            </p>
+            <button
+              onClick={() => {
+                setEvidence(null);
+                setSamples([]);
+              }}
+            >
+              Retirar evidência
+            </button>
+          </div>
+        )}
         <button
           className="primary"
-          disabled={(!file.trim() && !workbook) || busy}
+          disabled={(!file.trim() && !workbook && !evidence) || busy || reading}
           onClick={async () => {
             setError("");
             try {
@@ -289,13 +385,18 @@ function ImportView({
                 sourceName: string;
                 rows?: DraftRow[];
                 workbookBase64?: string;
+                evidence?: OrganogramEvidence;
               };
               if (workbook) {
                 const bytes = new Uint8Array(await workbook.arrayBuffer());
                 let binary = "";
                 for (const byte of bytes) binary += String.fromCharCode(byte);
                 body = { sourceName: filename, workbookBase64: btoa(binary) };
-              } else body = { sourceName: filename, rows: parseCsv(file) };
+              } else
+                body = file.trim()
+                  ? { sourceName: filename, rows: parseCsv(file) }
+                  : { sourceName: evidence!.name, rows: sampleRows };
+              if (evidence) body.evidence = evidence;
               const saved = await save<{ id: string; rows: DraftRow[] }>(
                 "/organogram/imports",
                 body,
@@ -342,10 +443,13 @@ function ImportView({
         >
           <p>
             {active.plan.units.length} unidades · {active.plan.positionsCount}{" "}
-            posições
+            posições · {active.plan.updates ?? 0} já vinculadas
           </p>
           <details>
             <summary>Documentos de origem</summary>
+            {active.plan.evidence && (
+              <EvidenceReadout source={active.plan.evidence} />
+            )}
             {active.plan.originalRows && (
               <ol>
                 {active.plan.originalRows.map((row, index) => (
@@ -435,6 +539,7 @@ function ImportView({
                         "Reporte",
                         "Pessoa",
                         "Cargo",
+                        "Vínculo existente",
                         "",
                       ].map((title, i) => (
                         <th key={i}>{title}</th>
@@ -469,7 +574,7 @@ function ImportView({
                                 " da linha " +
                                 (index + 1)
                               }
-                              value={row[key]}
+                              value={row[key] ?? ""}
                               onChange={(event) =>
                                 setRows(
                                   rows.map((r, n) =>
@@ -485,13 +590,23 @@ function ImportView({
                         <td>
                           <Select
                             label={"Pessoa da linha " + (index + 1)}
-                            options={members}
-                            value={row.memberId ?? ""}
+                            options={[["keep", "Preservar atual"], ...members]}
+                            value={
+                              row.memberId === undefined
+                                ? "keep"
+                                : (row.memberId ?? "")
+                            }
                             onChange={(value) =>
                               setRows(
                                 rows.map((r, n) =>
                                   n === index
-                                    ? { ...r, memberId: value || null }
+                                    ? {
+                                        ...r,
+                                        memberId:
+                                          value === "keep"
+                                            ? undefined
+                                            : value || null,
+                                      }
                                     : r,
                                 ),
                               )
@@ -501,18 +616,61 @@ function ImportView({
                         <td>
                           <Select
                             label={"Cargo da linha " + (index + 1)}
-                            options={profiles}
-                            value={row.profileId ?? ""}
+                            options={[["keep", "Preservar atual"], ...profiles]}
+                            value={
+                              row.profileId === undefined
+                                ? "keep"
+                                : (row.profileId ?? "")
+                            }
                             onChange={(value) =>
                               setRows(
                                 rows.map((r, n) =>
                                   n === index
-                                    ? { ...r, profileId: value || null }
+                                    ? {
+                                        ...r,
+                                        profileId:
+                                          value === "keep"
+                                            ? undefined
+                                            : value || null,
+                                      }
                                     : r,
                                 ),
                               )
                             }
                           />
+                        </td>
+                        <td>
+                          <Select
+                            label={
+                              "Vincular posição existente na linha " +
+                              (index + 1)
+                            }
+                            value={row.existingPositionId ?? ""}
+                            options={[
+                              ["", "Usar chave da origem"],
+                              ...positions,
+                            ]}
+                            onChange={(value) =>
+                              setRows(
+                                rows.map((entry, n) =>
+                                  n === index
+                                    ? {
+                                        ...entry,
+                                        existingPositionId: value || undefined,
+                                      }
+                                    : entry,
+                                ),
+                              )
+                            }
+                          />
+                          {row.sourcePage !== undefined && (
+                            <small>
+                              {active.plan.evidence?.format === "PPTX"
+                                ? "Slide"
+                                : "Página"}{" "}
+                              {row.sourcePage}
+                            </small>
+                          )}
                         </td>
                         <td>
                           <button
@@ -1203,15 +1361,28 @@ function Organogram({ context: c }: { context: FeatureContext }) {
           refresh={refresh}
           members={memberOptions}
           profiles={profileOptions}
+          positions={positions.map((p) => [
+            p.id,
+            p.label + " · " + name(p.unitId),
+          ])}
         />
       )}
       {mode === "history" && (
-        <History
-          context={c}
-          tick={tick}
-          refresh={refresh}
-          manage={capabilities.manage}
-        />
+        <div className="formal-stack">
+          {" "}
+          <History
+            context={c}
+            tick={tick}
+            refresh={refresh}
+            manage={capabilities.manage}
+          />
+          <OrganogramScenarios
+            context={c}
+            model={model.data}
+            tick={tick}
+            refresh={refresh}
+          />
+        </div>
       )}
       {mode !== "import" && mode !== "history" && (
         <div className={unit || seat ? "formal-columns" : ""}>

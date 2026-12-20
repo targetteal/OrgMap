@@ -1,3 +1,7 @@
+import type {
+  PositionCatalogPort,
+  CatalogPosition,
+} from "../collaboration/position-catalog.js";
 import type { ResourceAccessPort } from "../platform/ports.js";
 import { z } from "zod";
 import type { FastifyRequest } from "fastify";
@@ -117,6 +121,7 @@ type Options = {
   can: Grant;
   positions: FormalPositionReader;
   governance: GovernancePort;
+  catalog: PositionCatalogPort;
   readBasePage: (
     ctx: Ctx,
     id: string,
@@ -238,6 +243,62 @@ export function createPositions(options: Options): OrgMapModule {
         occupancy: await options.positions(ctx, profile.id),
       };
     }
+    async function syncCatalog(ctx: Ctx, initialize = false) {
+      await ctx.c.query(
+        "SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))",
+        ["position-base-catalog", ctx.org.id],
+      );
+      if (!initialize && !(await options.catalog.status(ctx)).pages.length)
+        return [];
+      const rows = await read(
+        ctx,
+        `SELECT p.id,p.title,p.family,p.grade,p.template,p.version,p.archived,p.field_values,p.definition
+        FROM position_profiles p JOIN position_profile_revisions first ON first.organization_id=p.organization_id
+        AND first.profile_id=p.id AND first.version=1 WHERE p.organization_id=$1 ORDER BY first.at,p.id`,
+      );
+      const fields = await read(
+        ctx,
+        "SELECT id,label,type FROM position_profile_fields WHERE organization_id=$1 ORDER BY label,id",
+      );
+      const publicRows: CatalogPosition[] = rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        family: row.family,
+        grade: row.grade,
+        template: row.template,
+        version: row.version,
+        archived: row.archived,
+        values: row.fieldValues,
+        description: [
+          "Ficha de " + row.title + " · versão " + row.version,
+          "Propósito",
+          toPlainText(row.definition.purpose),
+          "Responsabilidades",
+          ...row.definition.responsibilities.map(
+            (item: { text: string }) => item.text,
+          ),
+          "Requisitos",
+          toPlainText(row.definition.requirements),
+          ...(row.definition.specialization
+            ? [toPlainText(row.definition.specialization.content)]
+            : []),
+        ].join("\n"),
+      }));
+      return options.catalog.sync(
+        ctx,
+        publicRows,
+        fields.map((f) => ({ id: f.id, label: f.label, type: f.type })),
+        initialize,
+      );
+    }
+    app.get(root + "/base-catalog", (r) =>
+      core.tenant(r, false, (ctx) => options.catalog.status(ctx)),
+    );
+    app.post(root + "/base-catalog", (r) =>
+      core.tenant(r, true, async (ctx) => ({
+        pages: await syncCatalog(ctx, true),
+      })),
+    );
     async function validateFields(
       ctx: Ctx,
       fields: z.output<typeof profileInput>["fields"],
@@ -318,6 +379,7 @@ export function createPositions(options: Options): OrgMapModule {
             JSON.stringify(data.options),
           ],
         );
+        await syncCatalog(ctx);
         await core.changed(ctx, r, field, "position.profile.field.created");
         return { id: field, ...data };
       }),
@@ -370,6 +432,7 @@ export function createPositions(options: Options): OrgMapModule {
               ],
             );
             await recordRevision(ctx, profile);
+            await syncCatalog(ctx);
             await core.changed(ctx, r, profileId, "position.profile.changed");
             // Keep the idempotent response free of separately authorized salary data.
             return { id: profileId, version: profile.version };
@@ -649,6 +712,7 @@ export function createPositions(options: Options): OrgMapModule {
           ],
         );
         await recordRevision(ctx, updated);
+        await syncCatalog(ctx);
         await ctx.c.query(
           "UPDATE position_profile_proposals SET applied=true WHERE organization_id=$1 AND id=$2",
           [ctx.org.id, draft.id],

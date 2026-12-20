@@ -531,6 +531,10 @@ function Positions({ context: c }: { context: FeatureContext }) {
   const refresh = () => setTick((x) => x + 1);
   const enabled = c.bootstrap.modules.positions === true;
   const catalog = useResource<Catalog>(c, enabled ? "/positions" : null, tick);
+  const baseCatalog = useResource<{
+    available: boolean;
+    pages: { id: string; title: string; records: number }[];
+  }>(c, enabled ? "/positions/base-catalog" : null, tick);
   const [, , subpath] = c.path.split(/[/?]/);
   const practicing = subpath === "escuta";
   const selected = catalog.data?.items.find((x) => x.id === subpath);
@@ -792,6 +796,34 @@ function Positions({ context: c }: { context: FeatureContext }) {
           <div className={selected ? "formal-columns" : ""}>
             <div className="formal-stack">
               <Block title="Catálogo de cargos">
+                {baseCatalog.data?.available && (
+                  <details>
+                    <summary>Coleções na Base de conhecimento</summary>
+                    <p>
+                      As coleções são atualizadas ao salvar fichas. As faixas
+                      salariais e as respostas da escuta ficam em Cargos.
+                    </p>
+                    {baseCatalog.data.pages.map((page) => (
+                      <button
+                        key={page.id}
+                        onClick={() => c.navigate("/knowledge/" + page.id)}
+                      >
+                        {page.title} · {page.records}{" "}
+                        {page.records === 1 ? "cargo" : "cargos"}
+                      </button>
+                    ))}
+                    {c.bootstrap.membership.orgRole === "OWNER" && (
+                      <button
+                        disabled={busy}
+                        onClick={() => void save("/positions/base-catalog", {})}
+                      >
+                        {baseCatalog.data.pages.length
+                          ? "Sincronizar com a Base"
+                          : "Publicar catálogo na Base"}
+                      </button>
+                    )}
+                  </details>
+                )}
                 {list.length === 0 ? (
                   <p>Nenhum cargo neste recorte.</p>
                 ) : view === "table" ? (

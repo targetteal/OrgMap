@@ -1,3 +1,8 @@
+import * as Y from "yjs";
+import {
+  collectionStore,
+  readCollection,
+} from "../../packages/content/collection-data.js";
 import { encodeWorkbook } from "../../server/modules/platform/workbook.js";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -148,6 +153,63 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
       null,
     );
     ok(await call("POST", "/collaboration/settings", { enabled: ["pages"] }));
+    const publishedCatalog = ok(
+      await call("POST", "/positions/base-catalog", {}),
+    );
+    const page = publishedCatalog.pages[0];
+    assert.equal(page.records, 1);
+    const catalog = ok(await call("GET", "/collaboration"));
+    assert.equal(
+      catalog.rooms.find((room: any) => room.id === page.id).managedBy,
+      "positions",
+    );
+    const recordPath =
+      "/collaboration/rooms/" +
+      page.id +
+      "/records/" +
+      page.collectionId +
+      "." +
+      profile.id;
+    const previousRecord = ok(await call("GET", recordPath));
+    assert.equal(
+      (
+        await call("POST", "/collaboration/rooms/" + page.id + "/lock", {
+          locked: false,
+        })
+      ).statusCode,
+      403,
+    );
+    async function catalogRows() {
+      const snapshot = ok(await call("GET", "/collaboration/rooms/" + page.id));
+      const doc = new Y.Doc();
+      try {
+        Y.applyUpdate(doc, Buffer.from(snapshot.updates[0], "base64"));
+        return readCollection(collectionStore(doc).get(page.collectionId));
+      } finally {
+        doc.destroy();
+      }
+    }
+    const initialRows = await catalogRows();
+    assert.deepEqual(
+      initialRows?.rows.map((row) => [row.id, row.name]),
+      [[profile.id, "Analista"]],
+    );
+    assert.doesNotMatch(JSON.stringify(initialRows), /2000|4000|sal.r/i);
+    const baseRule = ok(
+      await call("POST", "/collaboration/automations", {
+        action: "create",
+        name: "Alteração de ficha",
+        rule: {
+          scope: "database",
+          event: "record.updated",
+          condition: "any",
+          roomId: page.id,
+          targetId: page.collectionId,
+          action: "history",
+          destinationId: null,
+        },
+      }),
+    ).rule;
     const head = ok(
       await call("POST", "/organogram/positions", {
         label: "Gestão",
@@ -454,10 +516,10 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
       ),
     );
     const draftUrl = "/organogram/imports/" + draft.id + "/publish";
-    assert.equal(
-      ok(await call("POST", draftUrl, {}, corrected.version)).stage,
-      "PUBLISHED",
+    const initialPublish = ok(
+      await call("POST", draftUrl, {}, corrected.version),
     );
+    assert.equal(initialPublish.stage, "PUBLISHED");
     assert.equal(
       ok(await call("POST", draftUrl, {}, corrected.version)).stage,
       "PUBLISHED",
@@ -501,6 +563,93 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
       { field: "unit", from: "comercial legado", to: "Comercial" },
     ]);
     assert.equal(recurring.rows[0].unit, "comercial legado");
+    const positionsBefore = ok(await call("GET", "/organogram")).positions;
+    const stable = initialPublish.positionBindings[row.positionKey];
+    assert.ok(positionsBefore.some((p: any) => p.id === stable));
+    const reimport = ok(
+      await call("POST", "/organogram/imports", {
+        sourceName: "ficcao.csv",
+        rows: [
+          {
+            ...row,
+            position: "Coordenação comercial",
+            memberId: org.membership.id,
+            profileId: profile.id,
+            unit: "Atendimento comercial",
+          },
+        ],
+      }),
+    );
+    assert.equal(reimport.plan.updates, 1);
+    ok(
+      await call(
+        "POST",
+        "/organogram/imports/" + reimport.id + "/publish",
+        {},
+        reimport.version,
+      ),
+    );
+    const afterImport = ok(await call("GET", "/organogram")).positions;
+    const newValues = afterImport.find((p: any) => p.id === stable);
+    assert.equal(afterImport.length, positionsBefore.length);
+    assert.equal(newValues.label, "Coordenação comercial");
+    assert.equal(newValues.memberId, org.membership.id);
+    assert.equal(newValues.profileId, profile.id);
+    const noMemberColumn = ok(
+      await call("POST", "/organogram/imports", {
+        sourceName: "ficcao.csv",
+        rows: [
+          {
+            ...row,
+            position: "Coordenação regional",
+            unit: "Atendimento comercial",
+          },
+        ],
+      }),
+    );
+    ok(
+      await call(
+        "POST",
+        "/organogram/imports/" + noMemberColumn.id + "/publish",
+        {},
+        noMemberColumn.version,
+      ),
+    );
+    assert.equal(
+      ok(await call("GET", "/organogram")).positions.find(
+        (p: any) => p.id === stable,
+      ).memberId,
+      org.membership.id,
+    );
+    const fromDocument = ok(
+      await call("POST", "/organogram/imports", {
+        sourceName: "estrutura.pdf",
+        rows: [{ ...row, sourcePage: 3 }],
+        evidence: {
+          name: "estrutura.pdf",
+          format: "PDF",
+          pages: [
+            {
+              number: 3,
+              lines: ["Unidade: Comercial", "Posição: Gestão comercial"],
+            },
+          ],
+        },
+      }),
+    );
+    const docEdit = ok(
+      await call(
+        "PATCH",
+        "/organogram/imports/" + fromDocument.id,
+        [{ ...row, sourcePage: 3 }],
+        fromDocument.version,
+      ),
+    );
+    assert.equal(docEdit.plan.evidence.pages[0].number, 3);
+    assert.equal(
+      docEdit.plan.evidence.pages[0].lines[1],
+      "Posição: Gestão comercial",
+    );
     const retry = ok(
       await call("POST", "/organogram/imports", {
         sourceName: "job.csv",
@@ -687,22 +836,30 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
       {},
     );
     assert.equal(pendingApply.statusCode, 409, pendingApply.body);
-    ok(await call("POST", proposalPath + "/actions/submit", {}, 1));
-    ok(await call("POST", proposalPath + "/votes", { choice: "CONSENT" }, 2));
-    for (const phase of ["CLARIFY", "REACT", "OBJECT", "DECIDE"]) {
+    async function consent(proposalPath: string) {
+      ok(await call("POST", proposalPath + "/actions/submit", {}, 1));
+      ok(await call("POST", proposalPath + "/votes", { choice: "CONSENT" }, 2));
+      for (const phase of ["CLARIFY", "REACT", "OBJECT", "DECIDE"]) {
+        ok(
+          await call(
+            "POST",
+            proposalPath + "/actions/step",
+            { step: phase },
+            2,
+          ),
+        );
+      }
       ok(
-        await call("POST", proposalPath + "/actions/step", { step: phase }, 2),
+        await call(
+          "POST",
+          proposalPath + "/actions/decide",
+          { verdict: "ADOPT", reason: "Consentimento em teste" },
+          2,
+        ),
       );
+      ok(await call("POST", proposalPath + "/actions/apply", {}, 3));
     }
-    ok(
-      await call(
-        "POST",
-        proposalPath + "/actions/decide",
-        { verdict: "ADOPT", reason: "Consentimento em teste" },
-        2,
-      ),
-    );
-    ok(await call("POST", proposalPath + "/actions/apply", {}, 3));
+    await consent(proposalPath);
     assert.equal(
       ok(
         await call(
@@ -717,6 +874,112 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
       ok(await call("GET", "/positions/profiles/" + profile.id)).version,
       2,
     );
+    const runs = ok(await call("GET", "/collaboration/automations")).runs;
+    assert.ok(
+      runs.some(
+        (run: any) =>
+          run.ruleId === baseRule.id && run.event === "record.updated",
+      ),
+    );
+    const record = ok(await call("GET", recordPath));
+    const recordDoc = new Y.Doc();
+    try {
+      Y.applyUpdate(
+        recordDoc,
+        Buffer.from(previousRecord.updates[0], "base64"),
+      );
+      Y.applyUpdate(recordDoc, Buffer.from(record.updates[0], "base64"));
+      assert.match(
+        recordDoc.getXmlFragment("default").toString(),
+        /fluxos formal e vivo/,
+      );
+      assert.doesNotMatch(
+        recordDoc.getXmlFragment("default").toString(),
+        /2000|4000|Conhecer o fluxo</,
+      );
+    } finally {
+      recordDoc.destroy();
+    }
+    const planned = ok(
+      await call(
+        "POST",
+        "/organogram/scenarios",
+        {
+          label: "Estrutura prevista para atendimento",
+          plannedFor: "2027-02-01",
+          reason: "Reorganizar a coordenação",
+          circleId: rootCircleId,
+          units: [{ id: unit.id, name: "Operações integradas" }],
+          positions: [{ id: seat.id, label: "Analista de operações" }],
+        },
+        await currentRevision(),
+      ),
+    );
+    const scenarioPath = "/organogram/scenarios/" + planned.id;
+    const model = ok(await call("GET", scenarioPath));
+    assert.equal(
+      model.data.before.units.find((u: any) => u.id === unit.id).name,
+      "Operações",
+    );
+    assert.equal(
+      model.data.after.units.find((u: any) => u.id === unit.id).name,
+      "Operações integradas",
+    );
+    assert.equal(
+      ok(await call("GET", "/organogram")).units.find(
+        (u: any) => u.id === unit.id,
+      ).name,
+      "Operações",
+    );
+    assert.equal(
+      (await call("POST", scenarioPath + "/apply", {})).statusCode,
+      409,
+    );
+    assert.equal(
+      (await call("GET", "/organogram/captures/" + planned.id)).statusCode,
+      404,
+    );
+    assert.equal(
+      (await other.call("GET", base + scenarioPath)).statusCode,
+      404,
+    );
+    const alternative = ok(
+      await call(
+        "POST",
+        "/organogram/scenarios",
+        {
+          label: "Arranjo alternativo",
+          plannedFor: "2027-03-05",
+          circleId: rootCircleId,
+          reason: "Comparar outra organização do trabalho.",
+          positions: [{ id: seat.id, label: "Analista de processos" }],
+        },
+        await currentRevision(),
+      ),
+    );
+    const alternativePath = "/organogram/scenarios/" + alternative.id;
+    const alternateBefore = ok(await call("GET", alternativePath));
+    await consent("/proposals/" + model.proposal.id);
+    const applied = ok(await call("POST", scenarioPath + "/apply", {}));
+    assert.ok(applied.appliedAt);
+    assert.equal(
+      ok(await call("POST", scenarioPath + "/apply", {})).appliedAt,
+      applied.appliedAt,
+    );
+    const current = ok(await call("GET", "/organogram"));
+    assert.equal(
+      current.units.find((u: any) => u.id === unit.id).name,
+      "Operações integradas",
+    );
+    assert.equal(
+      current.positions.find((p: any) => p.id === seat.id).label,
+      "Analista de operações",
+    );
+    await consent("/proposals/" + alternateBefore.proposal.id);
+    assert.equal(ok(await call("GET", alternativePath)).stale, true);
+    const stale = await call("POST", alternativePath + "/apply", {});
+    assert.equal(stale.statusCode, 409);
+    assert.equal(stale.json().error.code, "ORGANOGRAM_SCENARIO_STALE");
   } finally {
     await admin.end();
     await app.close();

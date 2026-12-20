@@ -232,3 +232,5 @@
   display: grid;
   gap: 7px;
 }
+
+.formal-excerpt {white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem;overflow:auto}

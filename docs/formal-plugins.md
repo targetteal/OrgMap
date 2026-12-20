@@ -4,8 +4,8 @@ Os três plugins têm ativação por organização na página **Plugins**. Para 
 
 | Plugin | Rota | Responsabilidade |
 | --- | --- | --- |
-| Organograma | `/organograma` | Níveis e unidades formais, reporte entre posições, ocupações com vigência, vistas e capturas. |
-| Cargos | `/cargos` | Catálogo, fichas versionadas, modelos, propriedades tipadas, faixas salariais sob permissão e escuta do trabalho praticado. |
+| Organograma | `/organograma` | Níveis e unidades formais, reporte entre posições, ocupações com vigência, importações, vistas, capturas e cenários. |
+| Cargos | `/cargos` | Catálogo, fichas versionadas, publicação na Base, propriedades tipadas, faixas salariais sob permissão e escuta do trabalho praticado. |
 | Objetivos | `/goals` | Objetivos, responsáveis, períodos, indicadores, medições, desdobramento e padrões por cargo. |
 
 A ocupação associa membro e posição. A posição tem sua própria identidade, mesmo vaga. Círculos e papéis continuam a representar vínculos da estrutura viva. A visão que cruza os dois contextos usa a identidade do membro e tem como destino os círculos reais em que ele energiza papéis.
@@ -23,15 +23,27 @@ O tipo independe do responsável e do objetivo superior. A unidade formal é um 
 
 CSV e XLSX de uma aba aceitam as colunas `nivel`, `unidade`, `posicao` e `chave`. As colunas opcionais são `unidade_pai`, `reporte`, `membro_id` e `cargo_id`. Use a chave da posição na coluna de reporte. A revisão compara o lote com a revisão vigente do mapa e mantém as linhas originais disponíveis como evidência. Documentos complementares podem ser anexados ao lote de acordo com a política de uploads da organização.
 
-Depois de conciliar o rascunho, envie para publicação. O job aparece em **Importação e exportação** da Plataforma. Um worker autorizado revalida o rascunho e a revisão. Unidades equivalentes sob o mesmo ascendente são reaproveitadas. O fluxo atual acrescenta posições ao mapa. A movimentação posterior é feita nos detalhes do Organograma.
+PDFs com texto selecionável e apresentações `.pptx` podem abrir um rascunho com trechos e números de páginas ou slides. O importador sugere linhas quando encontra colunas ou rótulos reconhecíveis. Se houver só texto livre, acrescente as linhas durante a revisão. Revise toda sugestão antes de salvar. A extração ocorre no navegador, com limite de 15 MB e 80 páginas ou slides por arquivo. Para digitalizações e formatos antigos, preencha as linhas usando a fonte como evidência ou importe uma planilha. [PDF.js](https://mozilla.github.io/pdf.js/api/draft/module-pdfjsLib.html) [fflate](https://github.com/101arrowz/fflate)
+
+Depois de conciliar o rascunho, envie para publicação. O job aparece em **Importação e exportação** da Plataforma. Um worker autorizado revalida o rascunho e a revisão. Unidades equivalentes sob o mesmo ascendente são reaproveitadas. Em um lote posterior com o mesmo nome de arquivo e a mesma chave da posição, a publicação atualiza o registro existente. Se a posição veio de uma importação antiga ou foi cadastrada à mão, use **Vincular posição existente** na primeira revisão. Colunas de reporte, membro e cargo ausentes preservam os valores já registrados. Uma linha ausente do lote preserva a posição no mapa.
+
+## Catálogo de cargos na Base
+
+Com a Base ativa, a pessoa proprietária pode publicar o catálogo em **Cargos → Catálogo**. As páginas são coleções nativas da Base, com até 200 fichas por página e 25 páginas. Cada registro oferece as informações compartilháveis da ficha, a versão, cinco colunas fixas e até sete propriedades do catálogo. Salários e respostas da escuta ficam nas superfícies com suas permissões específicas.
+
+Edite as fichas em Cargos. A coleção é publicada em modo de leitura para os membros da organização. Depois da primeira publicação, salvar uma ficha ou aplicar sua revisão por consentimento atualiza o registro e aciona as automações nativas configuradas na Base. Desativar Cargos pausa a manutenção do catálogo. As páginas publicadas seguem disponíveis na Base e podem ser arquivadas lá. Use **Sincronizar com a Base** para atualizar a coleção depois de reativar a Base ou restaurar páginas arquivadas.
+
+## Cenários no Organograma
+
+Em **Organograma → Histórico → Cenários**, proponha renomear ou mover unidades e posições existentes ou alterar reportes. A prévia registra a revisão de partida, a data prevista e o mapa proposto. O círculo selecionado recebe uma proposta em Governança. A pessoa com permissão de manutenção pode aplicar o cenário após a versão vinculada da proposta ter sido adotada por consentimento e aplicada em Governança. Se o mapa já tiver mudado, crie um cenário atualizado para revisão.
 
 ## Rastreabilidade das jornadas
 
 | Jornada | Entrada e resultado verificável |
 | --- | --- |
 | J01 · Ativar e configurar | **Plugins** exibe três switches por organização. O teste integrado desativa e reativa plugins, verifica o bloqueio de rotas e lê novamente os vínculos dependentes. No navegador, os três switches e os links da navegação apareceram na organização fictícia. |
-| J02 · Importar e conciliar | **Organograma → Importar** abre o rascunho. O teste integrado corrige duplicidade, publica, repete a operação e verifica a unidade. Outro lote percorre prévia, fila, worker e conclusão da Plataforma. |
-| J03 · Manter fichas | **Cargos → Catálogo**. Teste salva uma ficha, lê ocupação e compara leitura de faixa entre proprietário e membro. |
+| J02 · Importar e conciliar | **Organograma → Importar** abre o rascunho. Os testes verificam a publicação pelo worker, a reimportação com o mesmo ID e os trechos de origem de PDF e PPTX. |
+| J03 · Manter fichas | **Cargos → Catálogo**. O teste compara permissões de leitura salarial, publica uma coleção nativa com a ficha e confirma o evento `record.updated` da Base após a revisão. |
 | J04 · Manter posições | **Organograma → detalhe da posição**. Teste cria uma posição vaga, ocupa a cadeira e verifica rejeição de um ciclo de reporte. A edição usa revisão otimista do mapa. |
 | J05 · Encontrar no mapa | **Organograma → Estrutura ou Pessoas**. As vistas operam sobre as unidades e posições da mesma API e abrem detalhe por link. O lançamento pela navegação principal foi conferido no navegador. |
 | J06 · Comparar pares | **Organograma → Comparar unidades** mostra posições ocupadas, vagas, reportes, fichas vinculadas e progresso visível. Os denominadores acompanham as contagens. |
@@ -39,7 +51,7 @@ Depois de conciliar o rascunho, envie para publicação. O job aparece em **Impo
 | J08 · Registrar progresso | **Objetivos → detalhe**. Teste mede a meta em 37% e conclui o marco em 100%. Os recortes leem os valores da mesma autoridade de Objetivos. |
 | J09 · A partir de mim | **Organograma → A partir de mim**. A vista parte do membro da sessão, permite consultar um recorte de outra pessoa sob as permissões da própria sessão e reúne cargo, posição, contatos, objetivos e papéis disponíveis. |
 | J10 · Formal e vivo | **Organograma → Formal e vivo**. O port lê ocupações vivas e agrupa pessoas distintas por unidade formal e círculo de destino. |
-| J11 · Comparar capturas | **Organograma → Histórico**. Teste grava e lê uma captura formal. A interface compara dois registros por IDs estáveis e exibe as mudanças detectadas. |
+| J11 · Comparar capturas e cenários | **Organograma → Histórico** compara capturas por IDs estáveis. O teste comprova a prévia separada, o bloqueio antes do consentimento e a aplicação do cenário já adotado. |
 | J12 · Responder à escuta | **Cargos → Escuta da prática**. O teste usa membros fictícios, confirma recebimento e verifica supressão com amostra pequena e ausência de IDs de respondentes no agregado. |
 | J13 · Revisar a ficha | **Cargos → Escuta → Preparar proposta**. O teste bloqueia aplicação prematura, conduz consentimento em Governança, aplica a revisão e confere o incremento da versão da ficha. |
 
@@ -47,7 +59,5 @@ Os testes de API estão em [formal-plugins.test.ts](../tests/server/formal-plugi
 
 ## Limites desta versão
 
-- O importador analisa CSV e XLSX de aba única com valores. Fórmulas, macros e vínculos externos ficam fora desse contrato de importação. Documentos anexados servem de evidência, com leitura humana. A conciliação trata as linhas do lote, oferece remoção de linhas idênticas e permite corrigir vínculos. Correções inequívocas de nome de unidade e nível podem ser oferecidas em um lote posterior de mesmo nome, depois de salvas e publicadas. A atualização automática de posições importadas permanece como extensão.
-- A ficha tem identidade própria em Cargos e guarda seus documentos no contrato de conteúdo rico do OrgMap. Visualizações e propriedades do catálogo operam no plugin. É possível vincular uma página da Base para consulta e usar as automações nativas dessa página. Sincronizar o catálogo como coleção da Base e disparar automações ao salvar a ficha ainda requerem um contrato entre módulos.
-- Histórico compara capturas reais. A projeção de um cenário futuro governado no mapa, além da comparação de capturas, requer um contrato de mudança formal.
+- Para planilhas, use um XLSX de aba única com valores. A conciliação oferece remoção de linhas idênticas, correção de vínculos e sugestões de grafias já aprovadas em lotes de mesmo nome.
 - A escuta recebe frequências em responsabilidades da ficha e em tópicos autorizados pela pessoa que configura o ciclo. O resultado aparece após encerramento e cinco respostas, em frequências aproximadas. Práticas acrescentadas por participantes só aparecem como tópicos recorrentes quando pelo menos cinco pessoas informam o mesmo tópico. A aplicação só aceita a versão original da proposta vinculada após adoção e aplicação em Governança.

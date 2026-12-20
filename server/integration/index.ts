@@ -1,3 +1,4 @@
+import type {PositionCatalogPort} from "../modules/collaboration/position-catalog.js";
 import {createOrganogram,organogramPorts,organogramImportAdapter,formalUnitSearch} from "../modules/organogram/index.js";
 import {createPositions,positionProfilePort,positionProfileSearch,fromPlainText} from "../modules/positions/index.js";
 import {Governance} from "../modules/governance/service.js";
@@ -480,20 +481,12 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
       presentBaseAutomation,
     );
     const formal=organogramPorts(core), readProfile=positionProfilePort(core);
-    const plugins = [
-      createOrganogram({can:canManage,readProfile,readLive:async ctx=>{
-        if((await core.organizationSettings(ctx)).settings.modules.structure===false) return [];
-        return (await ctx.c.query(`SELECT DISTINCT o.member_id AS "memberId", r.id AS "roleId",r.name AS role,c.id AS "circleId",c.name AS circle
-          FROM occupancies o JOIN entities r ON r.organization_id=o.organization_id AND r.id=o.role_id AND NOT r.archived
-          JOIN entities c ON c.organization_id=r.organization_id AND c.id=r.parent_id AND NOT c.archived
-          WHERE o.organization_id=$1 AND o.starts_at<=now() AND (o.ends_at IS NULL OR o.ends_at>now())`,[ctx.org.id])).rows;
-      }}),
-      createPositions({can:canManage,positions:formal.positions,
-        readBasePage:async(ctx,id)=>{
-          const room=await lookupRoom(ctx,id);
-          return room?.destination.startsWith("/knowledge/")?room:null;
-        },
-        governance:{
+    let catalog:PositionCatalogPort;
+    const catalogPort:PositionCatalogPort={status:ctx=>catalog.status(ctx),sync:(...args)=>catalog.sync(...args)};
+    const formalGovernance:{
+      create:Parameters<typeof createOrganogram>[0]["governance"]["create"];
+      state:Parameters<typeof createOrganogram>[0]["governance"]["state"];
+    }={
         async create(ctx,r,input){
           await core.assertModuleAvailable(ctx,"governance");
           const g=new Governance(ctx,r,environment.governance);
@@ -505,11 +498,29 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
         async state(ctx,r,id){
           if((await core.organizationSettings(ctx)).settings.modules.governance!==true) return null;
           const g=new Governance(ctx,r,environment.governance);
-          const row=await g.row("gov_proposals",id);
+          const row=await g.row("gov_proposals",id).catch(error=>{
+            if(error instanceof Failure&&error.status===404)return null;
+            throw error;
+          });
+          if(!row)return null;
           if(row.author_id!==g.actor&&!await g.participates(row.circle_id)) return null;
           return {id,state:row.state,revision:row.revision,verdict:row.verdict,applyState:row.apply_state};
         },
+      };
+    const plugins = [
+      createOrganogram({can:canManage,readProfile,governance:formalGovernance,readLive:async ctx=>{
+        if((await core.organizationSettings(ctx)).settings.modules.structure===false) return [];
+        return (await ctx.c.query(`SELECT DISTINCT o.member_id AS "memberId", r.id AS "roleId",r.name AS role,c.id AS "circleId",c.name AS circle
+          FROM occupancies o JOIN entities r ON r.organization_id=o.organization_id AND r.id=o.role_id AND NOT r.archived
+          JOIN entities c ON c.organization_id=r.organization_id AND c.id=r.parent_id AND NOT c.archived
+          WHERE o.organization_id=$1 AND o.starts_at<=now() AND (o.ends_at IS NULL OR o.ends_at>now())`,[ctx.org.id])).rows;
       }}),
+      createPositions({can:canManage,positions:formal.positions,catalog:catalogPort,
+        readBasePage:async(ctx,id)=>{
+          const room=await lookupRoom(ctx,id);
+          return room?.destination.startsWith("/knowledge/")?room:null;
+        },
+        governance:formalGovernance}),
       createGovernanceModelModule(),
       createStructureModule(environment.structureOptions),
       createAdministration({
@@ -526,7 +537,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
       createCollaborationModule(withExternalBots(
         agentDirectory(options.collaborationAgents ?? (() => [])),
         options.externalBots ?? (() => []),
-      ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin, options.fluxerOidc?.publicOrigin),
+      ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin, options.fluxerOidc?.publicOrigin,port=>{catalog=port}),
       createGoalsModule({formalUnit:formal.unit,formalPositions:formal.positions,formalProfile:readProfile, resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
       createMeetings(environment.meetings),
       interop,
