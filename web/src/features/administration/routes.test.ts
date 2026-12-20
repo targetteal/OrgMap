@@ -68,5 +68,10 @@ test("configuration search locates canonical destinations for common synonyms", 
   assert.deepEqual(find("convites pendentes"), ["/administration/settings?invite=tracking#invitations"]);
   assert.deepEqual(find("circulos autoenergizacao"), ["/settings/governance-model#circle-options"]);
   assert.deepEqual(find("lumê"), ["/assistant#instructions"]);
+  assert.equal(find("convidar pessoas")[0], "/administration/settings?invite=compose#invitations");
+  assert.equal(find("desativar quadros")[0], "/administration/settings#modules");
+  assert.equal(find("exportar dados")[0], "/platform/jobs#export");
+  assert.equal(find("mudar o nome da organização")[0], "/administration/settings");
+  assert.equal(find("indicadores")[0], "/structure/advanced#indicators");
   assert.deepEqual(find(" "), []);
 });

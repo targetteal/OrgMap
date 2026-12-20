@@ -73,9 +73,11 @@ export function CredentialPolicySettings({
     setPolicy((p) =>
       p ? { ...p, configuration: { ...p.configuration, [key]: value } } : p,
     );
+  const dirty = Boolean(policy && applied && (policy.enabled !== applied.enabled ||
+    JSON.stringify(policy.configuration) !== JSON.stringify(applied.configuration)));
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    if (!policy) return;
+    if (!policy || !dirty || busy || stale || !policy.supported) return;
     setBusy(true);
     setError("");
     try {
@@ -202,12 +204,13 @@ export function CredentialPolicySettings({
                 requisitos. Uma nova versão pode pedir verificação da credencial
                 antes de continuar.
               </p>
-              <button
-                className="primary"
-                disabled={busy || !policy.supported || stale}
-              >
-                {busy ? "Salvando…" : "Salvar política de segurança"}
-              </button>
+              <div className="form-actions">
+                {dirty && <span role="status">Alterações ainda não aplicadas.</span>}
+                {dirty && !stale && <Button disabled={busy} onClick={() => setPolicy(applied)}>Descartar alterações</Button>}
+                <button className="primary" disabled={!dirty || busy || !policy.supported || stale}>
+                  {busy ? "Salvando…" : "Salvar política de segurança"}
+                </button>
+              </div>
             </fieldset>
           </form>
           <Button

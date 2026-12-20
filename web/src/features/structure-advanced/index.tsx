@@ -313,9 +313,9 @@ function StructureAdvanced({ context: c }: { context: FeatureContext }) {
     <SettingsFrame context={c}><div className="sa-page">
       <div className="page-heading">
         <div className="admin-heading-copy">
-          <h1>{tab === "fields" ? "Campos da estrutura" : tab === "indicators" ? "Métricas e checklists" : tab === "history" ? "Histórico da estrutura" : "Modelos de papéis e ocupações"}</h1>
+          <h1>{tab === "fields" ? "Campos da estrutura" : tab === "indicators" ? "Indicadores e medições" : tab === "history" ? "Histórico da estrutura" : "Modelos de papéis e ocupações"}</h1>
           <p>{tab === "fields" ? "Escolha uma entidade para consultar e definir seus campos."
-            : tab === "indicators" ? "Consulte indicadores, medições e checklists da estrutura."
+            : tab === "indicators" ? "Consulte indicadores e medições de círculos e papéis."
             : tab === "history" ? "Consulte capturas e alterações de uma entidade ao longo do tempo."
             : "Revise modelos reutilizáveis e as regras de ocupação dos papéis."}</p>
         </div>
@@ -588,7 +588,7 @@ function StructureAdvanced({ context: c }: { context: FeatureContext }) {
                 </>
               ) : (
                 <p className="empty-state">
-                  Selecione um indicador para consultar um período.
+                  {catalog.indicators.length ? "Selecione um indicador para consultar um período." : "Ainda não há indicadores. Use Novo indicador para começar."}
                 </p>
               )}
             </>
