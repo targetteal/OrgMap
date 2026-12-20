@@ -16,10 +16,47 @@ function sessionChannel() {
   }
 }
 
+// Reuse this tab's receiving endpoint when broadcasting. A second endpoint
+// would receive our own announcement and evict the frame we are resuming.
+let localPeer: BroadcastChannel | undefined;
 export function announceChannelSession() {
+  if (localPeer) {
+    localPeer.postMessage("verify");
+    return;
+  }
   const channel = sessionChannel();
   channel?.postMessage("verify");
   channel?.close();
+}
+
+export function watchChannelSession(onChange: () => void) {
+  const peer = sessionChannel();
+  localPeer = peer;
+  if (peer)
+    peer.onmessage = (event) => {
+      if (event.data === "verify") onChange();
+    };
+  return () => {
+    if (localPeer === peer) localPeer = undefined;
+    peer?.close();
+  };
+}
+
+export async function matchesChannelSession(
+  context: FeatureContext,
+  signal?: AbortSignal,
+) {
+  const { data } = await context.api<Session>("/me", { signal });
+  return (
+    data.account.id === context.session.account.id &&
+    data.csrfToken === context.session.csrfToken &&
+    data.organizations.some(
+      (o) =>
+        o.id === context.organizationId &&
+        o.memberId === context.bootstrap.membership.id &&
+        o.orgRole === context.bootstrap.membership.orgRole,
+    )
+  );
 }
 
 // A missing or malformed identity must never open a frame.
@@ -30,6 +67,51 @@ export function verifiedViewer(catalog: unknown) {
   return typeof viewer === "string" && /^[a-f0-9]{64}$/.test(viewer)
     ? viewer
     : undefined;
+}
+
+export type Grant = {
+  viewer: string;
+  routes: Record<string, string>;
+  origin?: string;
+};
+
+export function channelGrant(catalog?: Catalog): Grant | undefined {
+  const viewer = verifiedViewer(catalog);
+  const routes = catalog?.fluxerRoutes;
+  if (
+    viewer &&
+    routes &&
+    Object.keys(routes).length &&
+    catalog?.enabled.includes("chat")
+  )
+    return { viewer, routes, origin: catalog.fluxerOrigin };
+}
+
+export function sameConversationAccess(previous: Grant, current: Grant) {
+  return (
+    previous.viewer === current.viewer &&
+    previous.origin === current.origin &&
+    retainsFluxerRoutes(previous.routes, current.routes)
+  );
+}
+
+// Focus and return from another workspace use the same ordered checks.
+// Never start a provisioning request for a mismatched account.
+export async function resumeCatalog(
+  context: FeatureContext,
+  signal: AbortSignal,
+  authorizationChanged?: () => void,
+) {
+  if (!(await matchesChannelSession(context, signal))) return;
+  signal.throwIfAborted();
+  const result = await context.api<Catalog>(
+    "/organizations/" + context.organizationId + "/collaboration", { signal },
+  );
+  signal.throwIfAborted();
+  const revision = result.meta?.authorizationRevision;
+  if (typeof revision === "number" && typeof context.bootstrap.authorizationRevision === "number" &&
+      revision !== context.bootstrap.authorizationRevision) authorizationChanged?.();
+  return result.data;
 }
 
 function grantKey(routes: Record<string, string>) {
@@ -47,6 +129,7 @@ export function useFluxerSession(
   viewer: string,
   frame?: { current: HTMLIFrameElement | null },
   onVerifiedCatalog?: (catalog: Catalog) => void,
+  origin?: string,
 ) {
   const [access, setAccess] = useState<Access>("visible");
   const [attempt, retry] = useState(0);
@@ -58,7 +141,14 @@ export function useFluxerSession(
   const account = context.session.account.id;
   const member = context.bootstrap.membership.id;
   useEffect(() => {
-    if (!started) return;
+    if (!started) {
+      // A click outside the frame may have begun a focus check just before
+      // navigation cancelled it. The inactive panel stays hidden and its
+      // owner verifies /me and the catalog before it can become active.
+      setAccess((previous) => (previous === "checking" ? "visible" : previous));
+      restore.current = false;
+      return;
+    }
     let request: AbortController | undefined;
     let changed = false;
     const conceal = () => {
@@ -78,38 +168,23 @@ export function useFluxerSession(
       conceal();
       const timer = window.setTimeout(() => current.abort(), 6000);
       try {
-        const { data } = await api<Session>("/me", { signal: current.signal });
+        const catalog = await resumeCatalog(context, current.signal);
         if (current !== request) return;
-        if (
-          data.account.id !== account ||
-          !data.organizations.some(
-            (o) => o.id === organizationId && o.memberId === member,
-          )
-        ) {
+        if (!catalog) {
           changed = true;
           setAccess("changed");
           await refreshSession?.();
           return;
         }
-        // A valid OrgMap login alone does not establish channel access.
-        const { data: catalog } = await api<Catalog>(
-          "/organizations/" + organizationId + "/collaboration",
-          { signal: current.signal },
-        );
-        if (current !== request) return;
-        const authorized = catalog.fluxerRoutes;
-        if (
-          verifiedViewer(catalog) !== viewer ||
-          !authorized ||
-          !Object.keys(authorized).length ||
-          !retainsFluxerRoutes(Object.fromEntries(JSON.parse(grant)), authorized)
-        ) {
+        const fresh = channelGrant(catalog);
+        const original = { viewer, origin, routes: Object.fromEntries(JSON.parse(grant)) };
+        if (!fresh || !sameConversationAccess(original, fresh)) {
           changed = true;
           setAccess("denied");
           return;
         }
         onVerifiedCatalog?.(catalog);
-        confirm(onVerifiedCatalog ? grantKey(authorized) : grant);
+        confirm(onVerifiedCatalog ? grantKey(fresh.routes) : grant);
         if (!document.hidden) setAccess("visible");
       } catch {
         if (current === request && !changed) setAccess("unavailable");
@@ -118,13 +193,11 @@ export function useFluxerSession(
         if (current === request) request = undefined;
       }
     };
-    const peer = sessionChannel();
-    if (peer)
-      peer.onmessage = (event) => {
-        if (event.data !== "verify" || changed) return;
-        hide();
-        void verify(true);
-      };
+    const unsubscribe = watchChannelSession(() => {
+      if (changed) return;
+      hide();
+      void verify(true);
+    });
     const resume = () => void verify();
     const visibility = () => (document.hidden ? hide() : void verify());
     const onShow = (event: PageTransitionEvent) => {
@@ -139,7 +212,7 @@ export function useFluxerSession(
     else if (attempt || previous.current !== grant) void verify();
     previous.current = grant;
     return () => {
-      peer?.close();
+      unsubscribe();
       request?.abort();
       request = undefined;
       document.removeEventListener("visibilitychange", visibility);
@@ -153,6 +226,7 @@ export function useFluxerSession(
     grant,
     frame,
     onVerifiedCatalog,
+    origin,
     viewer,
     account,
     member,
@@ -162,7 +236,10 @@ export function useFluxerSession(
     attempt,
   ]);
   return {
-    access: access === "visible" && verified !== grant ? "checking" : access,
+    access:
+      access === "visible" && (!started || verified !== grant)
+        ? "checking"
+        : access,
     restore,
     verifyAgain: () => retry((n) => n + 1),
   };

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   authorizeFluxerChannel,
+  authorizeFluxerChannels,
   reconcileFluxerAccess,
   type FluxerChannelBinding,
 } from "../../server/modules/collaboration/fluxer-access.js";
@@ -320,4 +321,64 @@ test("channel permission restored before writing skips the PUT", async () => {
     server.closeAllConnections();
     await new Promise<void>((r) => server.close(() => r()));
   }
+});
+
+test("catalog validates all bindings with one scoped room query and never reuses a prior decision", async () => {
+  const { ctx } = context();
+  const bindings = Array.from({ length: 100 }, (_, i) => ({
+    ...b,
+    roomId: "room-" + i,
+    channelId: String(2234567890123456789n + BigInt(i)),
+  }));
+  let visible = bindings.length;
+  const calls: string[] = [];
+  ctx.c = {
+    async query(sql: string, args: unknown[]) {
+      calls.push(sql);
+      if (sql.includes("set_config")) {
+        assert.deepEqual(args, [ctx.member.id]);
+        return { rowCount: 1 };
+      }
+      assert.match(sql, /r.organization_id=\$1/);
+      assert.match(sql, /r.id=ANY\(\$2::uuid\[\]\)/);
+      assert.match(sql, /r.kind='channel'/);
+      assert.match(sql, /r.personal_owner_id IS NULL/);
+      assert.match(sql, /NOT r.archived/);
+      assert.match(sql, /'chat'=ANY\(s.enabled\)/);
+      assert.deepEqual(args, [
+        ctx.org.id,
+        bindings.map(({ roomId }) => roomId),
+      ]);
+      return { rowCount: visible };
+    },
+  } as unknown as Ctx["c"];
+  assert.equal(await authorizeFluxerChannels(ctx, bindings), true);
+  assert.equal(calls.length, 2);
+  visible--;
+  assert.equal(await authorizeFluxerChannels(ctx, bindings), false);
+  assert.equal(calls.length, 4);
+});
+
+test("invalid or mixed bindings cannot reach the database", async () => {
+  const { ctx, calls } = context();
+  assert.equal(await authorizeFluxerChannels(ctx, []), false);
+  for (const override of [
+    { organizationId: "other" },
+    { memberId: "other" },
+    { accountId: "other" },
+    { subject: "12345678901234570" },
+    { guildId: "12345678901234571" },
+    { channelId: "invalid" },
+    { roomId: b.roomId },
+    { roomId: "" },
+  ]) {
+    const other = {
+      ...b,
+      roomId: "second",
+      channelId: "12345678901234572",
+      ...override,
+    };
+    assert.equal(await authorizeFluxerChannels(ctx, [b, other]), false);
+  }
+  assert.equal(calls.length, 0);
 });

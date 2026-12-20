@@ -1,0 +1,52 @@
+.fluxer-options:has(.channel-related > .channel-related-list) {
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.channel-related > .channel-related-list {
+  width: min(286px, calc(100vw - 52px));
+  padding-block: 4px;
+  border-block: 1px solid var(--border);
+}
+.channel-related-source + .channel-related-source {
+  border-top: 1px solid var(--border);
+}
+.fluxer-options .channel-related button[aria-expanded] svg:last-child {
+  margin-left: auto;
+}
+.channel-related button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.fluxer-switcher .fluxer-options .channel-related-list button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+  padding-block: 6px;
+}
+.channel-related-list svg {
+  flex: none;
+}
+.channel-related-list span {
+  overflow-wrap: anywhere;
+}
+.channel-related-list small,
+.channel-related-list p {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mare-muted);
+  white-space: normal;
+}
+.channel-related-list p {
+  margin: 8px 12px;
+}
+.channel-related-boards {
+  margin-inline-start: 15px;
+}
+.fluxer-switcher .fluxer-options .channel-related-boards > button {
+  color: var(--mare-primary-ink);
+  font-size: 12px;
+}

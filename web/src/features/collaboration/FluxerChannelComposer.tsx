@@ -1,3 +1,4 @@
+import { fromFluxer, toFluxer, type ShellMessage } from "../../../../packages/contracts/fluxer-bridge";
 import { Hash, Search, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { RequestError } from "../../api";
@@ -8,7 +9,7 @@ export type ChannelCreationChoices = {
   circles: { id: string; name: string }[];
   readers: { id: string; name: string }[];
 };
-type Approval = { operationId: string; guildId: string; draft: object };
+type Approval = Omit<Extract<ShellMessage, { type: "orgmap:channel-create" }>, "type">;
 
 export function FluxerChannelComposer({
   context, choices, frame, origin, guild, scopeKey, suspended = false, onClose, onConfirmed,
@@ -85,17 +86,16 @@ export function FluxerChannelComposer({
       };
       const cancel = () => done(false);
       const receive = (event: MessageEvent) => {
-        if (event.source !== target || event.origin !== origin ||
-            event.data?.type !== "orgmap:channel-result" ||
-            event.data.operationId !== approval.operationId)
-          return;
-        done(event.data.refused === true);
+        const data = fromFluxer(event, target, origin);
+        if (data?.type === "orgmap:channel-result" && data.operationId === approval.operationId)
+          done(data.refused);
       };
       if (!target || signal.aborted) return resolve(false);
       timer = window.setTimeout(cancel, 11_000);
       window.addEventListener("message", receive);
       signal.addEventListener("abort", cancel, { once: true });
-      target.postMessage({ type: "orgmap:channel-create", ...approval }, origin);
+      const { operationId, guildId, draft } = approval;
+      toFluxer(target, { type: "orgmap:channel-create", operationId, guildId, draft }, origin);
     });
   }
 

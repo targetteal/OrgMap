@@ -121,7 +121,7 @@ export function BoardAgenda({
       const api = service(context);
       const [detail, catalog] = await Promise.all([
         api.get<Detail>("/rooms/" + pageId, abort.signal),
-        api.get<Catalog>("", abort.signal),
+        api.get<Catalog>("?scope=resources", abort.signal),
       ]).catch(() => {
         if (token === request.current) {
           setReview(undefined);

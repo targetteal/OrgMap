@@ -1,3 +1,4 @@
+import { CollaborationHealth } from "./CollaborationHealth";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
   ArrowUpRight,
@@ -126,6 +127,9 @@ export function CollaborationPluginSettings({ context: c, children, busy: settin
             onOpen={() => c.navigate(paths[id])} onChange={() => active ? ask(id) : void change(id, true)} />;
         })}
       </div>
+      {owner && enabled && <CollaborationHealth
+        key={[c.organizationId, c.session.account.id, c.bootstrap.membership.id,
+          c.bootstrap.authorizationRevision, enabled.join(",")].join(":")} context={c} />}
       {confirmation && (
         <Dialog
           title={"Desativar " + pluginNames[confirmation] + "?"}

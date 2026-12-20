@@ -298,7 +298,7 @@ function reader(
     Pick<FluxerChannelBinding, "subject" | "accountId" | "memberId">,
 ) {
   const call = localApiReader(config);
-  async function verify(b: FluxerChannelBinding) {
+  function assertBinding(b: FluxerChannelBinding) {
     if (
       b.organizationId !== scope.org ||
       b.guildId !== scope.guild ||
@@ -309,27 +309,45 @@ function reader(
       scope.channels[b.roomId] !== b.channelId
     )
       throw Error("FLUXER_BINDING_MISMATCH");
+  }
+  async function verify(b: FluxerChannelBinding) {
+    assertBinding(b);
     const r = await call("/users/@me");
     if (!r.ok) throw new Error("FLUXER_SUBJECT_UNVERIFIED");
     const user = (await r.json()) as { id?: string };
     if (user.id !== b.subject) throw new Error("FLUXER_SUBJECT_MISMATCH");
   }
+  async function probe(b: FluxerChannelBinding) {
+    const r = await call(`/channels/${b.channelId}`);
+    if (r.status === 403) return false;
+    // A channel hidden by a member overwrite is masked as UNKNOWN_CHANNEL.
+    // Omit that route for this reader. This is not proof of guild removal.
+    if (r.status === 404) {
+      const error = await r.json().catch(() => null);
+      if (error?.code === "UNKNOWN_CHANNEL") return false;
+    }
+    if (!r.ok) throw new Error("FLUXER_CHANNEL_PROBE_FAILED");
+    const channel = (await r.json()) as { id?: string; guild_id?: string };
+    if (channel.id !== b.channelId || channel.guild_id !== b.guildId)
+      throw new Error("FLUXER_CHANNEL_MISMATCH");
+    return true;
+  }
   return {
     async canReadChannel(b: FluxerChannelBinding) {
       await verify(b);
-      const r = await call(`/channels/${b.channelId}`);
-      if (r.status === 403) return false;
-      // A channel hidden by a member overwrite is masked as UNKNOWN_CHANNEL.
-      // Omit that route for this reader. This is not proof of guild removal.
-      if (r.status === 404) {
-        const error = await r.json().catch(() => null);
-        if (error?.code === "UNKNOWN_CHANNEL") return false;
+      return probe(b);
+    },
+    // One token, one viewer and one catalog read. Never cache a permission
+    // across requests. Limit concurrent probes against the local service.
+    async canReadChannels(bindings: readonly FluxerChannelBinding[]) {
+      if (!bindings.length) return [];
+      bindings.forEach(assertBinding);
+      await verify(bindings[0]);
+      const results: boolean[] = [];
+      for (let i = 0; i < bindings.length; i += 4) {
+        results.push(...await Promise.all(bindings.slice(i, i + 4).map(probe)));
       }
-      if (!r.ok) throw new Error("FLUXER_CHANNEL_PROBE_FAILED");
-      const channel = (await r.json()) as { id?: string; guild_id?: string };
-      if (channel.id !== b.channelId || channel.guild_id !== b.guildId)
-        throw new Error("FLUXER_CHANNEL_MISMATCH");
-      return true;
+      return results;
     },
     async readSourceMessage(b: FluxerChannelBinding, messageId: string) {
       if (!snowflake(messageId)) return;

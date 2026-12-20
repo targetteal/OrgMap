@@ -232,8 +232,9 @@ export function BoardFreeroNative(
       return;
     }
     const abort = new AbortController();
-    api
-      .read(abort.signal)
+    const opening = host.openingDrawing?.current;
+    if (host.openingDrawing) host.openingDrawing.current = null;
+    (opening?.result ?? api.read(abort.signal))
       .then((data) => {
         if (abort.signal.aborted) return;
         if (props.linked && !data) unavailable.current();
@@ -244,8 +245,11 @@ export function BoardFreeroNative(
         if (deniedDrawing(e)) exit.current();
         else setFailed(true);
       });
-    return () => abort.abort();
-  }, [api, attempt, props.linked]);
+    return () => {
+      abort.abort();
+      opening?.cancel();
+    };
+  }, [api, attempt, props.linked, host.openingDrawing]);
   if (props.linked && !api) return null;
   if (failed)
     return (

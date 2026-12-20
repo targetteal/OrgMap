@@ -204,7 +204,7 @@ function SearchOverlay({
   const [revision] = useSearchRevision();
   const browsing = !query.trim();
   const visits = browsing && context.bootstrap.membership.memberType !== "GUEST" ? recent(context) : [];
-  const catalog = useRead<Catalog>(context, visits.length ? "/organizations/" + context.organizationId + "/collaboration" : null, revision, false, searchRefreshMs);
+  const catalog = useRead<Catalog>(context, visits.length ? "/organizations/" + context.organizationId + "/collaboration?scope=resources" : null, revision, false, searchRefreshMs);
   const list = useRead<{
     items: { id: string; type: string; title: string; personal?: boolean }[];
   }>(context, browsing ? null : base(context) + "/search?q=" + encodeURIComponent(query), revision, false, searchRefreshMs);

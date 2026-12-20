@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as Y from "yjs";
 import type { Ctx } from "../../src/runtime.js";
+import { visibleRoomAudience } from "./room-search.js";
 
 import { pagePropertiesRoot } from "../../../packages/contracts/page-properties.js";
 
@@ -99,6 +100,20 @@ export function referenceHits(
     presence.set(key, hits.length > 0);
   }
   return hits;
+}
+
+// A board holds page occurrences, not channel IDs. Recheck the intermediary
+// page on each expansion and each cursor read, never trust an earlier result.
+export async function pageCitesChannel(ctx: Ctx, page: string, channel: string) {
+  const { rows } = await ctx.c.query<{ snapshot: Buffer }>(
+    `SELECT snapshot FROM collaboration_rooms
+     WHERE organization_id=$1 AND id=$2 AND kind='page'
+       AND NOT archived AND snapshot IS NOT NULL`,
+    [ctx.org.id, page],
+  );
+  return !!rows[0] && referenceHits(
+    ctx.org.id, "page", rows[0].snapshot, channel, false,
+  ).length > 0;
 }
 
 export async function backlinks(
@@ -202,9 +217,9 @@ export async function connections(
     kind: string;
     personal: boolean;
   }>(
-    `SELECT id,title,kind,personal_owner_id IS NOT NULL AS personal FROM collaboration_rooms
+    `SELECT id,title,kind,personal_owner_id IS NOT NULL AS personal FROM collaboration_rooms r
   WHERE organization_id=$1 AND (id=ANY($2::uuid[]) OR (kind='page' AND id=ANY($4::uuid[]))) AND NOT archived AND kind=ANY($3::text[])
-  AND kind IN ('channel','page','board') ORDER BY title,id`,
+  AND kind IN ('channel','page','board') AND ${visibleRoomAudience} ORDER BY title,id`,
     [
       ctx.org.id,
       [...ids],
@@ -231,9 +246,9 @@ export async function connectionRevision(
       $1::text || '/' || $3::text || '/' || $4::text || '/' ||
       COALESCE(string_agg(id::text || ':' || xmin::text, ',' ORDER BY id), ''),
       'UTF8')), 'hex') AS revision
-    FROM collaboration_rooms
+    FROM collaboration_rooms r
     WHERE organization_id=$1::uuid AND kind=ANY($2::text[]) AND NOT archived
-      AND kind IN ('page','board','channel')`,
+      AND kind IN ('page','board','channel') AND ${visibleRoomAudience}`,
     [ctx.org.id, kinds, ctx.member.id, target],
   );
   return row.revision;

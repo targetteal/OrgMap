@@ -12,6 +12,7 @@ import {useMobileNavigation} from "./use-mobile-navigation";
 import {FeatureRoleMentions} from "./editor";
 import "./structure-desktop.css";
 import "./entity-drawer-mare.css";
+import {startChannelOpening} from "./features/collaboration/ChannelOpening";
 import {sessionOwnsBootstrap} from "./session-scope";
 import {OrgAdmission} from "./admission/OrgAdmission";
 import {admissionRoute,admissionPath} from "./admission-route";
@@ -109,6 +110,7 @@ import {
 } from "./account/formatting";
 import { EnrollmentPage } from "./features/interoperability/enrollment";
 import { AccountPage, AccountNavigation, RecoveryPage } from "./account";
+import { FluxerMount } from "./features/collaboration/FluxerMount";
 import { PluginLinks, CircleSpaces } from "./features/collaboration/PluginLinks";
 import { features } from "./features/registry";
 import type { FeatureContext } from "./feature-contract";
@@ -741,34 +743,45 @@ export function App() {
     setMembers([]);
     setAudit([]);
     const base = `/organizations/${orgId}`;
-    Promise.all([
-      request<Bootstrap>(base + "/bootstrap", { signal: controller.signal }),
-      request<Structure>(base + "/structure", { signal: controller.signal }),
-      request<{
+    const loadDirectory = async () => {
+      const m = await request<{
         items: Member[];
         page: { hasMore: boolean; nextCursor: string | null };
-      }>(base + "/members?limit=100", { signal: controller.signal }),
+      }>(base + "/members?limit=100", { signal: controller.signal });
+      let all = m.data.items;
+      let page = m.data.page;
+      while (page?.hasMore && page.nextCursor) {
+        const more = await request<{ items: Member[]; page: typeof page }>(
+          base +
+            "/members?limit=100&cursor=" +
+            encodeURIComponent(page.nextCursor),
+          { signal: controller.signal },
+        );
+        all = all.concat(more.data.items);
+        page = more.data.page;
+      }
+      return all;
+    };
+    const initialPath = location.pathname + location.search;
+    const loadBootstrap = async () => {
+      const b = await request<Bootstrap>(base + "/bootstrap", { signal: controller.signal });
+      const current = { ...b.data, capabilities: b.data.capabilities ?? b.capabilities };
+      // Only an explicit, still-current channel entry may start provisioning.
+      if (epoch === generation.current && !document.hidden &&
+          initialPath === location.pathname + location.search && initialPath === matchPath)
+        startChannelOpening(current, session, orgId, matchPath, controller.signal, request);
+      return current;
+    };
+    Promise.all([
+      loadBootstrap(),
+      request<Structure>(base + "/structure", { signal: controller.signal }),
+      loadDirectory(),
     ])
-      .then(async ([b, s, m]) => {
-        let all = m.data.items;
-        let page = m.data.page;
-        while (page?.hasMore && page.nextCursor) {
-          const more = await request<{ items: Member[]; page: typeof page }>(
-            base +
-              "/members?limit=100&cursor=" +
-              encodeURIComponent(page.nextCursor),
-            { signal: controller.signal },
-          );
-          all = all.concat(more.data.items);
-          page = more.data.page;
-        }
+      .then(([current, s, all]) => {
         if (epoch === generation.current) {
-          setGuestScope(isGuestBootstrap(b.data) ? session.account.id + ":" + orgId : "");
+          setGuestScope(isGuestBootstrap(current) ? session.account.id + ":" + orgId : "");
           setGuestSnapshotPath(matchPath);
-          setBootstrap({
-            ...b.data,
-            capabilities: b.data.capabilities ?? b.capabilities,
-          });
+          setBootstrap(current);
           setStructure({
             ...s.data,
             memberships: s.data.memberships.map((r) => ({
@@ -781,6 +794,7 @@ export function App() {
       })
       .catch((e) => {
         if (controller.signal.aborted || epoch !== generation.current) return;
+        controller.abort();
         if (e instanceof RequestError && e.code === "UNAUTHENTICATED") {
           setSession(null);
           setCsrf("");
@@ -1674,6 +1688,7 @@ export function App() {
             <Menu size={20} />
           </Button>
           <h1 className="mare-page-title">{primaryPage || title}</h1>
+          <div id="orgmap-workspace-links" style={{ display: "contents" }} />
           <div id="orgmap-page-tools" style={{ display: "contents" }} />
           {settingsSurface ? null : globalSearchFeature?.GlobalSearch && featureContext ? (
             <globalSearchFeature.GlobalSearch
@@ -1814,6 +1829,7 @@ export function App() {
               </Button>
             </Notice>
           )}
+          <FluxerMount context={!credentialGateOrg && !loading && guestRouteAllowed ? featureContext : null}>
           {credentialGateOrg === orgId && orgId && !bootstrap ? <OrganizationCredentialGate key={session.account.id + ":" + orgId} organizationId={orgId} onVerified={()=>setRefresh(v=>v+1)} navigate={navigate}/> : changingTrackingOrganization || loading || (knownGuest && guestSnapshotPath !== matchPath && !error) ? (
             <div className="loading-screen" role="status">
               Carregando organização…
@@ -2063,6 +2079,7 @@ export function App() {
               </Button>
             </div>
           )}
+          </FluxerMount>
         </main>
       </div>
       {lumeEnabled && featureContext && !knownGuest && !credentialGateOrg && (
