@@ -82,6 +82,25 @@ para que o card abra a votação no painel de Canais.
 Registre o SHA de cada imagem, o resultado de `/api/ready`, os IDs dos cards
 e os responsáveis pelo aceite antes de ampliar a ativação.
 
+## Evidência do ensaio local
+
+A organização fictícia **Oficina de Operações · Piloto** tem um único canal
+Fluxer, **#operacoes**, com um webhook dedicado. O OrgMap responde em
+`http://core.orgmap.localhost:5233` (API na porta `3333`). O Fluxer usa
+`http://localhost:18984`. O banco de dados, a instância do Fluxer e o destino
+de e-mail são exclusivos do ensaio.
+
+No Chrome, o Owner ativou o plugin em **Módulos e plugins**. A rodada criada
+pelo **+** de Canais publicou o card ao abrir a votação. Um voto registrado
+no painel persistiu. O fechamento atualizou a mensagem `1584222600798666752`
+com a contagem de votos. O card e o painel de resultado abriram também em
+390 px. Uma segunda rodada expirou no worker e o Fluxer confirmou a edição
+da mensagem `1584222907121270784` com o resultado sem votos.
+
+O ensaio usa um vínculo local e verifica o comportamento de Canais. O aceite
+da organização real inclui o vínculo gerenciado, a conferência de um
+observador e a validação dos serviços no ambiente de destino.
+
 ## Pausar e retomar
 
 Para pausar o plugin na organização piloto, use **Desativar Deliberações**.
