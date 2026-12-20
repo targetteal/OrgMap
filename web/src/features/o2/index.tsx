@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, Settings2 } from "lucide-react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import { errorMessage, RequestError } from "../../api";
-import { Button, Field, Notice } from "../../ui";
+import { Button, Dialog, Field, Notice } from "../../ui";
 import { useLocalization } from "../../localization";
 import {
   functionLabels,
@@ -91,6 +91,7 @@ function ModelSettings({ context: c }: { context: FeatureContext }) {
   const { model, error, setError, reload } = useModel(c);
   const { formatInstant } = useLocalization();
   const [busy, setBusy] = useState(false);
+  const [reviewPause, setReviewPause] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importReport, setImportReport] = useState("");
   const [draft, setDraft] = useState<ModelRules | null>(null);
@@ -246,7 +247,12 @@ function ModelSettings({ context: c }: { context: FeatureContext }) {
         >
           <ArrowLeft size={17} />
         </Button>
-        <h2 id={titleId}>{activeSettingsSection==='essential'?'Papéis Essenciais':activeSettingsSection==='circle-options'?'Opções do círculo':'Estrutura e governança'}</h2>
+        <div className="admin-heading-copy">
+          <h2 id={titleId}>{activeSettingsSection === "essential" ? "Papéis essenciais" : activeSettingsSection === "circle-options" ? "Opções dos círculos" : "Modelo de governança"}</h2>
+          <p>{activeSettingsSection === "essential" ? "Revise as definições e atribuições dos papéis essenciais por círculo."
+            : activeSettingsSection === "circle-options" ? "Escolha o círculo para consultar ou ajustar suas regras."
+            : "Acompanhe o modelo da organização, sua preparação e as regras em vigor."}</p>
+        </div>
       </header>
       <div className="o2-settings-body">
         {error && <Notice>{error}</Notice>}
@@ -428,18 +434,26 @@ function ModelSettings({ context: c }: { context: FeatureContext }) {
                       <>
                         <div className="o2-actions">
                           <Button
-                            disabled={busy}
-                            onClick={() =>
-                              void mutate("/pause", {}, "POST", model.revision)
-                            }
+                            disabled={busy || dirty}
+                            onClick={() => setReviewPause(true)}
                           >
                             {busy ? "Voltando…" : "Voltar à preparação"}
                           </Button>
                         </div>
                         <p className="o2-hint">
-                          Na preparação, o owner volta a editar círculos e
-                          papéis diretamente, sem propostas de governança.
+                          {dirty ? "Salve ou descarte as mudanças nas regras para voltar à preparação."
+                            : "Na preparação, a pessoa proprietária volta a editar círculos e papéis diretamente."}
                         </p>
+                        {reviewPause && <Dialog title="Voltar à preparação?" onClose={() => setReviewPause(false)}>
+                          <p>A pessoa proprietária de {c.bootstrap.organization.name} voltará a poder editar círculos e papéis diretamente, sem propostas de governança.</p>
+                          <div className="form-actions">
+                            <Button className="danger" disabled={busy || dirty} onClick={() => {
+                              setReviewPause(false);
+                              void mutate("/pause", {}, "POST", model.revision);
+                            }}>Confirmar volta à preparação</Button>
+                            <Button className="primary" onClick={() => setReviewPause(false)}>Manter em operação</Button>
+                          </div>
+                        </Dialog>}
                       </>
                     )}
                   </section>
@@ -676,11 +690,11 @@ function ModelSettings({ context: c }: { context: FeatureContext }) {
                     </form>
                   </section>
                 )}
-                {activeSettingsSection==='essential' && model.canManage && <EssentialRoleBindings context={c} model={model} onSaved={reload}/>}
+                {activeSettingsSection==='essential' && model.canManage && <EssentialRoleBindings key={c.organizationId + ":" + c.bootstrap.membership.id} context={c} model={model} onSaved={reload}/>}
                 <section id="settings-circle-options" className="o2-circle-settings" hidden={activeSettingsSection!=='circle-options'}>
                   <h3>Opções do círculo</h3><p>Escolha um círculo para consultar seus integrantes e configurar a autoenergização conforme suas permissões.</p>
                   <label className="field">Círculo<select value={chosenCircle} disabled={circleDirty} onChange={event=>setChosenCircle(event.target.value)}><option value="">Selecione um círculo</option>{(model.circles??[]).map(circle=>{const node=c.structure.nodes.find(n=>n.entityId===circle.circleId);return node?<option key={circle.circleId} value={circle.circleId}>{node.name}</option>:null})}</select></label>
-                  {chosenCircle && (()=>{const circle=model.circles?.find(item=>item.circleId===chosenCircle);return circle?<CircleOptions key={circle.circleId} context={c} configuration={circle} membership={model.rules?.membership} onSaved={reload} onDirtyChange={setCircleDirty}/>:<p>Configuração indisponível para este círculo.</p>})()}
+                  {chosenCircle && (()=>{const circle=model.circles?.find(item=>item.circleId===chosenCircle);return circle?<CircleOptions key={circle.circleId} context={c} configuration={circle} membership={model.rules?.membership} showOptions onSaved={reload} onDirtyChange={setCircleDirty}/>:<p>Configuração indisponível para este círculo.</p>})()}
                   {circleDirty && <p className="o2-hint">Salve ou descarte a opção antes de trocar de círculo.</p>}
                   {!model.circles?.length && <p className="o2-hint">Nenhuma configuração de círculo disponível neste acesso.</p>}
                 </section>
@@ -697,22 +711,38 @@ function ModelSettings({ context: c }: { context: FeatureContext }) {
 function EssentialRoleBindings({ context: c, model, onSaved }: { context: FeatureContext; model: ModelView; onSaved: () => void }) {
   const circles = c.structure.nodes.filter((node) => node.kind === "CIRCLE");
   const [circleNodeId, setCircleNodeId] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, RoleFunction | "">>({});
+  const [drafts, setDrafts] = useState<Record<string, { value: RoleFunction | ""; version: number }>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const roles = c.structure.nodes.filter((node) => node.kind === "ROLE" && node.parentNodeId === circleNodeId);
-  const bound = (roleId: string) => model.bindings?.find((value) => value.roleId === roleId);
-  useEffect(() => { setDrafts({}); setError(""); }, [circleNodeId, model]);
+  const roles = c.structure.nodes.filter(node => node.kind === "ROLE" && node.parentNodeId === circleNodeId);
+  const bound = (roleId: string) => model.bindings?.find(value => value.roleId === roleId);
+  const draftCount = Object.keys(drafts).length;
+  useEffect(() => {
+    if (!draftCount && !busy) return;
+    const unregister = c.registerNavigationGuard?.(() => busy ? "Aguarde o salvamento da função essencial."
+      : "Há atribuições de papéis essenciais a salvar ou descartar.");
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => { unregister?.(); window.removeEventListener("beforeunload", warn); };
+  }, [draftCount, busy, c.registerNavigationGuard]);
   async function save(roleId: string) {
+    const draft = drafts[roleId];
+    if (!draft || busy) return;
     setBusy(roleId);
     setError("");
     try {
       await c.api(basePath(c) + "/roles/" + roleId + "/function", {
-        method: "PUT", body: { functionCode: drafts[roleId] || null }, version: bound(roleId)?.version ?? 0,
+        method: "PUT", body: { functionCode: draft.value || null }, version: draft.version,
+      });
+      setDrafts(current => {
+        const next = { ...current };
+        delete next[roleId];
+        return next;
       });
       c.notify("Função essencial atualizada.");
       onSaved();
-      c.refresh();
+      if (draftCount === 1) c.refresh();
+      else if (c.refreshOrganizationSettings) await c.refreshOrganizationSettings().catch(() => {});
     } catch (failure) {
       setError(message(failure));
     } finally {
@@ -723,27 +753,48 @@ function EssentialRoleBindings({ context: c, model, onSaved }: { context: Featur
     <section className="o2-essential-bindings" aria-labelledby="o2-essential-bindings-title">
       <h3 id="o2-essential-bindings-title">Papéis essenciais por círculo</h3>
       <p>Novos círculos já recebem seus papéis essenciais. Use isto para indicar qual papel existente cumpre cada função num círculo. Cada função vale para um papel por círculo.</p>
-      <label className="field">Círculo<select value={circleNodeId} onChange={(event) => setCircleNodeId(event.target.value)}>
+      <label className="field">Círculo<select value={circleNodeId} disabled={!!busy} onChange={(event) => { setError(""); setCircleNodeId(event.target.value); }}>
         <option value="">Selecione um círculo</option>
         {circles.map((node) => <option key={node.nodeId} value={node.nodeId}>{node.name}</option>)}
       </select></label>
       {error && <Notice>{error}</Notice>}
+      {draftCount > 0 && <div className="form-actions">
+        <span role="status">{draftCount === 1 ? "Uma atribuição sem salvar" : draftCount + " atribuições sem salvar"}</span>
+        <Button disabled={!!busy} onClick={() => { setDrafts({}); setError(""); }}>Descartar rascunhos de atribuição</Button>
+      </div>}
       {circleNodeId && (roles.length ? (
         <ul className="o2-essential-binding-list">
           {roles.map((node) => {
-            const current = bound(node.entityId)?.functionCode ?? "";
-            const draft = drafts[node.entityId] ?? current;
+            const binding = bound(node.entityId);
+            const current = binding?.functionCode ?? "";
+            const draft = drafts[node.entityId];
+            const conflict = draft && draft.version !== (binding?.version ?? 0);
             return (
               <li key={node.nodeId}>
                 <span>{node.name}</span>
-                <select aria-label={"Função essencial de " + node.name} disabled={!!busy} value={draft}
-                  onChange={(event) => setDrafts((value) => ({ ...value, [node.entityId]: event.target.value as RoleFunction | "" }))}>
+                <select aria-label={"Função essencial de " + node.name} disabled={!!busy} value={draft?.value ?? current}
+                  onChange={(event) => {
+                    const value = event.target.value as RoleFunction | "";
+                    setDrafts(previous => {
+                      const next = { ...previous };
+                      if (value === current) delete next[node.entityId];
+                      else next[node.entityId] = { value, version: binding?.version ?? 0 };
+                      return next;
+                    });
+                  }}>
                   <option value="">Nenhuma</option>
                   {roleFunctions.map((code) => <option key={code} value={code}>{functionLabels[code]}</option>)}
                 </select>
-                <Button disabled={!!busy || draft === current} onClick={() => void save(node.entityId)}>
+                <Button disabled={!!busy || !draft || Boolean(conflict)} onClick={() => void save(node.entityId)}>
                   {busy === node.entityId ? "Salvando…" : "Salvar"}
                 </Button>
+                {conflict && <div>
+                  <small>Função atual: {current ? functionLabels[current] : "Nenhuma"}.</small>
+                  <Button disabled={!!busy} onClick={() => setDrafts(previous => ({
+                    ...previous,
+                    [node.entityId]: { value: draft.value, version: binding?.version ?? 0 },
+                  }))}>Manter meu rascunho na versão atual</Button>
+                </div>}
               </li>
             );
           })}
@@ -758,6 +809,7 @@ function CircleOptions({
   configuration,
   membership,
   showMembers = true,
+  showOptions = false,
   onSaved,
   onDirtyChange,
 }: {
@@ -765,6 +817,7 @@ function CircleOptions({
   configuration: CircleConfiguration;
   membership?: ModelRules["membership"];
   showMembers?: boolean;
+  showOptions?: boolean;
   onSaved: () => void;
   onDirtyChange?: (dirty:boolean) => void;
 }) {
@@ -819,7 +872,7 @@ function CircleOptions({
           <p>Nenhuma pessoa integra este círculo no momento.</p>
         )}
       </section>}
-      <details className="mare-entity-disclosure mare-circle-options">
+      <details className="mare-entity-disclosure mare-circle-options" open={showOptions || undefined}>
         <summary>Opções do círculo</summary>
         <p className="o2-hint">{membership === "OCCUPANCY" ? "O pertencimento acompanha as energizações vigentes, incluindo guia e representante dos subcírculos." : "O pertencimento segue as associações e regras escolhidas pela organização."}</p>
         <section className="o2-entity-section">

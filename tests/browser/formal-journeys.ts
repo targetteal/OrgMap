@@ -508,25 +508,16 @@ const importPath = "/organograma?view=import";
 
 await run("J01", async () => {
   await go("/plugins");
-  const toggle = main().getByRole("switch", {
-    name: "Organograma",
-    exact: true,
-  });
-  await toggle.click();
-  await page.getByRole("button", { name: "Desativar", exact: true }).click();
-  await waitFor(
-    async () => (await toggle.getAttribute("aria-checked")) === "false",
-    "Organograma não desativou",
-  );
-  await toggle.click();
-  await waitFor(
-    async () => (await toggle.getAttribute("aria-checked")) === "true",
-    "Organograma não reativou",
-  );
+  const disable = main().getByRole("button", { name: "Desativar Organograma", exact: true });
+  const enable = main().getByRole("button", { name: "Ativar Organograma", exact: true });
+  await disable.click();
+  await page.getByRole("dialog", { name: "Desativar Organograma?" }).getByRole("button", { name: "Desativar", exact: true }).click();
+  await visible(enable);
+  await enable.click();
   await shot(
     1,
-    toggle,
-    "A pessoa proprietária desativou e reativou Organograma pela página de plugins.",
+    disable,
+    "A pessoa proprietária desativou e reativou Organograma em Módulos e integrações.",
   );
   await levelsPanel();
   await fill("Nome do nível", "Nível temporário");

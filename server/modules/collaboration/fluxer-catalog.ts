@@ -36,7 +36,7 @@ export function fluxerCatalog(
   raw: string | undefined,
   organizationId: string,
   memberId: string,
-  rooms: Room[],
+  rooms: Pick<Room, "id" | "kind" | "personal">[],
 ) {
   const config = parseFluxerRoutes(raw, organizationId, memberId);
   if (!config) return;

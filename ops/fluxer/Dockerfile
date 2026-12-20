@@ -25,13 +25,17 @@ RUN mkdir -p /build/orgmap \
   && npm init -y >/dev/null 2>&1 \
   && npm install --no-audit --no-fund --ignore-scripts lucide-react@0.468.0
 COPY web/public/landing/manrope.woff2 /build/orgmap/web/public/landing/manrope.woff2
-COPY ops/fluxer/apply-local-fork.mjs ops/fluxer/embedded-client.ts ops/fluxer/mare.css ops/fluxer/local-origins.mjs ops/fluxer/governance-composer.mjs ops/fluxer/friend-identities.mjs ops/fluxer/OrgMapTopicTitle.tsx /build/orgmap/ops/fluxer/
+COPY packages/contracts/fluxer-bridge.ts /build/orgmap/packages/contracts/fluxer-bridge.ts
+COPY ops/fluxer/apply-local-fork.mjs ops/fluxer/visual-icons.mjs ops/fluxer/navigation.mjs ops/fluxer/navigation.css ops/fluxer/navigation.tsx ops/fluxer/space-dialog.mjs ops/fluxer/embedded-boot.mjs ops/fluxer/pre-login.mjs ops/fluxer/conversation-start.mjs ops/fluxer/embedded-client.ts ops/fluxer/inline-sso.ts ops/fluxer/mare.css ops/fluxer/local-origins.mjs ops/fluxer/governance-composer.mjs ops/fluxer/friend-identities.mjs ops/fluxer/OrgMapTopicTitle.tsx /build/orgmap/ops/fluxer/
+ARG ORGMAP_FLUXER_DEFER_BOOT=0
 RUN ORGMAP_FLUXER_RUNTIME_CONFIG=1 \
     ORGMAP_FLUXER_UPSTREAM=/build/upstream \
     node /build/orgmap/ops/fluxer/apply-local-fork.mjs
 RUN cd /build/upstream/fluxer_app \
   && FLUXER_OFFLINE=1 node_modules/.bin/rspack build --mode production \
   && node_modules/.bin/tsx scripts/build-sw.mjs
+COPY ops/fluxer/precompress.mjs /build/orgmap/ops/fluxer/
+RUN node /build/orgmap/ops/fluxer/precompress.mjs /build/upstream/fluxer_app/dist/assets
 
 # Stage 2 (proxy-only): Lightweight runtime without compiling upstream Fluxer.
 FROM ${NODE_IMAGE} AS proxy-only

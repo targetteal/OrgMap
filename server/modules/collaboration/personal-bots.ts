@@ -118,24 +118,22 @@ export function registerPersonalBots(
     return reply.code(201).send(result);
   });
   app.post(path + "/bots/:botId/revoke", async (req) => {
-    const botId = id((req.params as { botId: string }).botId);
+    const input = req.params as { roomId: string; botId: string };
+    const roomId = id(input.roomId), botId = id(input.botId);
     body(req, []);
     let pending: string | undefined;
+    // An owner removed from a private channel can still invalidate their own
+    // credential. The installation RLS and member key protect the delete.
+    // No room lookup or metadata is needed for this operation.
     const result = await core.tenant(
       req,
-      {
-        ...scope("write"),
-        beforeReplay: async (ctx) => {
-          await access(ctx, req);
-        },
-      },
+      scope("write"),
       async (ctx) => {
-        const s = await access(ctx, req);
         const removed = await ctx.c.query<Bot>(
           "DELETE FROM collaboration_bot_installations WHERE " +
             where +
             " AND id=$4 RETURNING secret_hash",
-          [...params(s), botId],
+          [ctx.org.id, roomId, ctx.member.id, botId],
         );
         if (!removed.rowCount) return fail(404, "RESOURCE_NOT_FOUND");
         pending = digest(botId + ":" + removed.rows[0].secret_hash);

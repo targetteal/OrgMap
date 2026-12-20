@@ -59,7 +59,7 @@ export function CircleSpaces({
       const controller = new AbortController();
       pending = controller;
       service(c)
-        .get<Catalog>("", controller.signal)
+        .get<Catalog>("?scope=resources", controller.signal)
         .then(
           (catalog) => {
             if (!controller.signal.aborted)

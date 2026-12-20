@@ -1,4 +1,4 @@
-import { supportsOrgMapLogin } from "./sso-discovery.mjs";
+import { createReadinessHandler } from "./sso-discovery.mjs";
 // Local development only. Isolate the Fluxer origin and trust only the configured OrgMap shell.
 import { createReadStream, existsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -26,6 +26,12 @@ import { readFileSync } from "node:fs";
 import { localOrigins, backendPort, forkRoot } from "./local-origins.mjs";
 const { shell, client: origin, issuer } = localOrigins();
 const host = new URL(origin).host;
+const readiness = createReadinessHandler({
+  shell,
+  client: origin,
+  upstream: `http://127.0.0.1:${internalPort}`,
+  headers: { host },
+});
 const client = (req) => ({
   hostname: "127.0.0.1",
   port: internalPort,
@@ -72,45 +78,7 @@ const proxy = http.createServer(async (req, res) => {
         "cache-control": "no-store",
       })
       .end(readFileSync(new URL("./mare.css", import.meta.url)));
-  if (req.url === "/orgmap-ready") {
-    if (req.headers.origin !== shell) return res.writeHead(403).end();
-    const finish = (status) => {
-      if (!res.writableEnded) res.writeHead(status, {
-        "access-control-allow-origin": shell,
-        "cache-control": "no-store",
-      }).end();
-    };
-    const probe = http.get(
-      `http://127.0.0.1:${internalPort}/.well-known/fluxer`,
-      { headers: { host, "accept-encoding": "identity" }, timeout: 3500 },
-      (r) => {
-        if (r.statusCode !== 200 || !r.headers["content-type"]?.includes("json")) {
-          r.resume();
-          return finish(503);
-        }
-        let body = "";
-        r.setEncoding("utf8");
-        r.on("data", chunk => {
-          body += chunk;
-          if (body.length > 1_048_576) {
-            finish(503);
-            r.destroy();
-          }
-        });
-        r.on("error", () => finish(503));
-        r.on("end", () => {
-          try {
-            finish(supportsOrgMapLogin(JSON.parse(body), origin) ? 204 : 409);
-          } catch {
-            finish(503);
-          }
-        });
-      },
-    );
-    probe.on("timeout", () => probe.destroy());
-    probe.on("error", () => finish(503));
-    return;
-  }
+  if (req.url === "/orgmap-ready") return readiness(req, res);
   let refreshBody;
   if (process.env.ORGMAP_FLUXER_PROTECTED_ATTACHMENTS === "1" &&
       req.url.split("?")[0] === "/api/v1/attachments/refresh-urls") {

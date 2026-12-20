@@ -3,7 +3,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import type { FeatureContext } from "../../feature-contract";
-import { useFluxerSession, verifiedViewer } from "./FluxerSession";
+import { channelCheckPending, useFluxerSession, verifiedViewer } from "./FluxerSession";
 
 test("Fluxer resume requires a fresh grant, ignores stale responses and stops on a new account", async () => {
   const dom = new JSDOM("<main></main>", { pretendToBeVisual: true });
@@ -41,6 +41,7 @@ test("Fluxer resume requires a fresh grant, ignores stale responses and stops on
       assert.equal(path, "/organizations/org/collaboration");
       const reply = {
         data: {
+          enabled: ["chat"],
           fluxerViewer: "b".repeat(64),
           fluxerRoutes: granted ? freshRoutes ?? routes : undefined,
         },
@@ -88,10 +89,13 @@ test("Fluxer resume requires a fresh grant, ignores stale responses and stops on
       slow = true;
       await act(async () => next.render(createElement(View)));
       await focus();
-      assert.equal(host.textContent, "checking");
+      assert.equal(host.textContent, "visible");
+      assert.equal(channelCheckPending(c), true);
       await act(async () => {
         window.dispatchEvent(new dom.window.Event("pagehide"));
       });
+      assert.equal(host.textContent, "checking");
+      assert.equal(channelCheckPending(c), false);
       slow = false;
       account = "b";
       await focus();
@@ -126,4 +130,94 @@ test("an older or malformed catalog cannot authorize the embedded client", () =>
     verifiedViewer({ fluxerViewer: "b".repeat(64) }),
     "b".repeat(64),
   );
+});
+
+test("a quick tab return verifies once, while a peer or reconnect immediately blocks stale access", async () => {
+  const dom = new JSDOM("<main></main>", { pretendToBeVisual: true });
+  let peer!: { onmessage?: (event: { data: string }) => void };
+  class Peer {
+    onmessage?: (event: { data: string }) => void;
+    constructor() { peer = this; }
+    close() {}
+  }
+  Object.assign(dom.window, { BroadcastChannel: Peer });
+  Object.assign(globalThis, {
+    window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const { createRoot } = await import("react-dom/client");
+  const host = document.querySelector("main")!;
+  const root = createRoot(host);
+  const routes = { room: "/channels/12345678901234567/22345678901234567" };
+  const viewer = "a".repeat(64);
+  let account = "one";
+  const calls: string[] = [];
+  const releases: (() => void)[] = [];
+  const context = {
+    organizationId: "org",
+    session: { account: { id: account }, csrfToken: "session" },
+    bootstrap: { membership: { id: "member", orgRole: "OWNER" } },
+    api: async (path: string) => {
+      calls.push(path);
+      if (path === "/me") {
+        const data = { account: { id: account }, csrfToken: "session",
+          organizations: [{ id: "org", memberId: "member", orgRole: "OWNER" }] };
+        await new Promise<void>(resolve => releases.push(resolve));
+        return { data };
+      }
+      return { data: { enabled: ["chat"], fluxerViewer: viewer, fluxerRoutes: routes } };
+    },
+  } as unknown as FeatureContext;
+  function View() {
+    return createElement("span", null, useFluxerSession(context, true, routes, viewer).access);
+  }
+  const visibility = (hidden: boolean) => act(async () => {
+    Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+    document.dispatchEvent(new dom.window.Event("visibilitychange"));
+  });
+  const fire = (event: string) => act(async () => {
+    window.dispatchEvent(new dom.window.Event(event));
+  });
+  try {
+    await act(async () => root.render(createElement(View)));
+    await visibility(true);
+    assert.equal(host.textContent, "checking");
+    await visibility(false);
+    assert.equal(host.textContent, "checking");
+    assert.equal(channelCheckPending(context), true);
+    await act(async () => releases.shift()!());
+    assert.equal(host.textContent, "visible");
+    await fire("focus");
+    assert.deepEqual(calls, ["/me", "/organizations/org/collaboration"]);
+    // A separate window focus stays visually steady even on a slow connection.
+    await fire("blur");
+    await fire("focus");
+    assert.equal(host.textContent, "visible");
+    assert.equal(channelCheckPending(context), true);
+    await fire("online");
+    assert.equal(host.textContent, "checking");
+    await act(async () => releases.shift()!());
+    assert.equal(host.textContent, "checking");
+    assert.equal(channelCheckPending(context), true);
+    await act(async () => releases.shift()!());
+    assert.equal(host.textContent, "visible");
+    // A response started by a peer while hidden cannot unmask the next visit.
+    await visibility(true);
+    await act(async () => peer.onmessage!({ data: "verify" }));
+    await visibility(false);
+    await act(async () => releases.shift()!());
+    assert.equal(host.textContent, "checking");
+    // A peer signing in to a different account supersedes the pending return.
+    account = "two";
+    await act(async () => peer.onmessage!({ data: "verify" }));
+    assert.equal(host.textContent, "checking");
+    await act(async () => releases.pop()!());
+    assert.equal(host.textContent, "changed");
+    await act(async () => releases.shift()!());
+    assert.equal(host.textContent, "changed");
+    assert.equal(calls.filter(path => path !== "/me").length, 2);
+    assert.equal(channelCheckPending(context), false);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
 });

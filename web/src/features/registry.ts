@@ -48,10 +48,10 @@ const publicationsFeature: FeatureDefinition = {
   ...publicationsMetadata,
   Component: deferredFeature(() => import("./publications").then(({publicationsFeature}) => ({feature:publicationsFeature}))),
 };
+// One mounted workspace owns the isolated conversation while visiting pages and boards.
+const collaboration = deferredFeature(() => import("./collaboration"));
 export const features: FeatureDefinition[] = [
-  ...manifests.map(meta=>({...meta,Component:deferredFeature(()=>import("./collaboration"))})),
-  {id:"plugins", label:"Plugins", module:"platform", matches:path=>path==="/plugins",
-    Component:deferredFeature(()=>import("./collaboration/Settings"))},
+  ...manifests.map(meta => ({ ...meta, Component: collaboration })),
   {id:"organogram",label:"Organograma",module:"structure",matches:path=>/^\/organograma(?:[/?]|$)/.test(path),
     Component:deferredFeature(()=>import("./formal/Organogram"))},
   {id:"positions",label:"Cargos",module:"structure",matches:path=>/^\/cargos(?:[/?]|$)/.test(path),

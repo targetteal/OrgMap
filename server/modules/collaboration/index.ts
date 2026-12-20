@@ -8,7 +8,7 @@ import { summarizePage } from "../../../packages/content/page-preview.js";
 import { registerDrawing } from "./drawing.js";
 import { fluxerEvents } from "./fluxer-events.js";
 import { roomNotice } from "./room-notifications.js";
-import { prepareFluxerCatalog, type FluxerBridge } from "./fluxer-bridge.js";
+import { currentFixedFluxerViewer, prepareFixedFluxerAuthorization, prepareFluxerCatalog, type FluxerBridge } from "./fluxer-bridge.js";
 import type { FluxerAdminClient } from "./fluxer-admin-client.js";
 import {
   ensureOrganizationGuild,
@@ -19,8 +19,11 @@ import { registerMultiOrgFluxerSpaces } from "./fluxer-multi-org-spaces.js";
 import { registerMultiOrgFluxerBots } from "./fluxer-multi-org-bots.js";
 import { registerRecordPages } from "./record-pages.js";
 import { creation, registerChannelPolicy } from "./channel-policy.js";
+import { visibleRoomAudience } from "./room-search.js";
 import { readArchivedMessages } from "./archived-messages.js";
 import { tableScope,readPreferences,updatePreferences } from "./table-preferences.js";
+import { conversationNote } from "./conversation-note.js";
+import { channelReturn } from "../../../packages/contracts/channel-link.js";
 import {captureMessages} from "./message-page.js";
 import {pagePreviews} from "./page-previews.js";
 import { recordSearch } from "./record-search.js";
@@ -31,7 +34,7 @@ import { registerAgentJobs } from "./agent-jobs.js";
 import type { AgentDirectory } from "./agent-directory.js";
 import { createBoardPage } from "./board-page.js";
 import {changePresentation} from "./presentation-command.js";
-import {backlinks, connections, connectionRevision} from "./backlinks.js";
+import {backlinks, connections, connectionRevision, pageCitesChannel} from "./backlinks.js";
 import { createHash } from "node:crypto";
 import type { FastifyRequest } from "fastify";
 import { body, fail, Failure, id, text, uuid } from "../../src/core.js";
@@ -179,7 +182,8 @@ async function room(ctx: Ctx, roomId: string, allowArchived = false) {
     forum: boolean;
   }>(
     `SELECT id,kind,forum,personal_owner_id IS NOT NULL AS personal
-      FROM collaboration_rooms WHERE organization_id=$1 AND id=$2 AND ($3 OR NOT archived)`,
+      FROM collaboration_rooms r WHERE organization_id=$1 AND id=$2 AND ($3 OR NOT archived)
+        AND ${visibleRoomAudience}`,
     [ctx.org.id, roomId, allowArchived],
   );
   const current = rows[0];
@@ -381,13 +385,59 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
     });
   });
 
-  app.get(base + "/plugins", (request) =>
-    core.tenant(request, scope("read"), async (ctx) => ({
-      enabled: await enabled(ctx),
-    })),
-  );
+  app.get(base + "/plugins", (request, reply) => {
+    const inspect = (request.query as { diagnostics?: string }).diagnostics === "1";
+    if (inspect) reply.header("Cache-Control", "no-store");
+    return core.tenant(request, scope("read", inspect), async (ctx) => {
+      const active = await enabled(ctx);
+      // Public client address only. Never provision a user or probe private
+      // channel membership for the settings screen.
+      const origin = fluxer ? fluxer.origin : fluxerAdmin?.publicOrigin;
+      return {
+        enabled: active,
+        ...(inspect && active.includes("chat") && origin ? { fluxerOrigin: origin } : {}),
+      };
+    });
+  });
+
+  if (fluxer) {
+    app.get(base + "/fluxer-authorization", async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const started = performance.now();
+      let verify: Awaited<ReturnType<typeof prepareFluxerCatalog>>;
+      const initial = await core.tenant(request, scope("read"), async (ctx) => {
+        verify = await prepareFixedFluxerAuthorization(ctx, fluxer);
+        if (!verify) return fail(403, "ACTION_DENIED");
+        return { accountId: ctx.account.id, memberId: ctx.member.id };
+      });
+      const probeStarted = performance.now();
+      const checked = await verify?.();
+      if (!checked) return fail(403, "ACTION_DENIED");
+      const confirmStarted = performance.now();
+      const current = await core.tenant(request, scope("read"), async (ctx) => {
+        if (
+          ctx.account.id !== initial.data.accountId ||
+          ctx.member.id !== initial.data.memberId ||
+          currentFixedFluxerViewer(ctx, fluxer) !== checked.fluxerViewer ||
+          !(await prepareFixedFluxerAuthorization(ctx, fluxer))
+        ) return fail(403, "ACTION_DENIED");
+        return { accountId: ctx.account.id, memberId: ctx.member.id, fluxerViewer: checked.fluxerViewer };
+      });
+      if (current.meta.authorizationRevision !== initial.meta.authorizationRevision)
+        return fail(403, "ACTION_DENIED");
+      reply.header("Server-Timing", [
+        `orgmap-fluxer-resolve;dur=${(probeStarted - started).toFixed(1)}`,
+        `orgmap-fluxer-probe;dur=${(confirmStarted - probeStarted).toFixed(1)}`,
+        `orgmap-fluxer-confirm;dur=${(performance.now() - confirmStarted).toFixed(1)}`,
+      ].join(", "));
+      return current;
+    });
+  }
 
   app.get(base, async (request) => {
+    // Base, boards and search need authorized room titles (including channel
+    // references), never a remote chat grant or provisioning side effects.
+    const resourcesOnly = (request.query as { scope?: string }).scope === "resources";
     let verify: Awaited<ReturnType<typeof prepareFluxerCatalog>>;
     let verifyMultiOrg: Awaited<ReturnType<typeof prepareMultiOrgFluxerCatalog>>;
     const result = await core.tenant(request, scope("read"), async (ctx) => {
@@ -397,6 +447,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
                 r.title
          FROM collaboration_rooms r
         WHERE r.organization_id=$1 AND r.kind=ANY($2::text[]) AND r.kind<>'dm'
+          AND ${visibleRoomAudience}
         ORDER BY r.created_at,r.id`,
         [
           ctx.org.id,
@@ -420,6 +471,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
             : {}),
         }));
       const rooms = rows.filter((entry) => !entry.archived).map(view);
+      if (resourcesOnly) return { enabled: active, rooms, ...(archived.length ? { archived } : {}) };
       if (fluxer && active.includes("chat")) verify = await prepareFluxerCatalog(ctx, rooms, fluxer);
       else if (fluxerAdmin && active.includes("chat")) verifyMultiOrg = await prepareMultiOrgFluxerCatalog(ctx, fluxerAdmin);
       return {
@@ -437,10 +489,15 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
         // Re-read the caller under RLS after the remote probe, without holding
         // organization locks during network I/O.
         const current = await core.tenant(request, scope("read"), async (ctx) => {
-          return !!(await prepareFluxerCatalog(ctx, result.data.rooms, fluxer));
+          return currentFixedFluxerViewer(ctx, fluxer) === checked.fluxerViewer &&
+            !!(await prepareFixedFluxerAuthorization(ctx, fluxer));
         });
         if (current.data && current.meta.authorizationRevision === result.meta.authorizationRevision)
-          Object.assign(result.data, checked, fluxer.origin ? { fluxerOrigin: fluxer.origin } : {});
+          Object.assign(result.data, checked, {
+            fluxerCreation: fluxer.channelAdmission
+              ? (fluxerAdmin ? "both" : "channels")
+              : (fluxerAdmin ? "spaces" : "none"),
+          }, fluxer.origin ? { fluxerOrigin: fluxer.origin } : {});
       }
     } else if (verifyMultiOrg && fluxerAdmin) {
       const provisioned = await verifyMultiOrg();
@@ -453,6 +510,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
                     r.title
                FROM collaboration_rooms r
               WHERE r.organization_id=$1 AND r.kind=ANY($2::text[]) AND r.kind<>'dm' AND NOT r.archived
+                AND ${visibleRoomAudience}
               ORDER BY r.created_at,r.id`,
             [
               ctx.org.id,
@@ -463,8 +521,15 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
         });
         if (refreshed.data && refreshed.meta.authorizationRevision === result.meta.authorizationRevision) {
           result.data.rooms = refreshed.data;
+          // The nominal audience may have changed during provisioning.
+          const visible = new Set(refreshed.data.map((room: ReturnType<typeof roomView>) => room.id));
+          const fluxerRoutes = Object.fromEntries(
+            Object.entries(provisioned.fluxerRoutes).filter(([id]) => visible.has(id)),
+          );
+          if (!Object.keys(fluxerRoutes).length) return result;
           Object.assign(result.data, {
-            fluxerRoutes: provisioned.fluxerRoutes,
+            fluxerCreation: "spaces",
+            fluxerRoutes,
             fluxerViewer: provisioned.fluxerViewer,
             fluxerOrigin: provisioned.fluxerOrigin,
           });
@@ -579,6 +644,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
     };
     const response = await core.tenant(request, guard, async (ctx) => {
       const input = body(request, [
+        "channelLink",
         "kind",
         "title",
         "peerId",
@@ -610,11 +676,21 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
       const personal = input.personal ?? false;
       const context = position(input, true);
       await validatePosition(core, ctx, kind, personal, context);
+      let snapshot: Buffer | null = null;
+      if (input.channelLink !== undefined) {
+        const link = typeof input.channelLink === "string" && channelReturn(input.channelLink);
+        const origin = request.headers.origin;
+        if (kind !== "page" || !personal || !origin || !link || link !== input.channelLink)
+          return fail(400, "INVALID_REQUEST");
+        const source = await room(ctx, id(link.split("?")[0].split("/")[2]));
+        if (source.kind !== "channel") return fail(422, "DOMAIN_INVARIANT");
+        snapshot = conversationNote(ctx.member.id, source.id, new URL(link, origin));
+      }
       const roomId = uuid();
       await writeRoomPosition(
         ctx,
-        `INSERT INTO collaboration_rooms (organization_id,id,kind,title,personal_owner_id,parent_id,circle_id,sidebar_card)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+        `INSERT INTO collaboration_rooms (organization_id,id,kind,title,personal_owner_id,parent_id,circle_id,sidebar_card,snapshot)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
         [
           ctx.org.id,
           roomId,
@@ -624,6 +700,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
           context.parentId,
           context.circleId,
           sidebarCard,
+          snapshot,
         ],
       );
       return { id: roomId };
@@ -833,12 +910,24 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
       const current = await room(ctx, pathRoomId(request));
       if (current.kind === "dm")
         return fail(422, "DOMAIN_INVARIANT");
-      const { after } = request.query as { after?: unknown };
+      const { after, viaPage, connections: graphMode } = request.query as {
+        after?: unknown; viaPage?: unknown; connections?: string;
+      };
       const active = await enabled(ctx);
+      if (viaPage !== undefined) {
+        if (current.kind !== "channel" || graphMode !== undefined)
+          return fail(400, "INVALID_REQUEST");
+        const page = id(viaPage).toLowerCase();
+        if (!active.includes("pages") || !(await pageCitesChannel(ctx, page, current.id)))
+          return fail(404, "RESOURCE_NOT_FOUND");
+        if (!active.includes("boards")) return { sources: [] };
+        return backlinks(ctx, { id: page, kind: "page" }, ["board"],
+          after === undefined ? undefined : id(after));
+      }
       const types = (["page", "board"] as const).filter(
         (kind) => active.includes(kinds[kind]) && (current.kind !== "channel" || kind === "page"),
       );
-      if ((request.query as { connections?: string }).connections === "1") {
+      if (graphMode === "1") {
         const visible = (["channel", "page", "board"] as const).filter(
           (kind) => active.includes(kinds[kind]),
         );

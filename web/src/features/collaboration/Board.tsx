@@ -145,6 +145,7 @@ export {
 } from "./boardModel";
 
 export function Board({
+  openingDrawing,
   mapCommand,
   previewWatch,
   openResult,
@@ -165,6 +166,7 @@ export function Board({
   focusVersion,
   createPage,
 }: {
+  openingDrawing?: import("./BoardOpening").OpeningDrawing;
   mapCommand?: RefObject<BoardPageCommand | null>;
   previewWatch?: PreviewWatch;
   openResult?: (page: string, card: string, query: string) => void;
@@ -1501,6 +1503,7 @@ export function Board({
       frames={() => boardFrames(doc)}
       pages={{
         official: direct === "native" && officialDrawing,
+        openingDrawing: direct === "native" && officialDrawing ? openingDrawing : undefined,
         drawingEvents,
         focusCard,
         focusVersion,

@@ -902,3 +902,84 @@
   justify-content: flex-end;
   gap: .5rem;
 }
+@media (max-width: 1119px) {
+  .fluxer-switcher .fluxer-note-shortcut { display: none; }
+}
+.fluxer-switcher .fluxer-options {
+  max-height: calc(100dvh - 92px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Hold the column boundaries while protected data is unavailable. */
+.conversation-privacy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--fluxer-left, 0px) 1fr 0;
+  background: var(--surface);
+  pointer-events: none;
+}
+.conversation-privacy[data-panel] {
+  grid-template-columns: var(--fluxer-left, 0px) 1fr 264px;
+}
+.conversation-privacy > div:first-child {
+  background: var(--mare-neutral);
+  border-inline-end: 1px solid var(--mare-line);
+}
+.conversation-privacy > div:nth-child(2) {
+  border-inline-end: 1px solid var(--mare-line);
+  background: linear-gradient(var(--mare-line),var(--mare-line)) 0 48px / 100% 1px no-repeat;
+}
+@media (max-width: 800px) {
+  .conversation-privacy, .conversation-privacy[data-panel] { grid-template-columns: 0 1fr 0; }
+}
+
+/* The conversation owns its anchor. Keep the keyboard-accessible menu in
+   the host, where its links and permissions are resolved. */
+.fluxer-switcher[data-anchored],
+.fluxer-switcher[data-anchored] .fluxer-actions {
+  display: contents;
+}
+.fluxer-switcher[data-anchored] > button,
+.fluxer-switcher[data-anchored] .fluxer-actions > button {
+  display: none;
+}
+.fluxer-switcher[data-anchored] .fluxer-options {
+  position: fixed;
+  z-index: 80;
+  width: 294px;
+  max-height: calc(100dvh - 124px);
+  border-color: var(--mare-line);
+  background: var(--mare-surface);
+  box-shadow: 0 8px 24px #1832371a;
+}
+.fluxer-switcher[data-anchored] .fluxer-options button {
+  min-height: 36px;
+  height: auto;
+  text-align: left;
+  white-space: normal;
+  padding: 7px 10px;
+}
+.fluxer-switcher[data-anchored] .fluxer-options button > svg:first-child {
+  flex: none;
+  height: 18px;
+  width: 18px;
+  color: var(--mare-muted);
+  stroke-width: 1.7;
+}
+.fluxer-switcher[data-anchored] .fluxer-options button:hover {
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+}
+.fluxer-switcher[data-anchored] .fluxer-copy-manual { width: 100%; }
+.fluxer-switcher[data-anchored] .fluxer-options :is(.fluxer-maintenance, .fluxer-preferences) {
+  margin-top: 9px;
+  position: relative;
+}
+.fluxer-switcher[data-anchored] .fluxer-options :is(.fluxer-maintenance, .fluxer-preferences)::before {
+  content: "";
+  position: absolute;
+  inset: -5px 6px auto;
+  border-top: 1px solid var(--mare-line);
+}

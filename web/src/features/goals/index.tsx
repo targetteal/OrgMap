@@ -661,12 +661,12 @@ function Goals({ context: c }: {
     const canIncludeIndividuals = !guest && !grouping && view === "hierarchy";
     const readingSettings = (hasPatterns || canIncludeIndividuals) && <div className="formal-menu-section">
         {canIncludeIndividuals && <label className="goals-menu-switch">
-            <span>Incluir objetivos individuais</span>
+            <span>{t("Incluir objetivos individuais")}</span>
             <input type="checkbox" role="switch" checked={includeIndividuals}
                 onChange={(event) => setIncludeIndividuals(event.target.checked)} />
         </label>}
         {hasPatterns && <button className="formal-menu-choice" onClick={() => { closeReadingMenus(); c.navigate("/goals/patterns"); }}>
-            <BriefcaseBusiness size={16} aria-hidden="true" /> Padrões por cargo
+            <BriefcaseBusiness size={16} aria-hidden="true" /> {t("Padrões por cargo")}
         </button>}
     </div>;
     const grouped = new Map<string, { title: string; items: Goal[] }>();
@@ -924,7 +924,7 @@ function Goals({ context: c }: {
         </h2>
         {!settings && !statistics && caps.create && (<button className="primary" onClick={() => edit()}>
             <Plus size={16}/>{t("Adicionar objetivo")}</button>)}
-        {(settings || statistics) && hasPatterns && <button onClick={()=>c.navigate("/goals/patterns")}>Padrões por cargo</button>}
+        {(settings || statistics) && hasPatterns && <button onClick={()=>c.navigate("/goals/patterns")}>{t("Padrões por cargo")}</button>}
         {settings && caps.periodManage && (<button className="primary" onClick={() => {
                 setDraft({ title: "", startsOn: "", frequency: 1, calendarUnit: "MONTH" });
                 setModal("period");
@@ -1012,7 +1012,7 @@ function Goals({ context: c }: {
           {(selected.formalUnit||selected.patternOrigin||selected.goalKind)&&<div className="goals-actions">
             <span>{selected.goalKind==="METRIC"?"Meta tradicional":selected.goalKind==="MILESTONE"?"Marco":selected.goalKind==="CHECKLIST"?"Lista de entregas":"OKR"}</span>
             {selected.formalUnit&&<button onClick={()=>c.navigate("/organograma?item="+selected.formalUnit.id)}>{selected.formalUnit.name}</button>}
-            {selected.patternOrigin&&<button onClick={()=>c.navigate("/goals/patterns")}>Padrão de cargo · versão {selected.patternOrigin.version}</button>}
+            {selected.patternOrigin&&<button onClick={()=>c.navigate("/goals/patterns")}>{t("Padrão de cargo · versão {version}", {version: selected.patternOrigin.version})}</button>}
           </div>}
           <div className="goals-actions">
             {selected.capabilities.update && (<button onClick={() => edit(selected)}>{t("Editar objetivo")}</button>)}
@@ -1071,7 +1071,7 @@ function Goals({ context: c }: {
                 {(k.descriptionRich || k.description) && <RichText value={k.descriptionRich ?? k.description}/>}
                 <div className="goals-kr-progress"><ProgressBar value={k.progress?.display}/><b>{percent(k.progress?.display)}</b></div>
                 <p>
-                  {selected.goalKind === "METRIC" ? <>Valor atual: {k.currentValue} {k.unit} · Meta: {k.targetValue} {k.unit}</> : <>{k.currentValue} / {k.targetValue} {k.unit}</>}{" "}
+                  {selected.goalKind === "METRIC" ? <>{t("Valor atual")}: {formatDecimal(k.currentValue, locale)} {k.unit} · {t("Meta")}: {formatDecimal(k.targetValue, locale)} {k.unit}</> : <>{k.currentValue} / {k.targetValue} {k.unit}</>}{" "}
                   {k.archived ? "· " + t("Arquivado") : ""}
                   {" · " + t("Confiança") + ": " + t(k.confidenceLevel === "HIGH" ? "Alta" : k.confidenceLevel === "MEDIUM" ? "Média" : k.confidenceLevel === "LOW" ? "Baixa" : "Não informada")}
                 </p>
@@ -1247,7 +1247,7 @@ function Goals({ context: c }: {
                   <Plus size={16}/>{t("Adicionar objetivo")}</button>)}
             </div>) : grouping ? <div className="goals-group-board" data-lens={grouping}>
               {patternCatalog.error && <p role="alert">{patternCatalog.error}</p>}
-              {grouping === "position" && !patternCatalog.data && !patternCatalog.error ? <p role="status">Carregando padrões de cargo…</p>
+              {grouping === "position" && !patternCatalog.data && !patternCatalog.error ? <p role="status">{t("Carregando padrões de cargo…")}</p>
                 : [...grouped.entries()].sort(([,a],[,b])=>a.title.localeCompare(b.title,"pt-BR")).map(([id, group]) => {
                     const unit = formal.data?.units.find((item) => item.id === id);
                     const person = c.members.find((item) => item.id === id);
@@ -1265,12 +1265,12 @@ function Goals({ context: c }: {
                         <div>{group.items.map((goal) => <div key={goal.id}>{boardCard(goal)}</div>)}</div>
                     </section>;
                 })}
-              {grouping === "position" && <button onClick={() => c.navigate("/goals/patterns")}>Ver padrões por cargo</button>}
+              {grouping === "position" && <button onClick={() => c.navigate("/goals/patterns")}>{t("Ver padrões por cargo")}</button>}
             </div> : view === "timeline" ? <Timeline items={visible} periods={periods} navigate={c.navigate} />
               : view === "hierarchy" && !guest ? <div className={quickGoal ? "goals-hierarchy-context" : undefined}>
-                <section className="goals-cascade" aria-label="Desdobramento de objetivos">
+                <section className="goals-cascade" aria-label={t("Desdobramento de objetivos")}>
                   {goalBranches.get("")?.length ? <ul>{goalBranches.get("")?.map((goal) => branch(goal, true))}</ul>
-                      : <p className="goals-empty-line">Não há objetivos neste recorte da hierarquia.</p>}
+                      : <p className="goals-empty-line">{t("Não há objetivos neste recorte da hierarquia.")}</p>}
                 </section>
                 {quickGoal && quickDetails(quickGoal)}
               </div> : <div className="goals-list">
@@ -1298,15 +1298,15 @@ function Goals({ context: c }: {
             {error && (<div className="notice" role="alert">
                 {error}
               </div>)}
-            {modal === "new" && reviewing && <section aria-label="Revisão do objetivo">
-              <h3>Revise antes de criar</h3>
+            {modal === "new" && reviewing && <section aria-label={t("Revise antes de criar")}>
+              <h3>{t("Revise antes de criar")}</h3>
               <p>{draft.title} · {ownerOptions.find(([id]) => id === draft.ownerType + ":" + draft.ownerId)?.[1]}</p>
               <p>{periods.filter(p => draft.periodIds?.includes(p.id)).map(p => p.title).join(" · ")}</p>
               <p>{draft.privacy === "PRIVATE" ? "Visibilidade privada" : "Visibilidade da organização"}</p>
-              {draft.formalUnitId && <p>Unidade formal: {formal.data?.units.find(u => u.id === draft.formalUnitId)?.name}</p>}
-              {draft.parentId && <p>Desdobramento de {optionsGoals.find(([id]) => id === draft.parentId)?.[1]}.</p>}
+              {draft.formalUnitId && <p>{t("Unidade formal")}: {formal.data?.units.find(u => u.id === draft.formalUnitId)?.name}</p>}
+              {draft.parentId && <p>{t("Desdobramento de {parent}.", {parent: optionsGoals.find(([id]) => id === draft.parentId)?.[1] ?? ""})}</p>}
               {draft.goalKind === "METRIC" && <p>{draft.measure?.indicator}: {draft.measure?.initialValue} → {draft.measure?.targetValue} {draft.measure?.unit}</p>}
-              <button type="button" onClick={() => setReviewing(false)}>Voltar ao objetivo</button>
+              <button type="button" onClick={() => setReviewing(false)}>{t("Voltar ao objetivo")}</button>
             </section>}
             {(modal === "new" || modal === "edit") && !reviewing && (<>
                 <Field label="Título obrigatório">

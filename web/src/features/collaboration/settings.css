@@ -1,108 +1,7 @@
-.om-plugins {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: clamp(20px, 5vw, 56px);
-  color: var(--mare-ink);
-}
-.om-plugins > h2 {
-  font-size: clamp(23px, 3vw, 29px);
-  letter-spacing: -0.035em;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.om-plugins > p,
-.plugin-option p,
-.om-plugins .plugin-confirm p {
-  color: var(--mare-muted);
-  font-size: 14px;
-  line-height: 1.55;
-  margin: 5px 0 0;
-}
-.om-plugins > p {
-  margin: 10px 0 24px;
-}
-.plugin-announcement {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.plugin-option {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 48px;
-  gap: 16px;
-  padding: 20px 0;
-  border-top: 1px solid var(--mare-line);
-  align-items: start;
-}
-.plugin-option h3 {
-  font-size: 16px;
-  font-weight: 650;
-  margin: 10px 0 0;
-  line-height: 1.3;
-}
-.plugin-symbol {
-  display: grid;
-  place-items: center;
-  border-radius: 11px;
-  color: var(--mare-muted);
-  background: var(--mare-line);
-  width: 40px;
-  height: 40px;
-}
-.plugin-option[data-active="true"] .plugin-symbol {
-  background: var(--mare-subtle);
-  color: var(--mare-primary-ink);
-}
-.om-plugins button.plugin-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 40px;
-  padding: 4px 8px;
-  margin: 4px 0 0 -8px;
-  color: var(--mare-primary-ink);
-  background: transparent;
-  border: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-.om-plugins button.plugin-open:hover {
-  background: var(--mare-subtle);
-}
-.om-plugins button[role="switch"] {
-  width: 48px;
-  min-height: 44px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.om-plugins button[role="switch"] > span {
-  display: flex;
-  width: 44px;
-  height: 26px;
-  border-radius: 24px;
-  padding: 3px;
-  background: var(--mare-muted);
-  justify-content: flex-start;
-}
-.om-plugins button[aria-checked="true"] > span {
-  background: var(--mare-primary);
-  justify-content: flex-end;
-}
-.om-plugins button[role="switch"] i {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: white;
-}
-.om-plugins .plugin-confirm {
+.admin-tool-catalog .plugin-confirm {
   gap: 14px;
 }
-.om-plugins .plugin-confirm aside {
+.admin-tool-catalog .plugin-confirm aside {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -115,37 +14,18 @@
   flex: none;
   color: var(--mare-primary-ink);
 }
-.om-plugins .plugin-confirm .form-actions {
+.admin-tool-catalog .plugin-confirm .form-actions {
   margin-top: 4px;
 }
-@media (max-width: 520px) {
-  .plugin-option {
-    grid-template-columns: 32px minmax(0, 1fr) 48px;
-    gap: 10px;
-    padding: 16px 0;
-  }
-  .plugin-option h3 {
-    font-size: 15px;
-  }
-  .plugin-symbol {
-    width: 32px;
-    height: 32px;
-    margin-top: 5px;
-  }
-  .plugin-option p {
-    margin-right: -50px;
-    margin-top: 12px;
-  }
-}
 @media (max-width: 767px) {
-  .om-plugins > dialog.orgmap-dialog[open] {
+  .admin-tool-catalog dialog.orgmap-dialog[open] {
     margin: auto auto 0;
     width: 100%;
     height: fit-content;
     max-height: 96dvh;
     border-radius: 20px 20px 0 0;
   }
-  .om-plugins .plugin-confirm .form-actions {
+  .admin-tool-catalog .plugin-confirm .form-actions {
     margin: 4px -20px -20px;
     bottom: -20px;
     padding: 16px 20px max(20px, env(safe-area-inset-bottom));
@@ -154,4 +34,37 @@
     flex: 1;
     min-height: 44px;
   }
+}
+
+.plugin-health {
+  margin-top: 24px;
+  padding-block: 18px;
+  border-top: 1px solid var(--border);
+}
+.plugin-health h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+}
+.plugin-health p, .plugin-health [role=status] {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.plugin-health [role=status] > div {
+  display: grid;
+  grid-template-columns: 18px minmax(94px, 23%) 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.plugin-health strong { color: var(--mare-ink); }
+.plugin-health svg { color: var(--mare-primary-ink); }
+.plugin-health [data-failed=true] svg { color: var(--danger, #b34533); }
+@media (max-width: 540px) {
+  .plugin-health [role=status] > div { grid-template-columns: 18px 1fr; }
+  .plugin-health [role=status] span { grid-column: 2; }
 }

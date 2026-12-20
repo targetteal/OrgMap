@@ -76,40 +76,30 @@ export async function createLocalIssuer(config: Config) {
 
   async function resolveSession(cookie: string) {
     if (!/^orgmap_session=[A-Za-z0-9_.~%-]+$/.test(cookie)) throw Error();
-    const read = async (path: string) => {
-      const res = await fetch(config.api + "/api/v1" + path, {
+    const res = await fetch(
+      config.api + "/api/v1/organizations/" + config.organizationId + "/collaboration/fluxer-authorization",
+      {
         headers: { cookie },
         redirect: "error",
         signal: AbortSignal.timeout(6000),
-      });
-      if (!res.ok) throw Error();
-      return (await res.json()).data;
-    };
-    const session = await read("/me");
-    const accountId = session.account.id;
-    const members = session.organizations.filter(
-      (o: { id: string }) => o.id === config.organizationId,
+      },
     );
-    if (members.length !== 1 || !accountId) throw Error();
-    const memberId = members[0].memberId;
+    if (!res.ok) throw Error();
+    const { data } = await res.json();
+    const { accountId, memberId, fluxerViewer } = data;
+    if (typeof accountId !== "string" || !accountId || typeof memberId !== "string" || !memberId)
+      throw Error();
     const identity = config.bridge.identity(
       config.organizationId,
       accountId,
       memberId,
     );
     if (!identity) throw Error();
-    const catalog = await read(
-      "/organizations/" + config.organizationId + "/collaboration",
-    );
     const guild = JSON.parse(config.bridge.routes).guild;
     const expected = createHash("sha256")
       .update("orgmap-fluxer-v1:" + guild + ":" + identity.subject)
       .digest("hex");
-    if (
-      catalog.fluxerViewer !== expected ||
-      !Object.keys(catalog.fluxerRoutes ?? {}).length
-    )
-      throw Error();
+    if (fluxerViewer !== expected) throw Error();
     return { accountId, memberId };
   }
   const { privateKey, publicKey } = await generateKeyPair("RS256", {
