@@ -1,9 +1,9 @@
 -- Fingerprint measured after 973 in two disposable PostgreSQL 18 databases.
--- PENDING HUMAN REVIEW: see reviewed/administration-map-style-974.json.
+-- Reviewed by Ravi Resck on 2026-12-21; see reviewed/administration-map-style-974.json.
 DO $$
 DECLARE
   reviewed constant text := '3c9efb9e50a30084ba8cfaee5dbb4aff47cb950e4bb87f3590d3387d71fc1a1e';
-  source_digest constant text := 'd087833fac33d0300c85d8dbd5c3e24d7154964dd72a71add38d28c277398895';
+  source_digest constant text := '6316acca937e5839b90bd4d5f50240143d93f2ad34032439c27251dd6cb2cee3';
   prior record;
 BEGIN
   PERFORM pg_advisory_xact_lock(730184);

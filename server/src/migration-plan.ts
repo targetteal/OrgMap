@@ -12,7 +12,7 @@ const goalContractingMigration = "971_goal_contracting.sql";
 const goalContractingDigest = "fd6085a750e74902fc9c88d75b2c70efa113b42c0d55e0f533a81cd68fa54664";
 export const mapStyleAttestation = "974_administration_map_style_reviewed_baseline.sql";
 const mapStyleMigration = "973_administration_map_style.sql";
-const mapStyleDigest = "d087833fac33d0300c85d8dbd5c3e24d7154964dd72a71add38d28c277398895";
+const mapStyleDigest = "6316acca937e5839b90bd4d5f50240143d93f2ad34032439c27251dd6cb2cee3";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import type { PoolClient } from "pg";
