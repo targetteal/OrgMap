@@ -1364,3 +1364,33 @@
 }
 .goals-hierarchy-context .goals-cascade > ul { column-gap: 14px; }
 .goals-root .goals-hierarchy-context button.goals-board-card { box-sizing: border-box; }
+
+.goals-dialog .guided-goal-types {
+  display: grid;
+  border: 0;
+  padding: 0;
+  gap: 6px;
+}
+.goals-dialog .guided-goal-types input[type="radio"] {
+  width: 13px;
+  height: 13px;
+  min-height: 0;
+  padding: 0;
+}
+.goals-dialog .guided-range input[type="range"] {
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+}
+@media (max-width: 420px) {
+  .goals-dialog .guided-goal-types > label { grid-template-columns: auto 1fr; display: grid; }
+  .goals-dialog .guided-goal-types > label > svg { display: none; }
+}
+.guided-metric-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 420px) {
+  .guided-metric-fields { grid-template-columns: minmax(0, 1fr); }
+}

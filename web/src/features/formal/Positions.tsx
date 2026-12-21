@@ -1,5 +1,6 @@
 import { DetailDrawer } from "./DetailDrawer";
 import { DetailList } from "./DetailList";
+import { GuidedForm, GuidedPreview } from "./GuidedPreview";
 import {
   Archive,
   ArrowUpRight,
@@ -22,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { PositionFieldEdit } from "./PositionFieldEdit";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode, type Ref } from "react";
 import type { FeatureContext, FeatureDefinition } from "../../feature-contract";
 import { useLocalization } from "../../localization";
 import {
@@ -202,16 +203,18 @@ function ProfileSection({
   hint,
   icon,
   open,
+  sectionRef,
   children,
 }: {
   title: string;
   hint?: string;
   icon: ReactNode;
   open?: boolean;
+  sectionRef?: Ref<HTMLDetailsElement>;
   children: ReactNode;
 }) {
   return (
-    <details className="formal-profile-section" open={open}>
+    <details className="formal-profile-section" open={open} ref={sectionRef}>
       <summary>
         <span className="formal-profile-section-icon" aria-hidden="true">
           {icon}
@@ -238,16 +241,9 @@ function ProfileDescription({
   children: ReactNode;
 }) {
   const [template, setTemplate] = useState(profile?.template ?? "CLASSIC");
+  const description = useRef<HTMLDetailsElement>(null);
   return (
     <>
-      <ProfileSection
-        title="Descrição do cargo"
-        hint="Propósito, responsabilidades e requisitos"
-        icon={<FileText size={17} />}
-        open={!!profile}
-      >
-        <DefinitionInputs current={profile?.definition} template={template} />
-      </ProfileSection>
       <ProfileSection
         title="Identificação e modelo"
         hint={
@@ -269,10 +265,54 @@ function ProfileDescription({
           name="template"
           options={templates}
           value={template}
-          onChange={setTemplate}
+          onChange={(next) => {
+            setTemplate(next);
+            if (description.current) description.current.open = true;
+          }}
         />
       </ProfileSection>
+      <ProfileSection
+        title="Descrição do cargo"
+        hint="Propósito, responsabilidades e requisitos"
+        icon={<FileText size={17} />}
+        open={!!profile}
+        sectionRef={description}
+      >
+        <DefinitionInputs current={profile?.definition} template={template} />
+      </ProfileSection>
     </>
+  );
+}
+
+function ProfileDraftPreview({ profile, draft }: { profile?: Profile; draft: FormData | null }) {
+  const title = draft ? str(draft, "title") : profile?.title;
+  const family = draft ? str(draft, "family") : profile?.family;
+  const grade = draft ? str(draft, "grade") : profile?.grade;
+  const template = draft ? str(draft, "template") : profile?.template ?? "CLASSIC";
+  const purpose = draft ? str(draft, "purpose") : profile && toPlainText(profile.definition.purpose);
+  return (
+    <GuidedPreview title="Prévia no catálogo" hint="Família e grade determinam onde a ficha aparece na matriz.">
+      <div className="guided-preview-card guided-profile-card">
+          <BriefcaseBusiness size={16} aria-hidden="true" />
+          <div>
+            <small>{templates.find(([key]) => key === template)?.[1]}</small>
+            <strong>{title || "Título do cargo"}</strong>
+          </div>
+      </div>
+      <dl className="guided-facts guided-facts-row">
+        <div><dt>Família</dt><dd>{family || "A definir"}</dd></div>
+        <div><dt>Grade</dt><dd>{grade || "Sem grade"}</dd></div>
+        <div><dt>Conteúdo da ficha</dt><dd>{
+          template === "COMPETENCIES" ? "Propósito, responsabilidades, requisitos e competências"
+            : template === "PUBLIC" ? "Propósito, responsabilidades, requisitos e atribuições estatutárias"
+              : "Propósito, responsabilidades e requisitos"
+        }</dd></div>
+      </dl>
+      {purpose && <p className="guided-preview-purpose">{purpose}</p>}
+      <p className="guided-preview-note">{profile?.occupancy?.positions
+        ? `${profile.occupancy.occupied} de ${profile.occupancy.positions} posições vinculadas estão ocupadas.`
+        : "Vincule a ficha a uma posição no Organograma para acompanhar a ocupação."}</p>
+    </GuidedPreview>
   );
 }
 function FieldValue({
@@ -737,13 +777,14 @@ function Practice({
 }
 function Positions({ context: c }: { context: FeatureContext }) {
   const { formatNumber } = useLocalization();
+  const fromGoalPattern = new URLSearchParams(c.path.split("?")[1]).get("criar") === "para-padrao";
   const [tick, setTick] = useState(0),
     [search, setSearch] = useState(""),
     [family, setFamily] = useState(""),
     [grade, setGrade] = useState(""),
     [incomplete, setIncomplete] = useState(false),
     [view, setView] = useState("matrix"),
-    [creating, setCreating] = useState(false),
+    [creating, setCreating] = useState(fromGoalPattern),
     [editing, setEditing] = useState(false),
     [fieldType, setFieldType] = useState("TEXT");
   const [catalogTool, setCatalogTool] = useState<"base" | "properties" | null>(
@@ -856,8 +897,9 @@ function Positions({ context: c }: { context: FeatureContext }) {
         }
       }}
     >
-      <Form
+      <GuidedForm
         key={profile ? profile.id + ":" + profile.version : "novo"}
+        preview={(draft) => <ProfileDraftPreview profile={profile} draft={draft} />}
         id={profile && "position-edit-" + profile.id}
         label={profile ? undefined : "Criar ficha"}
         busy={busy}
@@ -905,7 +947,9 @@ function Positions({ context: c }: { context: FeatureContext }) {
             },
             { method: profile ? "PATCH" : "POST", version: profile?.version },
           );
-          if (saved) open("/cargos/" + saved.id);
+          if (saved) open(fromGoalPattern && !profile
+            ? "/goals/patterns?profile=" + saved.id
+            : "/cargos/" + saved.id);
         }}
       >
         <ProfileDescription profile={profile}>
@@ -923,13 +967,20 @@ function Positions({ context: c }: { context: FeatureContext }) {
             <input
               required
               name="family"
+              list={profileHeadingId + "-families-" + (profile?.id ?? "new")}
               maxLength={180}
               defaultValue={profile?.family}
             />
+            <datalist id={profileHeadingId + "-families-" + (profile?.id ?? "new")}>
+              {families.map((family) => <option key={family} value={family} />)}
+            </datalist>
           </label>
           <label>
             Grade
-            <input name="grade" maxLength={40} defaultValue={profile?.grade} />
+            <input name="grade" list={profileHeadingId + "-grades-" + (profile?.id ?? "new")} maxLength={40} defaultValue={profile?.grade} />
+            <datalist id={profileHeadingId + "-grades-" + (profile?.id ?? "new")}>
+              {grades.map((grade) => <option key={grade} value={grade} />)}
+            </datalist>
           </label>
         </ProfileDescription>
         <ProfileSection
@@ -1030,7 +1081,7 @@ function Positions({ context: c }: { context: FeatureContext }) {
             />
           </ProfileSection>
         )}
-      </Form>
+      </GuidedForm>
     </div>
   );
   const catalogTotals = list.reduce(
@@ -1422,7 +1473,12 @@ function Positions({ context: c }: { context: FeatureContext }) {
               )}
             </section>
           )}
-          {creating && <Block title="Nova ficha de cargo">{edit()}</Block>}
+          {creating && capabilities.manage && <Block title="Nova ficha de cargo">
+            {fromGoalPattern && <button type="button" onClick={() => open("/goals/patterns")}>
+              Voltar aos padrões de metas
+            </button>}
+            {edit()}
+          </Block>}
           <div className="formal-stat-strip" aria-label="Resumo do catálogo">
             <div>
               <strong>{list.length}</strong>
