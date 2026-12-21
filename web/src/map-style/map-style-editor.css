@@ -1,5 +1,5 @@
 /* Personalizar mapa: painel lateral sobre o mapa de círculos (Maré). */
-.sx-style-editor{position:absolute;z-index:12;top:12px;right:12px;bottom:12px;width:min(372px,calc(100% - 24px));display:flex;flex-direction:column;background:var(--mare-surface);color:var(--mare-ink);border:1px solid var(--mare-line);border-radius:14px;box-shadow:0 12px 36px var(--mare-shadow);font-size:13px;overflow:hidden}
+.sx-style-editor{position:absolute;z-index:12;top:12px;right:12px;bottom:12px;width:min(372px,calc(100% - 24px));display:flex;flex-direction:column;background:var(--mare-surface);color:var(--mare-ink);border:1px solid var(--mare-line);border-radius:14px;box-shadow:0 12px 36px var(--mare-shadow);font-size:13px;overflow:clip}
 .sx-style-editor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 16px 8px}
 .sx-style-editor-head h2{margin:0;font-size:18px;font-weight:650;outline:none}
 .sx-style-editor-head button{border:0;background:transparent;min-height:32px}
@@ -14,7 +14,8 @@
 .sx-style-body{flex:1;min-height:0;overflow:auto;padding:12px 16px 16px;display:flex;flex-direction:column;gap:20px}
 .sx-style-search{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:1px solid var(--mare-line);border-radius:10px;color:var(--mare-muted)}
 .sx-style-search:focus-within{outline:2px solid var(--mare-primary-ink);outline-offset:2px}
-.sx-style-search input{flex:1;border:0;outline:none;background:transparent;font:inherit;color:var(--mare-ink);min-width:0}
+/* Vence o estilo global de campos do app-shell, que carrega depois no build. */
+.sx-style-editor .sx-style-search input:not([type=checkbox]):not([type=radio]){flex:1;min-width:0;min-height:0;height:36px;padding:0;border:0;outline:none;background:transparent;box-shadow:none;font:inherit;color:var(--mare-ink)}
 .sx-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .sx-style-section{display:flex;flex-direction:column;gap:8px}
 .sx-style-section h3{margin:0;font-size:14px;font-weight:650}
@@ -35,13 +36,13 @@
 .sx-style-control legend,.sx-style-control>label{padding:0;font-weight:600;font-size:12px;display:flex;justify-content:space-between;gap:8px}
 .sx-style-control output{color:var(--mare-muted);font-weight:500;font-variant-numeric:tabular-nums}
 .sx-style-control small{color:var(--mare-muted);font-size:11px}
-.sx-style-control input[type=range]{accent-color:var(--mare-primary-ink);width:100%}
+.sx-style-editor .sx-style-control input[type=range]:not([type=checkbox]){accent-color:var(--mare-primary-ink);width:100%;min-height:0;padding:0;border:0;background:transparent}
 .sx-style-choices{display:flex;flex-wrap:wrap;gap:6px}
-.sx-style-choices label{display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border:1px solid var(--mare-line);border-radius:999px;cursor:pointer;font-size:12px;background:var(--mare-surface)}
+.sx-style-choices label{position:relative;display:inline-flex;align-items:center;min-height:32px;padding:0 10px;border:1px solid var(--mare-line);border-radius:999px;cursor:pointer;font-size:12px;background:var(--mare-surface)}
 .sx-style-choices label:hover{border-color:var(--mare-map-stroke)}
 .sx-style-choices label.selected{border-color:var(--mare-primary-ink);background:var(--mare-subtle);color:var(--mare-primary-ink);font-weight:600}
 .sx-style-choices label:focus-within{outline:2px solid var(--mare-primary-ink);outline-offset:2px}
-.sx-style-choices input{position:absolute;opacity:0;width:1px;height:1px}
+.sx-style-editor .sx-style-choices input{position:absolute;inset:0;opacity:0;width:1px;height:1px;min-height:0;margin:0}
 .sx-style-allow{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--mare-line);border-radius:10px}
 .sx-style-allow input{margin-top:2px;accent-color:var(--mare-primary-ink)}
 .sx-style-allow span{display:flex;flex-direction:column;gap:2px}
