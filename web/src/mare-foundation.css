@@ -60,7 +60,7 @@
 .app-shell .sx-map-controls{bottom:68px;right:24px}.app-shell .sx-bottom-actions{bottom:68px}
 .app-shell .sx-node:focus-visible>circle,.app-shell .sx-node:hover>circle{stroke:var(--mare-selection)}
 .sx-graph :is(circle,path,line,rect){vector-effect:non-scaling-stroke}
-.sx-graph :is(.sx-pack-root,.sx-pack-circle,.sx-pack-role){stroke-width:1.35px}
+.sx-graph :is(.sx-pack-root,.sx-pack-circle,.sx-pack-role){stroke-width:calc(1.35px * var(--sx-border-scale,1))}
 .sx-graph .sx-node:is(:hover,:focus-visible)>circle,.sx-graph .sx-node.selected>circle{stroke-width:2.5px}
 .sx-graph .sx-node.sx-selected>circle{stroke:var(--mare-selection);stroke-width:2.5px;fill:var(--mare-selection-bg)!important}
 @media(min-width:850px){.mare-entity-map .sx-control-label,.mare-entity-map .sx-modes button span,.mare-entity-map .mare-map-new span{display:none}.mare-entity-map .sx-toolbar{gap:4px;padding:16px}.mare-entity-map .sx-modes{gap:0}.mare-entity-map .sx-modes>button{padding:6px 8px}}

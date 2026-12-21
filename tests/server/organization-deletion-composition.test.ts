@@ -70,6 +70,7 @@ test("real cut, durable ledger and stopped-host receipt produce Q and inventory 
   await source.query("INSERT INTO organizations(id,name,locale,time_zone) VALUES($1,'A','pt-BR','UTC'),($2,'B','pt-BR','UTC')",[org,other]);
   await source.query("INSERT INTO members(organization_id,id,account_id,org_role) VALUES($1,$2,$3,'OWNER'),($4,$5,$3,'OWNER')",[org,member,account,other,otherMember]);
   await source.query("INSERT INTO administration_assistant_personal(organization_id,member_id,account_id,revision,instructions) VALUES($1,$2,$3,1,'fixture')",[org,member,account]);
+  await source.query("INSERT INTO administration_map_style_personal(organization_id,member_id,style) VALUES($1,$2,'{\"texture\":\"dots\"}'),($3,$4,'{\"fill\":\"flat\"}')",[org,member,other,otherMember]);
   await source.query("INSERT INTO sessions(token_hash,id,account_id,csrf,expires_at,auth_method) VALUES($1,$2,$3,'fixture',clock_timestamp()+interval '1 hour','PASSWORD')",[digest(token),session,account]);
   const federatedSession=randomUUID(), enrollment=randomUUID(), reauth=randomUUID();
   await source.query("INSERT INTO sessions(token_hash,id,account_id,csrf,expires_at,auth_method,auth_organization_id,auth_connection_id,auth_issuer,auth_subject) VALUES($1,$2,$3,'sso',clock_timestamp()+interval '1 hour','FEDERATED',$4,$5,'issuer','subject')",[digest(randomUUID()),federatedSession,account,org,randomUUID()]);
@@ -392,6 +393,8 @@ test("real cut, durable ledger and stopped-host receipt produce Q and inventory 
   assert.equal((await source.query("SELECT session_id FROM provisioned_enrollment_reauth WHERE organization_id=$1 AND id=$2",[other,reauth])).rows[0].session_id,federatedSession);
   assert.equal((await source.query("SELECT count(*)::int n FROM accounts WHERE id=$1",[account])).rows[0].n,1);
   assert.equal((await source.query("SELECT state FROM organization_lifecycle WHERE organization_id=$1",[other])).rows[0].state,'ACTIVE');
+  assert.equal((await source.query("SELECT count(*)::int n FROM administration_map_style_personal WHERE organization_id=$1",[org])).rows[0].n,0);
+  assert.deepEqual((await source.query("SELECT style FROM administration_map_style_personal WHERE organization_id=$1",[other])).rows[0].style,{fill:'flat'});
  } finally {
   if(previousConfiguration===undefined) delete process.env.ORGMAP_INTEGRATION_CONFIG; else process.env.ORGMAP_INTEGRATION_CONFIG=previousConfiguration;
   await acceptance?.end();await confirmation?.end();await drain?.end();await blobPool?.end();await finalizer?.end();await source?.end();await lease?.release();

@@ -34,7 +34,7 @@ function view(row: any, p: BrandingPurpose, org: string, legacy: string | null =
     readUrl:active && p === "WORKSPACE_LOGO" ? `/api/v1/organizations/${org}/branding/workspace-logo` : active && p === "LOGIN_BACKGROUND" ? `/api/v1/public/branding/${row.public_ref}` : null,
     legacyUrl:!row && p === "WORKSPACE_LOGO" ? legacy : null };
 }
-export type BrandingOptions = { authorize: (ctx: Ctx) => Promise<boolean>; lifecycle: BrandingLifecycleGate; decoder?: BrandingDecoder; storage?: BrandingStorage; appearance?: (ctx: Ctx) => Promise<{ color: string; colorTheme?: string; showOrganizationName: boolean }> };
+export type BrandingOptions = { authorize: (ctx: Ctx) => Promise<boolean>; lifecycle: BrandingLifecycleGate; decoder?: BrandingDecoder; storage?: BrandingStorage; appearance?: (ctx: Ctx) => Promise<{ color: string; colorTheme?: string; showOrganizationName: boolean; mapStyle?: unknown; mapStyleReleased?: boolean }> };
 export function createBrandingServices(options: BrandingOptions) {
   const { authorize, lifecycle } = options;
   function ready() { if (!options.storage || !options.decoder || typeof options.storage.store.putReserved!=='function') fail(503,"BRANDING_UNAVAILABLE"); return { storage:options.storage!, decoder:options.decoder! }; }
