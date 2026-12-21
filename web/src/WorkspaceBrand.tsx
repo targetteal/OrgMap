@@ -4,9 +4,16 @@ import './workspace-brand.css';
 
 type Brand = {
   asset: { origin: 'NONE' | 'UPLOADED' | 'LEGACY_EXTERNAL'; revision: number; readUrl: string | null; legacyUrl?: string | null };
-  appearance: { color: string; showOrganizationName: boolean; colorTheme?: "mare" | "cobalto" | "argila" | "grafite" };
+  appearance: { color: string; showOrganizationName: boolean; colorTheme?: "mare" | "cobalto" | "argila" | "grafite"; mapStyle?: unknown; mapStyleReleased?: boolean };
 };
-const BrandContext = createContext<{ scope: string; brand: Brand | null } | null>(null);
+export type OrganizationAppearance = Brand['appearance'];
+export const BrandContext = createContext<{ scope: string; brand: Brand | null } | null>(null);
+/** The organization's appearance as already loaded by the workspace shell, for
+ * this account and organization only; null before it loads or outside the shell. */
+export function useOrganizationAppearance(organizationId: string, accountId: string | undefined): OrganizationAppearance | null {
+  const shared = useContext(BrandContext);
+  return shared && accountId && shared.scope === `${accountId}:${organizationId}` ? shared.brand?.appearance ?? null : null;
+}
 const themeChoices=['mare','cobalto','argila','grafite'];
 export function previewOrganizationTheme(organizationId:string,accountId:string,theme:string|null){
   window.dispatchEvent(new window.CustomEvent('orgmap:theme-preview',{detail:{organizationId,accountId,theme}}));

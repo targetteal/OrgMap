@@ -85,6 +85,8 @@ import type { DeliveryMetadataPort, ReadResourceWorkerContextPort } from '../mod
 import { BrevoNotificationTransport } from '../modules/platform/brevo.js';
 import type { ResourceAccessPort, SearchItem } from '../modules/platform/ports.js';
 import type { PendingScopeDispatchPort } from '../modules/platform/dispatcher.js';
+import { mapStyleReleased as isMapStyleReleased } from '../modules/administration/map-style.js';
+import { normalizeMapStyleSetting } from '../../packages/contracts/map-style.js';
 
 type ModuleName = 'work' | 'goals' | 'governance' | 'meetings';
 const base = '/api/v1/organizations/:organizationId';
@@ -391,8 +393,11 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
   const branding = createBrandingServices({
     authorize: ctx => canManage(ctx, 'settings.manage'),
     appearance: async ctx => {
-      const branding = (await organizationSettings(ctx)).settings.branding;
-      return { color: branding.color, colorTheme: branding.colorTheme, showOrganizationName: branding.showOrganizationName !== false };
+      const settings = (await organizationSettings(ctx)).settings, branding = settings.branding;
+      // Every member and guest draws the organization's circles map style.
+      const mapStyleReleased = isMapStyleReleased(ctx.org.id);
+      return { color: branding.color, colorTheme: branding.colorTheme, showOrganizationName: branding.showOrganizationName !== false,
+        mapStyleReleased, ...(mapStyleReleased ? { mapStyle: normalizeMapStyleSetting(settings.display?.map) } : {}) };
     },
     lifecycle: {
       assertTenantReadable: publicationGate,

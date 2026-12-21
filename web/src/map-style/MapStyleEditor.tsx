@@ -1,42 +1,65 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Redo2, RotateCcw, Search, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { DEFAULT_MAP_STYLE, mapStyleRanges, sameMapStyle, type MapStyle } from "../../../packages/contracts/map-style";
 import { errorMessage } from "../api";
 import { Button, Notice } from "../ui";
 import { mapStylePresets, mapStyleSections, presetStyle, sectionIsDefault, type MapStyleControl, type MapStyleSection } from "./catalog";
+import type { Legibility } from "./legibility";
 import { circleFill } from "./pack-decor";
 import type { MapStyleState } from "./useMapStyle";
 import "./map-style-editor.css";
 
-type Scope = "personal" | "organization";
+export type MapStyleScope = "personal" | "organization";
 const normalize = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("pt-BR");
 function controlText(section: MapStyleSection, control: MapStyleControl) {
   return normalize([section.title, section.hint, control.label, control.hint, ...(control.kind === "choice" ? control.options.map(o => o.label) : [])].join(" "));
 }
+const ratioText = (ratio: number) => ratio.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + ":1";
 
 /** Side panel to customize the circles map. The draft is drawn live on the
- * real map; nothing is stored until the person saves. */
-export function MapStyleEditor({ state, draft, onDraft, onClose, notify }: {
+ * real map; nothing is stored until the person saves, and closing with
+ * changes asks first. */
+export function MapStyleEditor({ state, draft, drawn, legibility, onDraft, onDirtyChange, closeRequest, initialScope, onClose, notify }: {
   state: MapStyleState;
   draft: MapStyle;
+  /** The style as drawn, after the legibility floor. */
+  drawn: MapStyle;
+  legibility: Legibility | null;
   onDraft: (style: MapStyle) => void;
+  onDirtyChange: (dirty: boolean) => void;
+  /** Incremented by the map's own toggle to ask the editor to close. */
+  closeRequest: number;
+  initialScope?: MapStyleScope;
   onClose: () => void;
   notify: (message: string) => void;
 }) {
   const personalAllowed = state.organization.allowPersonal;
-  const [scope, setScope] = useState<Scope>(personalAllowed || !state.canManageOrganization ? "personal" : "organization");
+  const canManage = state.canManageOrganization === true;
+  const [scope, setScope] = useState<MapStyleScope>(initialScope ?? "personal");
   const [allowPersonal, setAllowPersonal] = useState(state.organization.allowPersonal);
   const [history, setHistory] = useState<{ past: MapStyle[]; future: MapStyle[] }>({ past: [], future: [] });
   const [fine, setFine] = useState(false);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const keepEditing = useRef<HTMLButtonElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
+  // Admins of an organization that does not allow personal styles edit the organization's.
+  useEffect(() => { if (canManage && !personalAllowed && scope === "personal") switchScope("organization"); }, [canManage, personalAllowed]);
+  useEffect(() => { if (initialScope === "organization" && state.canManageOrganization === false) switchScope("personal"); }, [state.canManageOrganization]);
   const readOnly = scope === "personal" && !personalAllowed;
-  const saved = scope === "organization" ? state.organization.style : state.personal ?? state.organization.style;
-  const dirty = !sameMapStyle(draft, saved) || (scope === "organization" && allowPersonal !== state.organization.allowPersonal);
+  const saved = scope === "organization" ? state.organization.style : state.personal && personalAllowed ? state.personal : state.organization.style;
+  const dirty = !readOnly && (!sameMapStyle(draft, saved) || (scope === "organization" && allowPersonal !== state.organization.allowPersonal));
+  useEffect(() => { onDirtyChange(dirty); }, [dirty]);
+  useEffect(() => { if (closeRequest) requestClose(); }, [closeRequest]);
+  useEffect(() => { if (confirming) keepEditing.current?.focus(); }, [confirming]);
 
+  function requestClose() {
+    if (dirty) setConfirming(true);
+    else onClose();
+  }
   function change(next: MapStyle) {
     if (sameMapStyle(next, draft)) return;
     setHistory(h => ({ past: [...h.past.slice(-49), draft], future: [] }));
@@ -54,11 +77,19 @@ export function MapStyleEditor({ state, draft, onDraft, onClose, notify }: {
     setHistory(h => ({ past: [...h.past, draft], future: h.future.slice(1) }));
     onDraft(next);
   }
-  function switchScope(next: Scope) {
+  function switchScope(next: MapStyleScope) {
     setScope(next);
     setHistory({ past: [], future: [] });
     setError("");
-    onDraft(next === "organization" ? state.organization.style : state.personal ?? state.organization.style);
+    setConfirming(false);
+    onDraft(next === "organization" ? state.organization.style : state.personal && personalAllowed ? state.personal : state.organization.style);
+  }
+  function scopeKeys(event: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next: MapStyleScope = event.key === "Home" ? "personal" : event.key === "End" ? "organization" : scope === "personal" ? "organization" : "personal";
+    switchScope(next);
+    requestAnimationFrame(() => (event.currentTarget.querySelector(`[data-scope="${next}"]`) as HTMLElement | null)?.focus());
   }
   async function save() {
     setBusy(true); setError("");
@@ -68,8 +99,9 @@ export function MapStyleEditor({ state, draft, onDraft, onClose, notify }: {
         notify("Estilo do mapa salvo para toda a organização.");
       } else {
         if (!state.savePersonal(sameMapStyle(draft, state.organization.style) ? null : draft)) throw new Error("Não foi possível guardar neste navegador.");
-        notify("Seu estilo do mapa foi salvo.");
+        notify("Seu estilo do mapa foi salvo neste navegador.");
       }
+      onDirtyChange(false);
       onClose();
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
@@ -87,17 +119,21 @@ export function MapStyleEditor({ state, draft, onDraft, onClose, notify }: {
     controls: section.controls.filter(control => (fine || control.kind !== "range" || q) && (!q || controlText(section, control).includes(q))),
     hiddenFine: fine || q ? 0 : section.controls.filter(control => control.kind === "range").length,
   })).filter(item => item.controls.length);
+  const adjustedTexture = legibility?.adjusted.includes("texture") && draft.texture !== "none";
+  const adjustedWeight = legibility?.adjusted.includes("weight");
 
   return <aside className="sx-style-editor" aria-labelledby="sx-style-editor-title" onKeyDown={event => {
-    if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onClose(); }
+    if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); if (confirming) setConfirming(false); else requestClose(); }
   }}>
     <header className="sx-style-editor-head">
       <h2 id="sx-style-editor-title" ref={heading} tabIndex={-1}>Personalizar mapa</h2>
-      <Button title="Fechar sem salvar" ariaLabel="Fechar sem salvar" onClick={onClose}><X size={16}/></Button>
+      <Button title="Fechar" ariaLabel="Fechar" onClick={requestClose}><X size={16}/></Button>
     </header>
-    {state.canManageOrganization && <div className="sx-style-scope" role="radiogroup" aria-label="Para quem é este estilo">
+    {canManage && <div className="sx-style-scope" role="radiogroup" aria-label="Para quem é este estilo" onKeyDown={scopeKeys}>
       {([["personal", "Só para mim"], ["organization", "Para todos"]] as const).map(([value, label]) =>
-        <button key={value} type="button" role="radio" aria-checked={scope === value} onClick={() => switchScope(value)}>{label}</button>)}
+        <button key={value} type="button" role="radio" data-scope={value} aria-checked={scope === value} tabIndex={scope === value ? 0 : -1}
+          title={value === "organization" ? "O estilo que toda a organização vê, inclusive convidados" : "Só você vê, neste navegador"}
+          onClick={() => switchScope(value)}>{label}</button>)}
     </div>}
     {readOnly ? <div className="sx-style-body">
       <Notice>A organização usa o mesmo estilo de mapa para todas as pessoas.</Notice>
@@ -111,6 +147,13 @@ export function MapStyleEditor({ state, draft, onDraft, onClose, notify }: {
         <Button title="Mostrar ajustes finos, como espessura e intensidade" pressed={fine} onClick={() => setFine(v => !v)}><SlidersHorizontal size={15}/><span>Ajustes finos</span></Button>
       </div>
       <div className="sx-style-body">
+        {legibility && <div className="sx-style-legibility" role="status">
+          <span className={"sx-style-grade sx-style-grade-" + (legibility.grade === "ótima" ? "great" : "good")} aria-hidden="true"/>
+          <span>Leitura dos nomes: <strong>{legibility.grade}</strong> <small>(contraste {ratioText(legibility.ratio)})</small>
+            {adjustedTexture && <small className="sx-style-adjusted">O desenho foi suavizado para {Math.round(drawn.texture === "none" ? 0 : drawn.textureStrength * 100)}% para os nomes continuarem legíveis.</small>}
+            {adjustedWeight && <small className="sx-style-adjusted">A letra leve ficou fraca nestas cores; usamos a normal.</small>}
+          </span>
+        </div>}
         <label className="sx-style-search">
           <Search size={15} aria-hidden="true"/>
           <span className="sx-sr-only">Procurar ajuste</span>
@@ -141,16 +184,22 @@ export function MapStyleEditor({ state, draft, onDraft, onClose, notify }: {
         {q && !sections.length && <p className="sx-style-hint">Nenhum ajuste com “{query.trim()}”. Tente “cor”, “linha” ou “nome”.</p>}
         {scope === "organization" && <label className="sx-style-allow">
           <input type="checkbox" checked={allowPersonal} onChange={event => setAllowPersonal(event.target.checked)}/>
-          <span><strong>Permitir que cada pessoa use o próprio estilo</strong><small>Quem não personalizar vê o estilo da organização.</small></span>
+          <span><strong>Permitir que cada pessoa use o próprio estilo</strong><small>Quem não personalizar vê o estilo da organização. Convidados sempre veem o da organização.</small></span>
         </label>}
+        <p className="sx-style-hint">Enquanto o painel está aberto, clicar num papel mostra o resumo dele em vez de abrir o detalhe.</p>
         {error && <Notice>{error}</Notice>}
       </div>
-      <footer className="sx-style-foot">
+      {confirming ? <footer className="sx-style-foot sx-style-confirm" role="alertdialog" aria-labelledby="sx-style-confirm-text">
+        <p id="sx-style-confirm-text">Descartar as mudanças que você não salvou?</p>
+        <span className="toolbar-spacer"/>
+        <button ref={keepEditing} type="button" onClick={() => setConfirming(false)}>Continuar editando</button>
+        <Button className="danger" onClick={() => { onDirtyChange(false); onClose(); }}>Descartar</Button>
+      </footer> : <footer className="sx-style-foot">
         {scope === "personal" && state.personal && <button type="button" className="sx-style-link" onClick={useOrganizationStyle}>Usar o estilo da organização</button>}
         <span className="toolbar-spacer"/>
-        <Button onClick={onClose}>Cancelar</Button>
-        <Button className="primary" disabled={busy || !dirty} onClick={save}>{busy ? "Salvando…" : scope === "organization" ? "Salvar para a organização" : "Salvar para mim"}</Button>
-      </footer>
+        <Button onClick={requestClose}>Cancelar</Button>
+        <Button className="primary" disabled={busy || !dirty} onClick={save}>{busy ? "Salvando…" : scope === "organization" ? "Salvar para todos" : "Salvar para mim"}</Button>
+      </footer>}
     </>}
   </aside>;
 }
@@ -185,7 +234,7 @@ function PresetThumb({ style }: { style: MapStyle }) {
     {style.border === "ticks" && [0, 1, 2, 3].map(i => { const a = -Math.PI / 2 + (i + .5) * Math.PI / 2; return <line key={i} x1={24 + 21 * Math.cos(a)} y1={24 + 21 * Math.sin(a)} x2={24 + 17.5 * Math.cos(a)} y2={24 + 17.5 * Math.sin(a)} style={{ stroke: "var(--mare-map-stroke)", strokeWidth: 1.6 }}/>; })}
     <circle cx={19} cy={27} r={10} style={{ fill: circleFill(style, 1), stroke }}/>
     <circle cx={33} cy={21} r={6} style={{ fill: style.vacant === "tint" ? "var(--mare-warning-bg)" : "var(--mare-surface)", stroke: style.vacant === "plain" || style.vacant === "dashed" ? "var(--mare-map-stroke)" : "var(--mare-warning)", strokeDasharray: style.vacant === "dashed" ? "2 2" : undefined }}/>
-    {(style.people === "ring" || style.people === "ringPhotos") && <path d="M19 19 A8 8 0 0 1 27 27" fill="none" style={{ stroke: "var(--mare-primary)", strokeWidth: 2 }}/>}
+    {(style.people === "ring" || style.people === "ringPhotos") && <><path d="M19 17.5 A9.5 9.5 0 0 1 28.4 26" fill="none" style={{ stroke: "var(--mare-primary-ink)", strokeWidth: 2 }}/><path d="M27.5 30 A9.5 9.5 0 0 1 10.5 31" fill="none" style={{ stroke: "var(--mare-map-stroke)", strokeWidth: 2 }}/></>}
     {style.texture !== "none" && <g style={{ fill: "var(--mare-map-stroke)" }} opacity={.6}>{[[12, 14], [16, 36], [30, 34], [38, 30], [24, 8]].map(([x, y]) => <circle key={x + "-" + y} cx={x} cy={y} r={.9}/>)}</g>}
   </svg>;
 }

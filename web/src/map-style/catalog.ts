@@ -49,21 +49,21 @@ export const mapStyleSections: MapStyleSection[] = [
   {
     id: "roles", title: "Papéis", hint: "Como aparecem os papéis que ainda não têm ninguém.",
     controls: [
-      choice("vacant", "Papel sem ninguém", "Deixe evidente onde falta gente.", [
+      choice("vacant", "Papel sem ninguém", "Usa a cor de alerta e aparece na legenda, para ficar claro onde falta gente.", [
         { value: "plain", label: "Igual aos outros" },
         { value: "dashed", label: "Linha tracejada" },
-        { value: "hatch", label: "Riscado em destaque" },
-        { value: "tint", label: "Fundo colorido" },
+        { value: "hatch", label: "Riscado de alerta" },
+        { value: "tint", label: "Fundo de alerta" },
       ]),
     ],
   },
   {
     id: "people", title: "Pessoas", hint: "Quem cuida de cada papel.",
     controls: [
-      choice("people", "Como mostrar quem cuida do papel", "As fotos usam o perfil de cada pessoa.", [
+      choice("people", "Como mostrar quem cuida do papel", "As fotos usam o perfil de cada pessoa. No anel, cada trecho é uma pessoa; o nome aparece ao passar o mouse.", [
         { value: "photos", label: "Fotos" },
         { value: "initials", label: "Iniciais" },
-        { value: "ring", label: "Anel colorido" },
+        { value: "ring", label: "Anel em trechos" },
         { value: "ringPhotos", label: "Anel e fotos" },
         { value: "none", label: "Não mostrar" },
       ]),
@@ -111,7 +111,7 @@ export const mapStylePresets: MapStylePreset[] = [
   { id: "dial", name: "Mostrador", description: "Um tracinho por papel na borda de cada círculo.", style: { border: "ticks", fill: "light", circleNames: "pill" } },
   { id: "engraving", name: "Gravura", description: "Riscos finos e tons alternados, como um desenho impresso.", style: { fill: "alternate", texture: "lines", textureStrength: 0.45, border: "line", borderWeight: 1.25 } },
   { id: "vacancies", name: "Onde falta gente", description: "Papéis sem ninguém saltam aos olhos.", style: { fill: "light", vacant: "tint", legend: "corner" } },
-  { id: "people", name: "Papéis são pessoas", description: "Anel colorido e fotos de quem cuida de cada papel.", style: { people: "ringPhotos", fill: "light", border: "line" } },
+  { id: "people", name: "Papéis são pessoas", description: "Um trecho de anel por pessoa, com as fotos.", style: { people: "ringPhotos", fill: "light", border: "line" } },
 ];
 export const presetStyle = (preset: MapStylePreset): MapStyle => ({ ...DEFAULT_MAP_STYLE, ...preset.style });
 export function sectionIsDefault(section: MapStyleSection, style: MapStyle) {

@@ -4,6 +4,7 @@ import { DEFAULT_MAP_STYLE, mapStyleChoices, mapStyleRanges, normalizeMapStyle, 
 import { mapStylePresets, mapStyleSections, presetStyle } from './catalog';
 import { circleFill, motionFactor } from './pack-decor';
 import { personalMapStyleKey, readPersonalMapStyle, savePersonalMapStyle } from './storage';
+import { guardStyle, nameContrast, MIN_CONTRAST, type MapPalette } from './legibility';
 
 test('anything that is not a valid style falls back to the map as it is today', () => {
   for (const value of [undefined, null, 'x', 3, [], {}]) assert.deepEqual(normalizeMapStyle(value), DEFAULT_MAP_STYLE);
@@ -50,4 +51,25 @@ test('a personal style is scoped to one account and organization', () => {
   assert.equal(readPersonalMapStyle(storage, b), null);
   savePersonalMapStyle(storage, a, null);
   assert.equal(readPersonalMapStyle(storage, a), null);
+});
+
+const mare: MapPalette = { ink: '#183237', stroke: '#6A969B', levels: ['#DFEEEE', '#C8E0E1', '#B0D2D4', '#96C3C6', '#7EB4B8'] };
+const grafite: MapPalette = { ink: '#252B30', stroke: '#8B9890', levels: ['#E6E8EA', '#D6DADE', '#C6CCD2', '#B6BEC6', '#A5AFB9'] };
+test('no style can push circle names below AA contrast', () => {
+  const deep = [0, 1, 2, 3, 4, 5];
+  for (const palette of [mare, grafite]) for (const texture of ['dots', 'lines', 'grain'] as const) for (const weight of ['regular', 'semibold', 'bold'] as const) {
+    const wanted = { ...DEFAULT_MAP_STYLE, texture, textureStrength: 1, nameWeight: weight };
+    const { style, legibility } = guardStyle(wanted, palette, deep);
+    assert.ok(legibility && legibility.ratio >= MIN_CONTRAST, `${texture} ${weight}`);
+    assert.ok(nameContrast(style, palette, deep) >= MIN_CONTRAST);
+    if (style.textureStrength < 1 || style.texture === 'none') assert.ok(legibility.adjusted.includes('texture'));
+  }
+});
+test('the guard leaves legible styles untouched and reports the default as great', () => {
+  const { style, legibility } = guardStyle(DEFAULT_MAP_STYLE, mare, [0, 1, 2]);
+  assert.deepEqual(style, DEFAULT_MAP_STYLE);
+  assert.equal(legibility?.grade, 'ótima');
+  assert.deepEqual(guardStyle(DEFAULT_MAP_STYLE, null, [0]).legibility, null);
+  const light = { ...DEFAULT_MAP_STYLE, fill: 'light' as const, texture: 'dots' as const, textureStrength: .3 };
+  assert.deepEqual(guardStyle(light, mare, [0, 1, 2, 3]).style, light);
 });
