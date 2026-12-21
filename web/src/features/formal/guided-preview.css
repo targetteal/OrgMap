@@ -112,28 +112,6 @@
 @container (max-width: 589px) {
   .formal-profile-editor .guided-layout > .guided-preview { grid-row: 1; }
 }
-.guided-settings-section {
-  border-block-start: 1px solid var(--mare-line);
-  padding-block-start: 16px;
-}
-.guided-level-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 8px 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--mare-line);
-  border-radius: 8px;
-}
-.guided-level-row .formal-form > fieldset {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-}
-.guided-level-row .formal-actions { gap: 4px; }
-.guided-level-review { grid-column: 1 / -1; }
-@media (max-width: 900px) {
-  .guided-level-row { grid-template-columns: minmax(0, 1fr); align-items: start; }
-}
 .guided-profile-card + .guided-facts > div:last-child { grid-column: 1 / -1; }
 .guided-fields > label.guided-option { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .guided-option > input[type="checkbox"] { width: 15px; height: 15px; flex: none; margin: 0; accent-color: var(--mare-primary); }

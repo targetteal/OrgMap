@@ -23,7 +23,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { StructureMap, CapacityMap } from "./StructureMap";
-import { LevelSettings } from "./LevelSettings";
+import { OrganogramBuilder } from "./OrganogramBuilder";
 import { OccupancyChange } from "./OccupancyChange";
 import {
   type OrganogramEvidence,
@@ -1829,6 +1829,22 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       ? [["goals", "Objetivos", Target] as const]
       : []),
   ];
+  if (mode === "settings" && capabilities.manage) {
+    return (
+      <Workspace>
+        <OrganogramBuilder
+          key={c.organizationId}
+          context={c}
+          model={model.data}
+          profiles={profileOptions}
+          initialSelection={selected}
+          refresh={refresh}
+          onFinish={(id) => open("map", id)}
+          onImport={capabilities.import ? () => open("import", selected) : undefined}
+        />
+      </Workspace>
+    );
+  }
   return (
     <Workspace>
       <div
@@ -1993,6 +2009,11 @@ function Organogram({ context: c }: { context: FeatureContext }) {
             </button>
           </>
         )}
+        {mode === "map" && capabilities.manage && (
+          <button className="formal-tool" onClick={() => open("settings", selected)}>
+            <Pencil size={16} aria-hidden="true" /> Editar no mapa
+          </button>
+        )}
         <button
           className="formal-tool formal-icon-tool"
           type="button"
@@ -2082,29 +2103,6 @@ function Organogram({ context: c }: { context: FeatureContext }) {
         error={error || model.error || live.error || catalog.error}
         busy={busy}
       />
-      {mode === "settings" && capabilities.manage && (
-        <Block title="Configurar níveis, unidades e posições">
-          <LevelSettings
-            context={c}
-            levels={levels}
-            units={units}
-            revision={currentRevision}
-            refresh={refresh}
-          />
-          {levels.length > 0 && (
-            <section className="formal-stack guided-settings-section">
-              <h3>Nova unidade</h3>
-              {unitForm()}
-            </section>
-          )}
-          {units.length > 0 && (
-            <section className="formal-stack guided-settings-section">
-              <h3>Nova posição</h3>
-              {seatForm()}
-            </section>
-          )}
-        </Block>
-      )}
       {mode === "import" && capabilities.import && (
         <ImportView
           context={c}

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Focus, Minus, Plus } from "lucide-react";
 import type { OrganogramData, Unit, Seat } from "./shared";
 
-type MapNode = {
+export type MapNode = {
   id: string;
   parentId: string | null;
   title: string;
@@ -14,6 +14,9 @@ type MapNode = {
   vacant?: number;
   goals?: number;
   hidden?: number;
+  kind?: "position";
+  draft?: boolean;
+  reportsTo?: string | null;
 };
 
 const width = 248;
@@ -119,12 +122,22 @@ export function StructureMap({
   detail,
   onDetail,
   onChoose,
+  focusNode,
+  focusBranch = false,
+  drawReports = false,
+  onAdd,
+  empty,
 }: {
   nodes: MapNode[];
   selected: string | null;
   detail: string;
   onDetail: (detail: string) => void;
   onChoose: (id: string, source: HTMLElement) => void;
+  focusNode?: string | null;
+  focusBranch?: boolean;
+  drawReports?: boolean;
+  onAdd?: (id: string, source: HTMLElement) => void;
+  empty?: ReactNode;
 }) {
   const layout = columns(nodes, detail);
   const viewport = useRef<HTMLDivElement>(null);
@@ -138,8 +151,24 @@ export function StructureMap({
     left: number;
     top: number;
   } | null>(null);
-  const fit = Math.min(1, Math.max(0.72, (size - 16) / layout.width));
+  const fit = Math.min(focusBranch && size < 460 ? 0.76 : 1, Math.max(0.72, (size - 16) / layout.width));
   const scale = magnification ?? fit;
+  const target = layout.boxes.find((box) => box.node.id === focusNode);
+  const parent = focusBranch && target?.node.parentId
+    ? layout.boxes.find((box) => box.node.id === target.node.parentId) : undefined;
+  const tx = target?.x, ty = target?.y, tw = target?.w;
+  const parentTop = parent?.y;
+  useEffect(() => {
+    const view = viewport.current;
+    if (!view || !size || tx === undefined || ty === undefined || tw === undefined) return;
+    const bottom = (ty + layout.cardHeight) * scale;
+    const canShowParent = parentTop !== undefined && (bottom - parentTop * scale) <= view.clientHeight;
+    const top = (canShowParent ? parentTop : ty) * scale;
+    view.scrollTo({
+      left: Math.max(0, (tx + tw / 2) * scale - view.clientWidth / 2),
+      top: Math.max(0, (top + bottom - view.clientHeight) / 2),
+    });
+  }, [focusNode, tx, ty, tw, parentTop, size, scale, layout.cardHeight]);
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
@@ -157,10 +186,10 @@ export function StructureMap({
   useEffect(() => {
     const surface = viewport.current;
     const root = layout.boxes.find((box) => box.root);
-    if (centered.current || !surface || !root || !size || size > 720) return;
+    if (focusNode || centered.current || !surface || !root || !size || size > 720) return;
     centered.current = true;
     surface.scrollLeft = Math.max(0, (root.x + root.w / 2) * scale - size / 2);
-  }, [layout.boxes, scale, size]);
+  }, [layout.boxes, scale, size, focusNode]);
   const zoomTo = (value: number) => {
     const next = Math.max(0.58, Math.min(1.4, value));
     setMagnification(next);
@@ -205,7 +234,8 @@ export function StructureMap({
         }}
         onLostPointerCapture={() => setOrigin(null)}
       >
-        <div
+        {nodes.length === 0 && empty}
+        {nodes.length > 0 && <div
           className="formal-map-frame"
           style={{ width: layout.width * scale, height: layout.height * scale }}
         >
@@ -230,46 +260,66 @@ export function StructureMap({
                   strokeDasharray={staff ? "4 5" : undefined}
                 />
               ))}
+              {drawReports && target?.node.reportsTo && (() => {
+                const report = layout.boxes.find((box) => box.node.id === target.node.reportsTo);
+                if (!report) return null;
+                const x = target.x + target.w, y = target.y + layout.cardHeight / 2;
+                const end = report.x + report.w, mid = report.y + layout.cardHeight / 2;
+                const bend = Math.max(x, end) + 12;
+                return <path className="formal-map-report" d={`M${x},${y} H${bend} V${mid} H${end}`} />;
+              })()}
             </svg>
             {layout.boxes.map(({ node, x, y, w, root }) => (
-              <button
-                key={node.id}
-                className="formal-map-node"
-                data-root={root}
-                data-detail={detail}
-                aria-current={node.id === selected}
-                title={[node.type, node.title].filter(Boolean).join(" · ")}
-                style={{ left: x, top: y, width: w, height: layout.cardHeight }}
-                onClick={(event) => onChoose(node.id, event.currentTarget)}
-              >
-                <small>
-                  {node.type}
-                  {node.staff && " · Staff"}
-                </small>
-                <strong>
-                  {detail === "map" && node.abbreviation
-                    ? node.abbreviation
-                    : node.title}
-                </strong>
-                {detail === "detail" && node.subtitle && (
-                  <span>{node.subtitle}</span>
+              <Fragment key={node.id}>
+                <button
+                  className="formal-map-node"
+                  data-root={root}
+                  data-detail={detail}
+                  data-kind={node.kind}
+                  data-draft={node.draft}
+                  data-report-target={drawReports && node.id === target?.node.reportsTo ? true : undefined}
+                  aria-current={node.id === selected}
+                  aria-disabled={node.draft || undefined}
+                  title={[node.type, node.title].filter(Boolean).join(" · ")}
+                  style={{ left: x, top: y, width: w, height: layout.cardHeight }}
+                  onClick={(event) => { if (!node.draft) onChoose(node.id, event.currentTarget); }}
+                >
+                  <small>
+                    {node.type}
+                    {node.staff && " · Staff"}
+                    {node.draft && " · Rascunho"}
+                  </small>
+                  <strong>
+                    {detail === "map" && node.abbreviation
+                      ? node.abbreviation
+                      : node.title}
+                  </strong>
+                  {detail === "detail" && node.subtitle && (
+                    <span>{node.subtitle}</span>
+                  )}
+                  {detail !== "names" && node.occupied !== undefined && (
+                    <span className="formal-map-counts">
+                      {node.occupied} {node.occupied === 1 ? "pessoa" : "pessoas"}
+                      {!!node.vacant && (
+                        <b>
+                          {node.vacant} {node.vacant === 1 ? "vaga" : "vagas"}
+                        </b>
+                      )}
+                      {node.goals !== undefined && <b>{node.goals} objetivos</b>}
+                      {!!node.hidden && <b>+{node.hidden} unidades</b>}
+                    </span>
+                  )}
+                </button>
+                {onAdd && !node.kind && !node.draft && (
+                  <button type="button" className="formal-map-node-add"
+                    style={{ left: x + w - 33, top: y + 7 }}
+                    title={"Adicionar em " + node.title} aria-label={"Adicionar em " + node.title}
+                    onClick={(event) => onAdd(node.id, event.currentTarget)}><Plus size={17} aria-hidden="true" /></button>
                 )}
-                {detail !== "names" && node.occupied !== undefined && (
-                  <span className="formal-map-counts">
-                    {node.occupied} {node.occupied === 1 ? "pessoa" : "pessoas"}
-                    {!!node.vacant && (
-                      <b>
-                        {node.vacant} {node.vacant === 1 ? "vaga" : "vagas"}
-                      </b>
-                    )}
-                    {node.goals !== undefined && <b>{node.goals} objetivos</b>}
-                    {!!node.hidden && <b>+{node.hidden} unidades</b>}
-                  </span>
-                )}
-              </button>
+              </Fragment>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
       {layout.width * scale > size && (
         <button
@@ -326,7 +376,7 @@ export function StructureMap({
           </svg>
         </button>
       )}
-      <div className="formal-map-zoom" aria-label="Zoom">
+      {nodes.length > 0 && <div className="formal-map-zoom" aria-label="Zoom">
         <button
           aria-label="Afastar"
           title="Afastar"
@@ -353,7 +403,7 @@ export function StructureMap({
         >
           <Focus size={16} />
         </button>
-      </div>
+      </div>}
     </section>
   );
 }
