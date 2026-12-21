@@ -8,6 +8,7 @@ import { workMetadata } from "./work/metadata";
 import { meetingsMetadata } from "./meetings/metadata";
 import { MeetingsHeaderActions } from "./meetings/header-actions";
 import { goalsMetadata } from "./goals/metadata";
+import { deliberationMetadata } from "./deliberation/metadata";
 import { administrationMetadata } from "./administration/metadata";
 import { publicationsMetadata } from "./publications/metadata";
 import { interoperabilityMetadata } from "./interoperability/metadata";
@@ -35,6 +36,10 @@ const goals: FeatureDefinition = {
   Component: deferredFeature(() => import("./goals")),
   sidebar: deferredFeature(() => import("./goals"), "sidebar"),
 };
+const deliberation: FeatureDefinition = {
+  ...deliberationMetadata,
+  Component: deferredFeature(() => import("./deliberation")),
+};
 const administration: FeatureDefinition = {
   ...administrationMetadata,
   Component: deferredFeature(() => import("./administration")),
@@ -61,6 +66,7 @@ export const features: FeatureDefinition[] = [
   structureAdvanced,
   work,
   goals,
+  deliberation,
   meetings,
   administration,
   governanceModel,

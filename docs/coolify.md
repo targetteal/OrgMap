@@ -79,10 +79,12 @@ Serviços adicionais com `--profile fluxer`:
 - `fluxer-bootstrap`: inicializador one-shot idempotente que autentica no socket
   de operador `/run/fluxer/operator.sock`, cria a conta de serviço `orgmap_system`,
   gera a Admin API Key e grava `/var/lib/fluxer-orgmap/fluxer-service.json`.
-- `fluxer-edge`: imagem pré-compilada `ghcr.io/targetteal/orgmap-fluxer-edge`
-  (publicada via `.github/workflows/fluxer-edge.yml`) servindo o cliente Maré com
-  origens injetadas em runtime (`/orgmap-runtime.js`), `frame-ancestors` restrito
-  a `ORGMAP_PUBLIC_URL` e proxy HTTP/WebSocket na porta interna `8080`.
+- `fluxer-edge`: o Compose compila `ops/fluxer/Dockerfile` a partir do mesmo
+  checkout do aplicativo. Serve o cliente Maré com origens injetadas em runtime
+  (`/orgmap-runtime.js`), `frame-ancestors` restrito a `ORGMAP_PUBLIC_URL` e
+  proxy HTTP/WebSocket na porta interna `8080`. O workflow
+  `.github/workflows/fluxer-edge.yml` também publica imagens versionadas para
+  instalações que referenciam o registro diretamente.
 
 No Coolify, aponte um segundo domínio HTTPS (ex.: `https://chat.orgmap.exemplo.org`)
 para `fluxer-edge:8080` e preencha no painel:
@@ -95,4 +97,3 @@ para `fluxer-edge:8080` e preencha no painel:
 | `ORGMAP_FLUXER_OIDC_SECRET` | Segredo OIDC de 64 caracteres hexadecimais (gerado como `ORGMAP_DB_PASSWORD`). |
 | `ORGMAP_FLUXER_CLIENT_ID` | Opcional; padrão `orgmap-fluxer`. |
 | `ORGMAP_FLUXER_ISSUER` | Opcional; padrão `${ORGMAP_PUBLIC_URL}/api/v1/fluxer-oidc`. |
-| `ORGMAP_FLUXER_EDGE_IMAGE` | Opcional; padrão `ghcr.io/targetteal/orgmap-fluxer-edge:latest`. |

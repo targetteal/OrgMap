@@ -44,6 +44,70 @@
   min-height: 0;
   background: var(--surface);
 }
+.fluxer-panel[data-deliberation-open="true"] {
+  --fluxer-deliberation-width: clamp(380px, 39vw, 540px);
+}
+.fluxer-panel[data-deliberation-open="true"] > iframe {
+  width: calc(100% - var(--fluxer-deliberation-width));
+}
+.fluxer-deliberation {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 2;
+  width: var(--fluxer-deliberation-width);
+  display: flex;
+  flex-direction: column;
+  color: var(--mare-ink);
+  background: var(--mare-surface);
+  border-inline-start: 1px solid var(--mare-line);
+}
+.fluxer-deliberation-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px 6px 18px;
+  min-height: 49px;
+  border-bottom: 1px solid var(--mare-line);
+  font-size: 13px;
+}
+.fluxer-deliberation-bar strong { margin-inline-end: auto; }
+.co-shell .fluxer-deliberation-bar button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  color: var(--mare-muted);
+}
+.co-shell .fluxer-deliberation-bar button:hover,
+.co-shell .fluxer-deliberation-bar button:focus-visible {
+  color: var(--mare-ink);
+  background: var(--mare-subtle);
+}
+.fluxer-deliberation-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fluxer-deliberation .delib-shell {
+  padding: 20px 16px 32px;
+}
+.fluxer-deliberation .delib-shell h1 {
+  font-size: clamp(22px, 2vw, 27px);
+  overflow-wrap: anywhere;
+}
+.fluxer-deliberation .delib-detail-grid { grid-template-columns: minmax(0, 1fr); }
+.fluxer-deliberation .delib-head { display: block; padding: 0; border: 0; }
+.fluxer-deliberation .delib-head span { margin-inline-start: 0; }
+@media (max-width: 820px) {
+  .fluxer-panel[data-deliberation-open="true"] { --fluxer-deliberation-width: 100%; }
+  .fluxer-panel[data-deliberation-open="true"] > iframe {
+    width: 100%;
+  }
+  .fluxer-deliberation { border-inline-start: 0; }
+}
 .fluxer-status {
   margin: auto;
   max-width: 350px;

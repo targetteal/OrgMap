@@ -5,7 +5,9 @@ import { fromOrgMap, toOrgMap, type FluxerMessage } from "../../packages/contrac
 const shell =
   (globalThis as { process?: { env?: Record<string, string | undefined> } })
     .process?.env?.ORGMAP_FLUXER_SHELL_ORIGIN || "http://qa.orgmap.localhost:5289";
-let sourceRoom: { path: string; native: string } | undefined;
+let sourceRoom: {
+  path: string; native: string; deliberationLabel?: string; deliberationOrganization?: string;
+} | undefined;
 export function orgMapJump(
   channel: {
     id: string;
@@ -32,13 +34,40 @@ export function orgMapJump(
   if (messageId) url.searchParams.set("fluxerMessage", messageId);
   return url.href;
 }
+function orgMapDeliberationLabel(channel: Parameters<typeof orgMapJump>[0]) {
+  if (window.parent === window || channel.isThread() || !orgMapJump(channel)) return;
+  return sourceRoom?.deliberationLabel;
+}
+
+function startOrgMapDeliberation(
+  channel: Parameters<typeof orgMapJump>[0],
+  replyTo?: string,
+) {
+  if (!orgMapDeliberationLabel(channel)) return false;
+  const href = orgMapJump(channel, replyTo);
+  if (!href) return false;
+  toOrgMap({
+    type: "orgmap:deliberation-draft",
+    href: href.slice(shell.length),
+  }, shell);
+  return true;
+}
+
+export function orgMapDeliberationAction(channel: Parameters<typeof orgMapJump>[0]) {
+  const label = orgMapDeliberationLabel(channel);
+  if (label) return { label, onClick: () => { startOrgMapDeliberation(channel); } };
+}
+
 export function orgMapGovernanceCommand(
   text: string,
   channel: Parameters<typeof orgMapJump>[0],
   replyTo?: string,
 ) {
   if (window.parent === window) return false;
-  const kind = text.trim() === "/tensao" ? "tensions" : text.trim() === "/proposta" ? "proposals" : undefined;
+  const command = text.trim();
+  if (command === "/deliberacao" || command === "/deliberação")
+    return startOrgMapDeliberation(channel, replyTo);
+  const kind = command === "/tensao" ? "tensions" : command === "/proposta" ? "proposals" : undefined;
   if (!kind) return false;
   const messageId = replyTo ?? /^\/channels\/\d+\/\d+\/(\d+)$/.exec(location.pathname)?.[1];
   const href = messageId && !channel.isThread() ? orgMapJump(channel,messageId) : undefined;
@@ -49,6 +78,34 @@ export function connectOrgMap() {
   if (window.parent !== window) {
     const send = (message: FluxerMessage) => toOrgMap(message, shell);
     const rootElement = document.documentElement;
+    let deliberationTrigger: HTMLAnchorElement | undefined;
+    let deliberationAck: number | undefined;
+    function setDeliberationPanel(open: boolean) {
+      clearTimeout(deliberationAck);
+      deliberationAck = undefined;
+      rootElement.toggleAttribute("data-orgmap-deliberation-panel", open);
+    }
+    window.addEventListener("click", (event) => {
+      const organization = sourceRoom?.deliberationOrganization;
+      if (!organization || sourceRoom?.native !== location.pathname ||
+          event.defaultPrevented || event.button !== 0 || event.altKey ||
+          event.ctrlKey || event.metaKey || event.shiftKey ||
+          !(event.target instanceof Element)) return;
+      const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download")) return;
+      const target = new URL(anchor.href);
+      if (target.origin !== shell || target.hash || target.username || target.password) return;
+      const id = /^\/deliberations\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(target.pathname)?.[1];
+      const requested = target.searchParams.getAll("organizationId");
+      if (!id || [...target.searchParams.keys()].some(key => key !== "organizationId") ||
+          requested.length > 1 || (requested.length && requested[0] !== organization)) return;
+      deliberationTrigger = anchor;
+      setDeliberationPanel(true);
+      deliberationAck = window.setTimeout(() => setDeliberationPanel(false), 1500);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      send({ type: "orgmap:open-deliberation", id, organization, nativePath: location.pathname });
+    }, true);
     rootElement.setAttribute("data-orgmap-shell", "");
     const memberButton =
       'button[data-flx="channel.channel-header.channel-header-icon.toggle-members"]';
@@ -277,6 +334,15 @@ export function connectOrgMap() {
     window.addEventListener("message", (e) => {
       const data = fromOrgMap(e, window.parent, shell);
       if (!data) return;
+      if (data.type === "orgmap:deliberation-panel") {
+        setDeliberationPanel(data.open);
+        return;
+      }
+      if (data.type === "orgmap:restore-deliberation-focus") {
+        if (deliberationTrigger?.isConnected) deliberationTrigger.focus({ preventScroll: true });
+        deliberationTrigger = undefined;
+        return;
+      }
       if (data.type === "orgmap:close-tools" && inList) {
         mobileExpanded = false;
         mobileTools();
@@ -444,7 +510,12 @@ export function connectOrgMap() {
         sourceRoom =
           typeof data.roomPath === "string" &&
           /^\/channels\/[a-f0-9-]{36}$/i.test(data.roomPath)
-            ? { path: data.roomPath, native: data.nativePath }
+            ? {
+                path: data.roomPath,
+                native: data.nativePath,
+                deliberationLabel: data.deliberationLabel,
+                deliberationOrganization: data.deliberationOrganization,
+              }
             : undefined;
         return;
       }

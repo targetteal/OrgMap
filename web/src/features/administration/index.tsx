@@ -9,6 +9,7 @@ import { BrandingSettings } from "./branding-settings";
 import { CloseOrganization } from "../../organization-deletion/CloseOrganization";
 import { createBrandingTransport } from "./branding-transport";
 import { CollaborationPluginSettings } from "../collaboration/Settings";
+import { DeliberationPluginCard } from "../deliberation/PluginCard";
 import { ModuleCards } from "./ModuleCards";
 import { organizationSection, settingsHome, type OrganizationSection } from "./settings-navigation";
 import { settingsAreas } from "./settings-catalog";
@@ -729,9 +730,11 @@ function Administration({ context: c }: { context: FeatureContext }) {
               setContentConflict(false);
             })}>Recarregar a configuração</Button>}
             <CollaborationPluginSettings key={c.organizationId + c.bootstrap.membership.id} context={c} busy={busy}>
-              {pluginsBusy => <ModuleCards values={settings.settings.modules} canManage={cap.manage === true}
+              {pluginsBusy => <><ModuleCards values={settings.settings.modules} canManage={cap.manage === true}
                 busy={busy || contentConflict || pluginsBusy} language={locale === "pt-BR" ? "pt" : "en"}
-                navigate={c.navigate} change={changeModule} error={error} />}
+                navigate={c.navigate} change={changeModule} error={error} />
+                <DeliberationPluginCard context={c} settingsBusy={busy || contentConflict || pluginsBusy} />
+              </>}
             </CollaborationPluginSettings>
           </>}
           <form hidden={!showSettingsForm} className="admin-settings" onSubmit={save} onInvalidCapture={event=>{let parent=(event.target as HTMLElement).parentElement;while(parent && parent!==event.currentTarget){if(parent.tagName === "DETAILS")(parent as HTMLDetailsElement).open=true;parent=parent.parentElement;}}}>

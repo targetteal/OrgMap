@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { addGovernanceCommands, governanceComposer } from "./governance-composer.mjs";
+import { addDeliberationMenu, addGovernanceCommands, governanceComposer, governanceMenus } from "./governance-composer.mjs";
 import { friendSelector, friendSelectorStyle, showFriendHandles, styleFriendHandles } from "./friend-identities.mjs";
 import { localOrigins, bindOrigins, forkRoot, standalone } from "./local-origins.mjs";
 import { patchSpaceDialog } from "./space-dialog.mjs";
@@ -42,9 +42,18 @@ function amend(path, match, replacement) {
 }
 const composerFile = new URL(governanceComposer, root);
 const composerSource = readFileSync(composerFile, "utf8");
-const composerWithCommands = addGovernanceCommands(composerSource);
+const composerWithCommands = addDeliberationMenu(addGovernanceCommands(composerSource));
 if (composerSource !== composerWithCommands) writeFileSync(composerFile, composerWithCommands);
-for (const [path, patch] of [[friendSelector, showFriendHandles], [friendSelectorStyle, styleFriendHandles]]) {
+const mobilePager = "fluxer_app/src/features/app/components/layout/MobileChatPager.tsx";
+const settledOnList = "if (Math.abs(pager.scrollLeft) > 1) return;";
+amend(mobilePager, settledOnList, [
+  settledOnList,
+  "if (document.documentElement.hasAttribute('data-orgmap-deliberation-panel')) {",
+  "\tpager.scrollLeft = chatRestLeft(pager);",
+  "\treturn;",
+  "}",
+].join("\n\t\t\t"));
+for (const [path, patch] of [...governanceMenus, [friendSelector, showFriendHandles], [friendSelectorStyle, styleFriendHandles]]) {
   const file = new URL(path, root);
   const original = readFileSync(file, "utf8");
   const updated = patch(original);

@@ -591,13 +591,13 @@ export function App() {
       : null;
   }
   const title =
-    feature && !modules.some((m) => m.path === "/" + feature.module)
+    feature?.id === "deliberation" ? shellText("deliberations") : feature && !modules.some((m) => m.path === "/" + feature.module)
       ? feature.label
       : memberModule
         ? membersNavLabel
         : feature?.module === "members" ? feature.label
         : (modules.find((m) => path.startsWith(m.path))?.label ?? "Estrutura");
-  const primaryPages: Record<string,string> = {"/organograma":"Organograma","/cargos":"Cargos","/plugins":"Plugins","/knowledge":"Base de conhecimento","/channels":"Canais","/boards":"Quadros","/structure":structureNavLabel,"/structure/directory":structureNavLabel,"/structure/history":shellText('history'),"/structure/proposals":shellText('proposals'),"/structure/working-agreements":shellText('restrictions'),"/structure/tensions":shellText('tensions'),"/projects":moduleLabel('projects','Projetos'),"/goals":moduleLabel('goals','Objetivos'),"/meetings":moduleLabel('meetings','Reuniões'),"/members":membersNavLabel};
+  const primaryPages: Record<string,string> = {"/organograma":"Organograma","/cargos":"Cargos","/plugins":"Plugins","/deliberations":shellText("deliberations"),"/knowledge":"Base de conhecimento","/channels":"Canais","/boards":"Quadros","/structure":structureNavLabel,"/structure/directory":structureNavLabel,"/structure/history":shellText('history'),"/structure/proposals":shellText('proposals'),"/structure/working-agreements":shellText('restrictions'),"/structure/tensions":shellText('tensions'),"/projects":moduleLabel('projects','Projetos'),"/goals":moduleLabel('goals','Objetivos'),"/meetings":moduleLabel('meetings','Reuniões'),"/members":membersNavLabel};
   const primaryPage = (/^\/(?:roles|circles)\//.test(path)?structureNavLabel:undefined) ?? primaryPages[path] ?? Object.entries(primaryPages).filter(([base])=>base!=="/structure").find(([base])=>path.startsWith(base+"/"))?.[1] ?? (path.startsWith("/administration") || path.startsWith("/settings/") || path === "/structure/advanced" ? shellText('settings') : "");
   const activeOrg = session?.organizations.find((o) => o.id === orgId);
   const isUnavailable = Object.keys(unavailable).find((p) => path === p);

@@ -1,7 +1,7 @@
 # Plugins de colaboração e integrações opcionais
 
-O OrgMap reúne três plugins de colaboração — **Canais**, **Base de conhecimento**
-e **Quadros** — além de duas integrações opcionais: **Fluxer** (motor externo
+O OrgMap reúne quatro plugins de colaboração — **Canais**, **Base de conhecimento**,
+**Quadros** e **Deliberações** — além de duas integrações opcionais: **Fluxer** (motor externo
 de conversa com SSO transparente) e **Lume** (assistente com modelo
 configurável).
 
@@ -21,6 +21,20 @@ A organização pode ativar Organograma, Cargos e Objetivos na mesma página de 
 | Canais | `chat` | `/channels` | Canais temáticos, subcanais, fóruns, conversas diretas e, quando configurado, a interface Fluxer. |
 | Base de conhecimento | `pages` | `/knowledge` | Bibliotecas, coleções, páginas de registro, campos, rollups, automações e webhooks. |
 | Quadros | `boards` | `/boards` | Quadros pessoais e oficinas em grupo com editor Freero, notas, conexões, frames e histórico. |
+| Deliberações | `deliberation_settings.enabled` | `/deliberations` | Consultas, decisões e priorização com voto, prazo e resultado. |
+
+### Deliberações
+
+Membros ativos podem iniciar deliberações. A votação pode abranger a organização inteira
+ou uma unidade da Estrutura com suas subunidades. A lista de votantes é definida
+na abertura. As deliberações publicadas ficam disponíveis para os membros da
+organização, e o resultado aparece após o encerramento.
+
+O worker da Plataforma avisa sobre prazo próximo, consolida o resultado ao vencer
+o prazo e notifica a pessoa responsável e os Owners. O resultado publicado e
+os comentários ficam no detalhe da deliberação. Em Canais/Fluxer, uma mensagem
+autorizada pode servir de origem. Use **Copiar link** no detalhe para compartilhar
+a deliberação e seu resultado no canal.
 
 ### Base de conhecimento
 

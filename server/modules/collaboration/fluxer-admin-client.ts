@@ -95,6 +95,8 @@ export interface FluxerAdminClient {
     },
   ): Promise<FluxerGuildChannel>;
   deleteChannel(channelId: string): Promise<void>;
+  canPostInChannel(guildId: string, channelId: string, userId: string): Promise<boolean>;
+  findServiceChannelWebhook(channelId: string, name: string): Promise<FluxerCreatedWebhook | null>;
   createChannelWebhook(channelId: string, name: string): Promise<FluxerCreatedWebhook>;
   deleteWebhook(webhookId: string): Promise<void>;
   executeWebhook(
@@ -627,6 +629,79 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
     throw new Error(`FLUXER_DELETE_CHANNEL_FAILED:${res.status}:${detail.slice(0, 200)}`);
   }
 
+  async function canPostInChannel(guildId: string, channelId: string, userId: string): Promise<boolean> {
+    assertSnowflake(guildId, "GUILD_ID");
+    assertSnowflake(channelId, "CHANNEL_ID");
+    assertSnowflake(userId, "USER_ID");
+    const guildPath = `/api/v1/guilds/${guildId}`;
+    const [guild, member, roles, channel] = await Promise.all([
+      guildPath, guildPath + "/members/" + userId, guildPath + "/roles", "/api/v1/channels/" + channelId,
+    ].map(path => request(path, { auth: "session", timeoutMs: 3500 })));
+    if ([guild, member, roles, channel].some(response => !response.ok)) return false;
+    const [community, membership, allRoles, nativeChannel] = await Promise.all([
+      guild.json(), member.json(), roles.json(), channel.json(),
+    ]);
+    if (community.id !== guildId || membership.user?.id !== userId ||
+        nativeChannel.id !== channelId || nativeChannel.guild_id !== guildId ||
+        (nativeChannel.type !== 0 && nativeChannel.type !== 5) ||
+        !Array.isArray(nativeChannel.permission_overwrites) ||
+        (membership.communication_disabled_until != null &&
+         !(Date.parse(membership.communication_disabled_until) <= Date.now()))) return false;
+    if (community.owner_id === userId) return true;
+    if (!Array.isArray(membership.roles) || !Array.isArray(allRoles)) return false;
+    const bits = (value: unknown) => {
+      if (typeof value !== "string" || !/^\d{1,25}$/.test(value)) throw Error("FLUXER_INVALID_PERMISSIONS");
+      return BigInt(value);
+    };
+    const roleIds = new Set<string>(membership.roles);
+    const everyone = allRoles.find(role => role.id === guildId);
+    if (!everyone) return false;
+    let permissions = bits(everyone.permissions);
+    for (const role of allRoles) {
+      if (roleIds.has(role.id)) permissions |= bits(role.permissions);
+    }
+    if (permissions & (1n << 3n)) return true; // Administrator
+    const overwrites = nativeChannel.permission_overwrites as FluxerChannelOverwrite[];
+    const apply = (matching: FluxerChannelOverwrite[]) => {
+      let allowed = 0n, denied = 0n;
+      for (const { allow, deny } of matching) {
+        allowed |= bits(allow);
+        denied |= bits(deny);
+      }
+      permissions = (permissions & ~denied) | allowed;
+    };
+    apply(overwrites.filter(o => o.type === 0 && o.id === guildId));
+    apply(overwrites.filter(o => o.type === 0 && o.id !== guildId && roleIds.has(o.id)));
+    apply(overwrites.filter(o => o.type === 1 && o.id === userId));
+    const post = (1n << 10n) | (1n << 11n); // View Channel and Send Messages
+    return (permissions & post) === post;
+  }
+
+  async function findServiceChannelWebhook(channelId: string, name: string): Promise<FluxerCreatedWebhook | null> {
+    assertSnowflake(channelId, "CHANNEL_ID");
+    const response = await request(`/api/v1/channels/${channelId}/webhooks`, { auth: "session" });
+    if (!response.ok) throw Error(`FLUXER_LIST_WEBHOOKS_FAILED:${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data)) throw Error("FLUXER_INVALID_WEBHOOK_LIST");
+    const { serviceUserId } = await getCredentials();
+    const existing = data.find(hook => hook.type === 1 && hook.name === name && hook.user?.id === serviceUserId);
+    return existing ? readChannelWebhook(existing, name) : null;
+  }
+
+  function readChannelWebhook(data: Record<string, unknown>, name: string): FluxerCreatedWebhook {
+    const token = data.token;
+    if (typeof token !== "string" || !/^[A-Za-z0-9_.-]{16,256}$/.test(token)) {
+      throw Error("FLUXER_INVALID_WEBHOOK_TOKEN");
+    }
+    return {
+      id: assertSnowflake(data.id, "WEBHOOK_ID"),
+      token,
+      channelId: assertSnowflake(data.channel_id, "CHANNEL_ID"),
+      guildId: assertSnowflake(data.guild_id, "GUILD_ID"),
+      name: typeof data.name === "string" && data.name.trim() ? data.name : name,
+    };
+  }
+
   async function createChannelWebhook(channelId: string, name: string): Promise<FluxerCreatedWebhook> {
     assertSnowflake(channelId, "CHANNEL_ID");
     const label = name.trim().slice(0, 80) || "OrgMap Bot";
@@ -639,19 +714,7 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
       const detail = await res.text().catch(() => "");
       throw new Error(`FLUXER_CREATE_WEBHOOK_FAILED:${res.status}:${detail.slice(0, 200)}`);
     }
-    const data = (await res.json()) as Record<string, unknown>;
-    const id = assertSnowflake(data.id, "WEBHOOK_ID");
-    const token = typeof data.token === "string" && data.token.length >= 16 ? data.token : "";
-    if (!token) throw new Error("FLUXER_INVALID_WEBHOOK_TOKEN");
-    const guildId = assertSnowflake(data.guild_id, "GUILD_ID");
-    const returnedChannelId = assertSnowflake(data.channel_id ?? channelId, "CHANNEL_ID");
-    return {
-      id,
-      token,
-      channelId: returnedChannelId,
-      guildId,
-      name: typeof data.name === "string" ? data.name : label,
-    };
+    return readChannelWebhook(await res.json(), label);
   }
 
   async function deleteWebhook(webhookId: string): Promise<void> {
@@ -727,6 +790,8 @@ export function createFluxerAdminClient(config: FluxerAdminClientConfig): Fluxer
     createChannel,
     updateChannel,
     deleteChannel,
+    canPostInChannel,
+    findServiceChannelWebhook,
     createChannelWebhook,
     deleteWebhook,
     executeWebhook,
