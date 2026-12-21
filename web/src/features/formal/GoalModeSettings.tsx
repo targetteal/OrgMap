@@ -1,11 +1,17 @@
 import { useState } from "react";
 import type { FeatureContext } from "../../feature-contract";
-import { Block, Feedback, Form, resourcePath } from "./shared";
+import { Block, Feedback, resourcePath } from "./shared";
+import { GuidedForm, GuidedPreview } from "./GuidedPreview";
 export type GoalModes = {
   cascade: boolean;
   formalUnit: boolean;
   patterns: boolean;
 };
+const modesHelp = [
+  { key: "cascade", label: "Desdobrar objetivos", effect: "Escolher um objetivo superior ao criar ou editar." },
+  { key: "formalUnit", label: "Vincular a unidades formais", effect: "Escolher uma unidade do Organograma como contexto do objetivo." },
+  { key: "patterns", label: "Criar padrões de meta por cargo", effect: "Reaproveitar uma meta ao atribuí-la a alguém que ocupa uma posição vinculada ao cargo." },
+] as const;
 export function GoalModeSettings({
   context: c,
   modes,
@@ -20,10 +26,19 @@ export function GoalModeSettings({
   return (
     <Block title="Formas de vincular objetivos">
       <Feedback error={error} busy={busy} />
-      <Form
+      <GuidedForm
         key={JSON.stringify(modes)}
         label="Salvar configuração"
         busy={busy}
+        preview={(draft) => {
+          const available = modesHelp.filter(({ key }) => draft ? draft.has(key) : modes[key]);
+          return <GuidedPreview title="Disponível depois de salvar"
+            hint="Os vínculos e padrões já criados continuam disponíveis.">
+            {available.length ? <ul className="guided-effects">
+              {available.map(({ key, effect }) => <li key={key}>{effect}</li>)}
+            </ul> : <p>Foi desativada a criação de novos vínculos e padrões por estas opções.</p>}
+          </GuidedPreview>;
+        }}
         onSubmit={async (form) => {
           setBusy(true);
           setError("");
@@ -59,35 +74,10 @@ export function GoalModeSettings({
           }
         }}
       >
-        <label>
-          <input
-            type="checkbox"
-            name="cascade"
-            defaultChecked={modes.cascade}
-          />{" "}
-          Desdobrar objetivos
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            name="formalUnit"
-            defaultChecked={modes.formalUnit}
-          />{" "}
-          Vincular a unidades formais
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            name="patterns"
-            defaultChecked={modes.patterns}
-          />{" "}
-          Criar padrões de meta por cargo
-        </label>
-        <p>
-          As relações existentes continuam disponíveis. A configuração vale para
-          novos vínculos e padrões.
-        </p>
-      </Form>
+        {modesHelp.map(({ key, label }) => <label key={key} className="guided-option">
+          <input type="checkbox" name={key} defaultChecked={modes[key]} />{" "}{label}
+        </label>)}
+      </GuidedForm>
     </Block>
   );
 }

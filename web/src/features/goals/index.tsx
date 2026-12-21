@@ -18,6 +18,9 @@ import { RichText, RichEditor } from "./rich-text";
 import { useLocalization } from "../../localization";
 import { formatDecimal } from "../../../../packages/i18n";
 import { goalTranslator } from "./messages";
+import { GoalContracts } from "./GoalContracts";
+import { GoalDraftPreview, GoalKindPicker, GoalPeriodPreview, GoalSourcesPreview, goalKindOptions } from "./GoalDraftPreview";
+import { GuidedPreview } from "../formal/GuidedPreview";
 import { TraceOrigin, TraceReturnLink } from "../../traceability";
 function useGoalText() { const { locale } = useLocalization(); return goalTranslator(locale); }
 type Goal = Record<string, any>;
@@ -244,6 +247,7 @@ function Sidebar({ context: c }: {
       <button className="nav-item" onClick={() => c.navigate("/goals")}>
         <Target size={16}/>{t("Todos os objetivos")}</button>
       {!guest && <button className="nav-item" onClick={() => c.navigate("/goals?mine=true")}>{t("Meus objetivos")}</button>}
+      {!guest && <button className="nav-item" onClick={() => c.navigate("/goals/contracts")}><GitBranch size={16}/>{t("Planos de metas")}</button>}
       {!guest && <button className="nav-item" onClick={() => c.navigate("/goals/statistics")}>
         <BarChart3 size={16}/>{t("Estat\u00EDsticas")}</button>}
       {!guest && <button className="nav-item" onClick={() => c.navigate("/goals/settings")}>
@@ -659,12 +663,15 @@ function Goals({ context: c }: {
     }
     const hasPatterns = !guest && c.bootstrap.modules?.positions;
     const canIncludeIndividuals = !guest && !grouping && view === "hierarchy";
-    const readingSettings = (hasPatterns || canIncludeIndividuals) && <div className="formal-menu-section">
+    const readingSettings = !guest && <div className="formal-menu-section">
         {canIncludeIndividuals && <label className="goals-menu-switch">
             <span>{t("Incluir objetivos individuais")}</span>
             <input type="checkbox" role="switch" checked={includeIndividuals}
                 onChange={(event) => setIncludeIndividuals(event.target.checked)} />
         </label>}
+        <button className="formal-menu-choice" onClick={() => { closeReadingMenus(); c.navigate("/goals/contracts"); }}>
+            <GitBranch size={16} aria-hidden="true" /> {t("Planos de metas")}
+        </button>
         {hasPatterns && <button className="formal-menu-choice" onClick={() => { closeReadingMenus(); c.navigate("/goals/patterns"); }}>
             <BriefcaseBusiness size={16} aria-hidden="true" /> {t("Padrões por cargo")}
         </button>}
@@ -862,7 +869,7 @@ function Goals({ context: c }: {
         const parent = goal.parentId && visible.find((entry) => entry.id === goal.parentId);
         const children = goalBranches.get(goal.id) ?? [];
         const unit = goal.formalUnit?.name ?? formal.data?.units.find((item) => item.id === goal.formalUnitId)?.name;
-        const kind = goal.goalKind === "METRIC" ? t("Meta tradicional")
+        const kind = goal.goalKind === "METRIC" ? t("goalKind.metric")
             : goal.goalKind === "MILESTONE" ? t("Marco")
             : goal.goalKind === "CHECKLIST" ? t("Lista de entregas") : "OKR";
         const healthLabel = HEALTH.find(([key]) => key === goal.health)?.[1];
@@ -1009,9 +1016,10 @@ function Goals({ context: c }: {
                 ? t("Privado") : t("P\u00FAblico na organiza\u00E7\u00E3o")}
             </span>
           </div>
-          {(selected.formalUnit||selected.patternOrigin||selected.goalKind)&&<div className="goals-actions">
-            <span>{selected.goalKind==="METRIC"?"Meta tradicional":selected.goalKind==="MILESTONE"?"Marco":selected.goalKind==="CHECKLIST"?"Lista de entregas":"OKR"}</span>
+          {(!guest||selected.formalUnit||selected.patternOrigin||selected.goalKind)&&<div className="goals-actions">
+            <span>{goalKindOptions(t).find(([kind]) => kind === selected.goalKind)?.[1] ?? "OKR"}</span>
             {selected.formalUnit&&<button onClick={()=>c.navigate("/organograma?item="+selected.formalUnit.id)}>{selected.formalUnit.name}</button>}
+            {!guest && <button onClick={() => c.navigate("/goals/contracts?goal=" + selected.id)}>{t("Planos de metas")}</button>}
             {selected.patternOrigin&&<button onClick={()=>c.navigate("/goals/patterns")}>{t("Padrão de cargo · versão {version}", {version: selected.patternOrigin.version})}</button>}
           </div>}
           <div className="goals-actions">
@@ -1194,7 +1202,7 @@ function Goals({ context: c }: {
                   <X size={16} aria-hidden="true" />
                 </button>
               </div>
-              {!guest && <Field label="Tipo de meta"><Select value={goalKind} onChange={setGoalKind} options={[["OKR","OKR"],["METRIC","Meta tradicional"],["MILESTONE","Marco"],["CHECKLIST","Lista de entregas"]]} empty="Todos os tipos"/></Field>}
+              {!guest && <Field label="Tipo de meta"><Select value={goalKind} onChange={setGoalKind} options={goalKindOptions(t)} empty="Todos os tipos"/></Field>}
               {!guest && !!formal.data?.units.length && <Field label="Unidade formal"><Select value={unitId} onChange={setUnitId} options={formal.data.units.map((u) => [u.id, u.name])} empty={t("Todas")}/></Field>}
               <Field label="Estado">
                 <Select value={lifecycle} onChange={setLifecycle} options={LIFE} empty={t("Todos")}/>
@@ -1314,17 +1322,17 @@ function Goals({ context: c }: {
                 </Field>
                   <RichEditor placeholder={t("Clique para adicionar uma descri\u00E7\u00E3o\u2026")} value={draft.descriptionRich ?? draft.description ?? ""} onChange={(value) => update("descriptionRich", value)} pending={busy} error={error || undefined}/>
                 {modal==="new"&&<>
-                  <Field label="Tipo de objetivo"><Select value={draft.goalKind??"OKR"} onChange={v=>update("goalKind",v)}
-                    options={[["OKR","OKR"],["METRIC","Meta tradicional"],["MILESTONE","Marco"],["CHECKLIST","Lista de entregas"]]}/></Field>
+                  <GoalKindPicker value={draft.goalKind ?? "OKR"} onChange={(kind) => update("goalKind", kind)} />
                   {draft.goalKind==="CHECKLIST"&&<Field label="Entregas · uma por linha">
                     <textarea required rows={4} value={draft.steps??""} onChange={event=>update("steps",event.target.value)}/>
                   </Field>}
-                  {draft.goalKind==="METRIC"&&<div className="goals-form-grid">
+                  {draft.goalKind==="METRIC"&&<div className="guided-metric-fields">
                     <Field label="Indicador"><input required value={draft.measure?.indicator??""} onChange={e=>update("measure",{...draft.measure,indicator:e.target.value})}/></Field>
                     <Field label="Unidade de medida"><input required value={draft.measure?.unit??""} onChange={e=>update("measure",{...draft.measure,unit:e.target.value})}/></Field>
                     <Field label="Valor inicial"><input type="number" min="0" step="any" required value={draft.measure?.initialValue??""} onChange={e=>update("measure",{...draft.measure,initialValue:e.target.value})}/></Field>
                     <Field label="Alvo"><input type="number" min="0" step="any" required value={draft.measure?.targetValue??""} onChange={e=>update("measure",{...draft.measure,targetValue:e.target.value})}/></Field>
                   </div>}
+                  <GoalDraftPreview kind={draft.goalKind ?? "OKR"} measure={draft.measure} steps={draft.steps} />
                 </>}
                 {goalModes.data?.formalUnit!==false&&!!formal.data?.units.length&&<Field label="Unidade formal"><Select value={draft.formalUnitId??""}
                     onChange={v=>update("formalUnitId",v||null)} options={formal.data.units.map(u=>[u.id,u.name])} empty="Sem unidade vinculada"/></Field>}
@@ -1382,6 +1390,14 @@ function Goals({ context: c }: {
                     </Field>
                   </div>
                 </div>
+                {modal === "new" && <GuidedPreview title={t("Como o objetivo vai aparecer")}>
+                  <dl className="guided-facts guided-facts-row">
+                    <div><dt>{t("Proprietário")}</dt><dd>{ownerOptions.find(([id]) => id === draft.ownerType + ":" + draft.ownerId)?.[1] ?? t("Selecionar proprietário")}</dd></div>
+                    <div><dt>{t("Visibilidade")}</dt><dd>{draft.privacy === "PRIVATE" ? t("Privado") : t("Público na organização")}</dd></div>
+                    {draft.formalUnitId && <div><dt>{t("Unidade formal")}</dt><dd>{formal.data?.units.find((unit) => unit.id === draft.formalUnitId)?.name}</dd></div>}
+                    {draft.parentId && <div><dt>{t("Objetivo superior")}</dt><dd>{optionsGoals.find(([id]) => id === draft.parentId)?.[1]}</dd></div>}
+                  </dl>
+                </GuidedPreview>}
               </>)}
             {(modal === "period" || modal === "period-edit") && (<>
                 <Field label="Título">
@@ -1390,9 +1406,14 @@ function Goals({ context: c }: {
                 <Field label="Início">
                   <input required type="date" value={draft.startsOn} onChange={(e) => update("startsOn", e.target.value)}/>
                 </Field>
-                {modal === "period" ? <><Field label="Frequência obrigatória"><input type="number" required min="1" max="120" step="1" value={draft.frequency} onChange={e => update("frequency", Number(e.target.value))}/></Field><Field label="Período obrigatório"><Select value="MONTH" onChange={() => { }} options={[["MONTH", t("M\u00EAs")]]}/></Field><p>{t("O fim \u00E9 calculado como in\u00EDcio mais a frequ\u00EAncia em meses, menos um dia. Se o m\u00EAs de destino n\u00E3o tiver o dia inicial, usamos seu \u00FAltimo dia antes de subtrair um dia. A edi\u00E7\u00E3o posterior usa as datas do intervalo.")}</p></> : <Field label="Fim">
+                {modal === "period" ? <Field label="Duração em meses">
+                  <input type="number" required min="1" max="120" step="1" value={draft.frequency ?? ""}
+                    onChange={(e) => update("frequency", e.target.value ? e.target.valueAsNumber : undefined)} />
+                </Field> : <Field label="Fim">
                   <input required type="date" min={draft.startsOn} value={draft.endsOn} onChange={(e) => update("endsOn", e.target.value)}/>
                 </Field>}
+                <GoalPeriodPreview startsOn={draft.startsOn} months={modal === "period" ? draft.frequency : undefined}
+                  endsOn={modal === "period-edit" ? draft.endsOn : undefined} />
                 {modal === "period-edit" && (<label>
                     <input type="checkbox" checked={draft.archived} onChange={(e) => update("archived", e.target.checked)}/>{t("Arquivado")}</label>)}
               </>)}
@@ -1486,7 +1507,12 @@ function Goals({ context: c }: {
                             : r))}/>{t("Excluir")}</label>
                       </div>))}
                   </fieldset>))}
-                <p>{t("Ambos exige soma dos pesos das fontes igual a 100. Configura\u00E7\u00E3o e pesos s\u00E3o salvos juntos.")}</p>
+                <GoalSourcesPreview source={draft.source} manual={draft.manualProgress}
+                  krWeight={draft.krWeight} childWeight={draft.childWeight}
+                  keyResults={draft.keyResults} children={draft.children}
+                  archived={new Set([
+                    ...(selected?.keyResults ?? []), ...(selected?.children ?? []),
+                  ].filter((item: Goal) => item.archived || item.lifecycle === "ARCHIVED").map((item: Goal) => item.id))} />
               </>)}
             {modal === "assign" && (<>
                 <p>{t("Atribui\u00E7\u00F5es funcionais de objetivos e resultados-chave s\u00E3o independentes da ocupa\u00E7\u00E3o de pap\u00E9is.")}</p>
@@ -1549,6 +1575,7 @@ function Goals({ context: c }: {
 }
 export const feature: FeatureDefinition = {
     ...goalsMetadata,
-    Component: ({context}) => context.path.startsWith("/goals/patterns")?<GoalPatterns context={context}/>:<Goals context={context}/>,
+    Component: ({context}) => /^\/goals\/contracts(?:[/?]|$)/.test(context.path) ? <GoalContracts key={context.organizationId} context={context} />
+      : context.path.startsWith("/goals/patterns") ? <GoalPatterns context={context} /> : <Goals context={context} />,
     sidebar: Sidebar,
 };

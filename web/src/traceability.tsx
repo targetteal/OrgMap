@@ -12,7 +12,7 @@ export function safeReturnTo(value: string | null | undefined): string | null {
  let url:URL;try{url=new URL(value,'https://trace.invalid');}catch{return null;}
  if(url.origin!=='https://trace.invalid'||url.username||url.password||url.hash||url.pathname.includes('%'))return null;
  const path=url.pathname, id='[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}';
- const simple=new RegExp(`^(?:/projects/tasks/${id}|/projects/${id}|/goals/${id}|/structure/proposals/${id}|/structure/working-agreements/${id})$`);
+ const simple=new RegExp(`^(?:/projects/tasks/${id}|/projects/${id}|/goals/${id}|/goals/contracts/${id}|/structure/proposals/${id}|/structure/working-agreements/${id})$`);
  if(simple.test(path))return url.search ? null : path;
  if(path==='/structure/tensions') {
   const entries=[...url.searchParams.entries()];

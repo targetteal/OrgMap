@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { FeatureContext } from "../../feature-contract";
+import { GoalDraftPreview } from "../goals/GoalDraftPreview";
+import { GuidedForm } from "./GuidedPreview";
 import {
   Block,
   Feedback,
@@ -56,6 +58,7 @@ export function GoalPatterns({ context: c }: { context: FeatureContext }) {
 
   const { save, error, busy } = useSave(c, () => setTick((t) => t + 1));
   const owner = c.bootstrap.membership.orgRole === "OWNER";
+  const availableProfiles = profiles.data?.items.filter((profile) => !profile.archived);
   return (
     <Workspace>
       <div className="formal-toolbar">
@@ -68,6 +71,7 @@ export function GoalPatterns({ context: c }: { context: FeatureContext }) {
       {!c.bootstrap.modules.positions ? (
         <Block title="Padrões de metas">
           <p>Ative Cargos para definir padrões a partir de uma ficha.</p>
+          {owner && <button onClick={() => c.navigate("/plugins")}>Abrir plugins</button>}
         </Block>
       ) : (
         <>
@@ -87,11 +91,25 @@ export function GoalPatterns({ context: c }: { context: FeatureContext }) {
                 select(id);
               }}
             />
-            {owner && (
-              <Form
+            {owner && !selected && availableProfiles?.length === 0 && (
+              <>
+                <p>Crie uma ficha de cargo para definir seu primeiro padrão de meta.</p>
+                <button type="button" onClick={() => c.navigate("/cargos?criar=para-padrao")}>
+                  Criar ficha de cargo
+                </button>
+              </>
+            )}
+            {owner && (selected || !!availableProfiles?.length) && (
+              <GuidedForm
                 key={selected?.id + ":" + selected?.version}
                 label={selected ? "Salvar nova versão" : "Criar padrão"}
                 busy={busy}
+                preview={(draft) => <GoalDraftPreview kind="METRIC" measure={draft ? {
+                  indicator: str(draft, "indicator"),
+                  unit: str(draft, "unit"),
+                  initialValue: str(draft, "initial"),
+                  targetValue: str(draft, "target"),
+                } : selected?.measure} />}
                 onSubmit={async (form) => {
                   const response = await save<{ id: string }>(
                     "/goals/patterns" + (selected ? "/" + selected.id : ""),
@@ -125,9 +143,7 @@ export function GoalPatterns({ context: c }: { context: FeatureContext }) {
                     required
                     options={[
                       ["", "Selecione"],
-                      ...(profiles.data?.items ?? [])
-                        .filter((p) => !p.archived)
-                        .map((p): [string, string] => [p.id, p.title]),
+                      ...(availableProfiles ?? []).map((p): [string, string] => [p.id, p.title]),
                     ]}
                   />
                 )}
@@ -173,7 +189,7 @@ export function GoalPatterns({ context: c }: { context: FeatureContext }) {
                     defaultValue={selected?.measure.targetValue}
                   />
                 </label>
-              </Form>
+              </GuidedForm>
             )}
           </Block>
           {selected && owner && (

@@ -443,7 +443,9 @@ async function shot(
 ) {
   await visible(target);
   try {
-    if (suffix !== "-mobile") await target.scrollIntoViewIfNeeded();
+    if (suffix.startsWith("-previa")) {
+      await target.evaluate((node: Element) => node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }));
+    } else if (suffix !== "-mobile") await target.scrollIntoViewIfNeeded();
   } catch (error) {
     if (!String(error).includes("not attached")) throw error;
     await visible(target);
@@ -513,6 +515,9 @@ await run("J01", async () => {
   );
   await levelsPanel();
   await fill("Nome do nível", "Nível temporário");
+  const levelPreview = main().getByRole("region", { name: "Prévia dos níveis" });
+  await visible(levelPreview.getByText("Nível temporário", { exact: true }));
+  await shot(2, levelPreview, "O nível em rascunho aparece na hierarquia antes de salvar.", page, "-previa-niveis");
   await click("Criar nível");
   await visible(button("Subir Nível temporário"));
   await click("Subir Nível temporário");
@@ -527,6 +532,9 @@ await run("J01", async () => {
   await check("Desdobrar objetivos");
   await check("Vincular a unidades formais");
   await check("Criar padrões de meta por cargo");
+  const modesPreview = main().getByRole("region", { name: "Disponível depois de salvar" });
+  await visible(modesPreview.getByText(/Reaproveitar uma meta/));
+  await shot(3, modesPreview, "A prévia indica quais ações cada opção habilita.", page, "-previa-configuracao");
   await click("Salvar configuração");
   await waitFor(
     async () => (await get("/goals/configuration")).patterns === true,
@@ -536,6 +544,18 @@ await run("J01", async () => {
     3,
     heading("Formas de vincular objetivos"),
     "Desdobramento, vínculo formal e padrões por cargo foram salvos.",
+  );
+  await click("Adicionar período");
+  const periodEditor = page.getByRole("dialog", { name: "Adicionar período" });
+  await periodEditor.getByLabel("Título", { exact: true }).fill("Fevereiro de homologação");
+  await periodEditor.getByLabel("Início", { exact: true }).fill("2028-01-31");
+  const periodPreview = periodEditor.getByRole("region", { name: "Prévia do período" });
+  await visible(periodPreview.locator('time[datetime="2028-02-28"]'));
+  await shot(3, periodPreview, "O período mostra o fim calculado pela mesma regra que grava o intervalo.", page, "-previa-periodo");
+  await periodEditor.getByRole("button", { name: "Salvar", exact: true }).click();
+  await waitFor(
+    async () => (await get("/goal-periods")).items.some((period: any) => period.title === "Fevereiro de homologação" && period.endsOn === "2028-02-28"),
+    "A data final persistida divergiu da prévia.",
   );
   await go("/administration/grants");
   const add = main()
@@ -614,7 +634,8 @@ await run("J02", async () => {
     });
   await visible(text("1 posição sugerida para conferir."));
   await click("Gerar rascunho");
-  await visible(heading("Conciliação"));
+  await visible(heading("Prévia da importação"));
+  await shot(1, heading("Prévia da importação"), "A conciliação indica quando revisar as linhas e atualizar a prévia.", page, "-previa-importacao");
   await expand("Documentos de origem");
   await expand("Página 1");
   await shot(
@@ -647,7 +668,12 @@ await run("J02", async () => {
     heading("Publicação da estrutura"),
     "A publicação passou pela prévia da Plataforma e entrou na fila.",
   );
-  assert.equal(await worker.runJob(org.organization.id, id), true);
+  const { rows } = await admin.query("SELECT managed FROM organization_runtime_mode WHERE singleton");
+  if (!rows[0]?.managed) assert.equal(await worker.runJob(org.organization.id, id), true);
+  await waitFor(
+    async () => (await get("/organogram")).positions.some((p: any) => p.label === "Atendimento Especial"),
+    "O worker não aplicou a estrutura da fila de publicação.",
+  );
   await click(/Atualizar andamento|Consultar andamento/i);
   await shot(
     6,
@@ -758,6 +784,19 @@ await run("J03", async () => {
   const revisedPurpose =
     "Organizar solicitações e facilitar a passagem ao suporte.";
   await purpose.fill(revisedPurpose);
+  const profilePreview = drawer.getByRole("region", { name: "Prévia no catálogo" });
+  await visible(profilePreview.getByText(revisedPurpose, { exact: true }));
+  await drawer.getByText("Identificação e modelo", { exact: true }).click();
+  const gradeField = drawer.getByLabel("Grade", { exact: true });
+  const previousGrade = await gradeField.inputValue();
+  const previousTemplate = await drawer.getByLabel("Modelo", { exact: true }).inputValue();
+  await gradeField.fill("G4 provisória");
+  await drawer.getByLabel("Modelo", { exact: true }).selectOption("COMPETENCIES");
+  await visible(profilePreview.getByText("G4 provisória", { exact: true }));
+  await visible(profilePreview.getByText(/requisitos e competências/));
+  await shot(3, profilePreview, "Grade, modelo e propósito mudam a ficha de prévia sem gravar.", page, "-previa-ficha");
+  await gradeField.fill(previousGrade);
+  await drawer.getByLabel("Modelo", { exact: true }).selectOption(previousTemplate);
   await shot(
     3,
     drawer.getByText("Descrição do cargo", { exact: true }),
@@ -859,6 +898,9 @@ await run("J04", async () => {
   await fill("Nome", "Pesquisa aplicada");
   await pick("Nível", office.id);
   await pick("Unidade superior", operations.id);
+  const unitPreview = main().getByRole("region", { name: "Prévia no organograma" }).filter({ hasText: "Pesquisa aplicada" });
+  await visible(unitPreview.getByText("Operações", { exact: true }));
+  await shot(1, unitPreview, "A prévia encaixa a nova gerência no ramo de Operações antes da criação.", page, "-previa-unidade");
   await click("Criar unidade");
   await visible(heading("Pesquisa aplicada"));
   const created = (await get("/organogram")).units.find(
@@ -874,6 +916,9 @@ await run("J04", async () => {
   await pick("Unidade", created.id);
   await pick("Cargo", profile.id);
   await pick("Reporta para", chief.id);
+  const seatPreview = main().getByRole("region", { name: "Prévia da posição" }).filter({ hasText: "Pessoa analista de pesquisa" });
+  await visible(seatPreview.getByText(chief.label, { exact: true }));
+  await shot(2, seatPreview, "A posição em rascunho mostra o reporte, a unidade, a ficha e o estado de ocupação.", page, "-previa-posicao");
   await click("Criar posição");
   await visible(heading("Pessoa analista de pesquisa"));
   const position = (await get("/organogram")).positions.find(
@@ -900,6 +945,9 @@ await run("J04", async () => {
     .format(future)
     .replace(" ", "T");
   await fill("Data e hora efetivas", timestamp);
+  const occupancyPreview = main().getByRole("region", { name: "Prévia da ocupação" });
+  await visible(occupancyPreview.getByText("Quando passa a valer", { exact: true }));
+  await shot(3, occupancyPreview, "O painel mostra a ocupação resultante e sua vigência antes da revisão.", page, "-previa-ocupacao");
   await shot(
     3,
     label("Data e hora efetivas"),
@@ -1068,9 +1116,31 @@ await run("J07", async () => {
     .selectOption("MEMBER:" + id);
   await dialog.locator(".goals-period-picker > button").click();
   await dialog.getByText("Período de homologação", { exact: true }).click();
+  const kind = dialog.getByRole("group", { name: "Tipo de objetivo" });
+  const progress = dialog.getByRole("region", { name: "Prévia do progresso" });
+  await kind.getByRole("radio", { name: "Meta", exact: true }).check();
+  await dialog.getByLabel("Indicador", { exact: true }).fill("Tempo de triagem");
+  await dialog.getByLabel("Unidade de medida", { exact: true }).fill("h");
+  await dialog.getByLabel("Valor inicial", { exact: true }).fill("10");
+  await dialog.getByLabel("Alvo", { exact: true }).fill("4");
+  await visible(progress.getByText("7 h", { exact: true }));
+  await shot(2, progress, "A simulação de uma Meta decrescente relaciona a medida ao percentual de avanço.", page, "-previa-meta");
+  await progress.getByRole("slider").press("End");
+  await visible(progress.getByText("100%", { exact: true }));
+  await kind.getByRole("radio", { name: "Marco", exact: true }).check();
+  await progress.getByRole("checkbox", { name: "Confirmar conclusão" }).check();
+  await visible(progress.getByText("100%", { exact: true }));
+  await shot(2, progress, "O marco avança ao simular a confirmação.", page, "-previa-marco");
+  await kind.getByRole("radio", { name: "Lista de entregas", exact: true }).check();
+  await dialog.getByLabel("Entregas · uma por linha").fill("Validar análise\nPublicar retorno");
+  await progress.getByRole("checkbox", { name: "Validar análise" }).check();
+  await visible(progress.getByText("50%", { exact: true }));
+  await shot(2, progress, "A lista de entregas avança conforme cada item concluído na simulação.", page, "-previa-entregas");
+  await kind.getByRole("radio", { name: "OKR", exact: true }).check();
+  await visible(progress.getByText("Exemplo de objetivo", { exact: true }));
   await shot(
     2,
-    dialog.getByLabel("Tipo de objetivo"),
+    kind,
     "O formulário reúne tipo, proprietário, período e visibilidade.",
   );
   await dialog.getByLabel("Objetivo superior").selectOption(okr.id);
@@ -1224,7 +1294,7 @@ await run("J08", async () => {
   await shot(
     2,
     heading("Indicador da meta"),
-    "A meta tradicional mostra indicador, progresso e vínculos.",
+    "A meta mostra indicador, progresso e vínculos.",
   );
   await click("Atualizar progresso");
   const dialog = page.getByRole("dialog");
@@ -1249,6 +1319,16 @@ await run("J08", async () => {
     button(/Reduzir tempo de resposta.*50/),
     "O Organograma refletiu a medição do mesmo objetivo.",
   );
+  await go("/goals/" + okr.id);
+  const savedConfiguration = await get("/goals/" + okr.id);
+  await click("Configurar progresso");
+  const sourceEditor = page.getByRole("dialog", { name: "Configurar progresso" });
+  await sourceEditor.getByLabel("Fonte de progresso").selectOption("MANUAL");
+  await sourceEditor.getByLabel("Progresso manual", { exact: true }).fill("42");
+  const sourcePreview = sourceEditor.getByRole("region", { name: "Como o progresso é calculado" });
+  await visible(sourcePreview.getByText("Valor manual: 42%.", { exact: true }));
+  assert.equal((await get("/goals/" + okr.id)).version, savedConfiguration.version);
+  await shot(4, sourcePreview, "A fonte e o valor manual atualizam a prévia sem alterar a configuração salva.", page, "-previa-fontes");
 });
 
 await run("J09", async () => {

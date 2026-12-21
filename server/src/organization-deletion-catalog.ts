@@ -113,6 +113,7 @@ export const deletionTableInventory = {
   ],
   goals: [
     "goal_assignments",
+    "goal_contract_plans",
     "goal_history",
     "goal_key_results",
     "goal_origins",

@@ -1,6 +1,34 @@
 import type { Locale } from '../../../../packages/i18n/index.js';
 /** Product-owned messages only. Resource titles, descriptions and comments stay literal. */
 const rows: [string,string,string,string,string,string,string,string][] = [
+["Planos de metas","Goal plans","Planes de metas","Plans d’objectifs","Zielpläne","Piani degli obiettivi","目標計画","Doelplannen"],
+["Duração em meses","Duration in months","Duración en meses","Durée en mois","Dauer in Monaten","Durata in mesi","期間（月）","Duur in maanden"],
+["Prévia do período","Period preview","Vista previa del período","Aperçu de la période","Zeitraumvorschau","Anteprima del periodo","期間のプレビュー","Periodevoorbeeld"],
+["Preencha as datas do período para conferir o intervalo.","Fill in the period dates to check the range.","Completa las fechas para comprobar el intervalo.","Renseignez les dates de la période pour vérifier l’intervalle.","Die Datumsangaben eingeben, um den Zeitraum zu prüfen.","Compila le date del periodo per verificare l’intervallo.","期間の日付を入力して範囲を確認します。","Vul de datums in om de periode te controleren."],
+["goalKind.metric","Goal","Meta","Objectif","Ziel","Obiettivo","目標","Doel"],
+["Combine resultados-chave","Combine key results","Combina resultados clave","Combinez des résultats clés","Schlüsselergebnisse kombinieren","Combina risultati chiave","主要な結果を組み合わせる","Combineer kernresultaten"],
+["Acompanhe um indicador","Track one metric","Sigue un indicador","Suivez un indicateur","Eine Kennzahl verfolgen","Segui un indicatore","指標を追う","Volg één indicator"],
+["Confirme um resultado único","Confirm a single outcome","Confirma un resultado único","Confirmez un résultat","Ein Ergebnis bestätigen","Conferma un risultato","単一の結果を確認する","Bevestig één resultaat"],
+["Conclua entregas separadas","Complete individual deliverables","Completa entregables individuales","Terminez chaque livrable","Einzelne Lieferergebnisse abschließen","Completa i singoli risultati","成果物を個別に完了する","Rond afzonderlijke resultaten af"],
+["Nenhum item contribui para esta fonte.","No items contribute to this source.","Ningún elemento contribuye a esta fuente.","Aucun élément ne contribue à cette source.","Keine Elemente tragen zu dieser Quelle bei.","Nessun elemento contribuisce a questa fonte.","この算出元に寄与する項目はありません。","Geen items dragen bij aan deze bron."],
+["Prévia do progresso","Progress preview","Vista previa del progreso","Aperçu de la progression","Fortschrittsvorschau","Anteprima dei progressi","進捗のプレビュー","Voortgangsvoorbeeld"],
+["Experimente como funciona. A simulação fica fora do objetivo.","Try it here. The simulation is separate from your goal.","Pruébalo aquí. La simulación queda fuera del objetivo.","Essayez ici. La simulation reste séparée de l’objectif.","Hier ausprobieren. Die Simulation bleibt vom Ziel getrennt.","Prova qui. La simulazione resta separata dall’obiettivo.","ここで試せます。シミュレーションは目標に反映されません。","Probeer het hier. De simulatie blijft buiten je doel."],
+["Exemplo de indicador","Example metric","Ejemplo de indicador","Exemple d’indicateur","Beispielkennzahl","Esempio di indicatore","指標の例","Voorbeeldindicator"],
+["Tempo de resposta","Response time","Tiempo de respuesta","Temps de réponse","Reaktionszeit","Tempo di risposta","応答時間","Reactietijd"],
+["Leitura simulada","Simulated reading","Lectura simulada","Valeur simulée","Simulierter Messwert","Valore simulato","シミュレーション値","Gesimuleerde waarde"],
+["Simular avanço","Simulate progress","Simular progreso","Simuler la progression","Fortschritt simulieren","Simula i progressi","進捗をシミュレート","Simuleer voortgang"],
+["Preencha valores inicial e alvo distintos para simular seu indicador.","Enter different baseline and target values to simulate your metric.","Indica valores inicial y objetivo distintos para simular el indicador.","Saisissez une valeur initiale et une cible différentes pour simuler votre indicateur.","Unterschiedliche Anfangs- und Zielwerte eingeben, um die Kennzahl zu simulieren.","Inserisci valori iniziale e obiettivo diversi per simulare l’indicatore.","異なる初期値と目標値を入力して、指標をシミュレートします。","Vul verschillende begin- en doelwaarden in om je indicator te simuleren."],
+["Revisar proposta","Review proposal","Revisar propuesta","Relire la proposition","Vorschlag prüfen","Rivedi la proposta","提案を確認する","Voorstel beoordelen"],
+["Publicar versão final","Publish final version","Publicar versión final","Publier la version finale","Endfassung veröffentlichen","Pubblica la versione finale","最終版を公開する","Definitieve versie publiceren"],
+["Confirmar conclusão","Confirm completion","Confirmar finalización","Confirmer l’achèvement","Abschluss bestätigen","Conferma il completamento","完了を確認する","Voltooiing bevestigen"],
+["Exemplo de lista de entregas","Example deliverables checklist","Ejemplo de lista de entregables","Exemple de liste de livrables","Beispiel einer Liefercheckliste","Esempio di elenco dei risultati","成果物リストの例","Voorbeeld van een resultatenlijst"],
+["Progresso simulado","Simulated progress","Progreso simulado","Progression simulée","Simulierter Fortschritt","Progressi simulati","シミュレーションの進捗","Gesimuleerde voortgang"],
+["Depois de criar o objetivo, adicione os resultados-chave e escolha como eles contribuem para o progresso.","After creating the objective, add key results and choose how they contribute to progress.","Tras crear el objetivo, añade resultados clave y elige cómo contribuyen al progreso.","Après la création de l’objectif, ajoutez des résultats clés et choisissez leur contribution à la progression.","Nach dem Erstellen des Ziels Schlüsselergebnisse hinzufügen und ihren Beitrag zum Fortschritt festlegen.","Dopo aver creato l’obiettivo, aggiungi i risultati chiave e scegli come contribuiscono ai progressi.","目標の作成後に主要な結果を追加し、進捗への反映方法を選びます。","Voeg na het maken van het doel kernresultaten toe en kies hoe ze bijdragen aan de voortgang."],
+["Exemplo de objetivo","Example objective","Ejemplo de objetivo","Exemple d’objectif","Beispielziel","Esempio di obiettivo","目標の例","Voorbeelddoel"],
+["Melhorar o atendimento","Improve customer service","Mejorar la atención","Améliorer le service client","Kundenservice verbessern","Migliorare l’assistenza","顧客対応を改善する","Klantenservice verbeteren"],
+["Responder em até 4 horas","Respond within 4 hours","Responder en un máximo de 4 horas","Répondre sous 4 heures","Innerhalb von 4 Stunden antworten","Rispondere entro 4 ore","4時間以内に返信する","Binnen 4 uur reageren"],
+["Atingir 90% de satisfação","Reach 90% satisfaction","Alcanzar el 90% de satisfacción","Atteindre 90 % de satisfaction","90 % Zufriedenheit erreichen","Raggiungere il 90% di soddisfazione","満足度90%を達成する","90% tevredenheid bereiken"],
+["Como o objetivo vai aparecer","How the goal will appear","Cómo se mostrará el objetivo","Comment l’objectif apparaîtra","So wird das Ziel angezeigt","Come apparirà l’obiettivo","目標の表示方法","Hoe het doel wordt weergegeven"],
 ["Este objetivo ou resultado-chave não está disponível.","This goal or key result is unavailable.","Este objetivo o resultado clave no está disponible.","Cet objectif ou résultat clé n’est pas disponible.","Dieses Ziel oder Schlüsselergebnis ist nicht verfügbar.","Questo obiettivo o risultato chiave non è disponibile.","この目標または主要な結果は利用できません。","Dit doel of kernresultaat is niet beschikbaar."],
 ["Aguarde o salvamento antes de sair.","Wait for saving to finish before leaving.","Espera a que termine el guardado antes de salir.","Attendez la fin de l’enregistrement avant de quitter.","Warten Sie vor dem Verlassen, bis das Speichern abgeschlossen ist.","Attendi il completamento del salvataggio prima di uscire.","保存が完了するまで移動しないでください。","Wacht tot het opslaan klaar is voordat je vertrekt."],
 ["Há alterações não salvas neste formulário.","This form has unsaved changes.","Este formulario tiene cambios sin guardar.","Ce formulaire contient des modifications non enregistrées.","Dieses Formular enthält ungespeicherte Änderungen.","Questo modulo contiene modifiche non salvate.","このフォームには未保存の変更があります。","Dit formulier bevat niet-opgeslagen wijzigingen."],
@@ -183,7 +211,6 @@ rows.push(
 'Functionele toewijzingen van doelen en kernresultaten staan los van rolbezetting.'],
 ['Nenhum objetivo filho.','No child goals.','No hay objetivos hijos.','Aucun objectif enfant.','Keine untergeordneten Ziele.','Nessun obiettivo figlio.','子目標はありません。','Geen onderliggende doelen.'],
 ['Nenhuma atividade registrada.','No activity recorded.','No hay actividad registrada.','Aucune activité enregistrée.','Keine Aktivität erfasst.','Nessuna attività registrata.','記録されたアクティビティはありません。','Geen activiteit vastgelegd.'],
-['Meta tradicional','Traditional goal','Meta tradicional','Objectif classique','Klassisches Ziel','Obiettivo tradizionale','従来型の目標','Traditioneel doel'],
 ['Lista de entregas','Deliverables checklist','Lista de entregables','Liste des livrables','Checkliste der Lieferergebnisse','Elenco dei risultati da consegnare','成果物のチェックリスト','Checklist met op te leveren resultaten'],
 ['Fechar consulta da meta','Close goal preview','Cerrar vista rápida de la meta','Fermer l’aperçu de l’objectif','Zielvorschau schließen','Chiudi l’anteprima dell’obiettivo','目標のプレビューを閉じる','Doelvoorbeeld sluiten'],
 ['Objetivo superior','Parent goal','Objetivo superior','Objectif parent','Übergeordnetes Ziel','Obiettivo superiore','上位目標','Bovenliggend doel'],
@@ -215,3 +242,6 @@ rows.push(
 
 const locales:Locale[]=['pt-BR','en-US','es-ES','fr-FR','de-DE','it-IT','ja-JP','nl-NL'];
 export const extraGoalMessages=Object.fromEntries(locales.map((locale,index)=>[locale,Object.fromEntries(rows.map(row=>[row[0],index===0?row[0]:row[index]]))])) as Record<Locale,Record<string,string>>;
+
+// The goal type and the target value have distinct labels outside Portuguese.
+extraGoalMessages["pt-BR"]["goalKind.metric"] = "Meta";

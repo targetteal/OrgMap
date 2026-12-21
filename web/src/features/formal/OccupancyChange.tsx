@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { GuidedForm, GuidedPreview } from "./GuidedPreview";
+import { useId, useState } from "react";
 import type { FeatureContext } from "../../feature-contract";
 import type { MemberProfileRelation } from "../../member-hierarchy";
 import {
   Feedback,
-  Form,
   Select,
   nil,
   str,
@@ -44,6 +44,8 @@ export function OccupancyChange({
 }) {
   const [review, setReview] = useState<Action | null>(null);
   const [success, setSuccess] = useState("");
+  const timingHelp = useId();
+  const [edited, setEdited] = useState<{ transfer: boolean; memberId: string; source: string; effectiveAt: string }>();
   const timeline = useResource<{ items: Entry[] }>(
     context,
     "/organogram/positions/" + seat.id + "/occupancies",
@@ -85,18 +87,43 @@ export function OccupancyChange({
       : undefined;
     if (transfer && !source) return;
     setSuccess("");
+    setEdited({ transfer, memberId: str(form, "memberId"), source: str(form, "source"), effectiveAt: start });
     setReview({
       memberId: source?.memberId ?? nil(form, "memberId"),
       source,
       effectiveAt: start ? new Date(start).toISOString() : undefined,
     });
   }
-  const dateInput = (
-    <label>
-      Data e hora efetivas
-      <input type="datetime-local" name="effectiveAt" />
-    </label>
-  );
+  const dateInput = (transfer: boolean) => {
+    const helpId = timingHelp + (transfer ? "-transfer" : "-direct");
+    return <div>
+      <label>
+        Data e hora efetivas
+        <input type="datetime-local" name="effectiveAt" aria-describedby={helpId}
+          defaultValue={edited?.transfer === transfer ? edited.effectiveAt : ""} />
+      </label>
+      <small id={helpId} className="guided-help">Em branco, a mudança vale assim que for confirmada.</small>
+    </div>;
+  };
+  const preview = (draft: FormData | null, transfer: boolean) => {
+    const previous = edited?.transfer === transfer ? edited : undefined;
+    const source = transfer ? possibleSources.find(
+      (item) => item.id === (draft ? str(draft, "source") : previous?.source),
+    ) : undefined;
+    const memberId = draft ? nil(draft, "memberId") : previous ? previous.memberId || null : seat.memberId;
+    const effectiveAt = draft ? str(draft, "effectiveAt") : previous?.effectiveAt;
+    const next = transfer ? source?.memberName ?? "Selecione a posição de origem" : label(memberId);
+    return (
+      <GuidedPreview title="Prévia da ocupação">
+        <dl className="guided-facts">
+          <div><dt>Ocupação atual</dt><dd>{seat.memberName ?? "Vaga"}</dd></div>
+          <div><dt>Depois da mudança</dt><dd>{next}</dd></div>
+          <div><dt>Quando passa a valer</dt><dd>{effectiveAt && Number.isFinite(Date.parse(effectiveAt)) ? date(effectiveAt) : "Ao confirmar"}</dd></div>
+        </dl>
+        {source && <p>A posição de origem, {source.label}, ficará vaga.</p>}
+      </GuidedPreview>
+    );
+  };
   return (
     <div className="formal-stack">
       <Feedback error={error} busy={busy} />
@@ -172,6 +199,7 @@ export function OccupancyChange({
                       : "Ocupação atualizada.",
                   );
                   setReview(null);
+                  setEdited(undefined);
                 }
               }}
             >
@@ -181,28 +209,30 @@ export function OccupancyChange({
         </section>
       ) : (
         <>
-          <Form label="Revisar ocupação" onSubmit={(form) => plan(form)}>
+          <GuidedForm label="Revisar ocupação" onSubmit={(form) => plan(form)} preview={(draft) => preview(draft, false)}>
             <Select
               label="Pessoa ocupante"
               name="memberId"
-              initial={seat.memberId ?? ""}
+              initial={edited && !edited.transfer ? edited.memberId : seat.memberId ?? ""}
               options={[
                 ["", "Vaga"],
                 ...members.map((m): [string, string] => [m.id, m.displayName]),
               ]}
             />
-            {dateInput}
-          </Form>
+            {dateInput(false)}
+          </GuidedForm>
           {!!possibleSources.length && (
-            <details>
+            <details open={edited?.transfer || undefined}>
               <summary>Transferir ocupante de outra posição</summary>
-              <Form
+              <GuidedForm
                 label="Revisar transferência"
                 onSubmit={(form) => plan(form, true)}
+                preview={(draft) => preview(draft, true)}
               >
                 <Select
                   label="Posição de origem"
                   name="source"
+                  initial={edited?.transfer ? edited.source : ""}
                   required
                   options={[
                     ["", "Selecione"],
@@ -212,8 +242,8 @@ export function OccupancyChange({
                     ]),
                   ]}
                 />
-                {dateInput}
-              </Form>
+                {dateInput(true)}
+              </GuidedForm>
             </details>
           )}
         </>

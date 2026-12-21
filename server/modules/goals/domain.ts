@@ -1,5 +1,6 @@
 import { fail } from "../../src/core.js";
 import { Temporal } from "@js-temporal/polyfill";
+import { endOfGoalPeriod } from "../../../packages/contracts/goal-period.js";
 export function currentMonthWindow(zone: string, asOf: string) {
   const today = Temporal.Instant.from(asOf).toZonedDateTimeISO(zone).toPlainDate();
   const start = today.with({day:1});
@@ -11,7 +12,7 @@ export function calendarPeriodEnd(start: unknown, frequency: unknown): string {
   if (typeof frequency !== "number" || !Number.isInteger(frequency) || frequency < 1 || frequency > 120)
     fail(400, "INVALID_REQUEST");
   try {
-    return date(Temporal.PlainDate.from(civil).add({months:frequency as number}, {overflow:"constrain"}).subtract({days:1}).toString());
+    return date(endOfGoalPeriod(civil, frequency as number));
   } catch { return fail(400,"INVALID_REQUEST"); }
 }
 export const FORMULA = "orgmap-progress-v1";

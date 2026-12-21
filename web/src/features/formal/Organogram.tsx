@@ -1,3 +1,5 @@
+import { GuidedForm } from "./GuidedPreview";
+import { PositionDraftPreview, UnitDraftPreview } from "./StructureDraftPreview";
 import { DetailDrawer } from "./DetailDrawer";
 import { DetailList } from "./DetailList";
 import {
@@ -576,9 +578,7 @@ function ImportView({
       </Block>
       {active && (
         <Block
-          title={
-            active.stage === "PUBLISHED" ? "Lote publicado" : "Conciliação"
-          }
+          title={active.stage === "PUBLISHED" ? "Lote publicado" : "Prévia da importação"}
         >
           <div
             className="formal-stat-strip formal-import-stats"
@@ -586,21 +586,32 @@ function ImportView({
           >
             <div>
               <strong>{active.plan.units.length}</strong>
-              <span>unidades</span>
+              <span>unidades no lote</span>
             </div>
             <div>
-              <strong>{active.plan.positionsCount}</strong>
-              <span>posições</span>
+              <strong>{active.plan.conflicts.length ? active.plan.positionsCount : active.plan.positionsCount - (active.plan.updates ?? 0)}</strong>
+              <span>{active.plan.conflicts.length ? "posições no lote" : "novas posições"}</span>
             </div>
             <div>
               <strong>{active.plan.updates ?? 0}</strong>
-              <span>já vinculadas</span>
+              <span>posições a atualizar</span>
             </div>
             <div data-tone="warning">
               <strong>{active.plan.conflicts.length}</strong>
               <span>conflitos</span>
             </div>
           </div>
+          {active.stage === "DRAFT" && <p className="guided-help" role="status">
+            {active.plan.conflicts.length
+              ? "Resolva os conflitos nas linhas abaixo e selecione Atualizar prévia para conferir o resultado."
+              : !unchanged(rows, active.sourceRows)
+                ? "A planilha foi ajustada. Selecione Atualizar prévia para revisar as mudanças."
+                : "Confira as unidades e os vínculos abaixo. O organograma é alterado quando você publica o lote."}
+          </p>}
+          {!!active.plan.units.length && <details className="mare-disclosure quiet">
+            <summary>Unidades na prévia</summary>
+            <ul>{active.plan.units.map((unit, index) => <li key={index}>{unit.name}</li>)}</ul>
+          </details>}
           <details>
             <summary>Documentos de origem</summary>
             {active.plan.evidence && (
@@ -1649,10 +1660,11 @@ function Organogram({ context: c }: { context: FeatureContext }) {
           };
         });
   const unitForm = (u?: Unit) => (
-    <Form
+    <GuidedForm
       key={u?.id ?? "new-unit"}
       label={u ? "Salvar unidade" : "Criar unidade"}
       busy={busy}
+      preview={(draft) => <UnitDraftPreview draft={draft} unit={u} units={units} levels={levels} />}
       onSubmit={async (form) => {
         const result = await save<{ id: string }>(
           "/organogram/units" + (u ? "/" + u.id : ""),
@@ -1690,6 +1702,7 @@ function Organogram({ context: c }: { context: FeatureContext }) {
         options={levelsOptions}
         initial={u?.levelId}
       />
+      <small className="guided-help">O nível é a categoria da unidade, como Diretoria, Gerência ou Equipe.</small>
       <Select
         label="Unidade superior"
         name="parentId"
@@ -1700,13 +1713,24 @@ function Organogram({ context: c }: { context: FeatureContext }) {
         <input type="checkbox" name="staff" defaultChecked={u?.staff} /> Unidade
         de staff
       </label>
-    </Form>
+    </GuidedForm>
   );
   const seatForm = (p?: Seat) => (
-    <Form
+    <GuidedForm
       key={p?.id ?? "new-position"}
       label={p ? "Salvar posição" : "Criar posição"}
       busy={busy}
+      preview={(draft) => (
+        <PositionDraftPreview
+          draft={draft}
+          position={p}
+          defaultUnit={unit?.id}
+          units={units}
+          positions={positions}
+          profiles={profileOptions}
+          hasCatalog={c.bootstrap.modules.positions}
+        />
+      )}
       onSubmit={async (form) => {
         const result = await save<{ id: string }>(
           "/organogram/positions" + (p ? "/" + p.id : ""),
@@ -1746,6 +1770,7 @@ function Organogram({ context: c }: { context: FeatureContext }) {
           initial={p?.profileId ?? ""}
         />
       )}
+      <small className="guided-help">O cargo descreve o trabalho. A posição é o lugar que alguém pode ocupar nesta unidade.</small>
       <Select
         label="Reporta para"
         name="reportsTo"
@@ -1756,7 +1781,7 @@ function Organogram({ context: c }: { context: FeatureContext }) {
         <input type="checkbox" name="head" defaultChecked={p?.head} /> Titular
         da unidade
       </label>
-    </Form>
+    </GuidedForm>
   );
   const compare = shown
     .filter((u) => !level || u.levelId === level)
@@ -2067,13 +2092,13 @@ function Organogram({ context: c }: { context: FeatureContext }) {
             refresh={refresh}
           />
           {levels.length > 0 && (
-            <section className="formal-stack">
+            <section className="formal-stack guided-settings-section">
               <h3>Nova unidade</h3>
               {unitForm()}
             </section>
           )}
           {units.length > 0 && (
-            <section className="formal-stack">
+            <section className="formal-stack guided-settings-section">
               <h3>Nova posição</h3>
               {seatForm()}
             </section>
@@ -2123,11 +2148,19 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                       : "Linhas de reporte por posição"}
                   </h2>
                   {mapNodes.length === 0 ? (
-                    <p className="formal-map-empty">
-                      {units.length
-                        ? "Nenhum resultado neste recorte."
-                        : "Crie o primeiro nível e a primeira unidade, ou importe uma planilha."}
-                    </p>
+                    <div className="formal-map-empty">
+                      {units.length ? (
+                        <p>Nenhum resultado neste recorte.</p>
+                      ) : (
+                        <>
+                          <p>Comece pela primeira unidade ou use uma planilha para trazer a estrutura.</p>
+                          <div className="formal-actions">
+                            {capabilities.manage && <button onClick={() => open("settings", "")}>Montar estrutura</button>}
+                            {capabilities.import && <button onClick={() => open("import", "")}>Importar planilha</button>}
+                          </div>
+                        </>
+                      )}
+                    </div>
                   ) : mode === "people" || shape === "tree" ? (
                     <StructureMap
                       key={mode}

@@ -95,6 +95,10 @@ test('real private runner removes formal and deliberation records, preserves B a
   await source.query("INSERT INTO goals(organization_id,id,title,owner_type,owner_id,goal_kind,formal_unit_id) VALUES($1,$2,'Coverage','MEMBER',$3,'METRIC',$4)",[org,formalGoal,member,childUnit]);
   await source.query("INSERT INTO goal_patterns(organization_id,id,profile_id,title,measure) VALUES($1,$2,$3,'Coverage','{}')",[org,pattern,successor]);
   await source.query("INSERT INTO goal_pattern_instances(organization_id,pattern_id,member_id,period_id,goal_id) VALUES($1,$2,$3,$4,$5)",[org,pattern,member,period,formalGoal]);
+  const contractPlan=randomUUID();
+  await source.query("INSERT INTO goal_periods(organization_id,id,title,starts_on,ends_on) VALUES($1,$2,'Other cycle','2026-01-01','2026-12-31')",[other,period]);
+  await source.query("INSERT INTO goal_contract_plans(organization_id,id,period_id,participant_ids,document) VALUES($1,$2,$3,$4,'{}'),($5,$2,$3,$6,'{}')",
+    [org,contractPlan,period,[member,randomUUID()],other,[otherMember,randomUUID()]]);
   const deliberation=randomUUID(),round=randomUUID(),outcome=randomUUID();
   // A has retained records from before the plugin was disabled.
   await source.query("INSERT INTO deliberation_settings(organization_id,enabled) VALUES($1,false),($2,true)",[org,other]);
@@ -141,11 +145,12 @@ test('real private runner removes formal and deliberation records, preserves B a
   assert.equal((await source.query('SELECT state FROM organization_lifecycle WHERE organization_id=$1',[other])).rows[0].state,'ACTIVE');
   assert.equal((await source.query('SELECT count(*)::int n FROM members WHERE organization_id=$1 AND id=$2',[other,otherMember])).rows[0].n,1);
   assert.equal((await source.query('SELECT count(*)::int n FROM accounts WHERE id=$1',[account])).rows[0].n,1);
-  const formalSets = ["position_profiles","position_profile_revisions","position_practice_cycles","position_practice_answers","organogram_levels","organogram_units","organogram_positions","organogram_occupancies","goal_patterns","goal_pattern_instances","goals","goal_periods"];
+  const formalSets = ["position_profiles","position_profile_revisions","position_practice_cycles","position_practice_answers","organogram_levels","organogram_units","organogram_positions","organogram_occupancies","goal_patterns","goal_pattern_instances","goals","goal_periods","goal_contract_plans"];
   for (const table of formalSets) {
     assert.equal((await source.query(`SELECT count(*)::int n FROM ${table} WHERE organization_id=$1`,[org])).rows[0].n,0,table);
   }
   assert.equal((await source.query("SELECT title FROM position_profiles WHERE organization_id=$1 AND id=$2",[other,successor])).rows[0].title,"Other current");
+  assert.equal((await source.query("SELECT count(*)::int n FROM goal_contract_plans WHERE organization_id=$1 AND id=$2",[other,contractPlan])).rows[0].n,1);
   const deliberationSets = ["deliberation_settings","deliberations","deliberation_rounds","deliberation_round_voters","deliberation_ballots","deliberation_outcomes"];
   for (const table of deliberationSets) {
     assert.equal((await source.query(`SELECT count(*)::int n FROM ${table} WHERE organization_id=$1`,[org])).rows[0].n,0,table);
