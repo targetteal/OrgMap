@@ -1,0 +1,8 @@
+{
+  "scope": "969_deliberation_channel_card_results.sql",
+  "sourceSha256": "f989e73a1e1982c67c05471e2acd5cac6cbcfb55d2e8891018ee32f9bfc3ff24",
+  "previousReviewedFingerprint": "9ca9889012fdd9fef7bffb4eda20b783f687023fa0d29aba58227e0aebaf218b",
+  "previousReviewedSnapshotSha256": "d21f7a708c50495f1d5e6d8807070e692f1240d6ab9b421906f79ccb9eb553ce",
+  "measuredFingerprint": "eed4f610b68509b0f0365310b6ae9224e50eae7cb2d80b60a2525ff9566dba45",
+  "review": "Two independently replayed disposable PostgreSQL 18 databases at checkpoint 968 produced this fingerprint after applying 969. Adds durable editing state so confirmed Fluxer cards show a closed round’s result."
+}

@@ -1,6 +1,3 @@
-export const goalContractingAttestation = "962_goal_contracting_reviewed_baseline.sql";
-const goalContractingMigration = "961_goal_contracting.sql";
-const goalContractingDigest = "770547699e6c83237ee0c9fa4dd3277e1b6bb1a2afa142538d2622e963560893";
 export const positionSuccessorAttestation = "960_position_successor_teardown_reviewed_baseline.sql";
 const positionSuccessorMigration = "959_position_successor_teardown.sql";
 const positionSuccessorDigest = "26c0498b28d786bce18a76ec83bbdd6314f7b8b0faa5017e54ddc2747ea292af";
@@ -10,6 +7,9 @@ const formalJourneysDigest = "11c54ed6f3942497a8a4e3fdcbdb686893719cb380149cff4a
 export const formalOrganizationAttestation = "956_formal_organization_reviewed_baseline.sql";
 const formalOrganizationMigration = "955_formal_organization.sql";
 const formalOrganizationDigest = "6eebace96000f232c89237cd4d5a8a2f3939c9b2e67edd41d95e6eefaaa4501d";
+export const goalContractingAttestation = "972_goal_contracting_reviewed_baseline.sql";
+const goalContractingMigration = "971_goal_contracting.sql";
+const goalContractingDigest = "fd6085a750e74902fc9c88d75b2c70efa113b42c0d55e0f533a81cd68fa54664";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import type { PoolClient } from "pg";
@@ -26,6 +26,21 @@ export const ownershipAttestation = "948_organization_ownership_reviewed_baselin
 export const collaborationAttestation = "950_collaboration_reviewed_baseline.sql";
 export const fluxerProvisioningAttestation = "952_collaboration_fluxer_provisioning_reviewed_baseline.sql";
 export const fluxerMarco2Attestation = "954_collaboration_fluxer_marco_2_reviewed_baseline.sql";
+export const deliberationAttestation = "962_deliberation_core_reviewed_baseline.sql";
+const deliberationMigration = "961_deliberation_core.sql";
+const deliberationDigest = "3eb4a89cc8f7035e7c464f9992b18ab8fa72709e3ce85c863a221e0730858314";
+export const deliberationJourneysAttestation = "964_deliberation_journeys_reviewed_baseline.sql";
+const deliberationJourneysMigration = "963_deliberation_journeys.sql";
+const deliberationJourneysDigest = "3b75bee55b794a7a39c3464c79fe7832f8a39b98a7714faaa3d734304adbe239";
+export const deliberationCardsAttestation = "966_deliberation_channel_cards_reviewed_baseline.sql";
+const deliberationCardsMigration = "965_deliberation_channel_cards.sql";
+const deliberationCardsDigest = "2f43625e36d39d20c0787c188b36efee74a85a318852c91758292e9c66ddefdc";
+export const deliberationCardWriterAttestation = "968_deliberation_channel_card_writer_reviewed_baseline.sql";
+const deliberationCardWriterMigration = "967_deliberation_channel_card_writer.sql";
+const deliberationCardWriterDigest = "d21f7a708c50495f1d5e6d8807070e692f1240d6ab9b421906f79ccb9eb553ce";
+export const deliberationCardResultsAttestation = "970_deliberation_channel_card_results_reviewed_baseline.sql";
+const deliberationCardResultsMigration = "969_deliberation_channel_card_results.sql";
+const deliberationCardResultsDigest = "e2262059b3c9a8d5cd14931ef294e66b44066c375520e25a59f2fb997ae44297";
 const ownershipDigest = "9d14d6f8b4a7e3e053ffd0764033807b88736b128c0ca0b21625a45b07d46019";
 const ownershipMigration = "947_organization_ownership.sql";
 const collaborationDigest = "7cabe56f39ede922d1f35b05365205ea948dd7c98d24d69d9bb101ff491a68bb";
@@ -66,8 +81,13 @@ export type MigrationPlan = {
   notificationContextReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   collaborationReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   fluxerProvisioningReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
-  fluxerMarco2Review?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  deliberationJourneysReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  deliberationCardsReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  deliberationCardWriterReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   goalContractingReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  deliberationCardResultsReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  deliberationReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  fluxerMarco2Review?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   positionSuccessorReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   formalJourneysReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   formalOrganizationReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
@@ -127,14 +147,24 @@ export async function loadMigrationPlan(selection: MigrationSelection, directory
     throw Error("MIGRATION_FLUXER_PROVISIONING_REQUIRES_952");
   if (selected.includes(integratedAttestation) && selected.includes(fluxerMarco2Migration) && !selected.includes(fluxerMarco2Attestation))
     throw Error("MIGRATION_FLUXER_MARCO_2_REQUIRES_954");
-  if (selected.includes(integratedAttestation) && selected.includes(goalContractingMigration) && !selected.includes(goalContractingAttestation))
-    throw Error("MIGRATION_GOAL_CONTRACTING_REQUIRES_962");
   if (selected.includes(integratedAttestation) && selected.includes(positionSuccessorMigration) && !selected.includes(positionSuccessorAttestation))
     throw Error("MIGRATION_POSITION_SUCCESSOR_REQUIRES_960");
   if (selected.includes(integratedAttestation) && selected.includes(formalJourneysMigration) && !selected.includes(formalJourneysAttestation))
     throw Error("MIGRATION_FORMAL_JOURNEYS_ATTESTATION_REQUIRED");
   if (selected.includes(integratedAttestation) && selected.includes(formalOrganizationMigration) && !selected.includes(formalOrganizationAttestation))
     throw Error("MIGRATION_FORMAL_ORGANIZATION_REQUIRES_956");
+  if (selected.includes(deliberationMigration) && !selected.includes(deliberationAttestation))
+    throw Error("MIGRATION_DELIBERATION_REQUIRES_962");
+  if (selected.includes(deliberationJourneysMigration) && !selected.includes(deliberationJourneysAttestation))
+    throw Error("MIGRATION_DELIBERATION_JOURNEYS_REQUIRES_964");
+  if (selected.includes(deliberationCardsMigration) && !selected.includes(deliberationCardsAttestation))
+    throw Error("MIGRATION_DELIBERATION_CARDS_REQUIRES_966");
+  if (selected.includes(deliberationCardWriterMigration) && !selected.includes(deliberationCardWriterAttestation))
+    throw Error("MIGRATION_DELIBERATION_CARD_WRITER_REQUIRES_968");
+  if (selected.includes(goalContractingMigration) && !selected.includes(goalContractingAttestation))
+    throw Error("MIGRATION_GOAL_CONTRACTING_REQUIRES_972");
+  if (selected.includes(deliberationCardResultsMigration) && !selected.includes(deliberationCardResultsAttestation))
+    throw Error("MIGRATION_DELIBERATION_CARD_RESULTS_REQUIRES_970");
   let ordered = selected;
   if (selected.includes(receiptAttestation)) {
     for (const name of selected) {
@@ -304,24 +334,84 @@ export async function loadMigrationPlan(selection: MigrationSelection, directory
       !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("POSITION_SUCCESSOR_REVIEW_SOURCE_MISMATCH");
     positionSuccessorReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
   }
-  let goalContractingReview: MigrationPlan["goalContractingReview"];
-  if (sources.has(goalContractingAttestation)) {
-    const source = await readFile(new URL("reviewed/goal-contracting-962.json", migrationsDirectory), "utf8");
-    if (sha256(source) !== goalContractingDigest) throw Error("GOAL_CONTRACTING_REVIEW_DIGEST_MISMATCH");
+  let deliberationReview: MigrationPlan["deliberationReview"];
+  if (sources.has(deliberationAttestation)) {
+    const source = await readFile(new URL("reviewed/deliberation-core-962.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== deliberationDigest) throw Error("DELIBERATION_REVIEW_DIGEST_MISMATCH");
     const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
-    if (!positionSuccessorReview || reviewed.scope !== goalContractingMigration ||
-      reviewed.sourceSha256 !== sources.get(goalContractingMigration)?.checksum ||
+    if (!positionSuccessorReview || reviewed.scope !== deliberationMigration ||
+      reviewed.sourceSha256 !== sources.get(deliberationMigration)?.checksum ||
       reviewed.previousReviewedFingerprint !== positionSuccessorReview.schemaFingerprint ||
       reviewed.previousReviewedSnapshotSha256 !== positionSuccessorReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("DELIBERATION_REVIEW_SOURCE_MISMATCH");
+    deliberationReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let deliberationJourneysReview: MigrationPlan["deliberationJourneysReview"];
+  if (sources.has(deliberationJourneysAttestation)) {
+    const source = await readFile(new URL("reviewed/deliberation-journeys-964.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== deliberationJourneysDigest) throw Error("DELIBERATION_JOURNEYS_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!deliberationReview || reviewed.scope !== deliberationJourneysMigration ||
+      reviewed.sourceSha256 !== sources.get(deliberationJourneysMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== deliberationReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== deliberationReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("DELIBERATION_JOURNEYS_REVIEW_SOURCE_MISMATCH");
+    deliberationJourneysReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let deliberationCardsReview: MigrationPlan["deliberationCardsReview"];
+  if (sources.has(deliberationCardsAttestation)) {
+    const source = await readFile(new URL("reviewed/deliberation-channel-cards-966.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== deliberationCardsDigest) throw Error("DELIBERATION_CARDS_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!deliberationJourneysReview || reviewed.scope !== deliberationCardsMigration ||
+      reviewed.sourceSha256 !== sources.get(deliberationCardsMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== deliberationJourneysReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== deliberationJourneysReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("DELIBERATION_CARDS_REVIEW_SOURCE_MISMATCH");
+    deliberationCardsReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let deliberationCardWriterReview: MigrationPlan["deliberationCardWriterReview"];
+  if (sources.has(deliberationCardWriterAttestation)) {
+    const source = await readFile(new URL("reviewed/deliberation-channel-card-writer-968.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== deliberationCardWriterDigest) throw Error("DELIBERATION_CARD_WRITER_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!deliberationCardsReview || reviewed.scope !== deliberationCardWriterMigration ||
+      reviewed.sourceSha256 !== sources.get(deliberationCardWriterMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== deliberationCardsReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== deliberationCardsReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("DELIBERATION_CARD_WRITER_REVIEW_SOURCE_MISMATCH");
+    deliberationCardWriterReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let deliberationCardResultsReview: MigrationPlan["deliberationCardResultsReview"];
+  if (sources.has(deliberationCardResultsAttestation)) {
+    const source = await readFile(new URL("reviewed/deliberation-channel-card-results-970.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== deliberationCardResultsDigest) throw Error("DELIBERATION_CARD_RESULTS_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!deliberationCardWriterReview || reviewed.scope !== deliberationCardResultsMigration ||
+      reviewed.sourceSha256 !== sources.get(deliberationCardResultsMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== deliberationCardWriterReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== deliberationCardWriterReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("DELIBERATION_CARD_RESULTS_REVIEW_SOURCE_MISMATCH");
+    deliberationCardResultsReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let goalContractingReview: MigrationPlan["goalContractingReview"];
+  if (sources.has(goalContractingAttestation)) {
+    const source = await readFile(new URL("reviewed/goal-contracting-972.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== goalContractingDigest) throw Error("GOAL_CONTRACTING_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!deliberationCardResultsReview || reviewed.scope !== goalContractingMigration ||
+      reviewed.sourceSha256 !== sources.get(goalContractingMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== deliberationCardResultsReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== deliberationCardResultsReview.sourceSnapshotSha256 ||
       !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("GOAL_CONTRACTING_REVIEW_SOURCE_MISMATCH");
     goalContractingReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
   }
-  return { sources, historical, deferred, selected: ordered.map(name => sources.get(name)!), review, mareReview, workReview, tenantCommandReview, invitationLifecycleReview, notificationContextReview, ownershipReview, collaborationReview, fluxerProvisioningReview, fluxerMarco2Review, formalOrganizationReview, formalJourneysReview, positionSuccessorReview, goalContractingReview };
+  return { sources, historical, deferred, selected: ordered.map(name => sources.get(name)!), review, mareReview, workReview, tenantCommandReview, invitationLifecycleReview, notificationContextReview, ownershipReview, collaborationReview, fluxerProvisioningReview, fluxerMarco2Review, formalOrganizationReview, formalJourneysReview, positionSuccessorReview, deliberationReview, deliberationJourneysReview, deliberationCardsReview, deliberationCardWriterReview, deliberationCardResultsReview, goalContractingReview };
 }
 
 /** Replay may select an older prefix; authority follows the latest applied pin. */
 function appliedReview(plan: MigrationPlan, applied: ReadonlyMap<string, string | null>) {
-  return applied.has(goalContractingAttestation) ? plan.goalContractingReview : applied.has(positionSuccessorAttestation) ? plan.positionSuccessorReview : applied.has(formalJourneysAttestation) ? plan.formalJourneysReview : applied.has(formalOrganizationAttestation) ? plan.formalOrganizationReview : applied.has(fluxerMarco2Attestation) ? plan.fluxerMarco2Review : applied.has(fluxerProvisioningAttestation) ? plan.fluxerProvisioningReview : applied.has(collaborationAttestation) ? plan.collaborationReview : applied.has(ownershipAttestation) ? plan.ownershipReview : applied.has(notificationContextAttestation) ? plan.notificationContextReview : applied.has(invitationLifecycleAttestation) ? plan.invitationLifecycleReview : applied.has(tenantCommandAttestation) ? plan.tenantCommandReview : applied.has(workAttestation) ? plan.workReview : applied.has(mareAttestation) ? plan.mareReview : plan.review;
+  return applied.has(goalContractingAttestation) ? plan.goalContractingReview : applied.has(deliberationCardResultsAttestation) ? plan.deliberationCardResultsReview : applied.has(deliberationCardWriterAttestation) ? plan.deliberationCardWriterReview : applied.has(deliberationCardsAttestation) ? plan.deliberationCardsReview : applied.has(deliberationJourneysAttestation) ? plan.deliberationJourneysReview : applied.has(deliberationAttestation) ? plan.deliberationReview : applied.has(positionSuccessorAttestation) ? plan.positionSuccessorReview : applied.has(formalJourneysAttestation) ? plan.formalJourneysReview : applied.has(formalOrganizationAttestation) ? plan.formalOrganizationReview : applied.has(fluxerMarco2Attestation) ? plan.fluxerMarco2Review : applied.has(fluxerProvisioningAttestation) ? plan.fluxerProvisioningReview : applied.has(collaborationAttestation) ? plan.collaborationReview : applied.has(ownershipAttestation) ? plan.ownershipReview : applied.has(notificationContextAttestation) ? plan.notificationContextReview : applied.has(invitationLifecycleAttestation) ? plan.invitationLifecycleReview : applied.has(tenantCommandAttestation) ? plan.tenantCommandReview : applied.has(workAttestation) ? plan.workReview : applied.has(mareAttestation) ? plan.mareReview : plan.review;
 }
 
 /** Only the recorded 930 attestation can be superseded. It remains absent from
@@ -358,8 +448,6 @@ export async function classifyMigrationUpgrade(
   c: Pick<PoolClient, "query">, plan: MigrationPlan, applied: ReadonlyMap<string, string | null>,
 ): Promise<"NATIVE" | "RECONCILED" | "CORE_PUBLICATION" | "LEGACY_PRE_508"> {
   if ([...applied.keys()].some(name => !plan.sources.has(name))) throw Error("MIGRATION_LEDGER_NOT_RECOGNIZED");
-  if (applied.has(integratedAttestation) && applied.has(goalContractingMigration) && !applied.has(goalContractingAttestation)) throw Error("MIGRATION_GOAL_CONTRACTING_LEDGER_INCOMPLETE");
-  if (applied.has(goalContractingAttestation) && (!plan.goalContractingReview || [positionSuccessorAttestation, goalContractingMigration, goalContractingAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_GOAL_CONTRACTING_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && applied.has(positionSuccessorMigration) && !applied.has(positionSuccessorAttestation)) throw Error("MIGRATION_POSITION_SUCCESSOR_LEDGER_INCOMPLETE");
   if (applied.has(positionSuccessorAttestation) && (!plan.positionSuccessorReview || [formalJourneysAttestation, positionSuccessorMigration, positionSuccessorAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_POSITION_SUCCESSOR_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && applied.has(formalJourneysMigration) && !applied.has(formalJourneysAttestation)) throw Error("MIGRATION_FORMAL_JOURNEYS_LEDGER_INCOMPLETE");
@@ -374,6 +462,18 @@ export async function classifyMigrationUpgrade(
   if (applied.has(fluxerProvisioningAttestation) && (!plan.fluxerProvisioningReview || [collaborationAttestation, fluxerProvisioningMigration, fluxerProvisioningAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_FLUXER_PROVISIONING_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && applied.has(fluxerMarco2Migration) && !applied.has(fluxerMarco2Attestation)) throw Error("MIGRATION_FLUXER_MARCO_2_LEDGER_INCOMPLETE");
   if (applied.has(fluxerMarco2Attestation) && (!plan.fluxerMarco2Review || [fluxerProvisioningAttestation, fluxerMarco2Migration, fluxerMarco2Attestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_FLUXER_MARCO_2_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(deliberationMigration) && !applied.has(deliberationAttestation)) throw Error("MIGRATION_DELIBERATION_LEDGER_INCOMPLETE");
+  if (applied.has(deliberationAttestation) && (!plan.deliberationReview || [positionSuccessorAttestation, deliberationMigration, deliberationAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_DELIBERATION_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(deliberationJourneysMigration) && !applied.has(deliberationJourneysAttestation)) throw Error("MIGRATION_DELIBERATION_JOURNEYS_LEDGER_INCOMPLETE");
+  if (applied.has(deliberationJourneysAttestation) && (!plan.deliberationJourneysReview || [deliberationAttestation, deliberationJourneysMigration, deliberationJourneysAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_DELIBERATION_JOURNEYS_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(deliberationCardsMigration) && !applied.has(deliberationCardsAttestation)) throw Error("MIGRATION_DELIBERATION_CARDS_LEDGER_INCOMPLETE");
+  if (applied.has(deliberationCardsAttestation) && (!plan.deliberationCardsReview || [deliberationJourneysAttestation, deliberationCardsMigration, deliberationCardsAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_DELIBERATION_CARDS_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(deliberationCardWriterMigration) && !applied.has(deliberationCardWriterAttestation)) throw Error("MIGRATION_DELIBERATION_CARD_WRITER_LEDGER_INCOMPLETE");
+  if (applied.has(deliberationCardWriterAttestation) && (!plan.deliberationCardWriterReview || [deliberationCardsAttestation, deliberationCardWriterMigration, deliberationCardWriterAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_DELIBERATION_CARD_WRITER_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(goalContractingMigration) && !applied.has(goalContractingAttestation)) throw Error("MIGRATION_GOAL_CONTRACTING_LEDGER_INCOMPLETE");
+  if (applied.has(goalContractingAttestation) && (!plan.goalContractingReview || [deliberationCardResultsAttestation, goalContractingMigration, goalContractingAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_GOAL_CONTRACTING_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(deliberationCardResultsMigration) && !applied.has(deliberationCardResultsAttestation)) throw Error("MIGRATION_DELIBERATION_CARD_RESULTS_LEDGER_INCOMPLETE");
+  if (applied.has(deliberationCardResultsAttestation) && (!plan.deliberationCardResultsReview || [deliberationCardWriterAttestation, deliberationCardResultsMigration, deliberationCardResultsAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_DELIBERATION_CARD_RESULTS_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && [...applied.keys()].some(name => /^943_/.test(name)) && !applied.has(invitationLifecycleAttestation)) throw Error("MIGRATION_INVITATION_LIFECYCLE_LEDGER_INCOMPLETE");
   if (applied.has(invitationLifecycleAttestation) && (!plan.invitationLifecycleReview || [tenantCommandAttestation, "943_invitation_lifecycle.sql", invitationLifecycleAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_INVITATION_LIFECYCLE_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && [...applied.keys()].some(name => /^945_/.test(name)) && !applied.has(notificationContextAttestation)) throw Error("MIGRATION_NOTIFICATION_CONTEXT_LEDGER_INCOMPLETE");
@@ -387,7 +487,7 @@ export async function classifyMigrationUpgrade(
   if (applied.has(integratedAttestation) && plan.selected.some(item => item.name === integratedAttestation)) {
     const actual = (await c.query("SELECT orgmap_deletion_schema_fingerprint_internal() AS fingerprint")).rows[0]?.fingerprint;
     const review = appliedReview(plan, applied);
-    const checkpoint = applied.has(goalContractingAttestation) ? 962 : applied.has(positionSuccessorAttestation) ? 960 : applied.has(formalJourneysAttestation) ? 958 : applied.has(formalOrganizationAttestation) ? 956 : applied.has(fluxerMarco2Attestation) ? 954 : applied.has(fluxerProvisioningAttestation) ? 952 : applied.has(collaborationAttestation) ? 950 : applied.has(ownershipAttestation) ? 948 : applied.has(notificationContextAttestation) ? 946 : applied.has(invitationLifecycleAttestation) ? 944 : applied.has(tenantCommandAttestation) ? 942 : applied.has(workAttestation) ? 940 : applied.has(mareAttestation) ? 938 : 934;
+    const checkpoint = applied.has(goalContractingAttestation) ? 972 : applied.has(deliberationCardResultsAttestation) ? 970 : applied.has(deliberationCardWriterAttestation) ? 968 : applied.has(deliberationCardsAttestation) ? 966 : applied.has(deliberationJourneysAttestation) ? 964 : applied.has(deliberationAttestation) ? 962 : applied.has(positionSuccessorAttestation) ? 960 : applied.has(formalJourneysAttestation) ? 958 : applied.has(formalOrganizationAttestation) ? 956 : applied.has(fluxerMarco2Attestation) ? 954 : applied.has(fluxerProvisioningAttestation) ? 952 : applied.has(collaborationAttestation) ? 950 : applied.has(ownershipAttestation) ? 948 : applied.has(notificationContextAttestation) ? 946 : applied.has(invitationLifecycleAttestation) ? 944 : applied.has(tenantCommandAttestation) ? 942 : applied.has(workAttestation) ? 940 : applied.has(mareAttestation) ? 938 : 934;
     if ([...plan.sources.values()].some(item => Number(item.name.slice(0,3)) <= checkpoint && item.name !== receiptAttestation && applied.get(item.name) !== item.checksum)) throw Error("MIGRATION_REVIEWED_LEDGER_INCOMPLETE");
     if (!review || actual !== review.schemaFingerprint) throw Error("MIGRATION_REVIEWED_SCHEMA_MISMATCH");
     const baseline = (await c.query("SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton")).rows[0];

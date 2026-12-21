@@ -73,3 +73,21 @@ test("only scoped space dialogs, enabled channel kinds and viewer digests cross 
   assert.equal(read(fromOrgMap, { ...submit, space: { name: "X", type: 88 } }), undefined);
   assert.equal(read(fromFluxer, {type: "orgmap:painted", value: "ready"}), undefined);
 });
+
+test("deliberation actions require a scoped OrgMap room, card and native channel", () => {
+  const nativePath = "/channels/" + guildId + "/123456789012345679";
+  const roomPath = "/channels/" + uuid;
+  const open = { type: "orgmap:open-deliberation", id: uuid, organization: uuid, nativePath };
+  const draft = { type: "orgmap:deliberation-draft", href: roomPath + "?fluxerMessage=123456789012345680" };
+  const room = { type: "orgmap:room", nativePath, roomPath, deliberationLabel: "Nova deliberação",
+    deliberationOrganization: uuid };
+  assert.equal(read(fromFluxer, open), open);
+  assert.equal(read(fromFluxer, draft), draft);
+  assert.equal(read(fromOrgMap, room), room);
+  assert.equal(read(fromOrgMap, { type: "orgmap:deliberation-panel", open: "true" }), undefined);
+  assert.equal(read(fromOrgMap, { ...room, deliberationOrganization: "wrong" }), undefined);
+  assert.equal(read(fromFluxer, { ...open, organization: "wrong" }), undefined);
+  assert.equal(read(fromFluxer, { ...open, nativePath: "/channels/@me" }), undefined);
+  assert.equal(read(fromFluxer, { ...draft, href: "https://elsewhere.example" + roomPath }), undefined);
+  assert.equal(read(fromFluxer, { ...draft, href: roomPath + "?fluxerThread=123456789012345680" }), undefined);
+});

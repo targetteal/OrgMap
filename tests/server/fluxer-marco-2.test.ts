@@ -105,6 +105,10 @@ test("Marco 2: circle categories sync, nominal private channels with governance,
       return send(200, ch);
     }
     const chanWebhooks = /^\/api\/v1\/channels\/(\d+)\/webhooks$/.exec(url.pathname);
+    if (chanWebhooks && req.method === "GET") {
+      if (auth !== sessionToken) return send(401);
+      return send(200, [...webhooks.values()].filter(hook => hook.channel_id === chanWebhooks[1]));
+    }
     if (chanWebhooks && req.method === "POST") {
       if (auth !== sessionToken) return send(401);
       const ch = channels.get(chanWebhooks[1]);

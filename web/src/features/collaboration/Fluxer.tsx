@@ -1,3 +1,5 @@
+import { deliberationTranslator } from "../deliberation/messages";
+import { ChannelDeliberationPanel } from "../deliberation/ChannelDeliberationPanel";
 import { ChannelLoading } from "./ChannelLoading";
 import { listenForInlineSso } from "./FluxerInlineSso";
 import { fromFluxer, toFluxer, type FluxerMessage } from "../../../../packages/contracts/fluxer-bridge";
@@ -135,6 +137,21 @@ export function Fluxer({
     link: string;
     preferred?: "tensions" | "proposals";
   }>();
+  const [deliberationsEnabled, setDeliberationsEnabled] = useState(false);
+  const [deliberationPanel, setDeliberationPanel] = useState<{ id: string; room: string; scope: string }>();
+  const { organizationId, api } = context;
+  useEffect(() => {
+    const control = new AbortController();
+    setDeliberationsEnabled(false);
+    if (context.bootstrap.membership.memberType !== "GUEST") {
+      void api<{enabled:boolean}>("/organizations/" + organizationId + "/deliberations/plugins", {signal:control.signal})
+        .then(({data}) => { if (!control.signal.aborted) setDeliberationsEnabled(data.enabled); })
+        .catch(() => {});
+    }
+    return () => control.abort();
+  },[organizationId,api,context.bootstrap.membership.memberType]);
+  const deliberationCopy = deliberationTranslator(document.documentElement.lang);
+  const newDeliberationLabel = deliberationCopy("Nova deliberação");
   const originCircle = channels.find((room) => "/channels/" + room.id === governanceDraft?.link.split("?")[0])?.circleId;
   const [bots, openBots] = useState("");
   const channel =
@@ -149,6 +166,19 @@ export function Fluxer({
             "/channels/" + encodeURIComponent(r.id) === sharePath.split("?")[0],
         )
       : undefined;
+  function prepareDeliberation(link: string, sourceChannel?: (typeof channels)[number]) {
+    const match = /^\/channels\/([0-9a-f-]{36})(?:\?fluxerMessage=([1-9][0-9]{15,19}))?$/.exec(link);
+    if (!deliberationsEnabled || !sourceChannel || match?.[1] !== sourceChannel.id ||
+        (match[2] && !fluxerAnchor(link, routes))) return;
+    const query = new URLSearchParams();
+    query.set("channel", sourceChannel.id);
+    if (match[2]) {
+      query.set("room", sourceChannel.id);
+      query.set("message", match[2]);
+    }
+    if (sourceChannel.circleId) query.set("unit", sourceChannel.circleId);
+    context.navigate("/deliberations/new" + (query.size ? "?" + query : ""));
+  }
   useEffect(() => {
     if (!active || bots !== channel?.id) openBots("");
   }, [active, bots, channel?.id]);
@@ -232,6 +262,7 @@ export function Fluxer({
   const [verification, setVerification] = useState<
     "checking" | "login" | "confirmed" | "mismatch" | "unavailable"
   >("checking");
+  const url = clientOrigin(configuredOrigin);
   const visible =
     active && access === "visible" && verification === "confirmed";
   const interactive = useRef(false);
@@ -244,6 +275,34 @@ export function Fluxer({
   useLayoutEffect(() => {
     onConfirmation(confirmed);
   }, [confirmed, onConfirmation]);
+  const deliberationScope = organizationId + ":" + context.bootstrap.membership.id;
+  const activeDeliberation = active && deliberationsEnabled && channel && !documentActive &&
+    access !== "changed" && access !== "denied" && access !== "unavailable" &&
+    verification !== "mismatch" && verification !== "unavailable" &&
+    deliberationPanel?.scope === deliberationScope && deliberationPanel.room === channel.id
+    ? deliberationPanel.id : undefined;
+  useEffect(() => {
+    if (deliberationPanel && (channel?.id !== deliberationPanel.room ||
+      deliberationScope !== deliberationPanel.scope || documentActive || !active ||
+      access === "denied" || access === "changed" || access === "unavailable" ||
+      verification === "mismatch" || verification === "unavailable"))
+      setDeliberationPanel(undefined);
+  }, [channel?.id, deliberationPanel, deliberationScope, documentActive, active, access, verification]);
+  useEffect(() => {
+    if (!url) return;
+    toFluxer(frame.current?.contentWindow,
+      { type: "orgmap:deliberation-panel", open: !!activeDeliberation },
+      new URL(url).origin,
+    );
+  }, [url, activeDeliberation]);
+  function closeDeliberation() {
+    setDeliberationPanel(undefined);
+    if (!url) return;
+    requestAnimationFrame(() => {
+      frame.current?.focus({ preventScroll: true });
+      toFluxer(frame.current?.contentWindow, { type: "orgmap:restore-deliberation-focus" }, new URL(url).origin);
+    });
+  }
   useEffect(() => {
     if (!active || documentActive) return;
     if (
@@ -271,7 +330,6 @@ export function Fluxer({
   const [status, setStatus] = useState<"checking" | "offline" | "ready" | "unconfigured">(
     "checking",
   );
-  const url = clientOrigin(configuredOrigin);
   function reconnect() {
     setMenu(false);
     setVerification("checking");
@@ -392,13 +450,18 @@ export function Fluxer({
     }
   }, [route, active]);
   useEffect(() => {
-    if (!url || !active || !nativePath) return;
+    if (!url || !nativePath) return;
     const roomPath = conversationLink(routes, nativePath)?.split("?")[0];
+    const deliberationLabel =
+      visible && deliberationsEnabled && channel ? newDeliberationLabel : undefined;
     toFluxer(frame.current?.contentWindow,
-      { type: "orgmap:room", nativePath, roomPath },
+      {
+        type: "orgmap:room", nativePath, roomPath, deliberationLabel,
+        deliberationOrganization: deliberationLabel ? organizationId : undefined,
+      },
       new URL(url).origin,
     );
-  }, [active, nativePath, routes, url]);
+  }, [visible, nativePath, routes, url, deliberationsEnabled, channel, newDeliberationLabel, organizationId]);
   useEffect(() => {
     if (!restoreChannel.current || !visible || !url || !destination) return;
     if (!direct && !nativePath) return;
@@ -495,6 +558,12 @@ export function Fluxer({
         });
       }
       if (!visible) return;
+      if (data.type === "orgmap:open-deliberation" && deliberationsEnabled && channel && !documentActive &&
+          data.organization === organizationId && data.nativePath === nativePath) {
+        setDeliberationPanel({ id: data.id, room: channel.id, scope: deliberationScope });
+      }
+      if (data.type === "orgmap:deliberation-draft" && !documentActive)
+        prepareDeliberation(data.href, channel);
       if (data.type === "orgmap:governance-draft" && !documentActive) {
         const link = data.href;
         if (link && /^\/channels\/[0-9a-f-]{36}\?fluxerMessage=[1-9][0-9]{15,19}$/.test(link) &&
@@ -542,6 +611,12 @@ export function Fluxer({
     onResume,
     documentActive,
     routes,
+    deliberationsEnabled,
+    deliberationScope,
+    organizationId,
+    nativePath,
+    channel,
+    context.navigate,
     context.notify,
     destination,
   ]);
@@ -958,6 +1033,16 @@ export function Fluxer({
                 />
               </label>
             )}
+            {governanceLink && deliberationsEnabled && (
+              <button onClick={() => {
+                setMenu(false);
+                const source = channels.find(({ id }) => governanceLink.startsWith("/channels/" + id + "?"));
+                prepareDeliberation(governanceLink, source);
+              }}>
+                <MessagesSquare size={15} />
+                {deliberationCopy("Criar deliberação a partir desta mensagem")}
+              </button>
+            )}
             {governanceLink && (
               <button onClick={() => {
                 setMenu(false);
@@ -993,6 +1078,7 @@ export function Fluxer({
   return (
     <section
       className="fluxer-panel"
+      data-deliberation-open={activeDeliberation ? "true" : undefined}
       data-reading={active && (visible || rechecking) && compactMobile && !documentActive || undefined}
       data-expanded="true"
       data-resource-blocked={
@@ -1288,6 +1374,9 @@ export function Fluxer({
           </div>
         )
       )}
+      {activeDeliberation && <ChannelDeliberationPanel
+        context={context} id={activeDeliberation} verified={visible} onClose={closeDeliberation}
+      />}
     </section>
   );
 }

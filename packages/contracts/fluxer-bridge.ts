@@ -26,6 +26,9 @@ const bool = (v: unknown): v is boolean => typeof v === "boolean";
 const matches = (pattern: RegExp) => (v: unknown): v is string => text(v) && pattern.test(v);
 const uuid = matches(/^[a-f0-9-]{36}$/i);
 const snowflake = matches(/^[1-9]\d{15,19}$/);
+const decisionId = matches(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i);
+const decisionSource = matches(/^\/channels\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:\?fluxerMessage=[1-9]\d{15,19})?$/i);
+const decisionNativePath = matches(/^\/channels\/[1-9]\d{15,19}\/[1-9]\d{15,19}(?:\/[1-9]\d{15,19})?$/);
 const digest = matches(/^[a-f0-9]{64}$/);
 const bits = matches(/^\d+$/);
 const overwrite = fields({ id: snowflake, type: oneOf(0, 1), allow: bits, deny: bits });
@@ -52,7 +55,12 @@ const shell = {
   "orgmap:restore-editor": {},
   "orgmap:toggle-right": {},
   "orgmap:switch-account": { previous: digest },
-  "orgmap:room": { nativePath: text, roomPath: optional(text) },
+  "orgmap:room": {
+    nativePath: text, roomPath: optional(text),
+    deliberationLabel: optional(text), deliberationOrganization: optional(decisionId),
+  },
+  "orgmap:deliberation-panel": { open: bool },
+  "orgmap:restore-deliberation-focus": {},
   "orgmap:switch": { direct: bool, fallback: optional(text) },
   "orgmap:theme": { mode: oneOf("light", "dark"), locale: text, colors },
   "orgmap:document": { active: bool },
@@ -84,6 +92,8 @@ const client = {
     digest(v) || v === "login" || v === "checking" || v === "unavailable" },
   "orgmap:location": { path: text, threadId: optional(snowflake), parentPath: optional(text) },
   "orgmap:section": { direct: bool },
+  "orgmap:open-deliberation": { id: decisionId, organization: decisionId, nativePath: decisionNativePath },
+  "orgmap:deliberation-draft": { href: decisionSource },
   "orgmap:governance-draft": { kind: oneOf("tensions", "proposals"), href: optional(text) },
   "orgmap:pick": { guildId: snowflake, request: uuid },
   "orgmap:open-space-modal": {

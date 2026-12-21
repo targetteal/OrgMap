@@ -4,7 +4,7 @@ OrgMap é uma aplicação para tornar visível como uma organização funciona: 
 
 O projeto reúne estrutura organizacional em círculos e papéis, governança, tensões, projetos, reuniões e membros. A experiência usa o design system **Maré**, com cores configuráveis por organização, e contempla as particularidades de **Organizações Orgânicas (O2)**.
 
-Três plugins de colaboração podem ser ativados de forma independente em **Configurações → Plugins**: **Base de conhecimento** (bibliotecas, coleções, páginas de registro, automações e webhooks), **Quadros** (editor Freero com edição colaborativa Yjs) e **Canais** (com interface clássica ou integração opcional com Fluxer via SSO OIDC). O assistente **Lume** é opcional e fica desligado sem chave configurada.
+Quatro plugins de colaboração podem ser ativados de forma independente em **Configurações → Plugins**: **Base de conhecimento** (bibliotecas, coleções, páginas de registro, automações e webhooks), **Quadros** (editor Freero com edição colaborativa Yjs) e **Canais** (com interface clássica ou integração opcional com Fluxer via SSO OIDC) e **Deliberações** (consultas, votações, prioridades e resultados). O assistente **Lume** é opcional e fica desligado sem chave configurada.
 
 O código do OrgMap é distribuído sob a [licença MIT](LICENSE). Componentes incorporados, incluindo fontes, o editor Freero e bibliotecas, mantêm suas respectivas licenças — veja [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -20,6 +20,7 @@ O código do OrgMap é distribuído sob a [licença MIT](LICENSE). Componentes i
 | Base de conhecimento | Bibliotecas, coleções, páginas de registro, rollups, automações e webhooks assinados. |
 | Quadros | Quadros pessoais e oficinas com editor Freero, edição colaborativa, frames e histórico. |
 | Canais | Canais, fóruns e conversas diretas; integração opcional com Fluxer por SSO transparente. |
+| Deliberações | Nove formatos de consulta, decisão e priorização, com votação por destino e resultado registrado. |
 
 Os plugins são independentes e podem ser ativados ou desativados a qualquer momento em `/plugins`; o conteúdo salvo é preservado. Detalhes de cada plugin e das integrações opcionais estão em [docs/plugins.md](docs/plugins.md).
 

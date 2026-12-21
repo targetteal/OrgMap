@@ -58,7 +58,7 @@ export const settingsAreas: SettingsArea[] = [
     ] },
   { id:"modules", title:["Módulos e integrações","Modules and integrations"],
     description:["Ferramentas, conexões, assistente e notificações.","Tools, connections, assistant and notifications."], Icon:Grid2X2, pages:[
-      {path:modulesSettings,title:["Módulos e plugins","Modules and plugins"],aliases:"ativar desativar desligar habilitar objetivos goals canais base quadros fluxer freero projetos reuniões governança"},
+      {path:modulesSettings,title:["Módulos e plugins","Modules and plugins"],aliases:"ativar desativar desligar habilitar objetivos goals canais base quadros fluxer freero projetos reuniões governança deliberações deliberations"},
       {path:"/interoperability#connections",title:["Integrações","Integrations"],aliases:"conexões OIDC SAML calendário chave API"},
       {path:"/assistant#instructions",title:["Assistente","Assistant"],aliases:"lume instruções configuração IA"},
       {path:organization+"#notifications",title:["Notificações da organização","Organization notifications"],aliases:"e-mail avisos"},

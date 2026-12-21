@@ -122,7 +122,8 @@ export async function loadIntegrationOptions(path = process.env.ORGMAP_INTEGRATI
   const { webhookSecrets, localFluxer: _local, ...options } = document;
   return {
     ...options,
-    ...(fluxer?{fluxer}:multiOrgFluxer),
+    ...multiOrgFluxer,
+    ...(fluxer ? { fluxer } : {}),
     ...(webhookSecrets ? { webhooks: { secrets: webhookSecrets, ports: {} } } : {}),
   };
 }

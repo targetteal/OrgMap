@@ -27,7 +27,7 @@ export type NotificationItem = {
 export function safeNotificationDestination(value?: string): string | null {
   if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\x00-\x1f]/.test(value)) return null;
   const url = new URL(value, "https://orgmap.invalid");
-  if (url.origin !== "https://orgmap.invalid" || !/^\/(?:organization-invitations|knowledge|channels|boards|platform\/(?:preferences|notifications|resource)|circles|roles|members|projects|goals|structure|meetings)(?:\/|$)/.test(url.pathname)) return null;
+  if (url.origin !== "https://orgmap.invalid" || !/^\/(?:organization-invitations|knowledge|channels|boards|deliberations|platform\/(?:preferences|notifications|resource)|circles|roles|members|projects|goals|structure|meetings)(?:\/|$)/.test(url.pathname)) return null;
   return url.pathname + url.search + url.hash;
 }
 

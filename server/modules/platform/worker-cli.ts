@@ -28,6 +28,7 @@ try {
       await worker.runJob(organizationId, memberId);
       await worker.runDelivery(organizationId, memberId);
       await worker.runGovernanceConsent?.(organizationId, memberId);
+      await worker.runDeliberation?.(organizationId, memberId);
     } else await dispatcher.runOnce({ backgroundSource: !process.argv.includes("--once") });
     if (!process.argv.includes("--once"))
       await new Promise((resolve) => setTimeout(resolve, 1000));

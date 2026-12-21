@@ -57,6 +57,7 @@ const rows = {
   notificationEnableEmail: ['Ativar notificações por e-mail','Enable email notifications','Activar notificaciones por correo','Activer les notifications par e-mail','E-Mail-Benachrichtigungen aktivieren','Attiva notifiche e-mail','メール通知を有効にする','E-mailmeldingen inschakelen'],
   notificationEnableApp: ['Ativar notificações no aplicativo','Enable in-app notifications','Activar notificaciones en la aplicación','Activer les notifications dans l’application','App-Benachrichtigungen aktivieren','Attiva notifiche nell’app','アプリ通知を有効にする','Appmeldingen inschakelen'],
   notificationRestore: ['Restaurar padrões','Restore defaults','Restaurar valores','Restaurer les paramètres','Standardeinstellungen wiederherstellen','Ripristina impostazioni','既定値に戻す','Standaardwaarden herstellen'],
+  notificationDeliberations: ['Deliberações','Deliberations','Deliberaciones','Délibérations','Deliberationen','Deliberazioni','審議','Deliberaties'],
   notificationModules: ['Módulos','Modules','Módulos','Modules','Module','Moduli','モジュール','Modules'],
   notificationStructure: ['Estrutura','Structure','Estructura','Structure','Struktur','Struttura','構造','Structuur'],
   notificationCircles: ['Círculos','Circles','Círculos','Cercles','Kreise','Cerchi','サークル','Cirkels'],

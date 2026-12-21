@@ -41,7 +41,7 @@ async function pauseRunnerOutsideLedgerLock(child:ChildProcess,ledgerDirectory:s
  throw Error('SAFE_CRASH_POINT_NOT_REACHED');
 }
 
-test('real private runner removes formal records in an accepted closure, preserves B and replays receipt',async()=>{
+test('real private runner removes formal and deliberation records, preserves B and replays receipt',async()=>{
  const op=new URL(process.env.MIGRATION_DATABASE_URL??'postgres://orgmap_migrator:orgmap_local_only@127.0.0.1:55432/orgmap'),app=new URL(process.env.DATABASE_URL??'postgres://orgmap_app:orgmap_app_local_only@127.0.0.1:55432/orgmap');
  if(!['postgres:','postgresql:'].includes(op.protocol)||!['127.0.0.1','localhost','[::1]'].includes(op.hostname)||op.host!==app.host||op.pathname!==app.pathname||op.search!==app.search)throw Error('MATCHING_LOCAL_DATABASE_SOURCES_REQUIRED');
  const previous=process.env.ORGMAP_INTEGRATION_CONFIG,dir=await mkdtemp(join(tmpdir(),'orgmap-runner-')),ledger=await OrganizationLedger.initialize(join(dir,'ledger'));
@@ -95,6 +95,20 @@ test('real private runner removes formal records in an accepted closure, preserv
   await source.query("INSERT INTO goals(organization_id,id,title,owner_type,owner_id,goal_kind,formal_unit_id) VALUES($1,$2,'Coverage','MEMBER',$3,'METRIC',$4)",[org,formalGoal,member,childUnit]);
   await source.query("INSERT INTO goal_patterns(organization_id,id,profile_id,title,measure) VALUES($1,$2,$3,'Coverage','{}')",[org,pattern,successor]);
   await source.query("INSERT INTO goal_pattern_instances(organization_id,pattern_id,member_id,period_id,goal_id) VALUES($1,$2,$3,$4,$5)",[org,pattern,member,period,formalGoal]);
+  const contractPlan=randomUUID();
+  await source.query("INSERT INTO goal_periods(organization_id,id,title,starts_on,ends_on) VALUES($1,$2,'Other cycle','2026-01-01','2026-12-31')",[other,period]);
+  await source.query("INSERT INTO goal_contract_plans(organization_id,id,period_id,participant_ids,document) VALUES($1,$2,$3,$4,'{}'),($5,$2,$3,$6,'{}')",
+    [org,contractPlan,period,[member,randomUUID()],other,[otherMember,randomUUID()]]);
+  const deliberation=randomUUID(),round=randomUUID(),outcome=randomUUID();
+  // A has retained records from before the plugin was disabled.
+  await source.query("INSERT INTO deliberation_settings(organization_id,enabled) VALUES($1,false),($2,true)",[org,other]);
+  for (const [tenant,actor] of [[org,member],[other,otherMember]]) {
+    await source.query("INSERT INTO deliberations(organization_id,id,title,created_by,published_at) VALUES($1,$2,'Fixture vote',$3,now())",[tenant,deliberation,actor]);
+    await source.query("INSERT INTO deliberation_rounds(organization_id,deliberation_id,id,ordinal,method,options,created_by,state,opened_at,closed_at) VALUES($1,$2,$3,1,'POSITION',$4,$5,'CLOSED',now(),now())",[tenant,deliberation,round,JSON.stringify([{id:'a',label:'A'},{id:'b',label:'B'}]),actor]);
+    await source.query("INSERT INTO deliberation_round_voters(organization_id,round_id,member_id,added_by) VALUES($1,$2,$3,$3)",[tenant,round,actor]);
+    await source.query("INSERT INTO deliberation_ballots(organization_id,round_id,member_id,response) VALUES($1,$2,$3,'{}')",[tenant,round,actor]);
+    await source.query("INSERT INTO deliberation_outcomes(organization_id,round_id,id,author_id,content) VALUES($1,$2,$3,$4,'Fixture outcome')",[tenant,round,outcome,actor]);
+  }
   const joinClient=await acceptance.connect();let writer:Awaited<ReturnType<typeof enterManagedWriter>>;try{writer=await enterManagedWriter({ledger,token:lease.token,client:joinClient});}finally{joinClient.release();}assert.ok(writer);
   let cut:Awaited<ReturnType<typeof acceptOrganizationDeletion>>;try{cut=await acceptOrganizationDeletion(acceptance,{organizationId:org,sessionToken:token,csrfToken:'fixture',expectedVersion:1,confirmationName:'A',credentials:{currentPassword:pw},idempotencyKey:randomUUID()},createRuntime(),createLifecycleAuthMethodsPort(()=>false));}finally{await writer.release();}
   await lease.release();lease=undefined;
@@ -131,11 +145,17 @@ test('real private runner removes formal records in an accepted closure, preserv
   assert.equal((await source.query('SELECT state FROM organization_lifecycle WHERE organization_id=$1',[other])).rows[0].state,'ACTIVE');
   assert.equal((await source.query('SELECT count(*)::int n FROM members WHERE organization_id=$1 AND id=$2',[other,otherMember])).rows[0].n,1);
   assert.equal((await source.query('SELECT count(*)::int n FROM accounts WHERE id=$1',[account])).rows[0].n,1);
-  const formalSets = ["position_profiles","position_profile_revisions","position_practice_cycles","position_practice_answers","organogram_levels","organogram_units","organogram_positions","organogram_occupancies","goal_patterns","goal_pattern_instances","goals","goal_periods"];
+  const formalSets = ["position_profiles","position_profile_revisions","position_practice_cycles","position_practice_answers","organogram_levels","organogram_units","organogram_positions","organogram_occupancies","goal_patterns","goal_pattern_instances","goals","goal_periods","goal_contract_plans"];
   for (const table of formalSets) {
     assert.equal((await source.query(`SELECT count(*)::int n FROM ${table} WHERE organization_id=$1`,[org])).rows[0].n,0,table);
   }
   assert.equal((await source.query("SELECT title FROM position_profiles WHERE organization_id=$1 AND id=$2",[other,successor])).rows[0].title,"Other current");
+  assert.equal((await source.query("SELECT count(*)::int n FROM goal_contract_plans WHERE organization_id=$1 AND id=$2",[other,contractPlan])).rows[0].n,1);
+  const deliberationSets = ["deliberation_settings","deliberations","deliberation_rounds","deliberation_round_voters","deliberation_ballots","deliberation_outcomes"];
+  for (const table of deliberationSets) {
+    assert.equal((await source.query(`SELECT count(*)::int n FROM ${table} WHERE organization_id=$1`,[org])).rows[0].n,0,table);
+    assert.equal((await source.query(`SELECT count(*)::int n FROM ${table} WHERE organization_id=$1`,[other])).rows[0].n,1,table);
+  }
   assert.deepEqual(await processStoppedOrganizationDeletion(input),result);
   // Exercise the actual operator CLI on a completed job with the host lease released.
   await lease.release(); lease=undefined;

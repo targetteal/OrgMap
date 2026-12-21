@@ -1,0 +1,8 @@
+{
+  "scope": "967_deliberation_channel_card_writer.sql",
+  "sourceSha256": "dce24cfd2a514d8b3774caad2f585134c3c2475bb2d9f22b46e75c98fbadd04c",
+  "previousReviewedFingerprint": "9abf176c02455b985068f098657dac757c838a1f9938746cdbdbb925b79264b8",
+  "previousReviewedSnapshotSha256": "2f43625e36d39d20c0787c188b36efee74a85a318852c91758292e9c66ddefdc",
+  "measuredFingerprint": "9ca9889012fdd9fef7bffb4eda20b783f687023fa0d29aba58227e0aebaf218b",
+  "review": "Two independently replayed disposable PostgreSQL 18 databases at checkpoint 966 produced this fingerprint after applying 967. Grants the application the column permissions needed to persist confirmed Fluxer delivery."
+}

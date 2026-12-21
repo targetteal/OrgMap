@@ -1,7 +1,8 @@
+-- Fingerprint independently measured after 967 in two disposable local PostgreSQL 18 databases.
 DO $$
 DECLARE
-  reviewed constant text := '02bf57628d8815ec921daf611c4126bc0b8a9897a8ca8d5eaa6d6a4e9da901b3';
-  source_digest constant text := '770547699e6c83237ee0c9fa4dd3277e1b6bb1a2afa142538d2622e963560893';
+  reviewed constant text := '9ca9889012fdd9fef7bffb4eda20b783f687023fa0d29aba58227e0aebaf218b';
+  source_digest constant text := 'd21f7a708c50495f1d5e6d8807070e692f1240d6ab9b421906f79ccb9eb553ce';
   prior record;
 BEGIN
   PERFORM pg_advisory_xact_lock(730184);
@@ -10,8 +11,8 @@ BEGIN
   END IF;
   SELECT fingerprint,reviewed_snapshot_sha256 INTO prior
     FROM public.organization_deletion_schema_baseline WHERE singleton FOR UPDATE;
-  IF NOT FOUND OR prior.fingerprint IS DISTINCT FROM 'a92c2328dc2f7e4c9d04f1301da848e224a92a66d945b5f6d8c1fe79c7028f90'
-    OR prior.reviewed_snapshot_sha256 IS DISTINCT FROM '26c0498b28d786bce18a76ec83bbdd6314f7b8b0faa5017e54ddc2747ea292af' THEN
+  IF NOT FOUND OR prior.fingerprint IS DISTINCT FROM '9abf176c02455b985068f098657dac757c838a1f9938746cdbdbb925b79264b8'
+    OR prior.reviewed_snapshot_sha256 IS DISTINCT FROM '2f43625e36d39d20c0787c188b36efee74a85a318852c91758292e9c66ddefdc' THEN
     RAISE EXCEPTION 'DELETION_REVIEWED_BASELINE_CONFLICT' USING ERRCODE='55000';
   END IF;
   UPDATE public.organization_deletion_schema_baseline

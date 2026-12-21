@@ -72,3 +72,24 @@ BEGIN
   IF idx>cardinality(tables) THEN RETURN jsonb_build_object('done',true,'nextCursor',NULL,'counts','{}'::jsonb,'blobReferences','[]'::jsonb); END IF;
  END LOOP;
 END $$;
+
+-- Include plans in the restricted owner and final tenant absence checks.
+DO $migration$
+DECLARE
+  signature text;
+  definition text;
+  marker constant text := quote_literal('goal_periods');
+  addition constant text := ',''goal_contract_plans''';
+BEGIN
+  FOREACH signature IN ARRAY ARRAY[
+    'public.foundation_teardown_batch(uuid,uuid,bigint,uuid,text,text,integer)',
+    'public.orgmap_deletion_assert_tenant_owned_empty(uuid,uuid,bigint,uuid)',
+    'public.orgmap_deletion_assert_owner_empty(uuid,uuid,bigint,uuid,text)'
+  ] LOOP
+    SELECT pg_get_functiondef(signature::regprocedure) INTO definition;
+    IF (length(definition)-length(replace(definition,marker,'')))/length(marker) <> 1 THEN
+      RAISE EXCEPTION 'GOAL_CONTRACT_LIFECYCLE_EXTENSION_CONFLICT: %', signature USING ERRCODE='55000';
+    END IF;
+    EXECUTE replace(definition,marker,marker||addition);
+  END LOOP;
+END $migration$;

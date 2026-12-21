@@ -207,3 +207,20 @@ export const fluxerEvents =
       };
     });
   };
+
+
+export function createDeliberationSourcePort(bridge?: FluxerBridge) {
+  if (!bridge) return undefined;
+  return async (ctx: Ctx, roomId: string, messageId?: string): Promise<boolean> => {
+    const source = await eventSource(ctx, bridge, roomId);
+    if (!source) return false;
+    try {
+      if (!messageId) return (await source.port.canReadChannel(source.binding)) === true;
+      const item = await source.port.readSourceMessage?.(source.binding, messageId);
+      return item?.id === messageId && item.channelId === source.binding.channelId;
+    } catch {
+      if (messageId) fail(503, "FLUXER_SOURCE_UNAVAILABLE");
+      return false;
+    }
+  };
+}

@@ -1,5 +1,6 @@
+import { shellTranslator } from "../../shell-messages";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MessagesSquare, BookOpen, PanelsTopLeft, Blocks } from "lucide-react";
+import { MessagesSquare, BookOpen, PanelsTopLeft, Blocks, ClipboardCheck } from "lucide-react";
 import type { FeatureContext } from "../../feature-contract";
 import { createPortal } from "react-dom";
 import { useWorkspaceIntent } from "./WorkspaceIntent";
@@ -20,6 +21,7 @@ export function PluginLinks({
   const lastResource = useRef<Partial<Record<"pages" | "boards", string>>>({});
   const lastChannel = useRef<string | undefined>(undefined);
   const [active, set] = useState<Catalog["enabled"]>();
+  const [deliberation, setDeliberation] = useState(false);
   const chatEnabled = active?.includes("chat");
   useLayoutEffect(() => {
     lastChannel.current = undefined;
@@ -74,6 +76,19 @@ export function PluginLinks({
           },
           () => {
             if (!controller.signal.aborted) set([]);
+          },
+        );
+      void c
+        .api<{ enabled: boolean }>(
+          "/organizations/" + c.organizationId + "/deliberations/plugins",
+          { signal: controller.signal },
+        )
+        .then(
+          (result) => {
+            if (!controller.signal.aborted) setDeliberation(result.data.enabled);
+          },
+          () => {
+            if (!controller.signal.aborted) setDeliberation(false);
           },
         );
     };
@@ -135,7 +150,9 @@ export function PluginLinks({
       {ids
         .filter((k) => active.includes(k))
         .map((k) => link(paths[k], pluginNames[k], icons[k]))}
+      {deliberation && link("/deliberations", shellTranslator(c.accountPreferences?.locale ?? "pt-BR")("deliberations"), ClipboardCheck)}
       {!active.length &&
+        !deliberation &&
         c.bootstrap.membership.orgRole === "OWNER" &&
         link("/plugins", "Ativar plugins", Blocks)}
     </>
