@@ -37,6 +37,7 @@ O fluxo manual usa `compose.yaml`, `server/src/main.ts` e a composição em `ser
 | `ALLOWED_ORIGINS` | Origens web aceitas pelo servidor. |
 | `ORGMAP_PUBLIC_URL` | Origem pública canônica dos links de convite e notificações, por exemplo `https://orgmap.example.org`. Sem ela, o envio usa a primeira origem de `ALLOWED_ORIGINS`. Informe somente a origem, sem caminho, consulta ou fragmento; HTTPS é obrigatório fora de localhost. O worker de e-mail precisa receber essa configuração. |
 | `ORGMAP_INTEGRATION_CONFIG` | Caminho do JSON privado de configuração da composição. |
+| `ORGMAP_MAP_STYLE_ORGANIZATIONS` | Libera "Personalizar mapa" (estilo do mapa de círculos) por organização: IDs separados por vírgula, ou `*` para todas. Sem a variável, o editor fica oculto e todo mundo vê o mapa padrão; estilos já salvos são preservados. |
 | `PLATFORM_BLOBS_DIRECTORY` | Diretório dos blobs, quando explicitamente definido pelo operador. |
 | `PLATFORM_DISPATCH_DATABASE_URL` | Credencial restrita de descoberta dos jobs do dispatcher. |
 | `IAM_MAIL_ENV_FILE` | Arquivo privado do worker de e-mail de contas. |

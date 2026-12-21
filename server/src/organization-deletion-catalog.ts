@@ -169,6 +169,7 @@ export const deletionTableInventory = {
     "administration_indicator_consent_books",
     "administration_indicator_consent_history",
     "administration_indicator_consents",
+    "administration_map_style_personal",
     "administration_profile_relations",
     "administration_publications",
     "administration_records",

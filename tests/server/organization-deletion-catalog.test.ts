@@ -13,7 +13,7 @@ import { createAdministrationTeardownParticipant } from "../../server/modules/ad
 
 test("closed inventory rejects unknown, missing and duplicate relations", () => {
   const tables = Object.values(deletionTableInventory).flat();
-  assert.equal(tables.length, 244);
+  assert.equal(tables.length, 245);
   assert.doesNotThrow(() => assertDeletionTableInventory([...tables].reverse()));
   assert.throws(() => assertDeletionTableInventory([...tables, "new_tenant_table"]), /unknown=new_tenant_table/);
   assert.throws(() => assertDeletionTableInventory(tables.filter(t => t !== "accounts")), /missing=accounts/);
@@ -73,9 +73,9 @@ test("zero verifier names each tenant-owned set exactly once and excludes mixed 
   const section=sql.match(/owned constant text\[\]:=ARRAY\[([\s\S]*?)\];/);
   assert.ok(section);
   const actual=[...section[1].matchAll(/'([a-z_0-9]+)'/g)].map(match=>match[1]);
-  actual.push(...await o2LifecycleExtensionTables('structure'),...await o2LifecycleExtensionTables('meetings'),...await collaborationLifecycleTables(),...await formalLifecycleTables(),...await deliberationLifecycleTables(),...await goalContractLifecycleTables());
+  actual.push(...await o2LifecycleExtensionTables('structure'),...await o2LifecycleExtensionTables('meetings'),...await collaborationLifecycleTables(),...await formalLifecycleTables(),...await deliberationLifecycleTables(),...await goalContractLifecycleTables(),...await mapStyleLifecycleTables());
   const expected=[...foundationDisposition.tenantCandidate,...deletionTableInventory.structure,...deletionTableInventory.governance,...deletionTableInventory.work,...deletionTableInventory.goals,...deletionTableInventory.meetings,...deletionTableInventory.administration,...deletionTableInventory.platform,...deletionTableInventory.interoperability];
-  assert.equal(actual.length,214);
+  assert.equal(actual.length,215);
   assert.equal(new Set(actual).size,actual.length);
   assert.deepEqual([...actual].sort(),[...expected].sort());
 });
@@ -91,6 +91,7 @@ test('private owner absence scanner covers each fixed owner exactly', async () =
   if(owner==='structure'||owner==='meetings') actual.push(...await o2LifecycleExtensionTables(owner));
   if(owner==='work') actual.push(...await collaborationLifecycleTables(),...await formalLifecycleTables(),...await deliberationLifecycleTables());
   if(owner==='goals') actual.push(...await goalContractLifecycleTables());
+  if(owner==='administration') actual.push(...await mapStyleLifecycleTables());
   assert.deepEqual(actual.slice().sort(),[...expected[owner as keyof typeof expected]].sort(),owner);
  }
 });
@@ -138,6 +139,14 @@ async function goalContractLifecycleTables(): Promise<string[]> {
   const tables = [...addition[1].matchAll(/''([a-z_0-9]+)''/g)].map(match => match[1]);
   const purged = [...drain[1].matchAll(/'([a-z_0-9]+)'/g)].map(match => match[1]);
   assert.ok(tables.every(table => purged.includes(table)));
+  return tables;
+}
+
+async function mapStyleLifecycleTables(): Promise<string[]> {
+  const sql = await readFile(new URL('../../server/migrations/973_administration_map_style.sql', import.meta.url), 'utf8');
+  const tables = [...sql.matchAll(/set_marker\|\|quote_literal\('([a-z_0-9]+)'\)/g)].map(match => match[1]);
+  const purged = [...sql.matchAll(/quote_literal\('([a-z_0-9]+)'\)\|\|'\]'\)/g)].map(match => match[1]);
+  assert.ok(tables.length && tables.every(table => purged.includes(table)));
   return tables;
 }
 

@@ -1,5 +1,6 @@
 import { fail, text } from "../../src/core.js";
 import { colorTheme } from "./color-theme.js";
+import { normalizeMapStyleSetting } from "../../../packages/contracts/map-style.js";
 import {
   readContent,
   toPlainText,
@@ -150,7 +151,8 @@ export function settings(v: unknown) {
   for (const k of ["termsUrl", "privacyUrl"])
     if (x.legal[k] !== null && !/^https:\/\/[^\s]+$/.test(x.legal[k]))
       fail(422, "INVALID_LEGAL");
-  object(x.display, ["directoryFields", "hoverFields"]);
+  object(x.display, ["directoryFields", "hoverFields", "map"]);
+  if (x.display.map !== undefined) x.display.map = normalizeMapStyleSetting(x.display.map);
   for (const [key, max] of [
     ["directoryFields", 2],
     ["hoverFields", 3],

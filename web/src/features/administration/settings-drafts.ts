@@ -24,3 +24,12 @@ export function settingsWithSections(
   return { ...base, ...Object.fromEntries(sections.flatMap(section =>
     (settingsFields[section] ?? []).map(key => [key, draft[key]]))) };
 }
+
+/** The circles map style (`display.map`) is saved by its own controls. Leaving
+ * it out lets the server keep the current one instead of a copy loaded earlier. */
+export function withoutMapStyle(settings: Record<string, unknown>) {
+  const display = settings.display as Record<string, unknown> | undefined;
+  if (!display || !("map" in display)) return settings;
+  const { map: _saved, ...rest } = display;
+  return { ...settings, display: rest };
+}

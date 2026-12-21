@@ -13,7 +13,7 @@ import { DeliberationPluginCard } from "../deliberation/PluginCard";
 import { ModuleCards } from "./ModuleCards";
 import { organizationSection, settingsHome, type OrganizationSection } from "./settings-navigation";
 import { settingsAreas } from "./settings-catalog";
-import { changedSettings, settingsFields, settingsWithSections } from "./settings-drafts";
+import { changedSettings, settingsFields, settingsWithSections, withoutMapStyle } from "./settings-drafts";
 import { InvitationManagement } from "./invitation-management";
 import { useLocalization, createMessageTranslator } from "../../localization";
 import { administrationMessages, settingsMessages, type SettingsMessageKey } from "./messages";
@@ -48,6 +48,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import "./administration.css";
+import { OrganizationMapStyleCard } from "../../map-style/OrganizationMapStyleCard";
 import {
   resolveAdministrationRoute,
 } from "./routes";
@@ -525,7 +526,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
     const res = await c.api<any>(base + "/settings", {
       method: "PUT",
       body: {
-        settings: settingsWithSections(savedSettings.current, next, [target]),
+        settings: withoutMapStyle(settingsWithSections(savedSettings.current, next, [target])),
         ...(target === "privacy" ? { oversightAcknowledged: true } : {}),
       },
       version: settings.version,
@@ -838,6 +839,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
             <fieldset id="settings-appearance" className="admin-settings-group" hidden={!appearanceMode} disabled={busy || !appearanceMode}>
             <p className="muted">Cores compartilhadas pela organização, com a mesma tipografia e os mesmos componentes.</p>
             <OrganizationColorTheme preview={!!previewColorTheme} onCancelPreview={cancelThemePreview} value={settings.settings.branding.colorTheme ?? "mare"} disabled={cap.manageTheme !== true} onChange={colorTheme=>setSettings({...settings,settings:{...settings.settings,branding:{...settings.settings.branding,colorTheme}}})}/>
+            <OrganizationMapStyleCard context={c} disabled={!cap.manage} onEdit={()=>c.navigate("/structure?view=pack&personalizar=organizacao")}/>
             <details className="admin-brand-identity mare-disclosure"><summary>Identidade e logotipo</summary>
             <Field label="Cor da identidade" name="color">
               <input

@@ -33,6 +33,7 @@ export function createAdministrationTeardownParticipant(): OrganizationTeardownP
     "administration_branding_commands",
     "administration_branding_gc",
     "administration_branding_assets",
+    "administration_map_style_personal",
   ] as const;
   return {
     contextId: "administration",

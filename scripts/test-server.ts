@@ -41,6 +41,7 @@ const isolatedFixtures: Record<string, string[]> = {
   "meeting-outcomes-http.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/meeting-outcomes-http.test.ts"],
   "governance-document-archive.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/governance-document-archive.test.ts"],
   "meetings.circle-filter.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/meetings.circle-filter.test.ts"],
+  "map-style-personal.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/map-style-personal.test.ts"],
   "meeting-outcome-destinations.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/meeting-outcome-destinations.test.ts"],
   "tension-work-project.test.ts": ["server/integration/test-runner.ts", "--test-file=tests/server/tension-work-project.test.ts"],
   "organization-deletion-http.test.ts": ["scripts/test-lifecycle-snapshot.ts", "organization-deletion-http"],

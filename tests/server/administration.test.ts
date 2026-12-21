@@ -319,6 +319,30 @@ test("Mare organization palette persists and only the owner may change it, inclu
   assert.equal((await call('GET',base+'/settings',undefined,outsider)).statusCode,404);
   assert.equal(data(await call('GET',otherBase+'/settings',undefined,outsider)).settings.branding.colorTheme,'mare');
 });
+test("circles map style: delegated admins save it, plain members cannot, older clients keep it", async () => {
+  const owner=await user(), manager=await user(), member=await user(), outsider=await user();
+  const org=data(await call('POST','/organizations',{name:'Map style A'},owner));
+  const id=org.organization.id, base='/organizations/'+id+'/administration';
+  const managerMembership=data(await call('POST','/organizations/'+id+'/members',{accountId:manager.id,memberType:'MEMBER'},owner)).membership;
+  data(await call('POST','/organizations/'+id+'/members',{accountId:member.id,memberType:'MEMBER'},owner));
+  data(await call('POST',base+'/grants',{memberId:managerMembership.id,action:'settings.manage'},owner));
+  const current=data(await call('GET',base+'/settings',undefined,manager));
+  current.settings.display={...current.settings.display,map:{style:{texture:'dots',border:'<b>',borderWeight:99},allowPersonal:false}};
+  data(await call('PUT',base+'/settings',{settings:current.settings},manager,current.version));
+  const saved=data(await call('GET',base+'/settings',undefined,owner));
+  assert.equal(saved.settings.display.map.style.texture,'dots');
+  assert.equal(saved.settings.display.map.style.border,'line');
+  assert.equal(saved.settings.display.map.style.borderWeight,2.5);
+  assert.equal(saved.settings.display.map.allowPersonal,false);
+  const asMember=data(await call('GET',base+'/settings',undefined,member));
+  assert.equal(asMember.capabilities.manage,false);
+  asMember.settings.display.map={style:{texture:'grain'},allowPersonal:true};
+  assert.equal((await call('PUT',base+'/settings',{settings:asMember.settings},member,saved.version)).statusCode,403);
+  const legacy=structuredClone(saved.settings); delete legacy.display.map; legacy.name='Map style A revised';
+  data(await call('PUT',base+'/settings',{settings:legacy},owner,saved.version));
+  assert.equal(data(await call('GET',base+'/settings',undefined,owner)).settings.display.map.style.texture,'dots');
+  assert.equal((await call('GET',base+'/settings',undefined,outsider)).statusCode,404);
+});
 test("administration real PG: versions, schema, isolation, publication and RLS", async () => {
   const a = await user(),
     b = await user();

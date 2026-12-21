@@ -343,6 +343,10 @@ test("maintenance inventories before scoped purge, preserves B and global Accoun
       [a],
     );
     await admin.query(
+      "INSERT INTO administration_map_style_personal(organization_id,member_id,style) VALUES($1,$2,$3)",
+      [a, member, { texture: "dots" }],
+    );
+    await admin.query(
       "INSERT INTO administration_branding_assets(organization_id,purpose,revision,origin,asset_id,blob_key,sha256,size,mime,width,height,public_ref) VALUES($1,'LOGIN_BACKGROUND',1,'UPLOADED',$2,$3,$4,5,'image/png',2000,1500,$5)",
       [a, randomUUID(), brandingKey, sha, backgroundRef],
     );
