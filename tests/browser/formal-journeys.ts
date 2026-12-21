@@ -514,14 +514,17 @@ await run("J01", async () => {
     "A pessoa proprietária desativou e reativou Organograma em Módulos e integrações.",
   );
   await levelsPanel();
+  await click("Novo nível");
   await fill("Nome do nível", "Nível temporário");
-  const levelPreview = main().getByRole("region", { name: "Prévia dos níveis" });
-  await visible(levelPreview.getByText("Nível temporário", { exact: true }));
+  const levelPreview = main().getByRole("group", { name: "Níveis do organograma" });
+  await visible(levelPreview.getByText("Nível temporário · Rascunho", { exact: true }));
   await shot(2, levelPreview, "O nível em rascunho aparece na hierarquia antes de salvar.", page, "-previa-niveis");
   await click("Criar nível");
+  await visible(levelPreview.getByRole("button", { name: "Nível temporário", exact: true, pressed: true }));
   await visible(button("Subir Nível temporário"));
   await click("Subir Nível temporário");
   await visible(text("Ordem dos níveis atualizada."));
+  await click("Gerência");
   await click("Revisar remoção de Gerência");
   await shot(
     2,
@@ -895,42 +898,65 @@ await run("J03", async () => {
 
 await run("J04", async () => {
   await levelsPanel();
+  const map = main().getByRole("region", { name: "Mapa da estrutura" });
+  const editor = main().getByRole("region", { name: "Editor do organograma" });
+  await map.getByRole("button", { name: /^Diretoria Operações/ }).click();
+  await map.getByRole("button", { name: "Adicionar em Operações" }).click();
+  await click("Unidade abaixo");
   await fill("Nome", "Pesquisa aplicada");
   await pick("Nível", office.id);
-  await pick("Unidade superior", operations.id);
-  const unitPreview = main().getByRole("region", { name: "Prévia no organograma" }).filter({ hasText: "Pesquisa aplicada" });
-  await visible(unitPreview.getByText("Operações", { exact: true }));
-  await shot(1, unitPreview, "A prévia encaixa a nova gerência no ramo de Operações antes da criação.", page, "-previa-unidade");
+  assert.equal(await label("Unidade superior").inputValue(), operations.id);
+  const draftNode = map.locator('[data-draft="true"]');
+  await visible(draftNode.getByText("Pesquisa aplicada", { exact: true }));
+  await shot(1, editor, "O rascunho da nova gerência aparece no mesmo mapa, no ramo de Operações.", page, "-previa-unidade");
   await click("Criar unidade");
-  await visible(heading("Pesquisa aplicada"));
+  await visible(map.locator('[aria-current="true"]').getByText("Pesquisa aplicada", { exact: true }));
   const created = (await get("/organogram")).units.find(
     (u: any) => u.name === "Pesquisa aplicada",
   );
   assert.equal(created.parentId, operations.id);
-  await shot(
-    1,
-    heading("Pesquisa aplicada"),
-    "A unidade criada recebeu nível de gerência e unidade superior.",
-  );
+  assert.equal(created.levelId, office.id);
+  await shot(1, editor, "A gerência foi salva e ficou selecionada no mapa.");
+  await map.getByRole("button", { name: "Adicionar em Pesquisa aplicada" }).click();
+  await click("Posição nesta unidade");
   await fill("Título da posição", "Pessoa analista de pesquisa");
-  await pick("Unidade", created.id);
+  assert.equal(await label("Unidade").inputValue(), created.id);
+  const reportHelp = button("Ajuda sobre Reporta para");
+  const reportTip = editor.getByRole("tooltip").filter({ hasText: "Sem reporte formal" });
+  await reportHelp.hover();
+  await visible(reportTip);
+  await label("Título da posição").hover();
+  await reportTip.waitFor({ state: "hidden" });
+  await label("Reporta para").focus();
+  await page.keyboard.press("Shift+Tab");
+  assert(await reportHelp.evaluate((node: HTMLElement) => document.activeElement === node));
+  await visible(reportTip);
+  await page.keyboard.press("Escape");
+  await reportTip.waitFor({ state: "hidden" });
+  await expand("Cargo e liderança da unidade");
   await pick("Cargo", profile.id);
   await pick("Reporta para", chief.id);
-  const seatPreview = main().getByRole("region", { name: "Prévia da posição" }).filter({ hasText: "Pessoa analista de pesquisa" });
-  await visible(seatPreview.getByText(chief.label, { exact: true }));
-  await shot(2, seatPreview, "A posição em rascunho mostra o reporte, a unidade, a ficha e o estado de ocupação.", page, "-previa-posicao");
+  await visible(draftNode.getByText("Pessoa analista de pesquisa", { exact: true }));
+  await visible(map.locator('[data-report-target="true"]').getByText(chief.label, { exact: true }));
+  assert.equal(await map.locator(".formal-map-report").count(), 1);
+  await shot(2, editor, "A posição aparece na unidade e a linha tracejada indica o reporte.", page, "-previa-posicao");
   await click("Criar posição");
-  await visible(heading("Pessoa analista de pesquisa"));
+  await visible(map.locator('[aria-current="true"]').getByText("Pessoa analista de pesquisa", { exact: true }));
   const position = (await get("/organogram")).positions.find(
     (p: any) => p.label === "Pessoa analista de pesquisa",
   );
+  assert.equal(position.unitId, created.id);
   assert.equal(position.profileId, profile.id);
   assert.equal(position.reportsTo, chief.id);
-  await shot(
-    2,
-    heading("Pessoa analista de pesquisa"),
-    "A posição criada está vaga e vinculada à unidade, ao cargo e ao reporte escolhidos.",
-  );
+  await shot(2, editor, "A posição salva ficou selecionada, com unidade, cargo e reporte confirmados.");
+  await go("/organograma?item=" + position.id);
+  await click("Editar posição");
+  await click("Ajuda sobre Cargo");
+  const drawerHelp = main().getByRole("tooltip").filter({ hasText: "responsabilidades e requisitos" });
+  await visible(drawerHelp);
+  await page.keyboard.press("Escape");
+  await drawerHelp.waitFor({ state: "hidden" });
+  await visible(label("Título da posição"));
   await go("/organograma?item=" + free.id);
   await pick("Pessoa ocupante", participants[1].memberId);
   const future = new Date(Date.now() + 86_400_000);

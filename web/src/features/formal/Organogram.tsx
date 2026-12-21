@@ -2,6 +2,8 @@ import { GuidedForm } from "./GuidedPreview";
 import { PositionDraftPreview, UnitDraftPreview } from "./StructureDraftPreview";
 import { DetailDrawer } from "./DetailDrawer";
 import { DetailList } from "./DetailList";
+import { FieldHelp } from "./FieldHelp";
+import { organogramHelp } from "./organogram-help";
 import {
   ArrowLeft,
   Building2,
@@ -23,7 +25,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { StructureMap, CapacityMap } from "./StructureMap";
-import { LevelSettings } from "./LevelSettings";
+import { OrganogramBuilder } from "./OrganogramBuilder";
 import { OccupancyChange } from "./OccupancyChange";
 import {
   type OrganogramEvidence,
@@ -1683,20 +1685,15 @@ function Organogram({ context: c }: { context: FeatureContext }) {
         if (result) open(mode, result.id);
       }}
     >
-      <label>
-        Nome
-        <input name="name" defaultValue={u?.name} required maxLength={180} />
-      </label>
-      <label>
-        Sigla
-        <input
-          name="abbreviation"
-          defaultValue={u?.abbreviation}
-          maxLength={24}
-        />
-      </label>
+      <FieldHelp label="Nome" help={organogramHelp.unitName}>
+        {(attrs) => <input {...attrs} name="name" defaultValue={u?.name} required maxLength={180} />}
+      </FieldHelp>
+      <FieldHelp label="Sigla" help={organogramHelp.abbreviation}>
+        {(attrs) => <input {...attrs} name="abbreviation" defaultValue={u?.abbreviation} maxLength={24} />}
+      </FieldHelp>
       <Select
         label="Nível"
+        help={organogramHelp.level}
         name="levelId"
         required
         options={levelsOptions}
@@ -1705,14 +1702,14 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       <small className="guided-help">O nível é a categoria da unidade, como Diretoria, Gerência ou Equipe.</small>
       <Select
         label="Unidade superior"
+        help={organogramHelp.parentUnit}
         name="parentId"
         options={unitOptions.filter(([id]) => id !== u?.id)}
         initial={u?.parentId ?? ""}
       />
-      <label>
-        <input type="checkbox" name="staff" defaultChecked={u?.staff} /> Unidade
-        de staff
-      </label>
+      <FieldHelp label="Unidade de staff" help={organogramHelp.staff} checkbox>
+        {(attrs) => <input {...attrs} type="checkbox" name="staff" defaultChecked={u?.staff} />}
+      </FieldHelp>
     </GuidedForm>
   );
   const seatForm = (p?: Seat) => (
@@ -1751,12 +1748,12 @@ function Organogram({ context: c }: { context: FeatureContext }) {
         if (result) open(mode, result.id);
       }}
     >
-      <label>
-        Título da posição
-        <input name="label" defaultValue={p?.label} maxLength={180} required />
-      </label>
+      <FieldHelp label="Título da posição" help={organogramHelp.positionTitle}>
+        {(attrs) => <input {...attrs} name="label" defaultValue={p?.label} maxLength={180} required />}
+      </FieldHelp>
       <Select
         label="Unidade"
+        help={organogramHelp.positionUnit}
         name="unitId"
         required
         options={unitOptions.slice(1)}
@@ -1765,22 +1762,27 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       {c.bootstrap.modules.positions && (
         <Select
           label="Cargo"
+          help={organogramHelp.profile}
           name="profileId"
           options={profileOptions}
           initial={p?.profileId ?? ""}
         />
       )}
-      <small className="guided-help">O cargo descreve o trabalho. A posição é o lugar que alguém pode ocupar nesta unidade.</small>
+      <small className="guided-help">
+        {c.bootstrap.modules.positions
+          ? "O cargo descreve o trabalho. A posição é o lugar que alguém pode ocupar nesta unidade."
+          : "A posição aparece no organograma mesmo quando está vaga."}
+      </small>
       <Select
         label="Reporta para"
+        help={organogramHelp.reportsTo}
         name="reportsTo"
         options={seatOptions.filter(([id]) => id !== p?.id)}
         initial={p?.reportsTo ?? ""}
       />
-      <label>
-        <input type="checkbox" name="head" defaultChecked={p?.head} /> Titular
-        da unidade
-      </label>
+      <FieldHelp label="Titular da unidade" help={organogramHelp.head} checkbox>
+        {(attrs) => <input {...attrs} type="checkbox" name="head" defaultChecked={p?.head} />}
+      </FieldHelp>
     </GuidedForm>
   );
   const compare = shown
@@ -1829,6 +1831,22 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       ? [["goals", "Objetivos", Target] as const]
       : []),
   ];
+  if (mode === "settings" && capabilities.manage) {
+    return (
+      <Workspace>
+        <OrganogramBuilder
+          key={c.organizationId}
+          context={c}
+          model={model.data}
+          profiles={profileOptions}
+          initialSelection={selected}
+          refresh={refresh}
+          onFinish={(id) => open("map", id)}
+          onImport={capabilities.import ? () => open("import", selected) : undefined}
+        />
+      </Workspace>
+    );
+  }
   return (
     <Workspace>
       <div
@@ -1993,6 +2011,11 @@ function Organogram({ context: c }: { context: FeatureContext }) {
             </button>
           </>
         )}
+        {mode === "map" && capabilities.manage && (
+          <button className="formal-tool" onClick={() => open("settings", selected)}>
+            <Pencil size={16} aria-hidden="true" /> Editar no mapa
+          </button>
+        )}
         <button
           className="formal-tool formal-icon-tool"
           type="button"
@@ -2082,29 +2105,6 @@ function Organogram({ context: c }: { context: FeatureContext }) {
         error={error || model.error || live.error || catalog.error}
         busy={busy}
       />
-      {mode === "settings" && capabilities.manage && (
-        <Block title="Configurar níveis, unidades e posições">
-          <LevelSettings
-            context={c}
-            levels={levels}
-            units={units}
-            revision={currentRevision}
-            refresh={refresh}
-          />
-          {levels.length > 0 && (
-            <section className="formal-stack guided-settings-section">
-              <h3>Nova unidade</h3>
-              {unitForm()}
-            </section>
-          )}
-          {units.length > 0 && (
-            <section className="formal-stack guided-settings-section">
-              <h3>Nova posição</h3>
-              {seatForm()}
-            </section>
-          )}
-        </Block>
-      )}
       {mode === "import" && capabilities.import && (
         <ImportView
           context={c}

@@ -1,0 +1,57 @@
+.formal-help-field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.formal-help-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 28px;
+  font-size: 13px;
+}
+.formal-help-tip { display: inline-flex; flex: none; }
+.formal-workspace .formal-help-tip > button.formal-help-trigger {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mare-muted);
+  -webkit-tap-highlight-color: transparent;
+}
+.formal-workspace .formal-help-tip > button.formal-help-trigger:is(:hover, :focus-visible),
+.formal-workspace .formal-help-tip:has(> :popover-open) > button.formal-help-trigger {
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+}
+.formal-help-panel {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: min(270px, calc(100vw - 24px));
+  margin: 0;
+  padding: 10px 13px;
+  border: 1px solid var(--mare-line);
+  border-radius: 10px;
+  background: var(--mare-surface);
+  color: var(--mare-ink);
+  box-shadow: 0 8px 24px #18323724;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: normal;
+}
+@media (pointer: coarse) {
+  .formal-workspace .formal-help-tip > button.formal-help-trigger {
+    width: 36px;
+    height: 36px;
+  }
+}
