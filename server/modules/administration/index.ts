@@ -2,6 +2,7 @@ import {formalGrants} from "../positions/index.js";
 import type { OrgMapModule, Ctx } from "../../src/runtime.js";
 import { pool } from "../../src/db.js";
 import { body, fail, id, uuid, version } from "../../src/core.js";
+import { mapStyleSetting } from "./map-style.js";
 import { authorizeColorTheme } from "./color-theme.js";
 import {
   kinds,
@@ -403,6 +404,8 @@ export function createAdministration(
           // not silently re-enable organization notification emails.
           if (value.notifications === undefined)
             value.notifications = old?.settings?.notifications ?? defaults(ctx.org.name).notifications;
+          const map = mapStyleSetting(value.display.map, old?.settings?.display?.map);
+          if (map) value.display.map = map;
           if (
             JSON.stringify(
               old?.settings.oversight ??

@@ -20,6 +20,7 @@ import {
   Info,
   RotateCcw,
   Bookmark,
+  Palette,
 } from "lucide-react";
 import type { FeatureContext } from "./feature-contract";
 import type { StructureNode } from "./api";
@@ -41,6 +42,10 @@ import {
   type GraphMode,
   type PlacedNode,
 } from "./graph-layout";
+import type { MapStyle } from "../../packages/contracts/map-style";
+import { useMapStyle } from "./map-style/useMapStyle";
+import { MapStyleEditor } from "./map-style/MapStyleEditor";
+import { circleFill, motionFactor, MapStyleLegend, PackNodeDecor, PackStyleDefs, PeopleRing, showsChips, showsPhotos, showsRing } from "./map-style/pack-decor";
 import "./structure-explorer.css";
 type Quick =
   "none" | "my-roles" | "my-circles" | "no-purpose" | "members-no-role";
@@ -107,7 +112,7 @@ function PackLabelText({node, label, opacity}: {node: PlacedNode; label: PackLab
 }
 /** A circle with contents names itself along its inner top edge, inside the
  * band that the pack layout keeps free of children. */
-function CircleArcLabel({node, screenScale, opacity, pathId}: {node: PlacedNode; screenScale: number; opacity: number; pathId: string}) {
+function CircleArcLabel({node, screenScale, opacity, pathId, halo = `var(--mare-map-level-${Math.min(5, node.depth + 1)})`, pill = false}: {node: PlacedNode; screenScale: number; opacity: number; pathId: string; halo?: string; pill?: boolean}) {
   const band = node.band ?? node.r * .26;
   const arcFont = (span: number) => Math.min(18 / screenScale, node.r * .13, band * .5, 2 * span * node.r * .86 * .92 / Math.max(1, labelWidth(node.name)));
   // A longer arc gives long names room before giving up on the curved form.
@@ -118,7 +123,20 @@ function CircleArcLabel({node, screenScale, opacity, pathId}: {node: PlacedNode;
     // centre with a halo. Its children are then unnamed texture, so nothing competes.
     const label = fitPackLabel(node, screenScale, node.y, Infinity, 13, .9);
     if (!label) return null;
-    return <g pointerEvents="none" aria-hidden="true" opacity={opacity} className="mare-circle-badge" style={{["--sx-halo" as string]:`var(--mare-map-level-${Math.min(5, node.depth + 1)})`}}><PackLabelText node={node} label={label} opacity={1}/></g>;
+    return <g pointerEvents="none" aria-hidden="true" opacity={opacity} className="mare-circle-badge" style={{["--sx-halo" as string]:halo}}><PackLabelText node={node} label={label} opacity={1}/></g>;
+  }
+  if (pill) {
+    // Straight label on a tag at the top of the band, bounded by the chord there.
+    const y = node.y - node.r + band * .5, edge = node.r - band * .5;
+    const chord = 2 * Math.sqrt(Math.max(0, node.r * node.r - edge * edge)) * .86;
+    const size = Math.min(font, chord / Math.max(1, labelWidth(node.name) + 1.2));
+    if (size * screenScale >= MAP_LABEL_MIN) {
+      const width = (labelWidth(node.name) + 1.2) * size, height = size * 1.7;
+      return <g pointerEvents="none" aria-hidden="true" opacity={opacity} className="sx-circle-pill">
+        <rect x={node.x - width / 2} y={y - height / 2} width={width} height={height} rx={height / 2}/>
+        <text className="mare-fitted-label mare-arc-label" x={node.x} y={y} textAnchor="middle" dominantBaseline="central" style={{fontSize:size}}>{node.name}</text>
+      </g>;
+    }
   }
   const baseline = node.r - Math.max(3 / screenScale, node.r * .025) - font * .78;
   const dx = baseline * Math.sin(span), dy = baseline * Math.cos(span);
@@ -180,6 +198,10 @@ export function StructureExplorer({
 }) {
   const { structure, members, bootstrap, navigate } = context;
   const { effectiveReducedMotion } = useAccessibility();
+  const mapStyleState = useMapStyle(context);
+  // While the editor is open, its draft is drawn live on the map.
+  const [styleDraft, setStyleDraft] = useState<MapStyle | null>(null);
+  const mapStyle = styleDraft ?? mapStyleState.style;
   const vocabulary=governanceVocabulary(bootstrap);
   const lockTooltipId = useId();
   const arcIdPrefix = "sx-arc-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -564,6 +586,13 @@ export function StructureExplorer({
     () => new Set(scene.nodes.map((node) => node.parentNodeId).filter(Boolean)),
     [scene.nodes],
   );
+  const vacantRoles = useMemo(() => new Set(structure.nodes.filter(n => n.kind === "ROLE" && !occupancies.some(o => o.roleId === n.entityId)).map(n => n.entityId)), [structure.nodes, structure.occupancies]);
+  const roleCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const n of scene.nodes) if (n.kind === "ROLE" && n.parentNodeId) counts.set(n.parentNodeId, (counts.get(n.parentNodeId) ?? 0) + 1);
+    return counts;
+  }, [scene.nodes]);
+  const styleIds = arcIdPrefix + "-style";
   const naturalBounds = scene.bounds;
   // Keep small graphs at readable native scale instead of shrinking them into a large square.
   const fittedWidth = Math.max(naturalBounds.width, viewportSize.width,
@@ -602,6 +631,7 @@ export function StructureExplorer({
   }
   function animateCamera(targetScale: number, targetPan: { x: number; y: number }, duration = 240) {
     stopCameraAnimation();
+    duration *= motionFactor(mapStyle);
     if (effectiveReducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       setScale(targetScale);
       setPan(targetPan);
@@ -736,7 +766,7 @@ export function StructureExplorer({
       const band = n.band ?? n.r * .26;
       return { arc: false, label: fitPackLabel(n, screenScale, n.y - n.r + band * .62, n.y - n.r + band, 24, .95), chips: [] };
     }
-    const people = avatars && n.kind === "ROLE" ? nodeMembers(n) : [];
+    const people = avatars && showsChips(mapStyle) && n.kind === "ROLE" ? nodeMembers(n) : [];
     if (people.length) {
       const chipR = Math.min(12, Math.max(8, n.r * screenScale * .15)) / screenScale, gap = 3 / screenScale, chipY = n.y + n.r * .5;
       const label = chipR <= n.r * .19 ? fitPackLabel(n, screenScale, n.y - n.r * .12, chipY - chipR - gap) : null;
@@ -792,7 +822,7 @@ export function StructureExplorer({
   const packLayouts = new Map(mode === "pack" && !empty ? scene.nodes.map(n => [n.nodeId, packLayout(n)] as const) : []);
   return (
     <>
-      <div className={"sx-explorer sx-mode-" + mode}>
+      <div className={"sx-explorer sx-mode-" + mode + (styleDraft ? " sx-styling" : "")}>
         <nav className="mare-map-breadcrumb" aria-label="Caminho da estrutura">{breadcrumb.map((node, index) => <span key={node.nodeId}>{index > 0 && <span aria-hidden="true"> / </span>}{index === breadcrumb.length - 1 ? <span aria-current="location">{node.name}</span> : <button onClick={() => activate(node)}>{node.name}</button>}</span>)}</nav>
         <div className="sx-toolbar">
           {bootstrap.membership.memberType !== "GUEST" && bootstrap.modules.governance !== false && <StructureCreateMenu navigate={navigate} circleId={currentNode?.kind === "CIRCLE" ? currentNode.entityId : undefined}/>}
@@ -822,6 +852,7 @@ export function StructureExplorer({
           </div>
           <div className="toolbar-spacer" />
           <div className="sx-toolbar-actions">
+          {mode === "pack" && !empty && !context.selectedEntity && bootstrap.membership.memberType !== "GUEST" && <Button className="sx-style-trigger" title="Personalizar o mapa" ariaLabel="Personalizar o mapa" expanded={!!styleDraft} onClick={() => { setPopup(null); setStyleDraft(d => d ? null : mapStyleState.style); }}><Palette size={16}/><span className="sx-control-label">Personalizar</span></Button>}
           <Button ariaLabel="Opções da visualização" title="Opções da visualização" onClick={event => toggle("options", event.currentTarget)}><Settings2 size={17}/><span className="sx-control-label">Opções</span></Button>
           {bootstrap.membership.memberType !== 'GUEST' && <Button title="Visualizações salvas" ariaLabel="Visualizações salvas" expanded={popup === 'views'} onClick={event => toggle('views', event.currentTarget)}><Bookmark size={16}/><span className="sx-control-label">Vistas</span></Button>}
           <Button
@@ -1078,6 +1109,7 @@ export function StructureExplorer({
                 <p className="muted">
                   Os destaques usam as relações atuais desta organização.
                 </p>
+                {mode === "pack" && !empty && !context.selectedEntity && bootstrap.membership.memberType !== "GUEST" && <Button onClick={() => { setPopup(null); setStyleDraft(mapStyleState.style); }}><Palette size={14}/>Personalizar cores, linhas e nomes</Button>}
                 <Button
                   onClick={() => {
                     setLabels(true);
@@ -1122,7 +1154,9 @@ export function StructureExplorer({
         >
           <svg
             ref={svg}
-            className={"sx-graph " + (locked ? "sx-locked" : "")}
+            className={"sx-graph " + (locked ? "sx-locked" : "") + (mode === "pack" ? " sx-border-" + mapStyle.border : "")}
+            data-name-weight={mode === "pack" && mapStyle.nameWeight !== "semibold" ? mapStyle.nameWeight : undefined}
+            style={mode === "pack" && mapStyle.borderWeight !== 1 ? { ["--sx-border-scale" as string]: mapStyle.borderWeight } : undefined}
             viewBox={`${camera.x} ${camera.y} ${camera.width} ${camera.height}`}
             role="group"
             aria-label={`Estrutura: ${mode === "pack" ? vocabulary.structure : mode === "hierarchy" ? "hierarquia" : "rede"}`}
@@ -1166,6 +1200,7 @@ export function StructureExplorer({
               }
             }}
           >
+            {mode === "pack" && <PackStyleDefs style={mapStyle} screenScale={screenScale} idPrefix={styleIds}/>}
             {scene.links.map((l) => (
               <path
                 key={l.target.nodeId}
@@ -1260,18 +1295,19 @@ export function StructureExplorer({
                     cx={n.x}
                     cy={n.y}
                     r={n.r}
-                    style={n.kind === "CIRCLE" ? { fill: `var(--mare-map-level-${Math.min(5, n.depth + (mode === "network" ? 2 : 1))})` } : undefined}
+                    style={n.kind === "CIRCLE" ? { fill: mode === "network" ? `var(--mare-map-level-${Math.min(5, n.depth + 2)})` : circleFill(mapStyle, n.depth) } : undefined}
                     className={
                       mode === "network"
                         ? n.kind === "CIRCLE" ? "sx-network-circle sx-network-group" : "sx-network-circle"
                         : n.kind === "ROLE"
-                          ? "sx-pack-role" + (labels && !packLayouts.get(n.nodeId)?.label ? " sx-pack-quiet" : "")
+                          ? "sx-pack-role" + (labels && !packLayouts.get(n.nodeId)?.label ? " sx-pack-quiet" : "") + (mapStyle.vacant !== "plain" && vacantRoles.has(n.entityId) ? " sx-vacant-" + mapStyle.vacant : "")
                           : n.depth === 0
                             ? "sx-pack-root"
                             : "sx-pack-circle"
                     }
                   />
                 )}
+                {mode === "pack" && <PackNodeDecor node={n} style={mapStyle} screenScale={screenScale} idPrefix={styleIds} roleCount={roleCounts.get(n.nodeId) ?? 0} vacant={vacantRoles.has(n.entityId)}/>}
                 {mode !== "hierarchy" && <circle cx={n.x} cy={n.y} r={n.r + 3.5 / screenScale} className="sx-focus-ring" aria-hidden="true"/>}
                 <title>{n.name}</title>
               </g>
@@ -1280,9 +1316,10 @@ export function StructureExplorer({
               const layout = packLayouts.get(n.nodeId)!;
               const fade = opacity(n);
               return <g key={"content" + n.nodeId} pointerEvents="none" aria-hidden="true">
-                {labels && layout.arc && <CircleArcLabel node={n} screenScale={screenScale} opacity={fade} pathId={arcIdPrefix + "-" + n.nodeId.replace(/[^a-zA-Z0-9_-]/g, "")}/>}
+                {avatars && showsRing(mapStyle) && n.kind === "ROLE" && <PeopleRing node={n} memberIds={nodeMembers(n).map(m => m.id)} screenScale={screenScale} opacity={fade}/>}
+                {labels && layout.arc && <CircleArcLabel node={n} screenScale={screenScale} opacity={fade} halo={circleFill(mapStyle, n.depth)} pill={mapStyle.circleNames === "pill"} pathId={arcIdPrefix + "-" + n.nodeId.replace(/[^a-zA-Z0-9_-]/g, "")}/>}
                 {labels && layout.label && <PackLabelText node={n} label={layout.label} opacity={fade}/>}
-                {layout.chips.length > 0 && <g className="sx-member-chips" opacity={fade}>{layout.chips.map(chip => <g key={chip.key}><circle cx={chip.x} cy={chip.y} r={chip.r} className="sx-member-chip"/><text x={chip.x} y={chip.y} textAnchor="middle" dominantBaseline="central" className="sx-member-chip-text" style={{fontSize: chip.r * (chip.text.length > 2 ? .78 : .92)}}>{chip.text}</text>{chip.key !== "more" && <MapAvatar memberId={chip.key} x={chip.x} y={chip.y} r={chip.r}/>}</g>)}</g>}
+                {layout.chips.length > 0 && <g className="sx-member-chips" opacity={fade}>{layout.chips.map(chip => <g key={chip.key}><circle cx={chip.x} cy={chip.y} r={chip.r} className="sx-member-chip"/><text x={chip.x} y={chip.y} textAnchor="middle" dominantBaseline="central" className="sx-member-chip-text" style={{fontSize: chip.r * (chip.text.length > 2 ? .78 : .92)}}>{chip.text}</text>{chip.key !== "more" && showsPhotos(mapStyle) && <MapAvatar memberId={chip.key} x={chip.x} y={chip.y} r={chip.r}/>}</g>)}</g>}
               </g>;
             })}
             {mode === "network" && labels && networkLabels(scene.nodes, screenScale, inspectedNode, {x1: camera.x * screenScale + 4, y1: camera.y * screenScale + 4, x2: (camera.x + camera.width) * screenScale - 60, y2: (camera.y + camera.height) * screenScale - 4}).map(label => <text key={"label" + label.node.nodeId} className={"sx-network-text" + (label.node.kind === "CIRCLE" ? " sx-network-text-group" : "") + (label.node.nodeId === inspectedNode ? " sx-network-text-active" : "")} x={label.x} y={label.y} textAnchor={label.anchor} dominantBaseline="central" pointerEvents="none" aria-hidden="true" opacity={opacity(label.node)} style={{fontSize: label.font, strokeWidth: 3.5 / screenScale}}>{label.node.name}</text>)}
@@ -1338,6 +1375,8 @@ export function StructureExplorer({
             <span><b>Propósito:</b> {inspectedDefinition?.purposeRich ? toPlainText(inspectedDefinition.purposeRich) : inspectedDefinition?.purpose || "Não definido"}</span>
             <span><b>Responsabilidades:</b> {inspectedDefinition?.responsibilities?.length ? inspectedDefinition.responsibilities.map(item => item.richText ? toPlainText(item.richText) : item.text).join("; ") : "Nenhuma definida"}</span>
           </div>}
+          {mode === "pack" && !empty && mapStyle.legend === "corner" && <MapStyleLegend style={mapStyle} circle={vocabulary.circle} role={vocabulary.role} people={avatars}/>}
+          {styleDraft && <MapStyleEditor state={mapStyleState} draft={styleDraft} onDraft={setStyleDraft} onClose={() => setStyleDraft(null)} notify={context.notify}/>}
           {empty && mode === "pack" && (
             <div className="sx-empty">
               <h3>A estrutura começa aqui</h3>
