@@ -1,5 +1,6 @@
 import {z} from "zod";
 import type {FormalUnitReader,FormalPositionReader} from "../organogram/index.js";
+import { registerGoalContracting } from "./contracting.js";
 import { guestGoalRead } from "./guest.js";
 import { publishGoalNotifications } from "./notifications.js";
 import type { OrgMapModule, Ctx } from "../../src/runtime.js";
@@ -83,6 +84,7 @@ export function createGoalsModule(
 ): OrgMapModule {
   return async (app, core) => {
     const base = "/api/v1/organizations/:organizationId";
+    registerGoalContracting(app, core, base);
     const owner = (x: Ctx) => x.member.member_type !== "GUEST" && x.member.org_role === "OWNER";
     async function modes(ctx:Ctx){
       return (await core.organizationSettings(ctx)).settings.goalModes??{cascade:true,formalUnit:true,patterns:true};

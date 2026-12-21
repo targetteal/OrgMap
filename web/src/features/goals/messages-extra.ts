@@ -1,6 +1,7 @@
 import type { Locale } from '../../../../packages/i18n/index.js';
 /** Product-owned messages only. Resource titles, descriptions and comments stay literal. */
 const rows: [string,string,string,string,string,string,string,string][] = [
+["Planos de metas","Goal plans","Planes de metas","Plans d’objectifs","Zielpläne","Piani degli obiettivi","目標計画","Doelplannen"],
 ["Duração em meses","Duration in months","Duración en meses","Durée en mois","Dauer in Monaten","Durata in mesi","期間（月）","Duur in maanden"],
 ["Prévia do período","Period preview","Vista previa del período","Aperçu de la période","Zeitraumvorschau","Anteprima del periodo","期間のプレビュー","Periodevoorbeeld"],
 ["Preencha as datas do período para conferir o intervalo.","Fill in the period dates to check the range.","Completa las fechas para comprobar el intervalo.","Renseignez les dates de la période pour vérifier l’intervalle.","Die Datumsangaben eingeben, um den Zeitraum zu prüfen.","Compila le date del periodo per verificare l’intervallo.","期間の日付を入力して範囲を確認します。","Vul de datums in om de periode te controleren."],

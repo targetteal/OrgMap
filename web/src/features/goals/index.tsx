@@ -18,6 +18,7 @@ import { RichText, RichEditor } from "./rich-text";
 import { useLocalization } from "../../localization";
 import { formatDecimal } from "../../../../packages/i18n";
 import { goalTranslator } from "./messages";
+import { GoalContracts } from "./GoalContracts";
 import { GoalDraftPreview, GoalKindPicker, GoalPeriodPreview, GoalSourcesPreview, goalKindOptions } from "./GoalDraftPreview";
 import { GuidedPreview } from "../formal/GuidedPreview";
 import { TraceOrigin, TraceReturnLink } from "../../traceability";
@@ -246,6 +247,7 @@ function Sidebar({ context: c }: {
       <button className="nav-item" onClick={() => c.navigate("/goals")}>
         <Target size={16}/>{t("Todos os objetivos")}</button>
       {!guest && <button className="nav-item" onClick={() => c.navigate("/goals?mine=true")}>{t("Meus objetivos")}</button>}
+      {!guest && <button className="nav-item" onClick={() => c.navigate("/goals/contracts")}><GitBranch size={16}/>{t("Planos de metas")}</button>}
       {!guest && <button className="nav-item" onClick={() => c.navigate("/goals/statistics")}>
         <BarChart3 size={16}/>{t("Estat\u00EDsticas")}</button>}
       {!guest && <button className="nav-item" onClick={() => c.navigate("/goals/settings")}>
@@ -661,12 +663,15 @@ function Goals({ context: c }: {
     }
     const hasPatterns = !guest && c.bootstrap.modules?.positions;
     const canIncludeIndividuals = !guest && !grouping && view === "hierarchy";
-    const readingSettings = (hasPatterns || canIncludeIndividuals) && <div className="formal-menu-section">
+    const readingSettings = !guest && <div className="formal-menu-section">
         {canIncludeIndividuals && <label className="goals-menu-switch">
             <span>{t("Incluir objetivos individuais")}</span>
             <input type="checkbox" role="switch" checked={includeIndividuals}
                 onChange={(event) => setIncludeIndividuals(event.target.checked)} />
         </label>}
+        <button className="formal-menu-choice" onClick={() => { closeReadingMenus(); c.navigate("/goals/contracts"); }}>
+            <GitBranch size={16} aria-hidden="true" /> {t("Planos de metas")}
+        </button>
         {hasPatterns && <button className="formal-menu-choice" onClick={() => { closeReadingMenus(); c.navigate("/goals/patterns"); }}>
             <BriefcaseBusiness size={16} aria-hidden="true" /> {t("Padrões por cargo")}
         </button>}
@@ -1011,9 +1016,10 @@ function Goals({ context: c }: {
                 ? t("Privado") : t("P\u00FAblico na organiza\u00E7\u00E3o")}
             </span>
           </div>
-          {(selected.formalUnit||selected.patternOrigin||selected.goalKind)&&<div className="goals-actions">
+          {(!guest||selected.formalUnit||selected.patternOrigin||selected.goalKind)&&<div className="goals-actions">
             <span>{goalKindOptions(t).find(([kind]) => kind === selected.goalKind)?.[1] ?? "OKR"}</span>
             {selected.formalUnit&&<button onClick={()=>c.navigate("/organograma?item="+selected.formalUnit.id)}>{selected.formalUnit.name}</button>}
+            {!guest && <button onClick={() => c.navigate("/goals/contracts?goal=" + selected.id)}>{t("Planos de metas")}</button>}
             {selected.patternOrigin&&<button onClick={()=>c.navigate("/goals/patterns")}>{t("Padrão de cargo · versão {version}", {version: selected.patternOrigin.version})}</button>}
           </div>}
           <div className="goals-actions">
@@ -1569,6 +1575,7 @@ function Goals({ context: c }: {
 }
 export const feature: FeatureDefinition = {
     ...goalsMetadata,
-    Component: ({context}) => context.path.startsWith("/goals/patterns")?<GoalPatterns context={context}/>:<Goals context={context}/>,
+    Component: ({context}) => /^\/goals\/contracts(?:[/?]|$)/.test(context.path) ? <GoalContracts key={context.organizationId} context={context} />
+      : context.path.startsWith("/goals/patterns") ? <GoalPatterns context={context} /> : <Goals context={context} />,
     sidebar: Sidebar,
 };

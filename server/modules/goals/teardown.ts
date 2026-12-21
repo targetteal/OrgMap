@@ -2,7 +2,7 @@ import type { OrganizationTeardownParticipant } from "../../src/organization-lif
 
 /** Database grants and 510 verify authority; creation of this object does not. */
 export function createGoalsTeardownParticipant(): OrganizationTeardownParticipant {
-  const ownedSets = ["goal_assignments", "goal_resource_links", "goal_history", "goal_origins", "goal_period_links", "goal_key_results", "goals", "goal_periods"] as const;
+  const ownedSets = ["goal_assignments", "goal_resource_links", "goal_history", "goal_origins", "goal_period_links", "goal_key_results", "goals", "goal_periods", "goal_contract_plans"] as const;
   return {
     contextId: "goals", version: 1,
     describe: () => ({ ownedSets, after: [] }),
