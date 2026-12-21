@@ -26,7 +26,7 @@ export type SpaceCreationOptions = {
 };
 
 export type SpaceCreateRequest = {
-  type: 0 | 2 | 5 | 15 | 16 | 998;
+  type: 0 | 2 | 5 | 13 | 15 | 16 | 998;
   name: string;
   url?: string;
   circleId?: string | null;
@@ -35,7 +35,7 @@ export type SpaceCreateRequest = {
 };
 
 type TabKind = "channel" | "page" | "board";
-type ChannelKind = 0 | 15 | 5 | 2 | 16 | 998;
+type ChannelKind = 0 | 13 | 15 | 5 | 2 | 16 | 998;
 
 const CHANNEL_KINDS: ReadonlyArray<{
   type: ChannelKind;
@@ -47,6 +47,7 @@ const CHANNEL_KINDS: ReadonlyArray<{
   { type: 15, label: "Fórum", description: "Discussões organizadas por assunto", icon: MessagesSquare },
   { type: 5, label: "Anúncio", description: "Comunicados para a organização", icon: Megaphone },
   { type: 2, label: "Voz", description: "Áudio e compartilhamento de tela", icon: Volume2 },
+  { type: 13, label: "Palco", description: "Conversas com palestrantes e plateia", icon: Volume2 },
   { type: 16, label: "Mídia", description: "Imagens e vídeos em destaque", icon: Image },
   { type: 998, label: "Link externo", description: "Atalho para um endereço web", icon: Link2 },
 ];
@@ -60,11 +61,15 @@ function normalizeText(value: string) {
 
 export function FluxerSpaceModal({
   rooms,
+  paused = false,
+  native,
   options,
   onCreate,
   onClose,
 }: {
   rooms: Room[];
+  paused?: boolean;
+  native?: { allowed?: number[]; name?: string; channelType?: ChannelKind; isPrivate?: boolean; category?: string; ageNote?: string };
   options?: SpaceCreationOptions;
   onCreate: (request: SpaceCreateRequest) => Promise<{ ok: boolean; error?: string }>;
   onClose: () => void;
@@ -85,11 +90,11 @@ export function FluxerSpaceModal({
     : "";
 
   const [tab, setTab] = useState<TabKind>("channel");
-  const [channelType, setChannelType] = useState<ChannelKind>(0);
-  const [channelName, setChannelName] = useState("");
+  const [channelType, setChannelType] = useState<ChannelKind>(native?.channelType ?? 0);
+  const [channelName, setChannelName] = useState(native?.name ?? "");
   const [externalUrl, setExternalUrl] = useState("");
   const [circleId, setCircleId] = useState<string>(defaultCircleId);
-  const [isPrivate, setIsPrivate] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(native?.isPrivate ?? false);
   const [memberQuery, setMemberQuery] = useState("");
   const [readerIds, setReaderIds] = useState<string[]>(() =>
     options?.selfMemberId ? [options.selfMemberId] : [],
@@ -165,7 +170,7 @@ export function FluxerSpaceModal({
 
   async function submitChannel(event: React.FormEvent) {
     event.preventDefault();
-    if (submitting || !canCreateSpace) return;
+    if (paused || submitting || !canCreateSpace) return;
     const trimmedName = channelName.trim().slice(0, 100);
     if (!trimmedName) {
       setError("Informe um nome para o canal.");
@@ -210,7 +215,7 @@ export function FluxerSpaceModal({
   }
 
   async function attachResource(room: Room) {
-    if (submitting || !canCreateSpace) return;
+    if (paused || submitting || !canCreateSpace) return;
     setSubmitting(true);
     setSubmittingId(room.id);
     setError("");
@@ -232,6 +237,8 @@ export function FluxerSpaceModal({
     <dialog
       ref={dialogRef}
       className="fluxer-space-modal"
+      inert={paused}
+      style={paused ? {visibility: "hidden"} : undefined}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
@@ -244,7 +251,8 @@ export function FluxerSpaceModal({
       <div className="fsm-shell">
         <header className="fsm-header">
           <div>
-            <h2 id={titleId}>Adicionar espaço</h2>
+            <h2 id={titleId}>Adicionar espaço{native?.category ? " em " + native.category : ""}</h2>
+            {native?.ageNote && <p>{native.ageNote}</p>}
             <p className="fsm-subtitle">
               Crie um canal ou fixe uma página da Base ou um quadro na barra lateral.
             </p>
@@ -303,7 +311,7 @@ export function FluxerSpaceModal({
           <form className="fsm-form" onSubmit={submitChannel}>
             <div className="fsm-section-label">Tipo de canal</div>
             <div className="fsm-kind-grid" role="radiogroup" aria-label="Tipo de canal">
-              {CHANNEL_KINDS.map(({ type, label, description, icon: Icon }) => {
+              {CHANNEL_KINDS.filter(({type}) => native?.allowed ? native.allowed.includes(type) : type !== 13).map(({ type, label, description, icon: Icon }) => {
                 const selected = channelType === type;
                 return (
                   <button
@@ -451,7 +459,7 @@ export function FluxerSpaceModal({
                 Cancelar
               </button>
               <button type="submit" className="fsm-btn-primary" disabled={submitting || !channelName.trim()}>
-                {submitting ? "Criando..." : channelType === 998 ? "Adicionar link" : "Criar canal"}
+                {submitting ? "Criando..." : channelType === 998 ? "Adicionar link" : native && isPrivate ? "Escolher membros e cargos" : "Criar canal"}
               </button>
             </footer>
           </form>

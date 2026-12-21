@@ -74,6 +74,9 @@ export function Page({
   const [collectionNotice, setCollectionNotice] = useState("");
   const menuId = useId();
   const mentions = useKnowledgeMentions(context);
+  const page = rooms.find(r => r.id === (recordScope?.roomId ?? roomId));
+  const locked = page?.locked;
+  const managed = page?.managedBy === "positions";
   const preferences = useMemo(
     () => pageTablePreferences(doc, context, roomId, acknowledged),
     [
@@ -96,6 +99,7 @@ export function Page({
   const editor = useEditor(
     {
       immediatelyRender: false,
+      editable: !managed,
       extensions: [
         StarterKit.configure({
           undoRedo: false,
@@ -139,16 +143,18 @@ export function Page({
       ],
       editorProps: {
         attributes: {
-          role: "textbox",
+          role: managed ? "region" : "textbox",
           "aria-label": recordScope
             ? "Conteúdo do registro"
             : "Conteúdo da página",
-          "aria-multiline": "true",
-          "aria-describedby": `${menuId}-help`,
+          ...(!managed && {
+            "aria-multiline": "true",
+            "aria-describedby": `${menuId}-help`,
+          }),
         },
       },
     },
-    [doc],
+    [doc, managed],
   );
   usePageHeadingJump(editor, doc, recordScope ? undefined : roomId);
   usePageCaret(editor,context&&roomId&&!recordScope&&!readingPort&&!jump
@@ -214,7 +220,6 @@ export function Page({
   ]);
   const appearance=usePageStyle(doc)
   const html=appearance.get("format")==="html"
-  const locked=rooms.find(r=>r.id===(recordScope?.roomId ?? roomId))?.locked;
   const [mode, setMode] = useState<{id:string;value:TextMode}>();
   const textMode = editor && mode?.id === editor.instanceId && !html && !locked && context && rooms.some(r=>r.pageStudio) ? mode.value : "edit";
   const direct = textMode === "edit";
@@ -243,7 +248,7 @@ export function Page({
             {editor && !html && !recordScope && roomId && <PageIndex key={editor.instanceId + "-index"} editor={editor}/>}
             <section
               className="collab-page"
-              inert={!!locked && !html}
+              inert={!!locked && !html && !managed}
               data-text-mode={textMode}
               data-html-page={html||undefined}
               data-page-font={appearance.get('font')}
@@ -265,13 +270,13 @@ export function Page({
               {!html&&<Cover style={appearance} roomId={roomId} shared={rooms.find(r=>r.id===roomId)?.studioV2}/>}
               {!html&&<div className="co-doc-top">
                 {heading}
-                {editor && !html && context && rooms.some(r=>r.pageStudio) && <PageReview roomId={recordScope?.roomId ?? roomId} recordPath={recordScope?.path} protectionRevision={rooms.find(r=>r.id===roomId)?.protectionRevision} acknowledged={recordScope?.acknowledged ?? acknowledged} textMode={textMode} changeMode={value=>setMode({id:editor.instanceId,value})} locked={locked} expanded={rooms.find(r=>r.id===roomId)?.inlineReview} key={editor.instanceId+"review"} editor={editor} doc={doc} context={context}/>}
+              {editor && !managed && !html && context && rooms.some(r=>r.pageStudio) && <PageReview roomId={recordScope?.roomId ?? roomId} recordPath={recordScope?.path} protectionRevision={rooms.find(r=>r.id===roomId)?.protectionRevision} acknowledged={recordScope?.acknowledged ?? acknowledged} textMode={textMode} changeMode={value=>setMode({id:editor.instanceId,value})} locked={locked} expanded={rooms.find(r=>r.id===roomId)?.inlineReview} key={editor.instanceId+"review"} editor={editor} doc={doc} context={context}/>}
                 {!direct && (
                   <span id={menuId+"-help"} className="collab-page-help">
                     {textMode==="read" ? "Leitura do texto. Selecione um trecho para comentar." : "Digite uma sugestão ou use Esc para voltar à edição."}
                   </span>
                 )}
-                {editor && direct && !html && (
+                {editor && direct && !html && !managed && (
                   <PageTools
                     key={editor.instanceId}
                     editor={editor}
@@ -279,7 +284,7 @@ export function Page({
                   />
                 )}
               </div>}
-              {!html && roomId && !recordScope && context && (
+              {!html && roomId && !recordScope && context && !managed && (
                 <PageProperties key={roomId} doc={doc} roomId={roomId} rooms={rooms} context={context} open={open}/>
               )}
               {collectionNotice && (
@@ -306,11 +311,11 @@ export function Page({
                 <PageLinks key={JSON.stringify([context.organizationId,context.bootstrap.membership.id,context.bootstrap.authorizationRevision,roomId])}
                   context={context} roomId={roomId} doc={doc} rooms={rooms} open={open}/>
               )}
-              {editor && <Subpage key={editor.instanceId + "-subpage"} editor={editor} refresh={refreshCatalog} />}
-              {editor && direct && !html && !menu && (
+              {editor && !managed && <Subpage key={editor.instanceId + "-subpage"} editor={editor} refresh={refreshCatalog} />}
+              {editor && direct && !html && !menu && !managed && (
                 <PageGrip editor={editor} key={editor.instanceId + "-grip"} />
               )}
-              {editor && direct && !html && menu && (
+              {editor && direct && !html && menu && !managed && (
                 <SlashOptions
                   editor={editor}
                   menu={menu}

@@ -2,7 +2,8 @@ import { shellTranslator } from "../../shell-messages";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MessagesSquare, BookOpen, PanelsTopLeft, Blocks, ClipboardCheck } from "lucide-react";
 import type { FeatureContext } from "../../feature-contract";
-import { Button } from "../../ui";
+import { createPortal } from "react-dom";
+import { useWorkspaceIntent } from "./WorkspaceIntent";
 import { ids, paths, pluginNames, pluginOf } from "./metadata";
 import { service, type Catalog } from "./model";
 import { resourceLocations } from "./RoomVisits";
@@ -16,6 +17,7 @@ export function PluginLinks({
   context: FeatureContext;
   close: () => void;
 }) {
+  const intent = useWorkspaceIntent();
   const lastResource = useRef<Partial<Record<"pages" | "boards", string>>>({});
   const lastChannel = useRef<string | undefined>(undefined);
   const [active, set] = useState<Catalog["enabled"]>();
@@ -101,33 +103,50 @@ export function PluginLinks({
       window.removeEventListener("focus", load);
     };
   }, [c.organizationId, c.bootstrap.membership.id]);
-  function link(path: string, label: string, Icon: typeof Blocks) {
+  function link(path: string, label: string, Icon: typeof Blocks, header = false) {
     const current =
       c.path.split(/[?#]/)[0] === path || c.path.startsWith(path + "/");
+    const plugin = pluginOf(path);
+    const resume = () => plugin === "chat" ? lastChannel.current : plugin && lastResource.current[plugin];
+    const prepare = (delay?: number) => {
+      if (!current) intent.schedule(resume() ?? path, delay);
+    };
     return (
-      <Button
+      <button
+        type="button"
+        onPointerEnter={() => prepare()}
+        onPointerLeave={intent.cancel}
+        onPointerDown={() => prepare(0)}
+        onPointerCancel={intent.cancel}
+        onFocus={() => prepare(100)}
+        onBlur={intent.cancel}
         key={path}
-        className={"nav-item " + (current ? "selected" : "")}
+        className={header ? "workspace-link" : "nav-item " + (current ? "selected" : "")}
         title={label}
-        ariaCurrent={current ? "page" : undefined}
+        disabled={header && current}
+        aria-current={current ? "page" : undefined}
         onClick={() => {
-          const plugin = pluginOf(path);
-          const resume =
-            plugin === "chat"
-              ? lastChannel.current
-              : plugin && lastResource.current[plugin];
-          c.navigate(current ? path : (resume ?? path));
+          intent.cancel();
+          c.navigate(current ? path : (resume() ?? path));
           close();
         }}
       >
-        <Icon size={18} />
-        <span>{label}</span>
-      </Button>
+        <Icon size={header ? 16 : 18} />
+        <span>{header && plugin === "pages" ? "Base" : label}</span>
+      </button>
     );
   }
   if (!active) return null;
+  const current = pluginOf(c.path);
+  const target = current && active.includes(current) && active.length > 1
+    ? document.getElementById("orgmap-workspace-links") : null;
   return (
     <>
+      {target && createPortal(
+        <nav className="workspace-links" aria-label="Alternar entre ferramentas de colaboração">
+          {ids.filter(k => active.includes(k)).map(k => link(paths[k], pluginNames[k], icons[k], true))}
+        </nav>, target,
+      )}
       {ids
         .filter((k) => active.includes(k))
         .map((k) => link(paths[k], pluginNames[k], icons[k]))}

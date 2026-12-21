@@ -1,0 +1,8 @@
+{
+  "scope": "963_deliberation_journeys.sql",
+  "sourceSha256": "e21485e1c670560c9e5d164de04ecab181370bb9189d61c08355397dd97fee1f",
+  "previousReviewedFingerprint": "2306f94b4e556308fc6ec37c845fe45bb464656f5d40562b5223cc2bf02bdd4e",
+  "previousReviewedSnapshotSha256": "3eb4a89cc8f7035e7c464f9992b18ab8fa72709e3ce85c863a221e0730858314",
+  "measuredFingerprint": "7f87765cfd3e1b5c54bc843deeb3526740c794a8dedb2819d874c472b482eeb8",
+  "review": "Two independently replayed disposable PostgreSQL 18 databases at checkpoint 962 produced this fingerprint after applying 963. Adds format, deadline, source and participation metadata and the ballot participation trigger."
+}

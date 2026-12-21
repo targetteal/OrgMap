@@ -46,8 +46,10 @@ test("Marco 2: circle categories sync, nominal private channels with governance,
   const webhookMessages: Array<{ webhookId: string; channelId: string; content: string; username?: string }> = [];
   const users = new Map<string, { id: string; username: string; subject?: string }>();
   const subjectToUser = new Map<string, string>();
+  let remoteCalls = 0;
 
   const fakeFluxer = createServer(async (req, res) => {
+    remoteCalls++;
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(Buffer.from(c));
@@ -396,13 +398,42 @@ test("Marco 2: circle categories sync, nominal private channels with governance,
       { id: brunoFluxerId, type: 1, allow: "1024", deny: "0" },
     ]);
 
-    // Catalog route visibility: Ana & Bruno see private channel; Carla does NOT!
-    const catAna = (await app.inject({ method: "GET", url: `/api/v1/organizations/${orgA}/collaboration`, headers: { cookie: ana.cookie } })).json().data;
-    const catBruno = (await app.inject({ method: "GET", url: `/api/v1/organizations/${orgA}/collaboration`, headers: { cookie: bruno.cookie } })).json().data;
-    const catCarla = (await app.inject({ method: "GET", url: `/api/v1/organizations/${orgA}/collaboration`, headers: { cookie: carla.cookie } })).json().data;
-    assert.equal(catAna.fluxerRoutes[privData.roomId], `/channels/${guildA}/${privData.channelId}`);
-    assert.equal(catBruno.fluxerRoutes[privData.roomId], `/channels/${guildA}/${privData.channelId}`);
-    assert.equal(catCarla.fluxerRoutes[privData.roomId], undefined, "Non-selected member must NOT receive private channel route");
+    // A missing route must not leave a discoverable room in either catalog,
+    // a global search hit or a directly readable conversation.
+    async function checkAudience(cookie: string, allowed: boolean) {
+      const base = `/api/v1/organizations/${orgA}`;
+      const get = (path: string) => app.inject({ method: "GET", url: base + path, headers: { cookie } });
+      const full = await get("/collaboration");
+      assert.equal(full.statusCode, 200);
+      const catalog = full.json().data;
+      assert.equal(catalog.fluxerRoutes[privData.roomId], allowed ? `/channels/${guildA}/${privData.channelId}` : undefined);
+      const before = remoteCalls;
+      const resources = await get("/collaboration?scope=resources");
+      assert.equal(resources.statusCode, 200);
+      assert.equal(remoteCalls, before);
+      const search = await get("/platform/search?q=estrategia-restrita");
+      assert.equal(search.statusCode, 200);
+      const detail = await get("/collaboration/rooms/" + privData.roomId);
+      const references = await get("/collaboration/rooms/" + privData.roomId + "/backlinks");
+      assert.equal(references.statusCode, allowed ? 200 : 404);
+      const hasTitle = (rooms: {id: string; title: string}[]) =>
+        rooms.some(room => room.id === privData.roomId && room.title === "estrategia-restrita");
+      assert.deepEqual({
+        catalog: hasTitle(catalog.rooms),
+        resources: hasTitle(resources.json().data.rooms),
+        search: hasTitle(search.json().data.items),
+        detail: detail.statusCode,
+      }, { catalog: allowed, resources: allowed, search: allowed, detail: allowed ? 200 : 404 });
+      if (!allowed) {
+        for (const response of [full, resources, search, detail, references]) {
+          assert.ok(!response.body.includes(privData.roomId));
+          assert.ok(!response.body.includes("estrategia-restrita"));
+        }
+      }
+    }
+    await checkAudience(carla.cookie, false);
+    await checkAudience(ana.cookie, true);
+    await checkAudience(bruno.cookie, true);
 
     // 3. Multi-org channel bot installation & webhook delivery
     const botSecret = randomBytes(32).toString("hex");
@@ -468,10 +499,17 @@ test("Marco 2: circle categories sync, nominal private channels with governance,
     });
     assert.equal(brunoBotAfterRemoval.statusCode, 403, "Bot owned by member removed from private channel audience must be denied");
 
-    const catCarlaAfter = (await app.inject({ method: "GET", url: `/api/v1/organizations/${orgA}/collaboration`, headers: { cookie: carla.cookie } })).json().data;
-    const catBrunoAfter = (await app.inject({ method: "GET", url: `/api/v1/organizations/${orgA}/collaboration`, headers: { cookie: bruno.cookie } })).json().data;
-    assert.equal(catCarlaAfter.fluxerRoutes[privData.roomId], `/channels/${guildA}/${privData.channelId}`);
-    assert.equal(catBrunoAfter.fluxerRoutes[privData.roomId], undefined);
+    await checkAudience(bruno.cookie, false);
+    await checkAudience(carla.cookie, true);
+
+    // Being a reader does not grant control over a former reader's bot.
+    const otherRevoke = await app.inject({
+      method: "POST",
+      url: `/api/v1/organizations/${orgA}/collaboration/rooms/${privData.roomId}/agent-jobs/bots/${botId}/revoke`,
+      headers: { origin: shellOrigin, cookie: carla.cookie, "x-csrf-token": carla.csrf, "idempotency-key": `other-rev-${suffix}` },
+      payload: {},
+    });
+    assert.equal(otherRevoke.statusCode, 404);
 
     // Revoking a bot blocks delivery immediately (401)
     const revokeBot = await app.inject({

@@ -1,3 +1,4 @@
+import { registerUxMetrics } from "./ux-metrics.js";
 import { assertManagedWriter } from "./managed-writer.js";
 import { lockOrganizationIfActive } from "./organization-lifecycle.js";
 import {
@@ -132,6 +133,7 @@ export async function buildApp(
   app.addHook("preValidation", async (request) =>
     core.validateFederatedCallback(request),
   );
+  registerUxMetrics(app, auth);
   async function session(
     r: FastifyRequest,
     reply: any,

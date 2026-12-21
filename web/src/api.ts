@@ -73,7 +73,32 @@ export class RequestError extends Error {
   }
 }
 let csrf = "";
+let sample = 0;
+let stopMetrics: (() => void) | undefined;
+let generation = 0;
+const threshold = Math.random() * 100;
+function configureMetrics(percent: number) {
+  if (sample === percent) return;
+  sample = percent;
+  const current = ++generation;
+  stopMetrics?.();
+  stopMetrics = undefined;
+  if (!(percent > threshold && percent <= 100) || typeof document === "undefined" ||
+      navigator.doNotTrack === "1" || ("globalPrivacyControl" in navigator && navigator.globalPrivacyControl)) return;
+  void import("./ux-metrics").then(({ observeUx }) => {
+    if (current !== generation) return;
+    stopMetrics = observeUx(batch => {
+      if (!csrf || generation !== current || !navigator.onLine) return;
+      void fetch("/api/v1/ux-metrics", {
+        method: "POST", credentials: "same-origin", redirect: "error", referrerPolicy: "no-referrer",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        body: JSON.stringify(batch), keepalive: true, signal: AbortSignal.timeout(5000),
+      }).catch(() => {});
+    });
+  }).catch(() => {});
+}
 export function setCsrf(token: string) {
+  if (!token || (csrf && csrf !== token)) configureMetrics(0);
   csrf = token;
 }
 export async function request<T>(
@@ -120,6 +145,8 @@ export async function request<T>(
       "Não foi possível conectar ao servidor. Verifique a conexão e tente novamente.",
     );
   }
+  if (path === "/me" && response.ok && !options.signal?.aborted)
+    configureMetrics(Number(response.headers?.get?.("X-OrgMap-UX-Sample")) || 0);
   let result;
   try {
     result = await response.json();
@@ -198,6 +225,15 @@ const messages: Record<string, string> = {
     "Este módulo foi desativado pela organização. Uma pessoa administradora pode reativá-lo nas configurações.",
   MODULE_CONFIGURATION_UNAVAILABLE:
     "A configuração deste módulo ainda não está disponível. Tente novamente após a integração da organização.",
+  HIERARCHY_CYCLE: "O vínculo criaria um ciclo de reporte. Escolha outra unidade ou posição.",
+  INVALID_HIERARCHY_LEVEL: "A unidade superior precisa estar em um nível acima.",
+  IMPORT_PREVIEW_STALE: "O organograma mudou desde a prévia. Abra o lote e atualize a prévia.",
+  IMPORT_UNRESOLVED_CONFLICTS: "Resolva os conflitos do lote antes de publicar.",
+  IMPORT_LEVEL_CONFLICT: "A ordem dos níveis do lote conflita com os níveis já cadastrados.",
+  GOAL_MODE_DISABLED: "Esta forma de vincular objetivos está desativada nas configurações.",
+  GOAL_KIND_FIXED_MEASURES: "Este tipo de meta usa as medições definidas na criação.",
+  NO_ELIGIBLE_PARTICIPANTS: "Vincule pessoas a posições desse cargo antes de abrir o ciclo.",
+  PROPOSAL_REVISION_NOT_ADOPTED: "A revisão vinculada ainda não foi adotada e aplicada em Governança.",
   STRUCTURE_CYCLE:
     "O destino criaria um ciclo na estrutura. Escolha outro círculo.",
   ANCHOR_PROTECTED:

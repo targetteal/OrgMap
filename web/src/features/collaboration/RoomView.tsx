@@ -19,6 +19,8 @@ import {
 } from "./ReaderPair";
 import { PagePicker } from "./PagePicker";
 import { BoardFullscreen } from "./BoardFullscreen";
+import { roomEditor } from "./RoomEditor";
+import { beginDrawing } from "./BoardOpening";
 import { loadDrawingEngine } from "./BoardFreeroBundle";
 import { BoardReader, ReaderControls } from "./BoardReader";
 import type { ReadingPosition, ReadingPort } from "./ReadingPosition";
@@ -29,7 +31,6 @@ import { PreviewWatch } from "./PreviewWatch";
 import { Backlinks } from "./Backlinks";
 import { batchScope, sourceResolver, canUndoBatch, undoBatch } from "./sources";
 import {
-  lazy,
   Suspense,
   useLayoutEffect,
   useSyncExternalStore,
@@ -60,12 +61,46 @@ import {
 import { paths } from "./metadata";
 import { pluginFor } from "./model";
 import { Manage } from "./Library";
-const Page = lazy(() => import("./Page").then((m) => ({ default: m.Page })));
-const BoardTrail = lazy(() =>
-  import("./BoardTrail").then((m) => ({ default: m.BoardTrail })),
+const { Editor: Page, preload: loadPage } = roomEditor(() =>
+  import("./Page").then((m) => m.Page),
 );
-const loadBoard = () => import("./Board").then((m) => ({ default: m.Board }));
-const Board = lazy(loadBoard);
+const { Editor: BoardTrail } = roomEditor(() =>
+  import("./BoardTrail").then((m) => m.BoardTrail),
+);
+const { Editor: Board, preload: loadBoard } = roomEditor(() =>
+  import("./Board").then((m) => m.Board),
+);
+
+// Only public editor code is safe to request before the catalog resolves.
+// Embedded pages and boards also call this after their kind is known.
+export function preloadRoomEditor(path: string) {
+  const [root, id] = path.split(/[?#]/, 1)[0].split("/").slice(1);
+  if (!id) return;
+  if ("/" + root === paths.boards) preloadEditor("board");
+  if ("/" + root === paths.pages) preloadEditor("page");
+}
+
+function preloadEditor(kind: Room["kind"]) {
+  if (kind === "board") {
+    void loadBoard().catch(() => {});
+    void loadDrawingEngine?.().catch(() => {});
+  } else if (kind === "page") {
+    void loadPage().catch(() => {});
+  }
+}
+
+// Older servers send no presenceOnly flag. A new or reconnected stream
+// must always reconcile changes that might have occurred during handover.
+export function roomNeedsRead(event: { full?: boolean; presenceOnly?: boolean }) {
+  return event.full === true || event.presenceOnly !== true;
+}
+
+// A board may renew its preview subscription or receive a heartbeat with
+// exactly the same peers. Avoid rendering the whole editor again for that.
+export function roomMembers(previous: string[], members: string[]) {
+  return previous.length === members.length && previous.every((id, i) => id === members[i])
+    ? previous : members;
+}
 
 export function RoomView(props: Parameters<typeof RoomSession>[0]) {
   const { c, room } = props;
@@ -472,14 +507,16 @@ function RoomSession({
     Promise.resolve(false),
   );
   const key = batchScope(c, room.id);
+  const drawing = useRef<ReturnType<typeof beginDrawing> | null>(null);
   const reload = useRef(() => {}),
     retry = useRef(() => {});
   useEffect(() => {
-    // Parse the static editor assets while the room fetch and journal recovery
-    // run. The native iframe still mounts only after the authorized reads.
-    if (room.kind === "board") {
-      void loadBoard().catch(() => {});
-      void loadDrawingEngine?.().catch(() => {});
+    preloadEditor(room.kind);
+    if (room.kind === "board" && loadDrawingEngine)
+      drawing.current = beginDrawing(c, room.id);
+    function cancelDrawing() {
+      drawing.current?.cancel();
+      drawing.current = null;
     }
     const api = service(c),
       path = "/rooms/" + room.id;
@@ -584,8 +621,8 @@ function RoomSession({
         current.onmessage = (e) => {
           if (stopped || current !== live.current) return;
           const event = JSON.parse(e.data);
-          presence(event.members ?? []);
-          if (!document.hidden) void read();
+          presence(previous => roomMembers(previous, event.members ?? []));
+          if (!document.hidden && roomNeedsRead(event)) void read();
         };
         current.onerror = () => {
           if (current !== live.current) return;
@@ -655,6 +692,7 @@ function RoomSession({
       } catch (e) {
         fullRead = true;
         if (signal.aborted || stopped) return;
+        cancelDrawing();
         if ((e as { code?: string }).code === "NETWORK_ERROR") {
           report("Sem conexão. Tentando reconectar…");
         } else {
@@ -690,6 +728,7 @@ function RoomSession({
     void read();
     return () => {
       stopped = true;
+      cancelDrawing();
       previewWatch.changed = undefined;
       clearTimeout(retryWatch);
       live.close();
@@ -823,7 +862,7 @@ function RoomSession({
             }
           />
         )}
-        {room.locked && <small role="status">Página bloqueada</small>}
+        {room.locked && <small role="status">{room.managedBy === "positions" ? "Atualizado por Cargos" : "Página bloqueada"}</small>}
         {!dock && room.kind==="page" && detail && <PageShare key={room.id} c={c} room={room} doc={doc} saved={sync==="saved"&&!issue}/>}
         {!dock && (
           <Manage
@@ -877,7 +916,7 @@ function RoomSession({
       )}
       <Suspense fallback={<p role="status">Abrindo espaço…</p>}>
         {!detail ? (
-          !issue && <p role="status">Carregando…</p>
+          !issue && <p role="status" className="co-loading-room">Carregando…</p>
         ) : room.kind === "board" ? (
           <div
             ref={stage}
@@ -887,6 +926,7 @@ function RoomSession({
             data-inspecting={inspecting || undefined}
           >
               <Board
+                openingDrawing={drawing}
                 mapCommand={boardCommand}
                 previewWatch={previewWatch}
                 openResult={(pageId, cardId, query) =>

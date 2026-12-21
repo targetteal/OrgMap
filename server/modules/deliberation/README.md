@@ -58,6 +58,6 @@ Veja [implementação e decisão de integração](../../../docs/pesquisas/loomio
 
 ## Schema
 
-A base está em `955_deliberation_core.sql`, atestada pela 956. As extensões de
-formato, prazo, audiência, participação e origem estão na 957, atestadas pela 958.
+A base está em `961_deliberation_core.sql`, atestada pela 962. As extensões de
+formato, prazo, audiência, participação e origem estão na 963, atestadas pela 964.
 As seis tabelas entram no inventário de deleção e no teardown do contexto Work.

@@ -344,7 +344,9 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     ? { ...row, name: pages.find(p => p.id === row.pageId)?.title ?? "Página indisponível" }
     : row) };
   const candidates = pages.filter(p => !raw?.rows.some(row => row.pageId === p.id));
-  const locked = !!record?.rooms.find((r) => r.id === record.roomId)?.locked;
+  const page = record?.rooms.find((r) => r.id === record.roomId);
+  const locked = !!page?.locked;
+  const managed = page?.managedBy === "positions";
   const { workspace, available } = useRecordWorkspace(rootElement);
   const itemPath = record && item ? recordPath(record.path, currentId, item.id) : undefined;
   const pageRoute = record && paths.pages + "/" + record.roomId;
@@ -385,7 +387,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
   const selected = !full && currentId === id ? item?.id : undefined;
   useLayoutEffect(() => {
     const panel = detail.current;
-    if (!panel || !workspace || !item || locked) return;
+    if (!panel || !workspace || !item || (locked && !managed)) return;
     function dismiss(event: Event) {
       const next = (event as CustomEvent<{ element: HTMLElement; parent?: string }>).detail;
       if (next.element === panel || (itemPath && (next.parent === itemPath || next.parent?.startsWith(itemPath + ".")))) return;
@@ -396,7 +398,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
       detail: { element: panel, parent: record?.path },
     }));
     return () => workspace.removeEventListener("orgmap:record-open", dismiss);
-  }, [workspace, item?.id, itemPath, record?.path, locked]);
+  }, [workspace, item?.id, itemPath, record?.path, locked, managed]);
   useEffect(() => {
     if (selected)
       rootElement
@@ -763,9 +765,12 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
             rename={(name) =>
               setText(currentRecords.get(item.id), "name", name)
             }
-            field={(f) => content(item, f, currentData, currentRecords)}
-            status={statusControl(item, currentRecords)}
-            remove={removeControl(item, currentId, true)}
+            field={(f) => managed
+              ? <span>{item.cells[f.id] || "—"}</span>
+              : content(item, f, currentData, currentRecords)}
+            readOnly={managed}
+            status={managed ? null : statusControl(item, currentRecords)}
+            remove={managed ? null : removeControl(item, currentId, true)}
             save={(key, value) => {
               const target = currentRecords.get(item.id);
               if (value) target?.set(key, value);
@@ -787,6 +792,41 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
       cancel={() => setTrashConfirmation(undefined)}
       confirm={applyTrashAction}
     />
+  );
+  if (managed) return (
+    <NodeViewWrapper contentEditable={false} className="collab-collection" ref={setRootElement}
+      data-search-collection={id}>
+      <div className="collab-collection-controls" data-expanded="true">
+        <label className="collab-collection-search">
+          <Search size={15} aria-hidden="true" />
+          <input type="search" aria-label="Buscar cargos" placeholder="Buscar cargos"
+            value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        {canAutomate && <button type="button" onClick={() => openDatabaseAutomations(doc, id)}>
+          <Zap size={16} aria-hidden="true" /> Automações
+        </button>}
+      </div>
+      <div className="collab-collection-table">
+        <table aria-label={data.title}>
+          <thead><tr><th scope="col">Cargo</th>{data.fields.map((field) => (
+            <th scope="col" key={field.id}>{field.label}</th>
+          ))}</tr></thead>
+          <tbody>{visible.map((row) => (
+            <tr key={row.id} data-collection-row={row.id}>
+              <td><button type="button" className="ct-open" onClick={() => edit(row.id)}>
+                {row.name} <ArrowUpRight size={14} aria-hidden="true" />
+              </button></td>
+              {data.fields.map((field) => <td key={field.id}>{row.cells[field.id] || "—"}</td>)}
+            </tr>
+          ))}</tbody>
+        </table>
+        {!visible.length && <p>Nenhum cargo encontrado.</p>}
+      </div>
+      {active && item && (workspace
+        ? createPortal(<RecordHost available={available} full={full} hidden={false} panelId={panelId}
+            close={() => closeItem()}>{itemPanel}</RecordHost>, workspace)
+        : itemPanel)}
+    </NodeViewWrapper>
   );
   return (
     <NodeViewWrapper

@@ -11,13 +11,12 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { exportJWK, SignJWT } from "jose";
-import { pool, transaction } from "../../src/db.js";
+import { transaction } from "../../src/db.js";
 import { digest } from "../../src/core.js";
-import { withWorkerContext } from "../../src/identity.js";
 import { lockOrganizationIfActive } from "../../src/organization-lifecycle.js";
 import {
-  fluxerOidcSubject,
-  prepareMultiOrgFluxerCatalog,
+  accessibleFluxerChannels,
+  prepareMultiOrgFluxerProvisioning,
 } from "./fluxer-provisioner.js";
 import {
   sanitizeFluxerUsername,
@@ -35,26 +34,26 @@ export interface FluxerOidcOptions {
   client: FluxerAdminClient;
 }
 
-interface AuthCodeRecord {
+interface FluxerGrantBinding {
   organizationId: string;
   memberId: string;
   accountId: string;
   guildId: string;
+  fluxerUserId: string;
   subject: string;
-  preferredUsername: string;
-  displayName: string;
-  nonce: string;
-  codeChallenge: string;
-  expiresAt: number;
+  tokenHash: string;
 }
 
 interface AccessTokenRecord {
-  organizationId: string;
-  memberId: string;
-  subject: string;
+  grant: FluxerGrantBinding;
   preferredUsername: string;
   displayName: string;
   expiresAt: number;
+}
+
+interface AuthCodeRecord extends AccessTokenRecord {
+  nonce: string;
+  codeChallenge: string;
 }
 
 const SNOWFLAKE = /^[1-9][0-9]{15,19}$/;
@@ -160,32 +159,55 @@ function denyGate(reply: FastifyReply) {
     );
 }
 
+async function currentFluxerGrant(binding: FluxerGrantBinding, expectedRevision?: number) {
+  const { organizationId, guildId, memberId, accountId, subject, fluxerUserId, tokenHash } = binding;
+  return transaction(async (c) => {
+    await c.query(
+      "SELECT set_config('orgmap.organization_id',$1,true), set_config('orgmap.collaboration_member_id',$2,true)",
+      [organizationId, memberId],
+    );
+    const org = await lockOrganizationIfActive(c, organizationId);
+    if (!org || (expectedRevision !== undefined && org.authorization_revision !== expectedRevision)) return false;
+    const result = await c.query(
+      `SELECT 1 FROM members m
+         JOIN sessions sess ON sess.account_id = m.account_id
+         JOIN collaboration_settings s ON s.organization_id = m.organization_id
+         JOIN collaboration_fluxer_guilds g ON g.organization_id = m.organization_id
+         JOIN collaboration_fluxer_identities i ON i.organization_id = m.organization_id AND i.member_id = m.id
+        WHERE m.organization_id = $1 AND g.guild_id = $2 AND m.id = $3
+          AND m.account_id = $4 AND m.status = 'ACTIVE' AND m.member_type = 'MEMBER'
+          AND g.status = 'ACTIVE' AND 'chat' = ANY(s.enabled)
+          AND i.account_id = $4 AND i.oidc_subject = $5 AND i.fluxer_user_id = $6
+          AND i.guild_member_synced_at IS NOT NULL AND i.revoked_at IS NULL
+          AND sess.token_hash = $7 AND sess.expires_at > clock_timestamp()
+          AND EXISTS (SELECT 1 ${accessibleFluxerChannels})
+        FOR SHARE OF sess`,
+      [organizationId, guildId, memberId, accountId, subject, fluxerUserId, tokenHash],
+    );
+    return result.rowCount === 1;
+  }).catch(() => false);
+}
+
 async function resolveSessionForGuild(
   sessionToken: string,
   guildId: string,
   client: FluxerAdminClient,
-): Promise<{
-  organizationId: string;
-  memberId: string;
-  accountId: string;
-  displayName: string;
-  preferredUsername: string;
-  subject: string;
-} | null> {
+) {
   if (!sessionToken || !SNOWFLAKE.test(guildId)) return null;
+  const started = performance.now();
   const tokenHash = digest(sessionToken);
   const candidates = await transaction(async (c) => {
-    const sess = (
-      await c.query<{ account_id: string; display_name: string }>(
-        `SELECT a.id AS account_id, a.display_name
+    const account = (
+      await c.query<{ id: string; display_name: string }>(
+        `SELECT a.id, a.display_name
            FROM sessions s
            JOIN accounts a ON a.id = s.account_id
-          WHERE s.token_hash = $1 AND s.expires_at > now()`,
+          WHERE s.token_hash = $1 AND s.expires_at > clock_timestamp()`,
         [tokenHash],
       )
     ).rows[0];
-    if (!sess) return null;
-    await c.query("SELECT set_config('orgmap.account_id',$1,true)", [sess.account_id]);
+    if (!account) return null;
+    await c.query("SELECT set_config('orgmap.account_id',$1,true)", [account.id]);
     const memberships = (
       await c.query<{ organization_id: string; member_id: string }>(
         `SELECT m.organization_id, m.id AS member_id
@@ -194,73 +216,70 @@ async function resolveSessionForGuild(
              ON l.organization_id = m.organization_id AND l.state = 'ACTIVE'
           WHERE m.account_id = $1 AND m.status = 'ACTIVE' AND m.member_type = 'MEMBER'
           ORDER BY m.organization_id`,
-        [sess.account_id],
+        [account.id],
       )
     ).rows;
-    return {
-      accountId: sess.account_id,
-      displayName: sess.display_name,
-      memberships,
-    };
+    return { account, memberships };
   });
-  if (!candidates || !candidates.memberships.length) return null;
+  if (!candidates) return null;
+  const { account, memberships } = candidates;
 
-  for (const membership of candidates.memberships) {
+  for (const membership of memberships) {
     const matched = await transaction(async (c) => {
       await c.query("SELECT set_config('orgmap.organization_id',$1,true)", [
         membership.organization_id,
       ]);
       const org = await lockOrganizationIfActive(c, membership.organization_id);
       if (!org) return null;
-      const guildRow = (
-        await c.query<{ guild_id: string }>(
-          `SELECT guild_id FROM collaboration_fluxer_guilds
-            WHERE organization_id = $1 AND guild_id = $2 AND status = 'ACTIVE'`,
-          [membership.organization_id, guildId],
-        )
-      ).rows[0];
-      if (!guildRow) return null;
-      const settings = (
-        await c.query<{ enabled: string[] }>(
-          `SELECT enabled FROM collaboration_settings WHERE organization_id = $1`,
-          [membership.organization_id],
-        )
-      ).rows[0];
-      if (!settings?.enabled?.includes("chat")) return null;
       const member = (
-        await c.query<{ id: string }>(
-          `SELECT id FROM members
-            WHERE organization_id = $1 AND id = $2 AND account_id = $3
-              AND status = 'ACTIVE' AND member_type = 'MEMBER'`,
-          [membership.organization_id, membership.member_id, candidates.accountId],
+        await c.query(
+          `SELECT m.id, m.organization_id, m.account_id, m.status, m.member_type, m.org_role,
+                  (i.fluxer_user_id IS NOT NULL AND i.guild_member_synced_at IS NOT NULL AND i.revoked_at IS NULL)
+                    AS already_linked
+             FROM members m
+             JOIN collaboration_fluxer_guilds g ON g.organization_id = m.organization_id
+             JOIN collaboration_settings s ON s.organization_id = m.organization_id
+             LEFT JOIN collaboration_fluxer_identities i
+               ON i.organization_id = m.organization_id AND i.member_id = m.id AND i.account_id = m.account_id
+            WHERE m.organization_id = $1 AND g.guild_id = $2 AND m.id = $3 AND m.account_id = $4
+              AND m.status = 'ACTIVE' AND m.member_type = 'MEMBER'
+              AND g.status = 'ACTIVE' AND 'chat' = ANY(s.enabled)`,
+          [membership.organization_id, guildId, membership.member_id, account.id],
         )
       ).rows[0];
       if (!member) return null;
-      return { org, memberId: member.id };
+      const provision = await prepareMultiOrgFluxerProvisioning({ c, org, member, account }, client);
+      return provision ? { revision: org.authorization_revision, provision, alreadyLinked: member.already_linked } : null;
     });
+    if (!matched) continue;
 
-    if (matched) {
-      // Ensure Fluxer identity & guild membership are provisioned before minting code.
-      const ensured = await withWorkerContext(
-        matched.org.id,
-        matched.memberId,
-        async (ctx) => prepareMultiOrgFluxerCatalog(ctx, client),
-      );
-      const state = ensured ? await ensured() : undefined;
-      if (!state || state.guildId !== guildId) return null;
-      const subject = fluxerOidcSubject(matched.org.id, matched.memberId);
-      return {
-        organizationId: matched.org.id,
-        memberId: matched.memberId,
-        accountId: candidates.accountId,
-        displayName: candidates.displayName || "Pessoa OrgMap",
-        preferredUsername: sanitizeFluxerUsername(
-          candidates.displayName || "Pessoa OrgMap",
-          matched.memberId,
-        ),
-        subject,
-      };
-    }
+    // Provisioning and any remote repair must run outside PostgreSQL locks.
+    const provisionStarted = performance.now();
+    const identity = await matched.provision().catch(() => undefined);
+    if (!identity || identity.guildId !== guildId) return null;
+    const grant = {
+      organizationId: membership.organization_id,
+      memberId: membership.member_id,
+      accountId: account.id,
+      guildId,
+      fluxerUserId: identity.fluxerUserId,
+      subject: identity.oidcSubject,
+      tokenHash,
+    };
+    const confirmStarted = performance.now();
+    if (!(await currentFluxerGrant(grant, matched.revision))) return null;
+
+    const displayName = account.display_name || "Pessoa OrgMap";
+    return {
+      grant,
+      displayName,
+      preferredUsername: sanitizeFluxerUsername(displayName, grant.memberId),
+      timing: [
+        `orgmap-fluxer-resolve;dur=${(provisionStarted - started).toFixed(1)}`,
+        `orgmap-fluxer-provision;dur=${(confirmStarted - provisionStarted).toFixed(1)};desc="${matched.alreadyLinked ? "linked" : "initial-or-repair"}"`,
+        `orgmap-fluxer-confirm;dur=${(performance.now() - confirmStarted).toFixed(1)}`,
+      ].join(", "),
+    };
   }
   return null;
 }
@@ -403,11 +422,7 @@ export async function registerFluxerOidc(
       pruneExpired();
       const code = randomToken();
       codes.set(code, {
-        organizationId: resolved.organizationId,
-        memberId: resolved.memberId,
-        accountId: resolved.accountId,
-        guildId,
-        subject: resolved.subject,
+        grant: resolved.grant,
         preferredUsername: resolved.preferredUsername,
         displayName: resolved.displayName,
         nonce,
@@ -415,6 +430,7 @@ export async function registerFluxerOidc(
         expiresAt: Date.now() + CODE_TTL_MS,
       });
 
+      reply.header("Server-Timing", resolved.timing);
       const callbackUrl = new URL(expectedCallback);
       callbackUrl.searchParams.set("code", code);
       callbackUrl.searchParams.set("state", state);
@@ -455,16 +471,7 @@ export async function registerFluxerOidc(
         return reply.code(400).send({ error: "invalid_grant" });
       }
 
-      // Re-verify member is still ACTIVE under RLS at token exchange time.
-      const stillActive = await withWorkerContext(
-        record.organizationId,
-        record.memberId,
-        async (ctx) =>
-          ctx.member.status === "ACTIVE" &&
-          ctx.member.member_type === "MEMBER" &&
-          ctx.member.account_id === record.accountId,
-      ).catch(() => false);
-      if (!stillActive) {
+      if (!(await currentFluxerGrant(record.grant))) {
         return reply.code(400).send({ error: "invalid_grant" });
       }
 
@@ -478,7 +485,7 @@ export async function registerFluxerOidc(
       })
         .setProtectedHeader({ alg: "RS256", kid, typ: "JWT" })
         .setIssuer(issuer)
-        .setSubject(record.subject)
+        .setSubject(record.grant.subject)
         .setAudience(creds.oidcClientId)
         .setIssuedAt()
         .setExpirationTime("5m")
@@ -486,9 +493,7 @@ export async function registerFluxerOidc(
 
       const accessToken = randomToken();
       tokens.set(accessToken, {
-        organizationId: record.organizationId,
-        memberId: record.memberId,
-        subject: record.subject,
+        grant: record.grant,
         preferredUsername: record.preferredUsername,
         displayName: record.displayName,
         expiresAt: Date.now() + TOKEN_TTL_MS,
@@ -511,11 +516,12 @@ export async function registerFluxerOidc(
       pruneExpired();
       const token = header.slice(7).trim();
       const record = tokens.get(token);
-      if (!record || record.expiresAt <= Date.now()) {
+      if (!record || record.expiresAt <= Date.now() || !(await currentFluxerGrant(record.grant))) {
+        tokens.delete(token);
         return reply.code(401).send({ error: "invalid_token" });
       }
       return {
-        sub: record.subject,
+        sub: record.grant.subject,
         preferred_username: record.preferredUsername,
         name: record.displayName,
         email: `${record.preferredUsername}@orgmap.internal`,
@@ -523,7 +529,4 @@ export async function registerFluxerOidc(
       };
     });
   });
-
-  // Expose pool reference check so unused import never occurs and DB stays healthy
-  void pool;
 }

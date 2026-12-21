@@ -517,3 +517,61 @@
   background: inherit; color: inherit; border-radius: 50%; font-size: inherit; text-transform: uppercase;
 }
 .co-presence-avatar .co-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Keep the same three destinations in view when the primary rail is collapsed. */
+.workspace-links { display: none; }
+@media (min-width: 1120px) {
+  .app-shell .topbar:has(.workspace-links) .mare-page-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .topbar .workspace-links {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    margin-right: auto;
+  }
+  .topbar .workspace-links .workspace-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .topbar .workspace-links .workspace-link:is(:hover,[aria-current]) {
+    opacity: 1;
+    color: var(--mare-primary-ink);
+    background: var(--mare-subtle);
+  }
+  .topbar .workspace-links .workspace-link:disabled { cursor: default; }
+  .topbar .workspace-links .workspace-link:focus-visible {
+    outline: 2px solid var(--mare-primary);
+    outline-offset: 1px;
+  }
+  .topbar:has(.fluxer-switcher) .workspace-links { margin-right: 0; }
+  .topbar:has(.workspace-links) .fluxer-switcher {
+    padding-inline-start: 8px;
+    border-inline-start: 1px solid var(--border);
+  }
+  .topbar:has(.workspace-links) .fluxer-switcher .fluxer-channel-tab { display: none; }
+}
+
+.co-shell.co-opening {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.co-opening > .channel-loading { place-self: center; }

@@ -23,6 +23,7 @@ import { readPreview } from "./PreviewBatch";
 export type Camera = { x: number; y: number; zoom: number };
 export type PageHost = {
   official?: boolean;
+  openingDrawing?: import("./BoardOpening").OpeningDrawing;
   drawingEvents?: EventTarget;
   focusCard?: string;
   focusVersion?: number;

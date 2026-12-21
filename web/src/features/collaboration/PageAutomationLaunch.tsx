@@ -1,3 +1,4 @@
+import { pluginOf } from "./metadata";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
 // Keep a sidebar request alive while the selected page loads its editor.
@@ -15,7 +16,11 @@ export function PageAutomationLaunch({
 }) {
   const [pending, set] = useState<{ id: string; from: string }>();
   const current = path.split("?")[0].split("/")[2];
-  if (pending && current !== pending.id && pending.from !== path)
+  if (
+    pending &&
+    (pluginOf(pending.from) !== pluginOf(path) ||
+      (current !== pending.id && pending.from !== path))
+  )
     set(undefined);
   return (
     <Launch.Provider

@@ -7,25 +7,24 @@ card. O resultado da rodada segue o eleitorado da deliberação.
 
 ## Versão e atualização
 
-A base do piloto incorpora `main` em `9e630b3f`. A última migração comum
-é `954_collaboration_fluxer_marco_2_reviewed_baseline.sql`. Os 194 arquivos
-compartilhados em `server/migrations/` são idênticos. As migrações 955–964
-entram em sequência, sem renumerar as aplicadas.
+A versão de produção parte da `main` em `ec2b5491`. A última migration
+comum é `960_position_successor_teardown_reviewed_baseline.sql`. Os 203
+arquivos de migrations e atestações da `main` foram preservados. Deliberações
+acrescenta 961–970.
 
-O ensaio aplicou a `main` em `0d3cd889` em PostgreSQL 18, registrou uma
-organização fictícia e atualizou o banco com o migrador do piloto. A `main`
-em `9e630b3f` mantém os mesmos arquivos de migração. As 182 entradas anteriores do
-ledger, incluindo checksums e datas de aplicação, foram preservadas. Uma
-instalação limpa chegou ao mesmo fingerprint e a reaplicação preservou o
-ledger. A organização existente começou com Deliberações desativado.
+O ensaio atualizou um PostgreSQL 18 a partir da 960. As 188 entradas
+anteriores do ledger, com os checksums e as datas de aplicação, foram
+preservadas. O banco atualizado e uma instalação limpa chegaram a 198
+entradas e ao mesmo fingerprint. Conferimos também que a reaplicação
+preserva o ledger.
 
 | Baseline | Fingerprint observado |
 | --- | --- |
-| 954 | `f0ecad547a8f7ef40d00155ff1522e22bf954454bcbeb6c02a4c56a7996096dc` |
-| 964 | `e60bb0f6e3692cbe6da9754a749b5d0d77c9b54b4e1d448ac1d2a810519884b8` |
+| 960 | `a92c2328dc2f7e4c9d04f1301da848e224a92a66d945b5f6d8c1fe79c7028f90` |
+| 970 | `eed4f610b68509b0f0365310b6ae9224e50eae7cb2d80b60a2525ff9566dba45` |
 
-O SHA-256 do snapshot revisado 964 é
-`5a01616cf4e99c903bd84fae13d1d867c996618de1f88c2a0e9d4dc6d5bf5881`.
+O SHA-256 do snapshot revisado 970 é
+`e2262059b3c9a8d5cd14931ef294e66b44066c375520e25a59f2fb997ae44297`.
 
 Use o procedimento de backup e atualização do [host](../../docker.md) e as
 instruções do [Coolify](../../coolify.md). O mesmo commit deve fornecer o
@@ -88,5 +87,7 @@ quem perdeu essa permissão. Os dados históricos do OrgMap são preservados.
 As mensagens já publicadas permanecem no Fluxer.
 
 Se o piloto falhar, preserve o banco e os logs para diagnóstico. A reversão
-de versão deve usar um procedimento ensaiado com backup e volumes da mesma
-instalação. Preserve as migrações aplicadas e o ledger.
+de código precisa preservar as migrations 961–970, as atestações e o catálogo
+de deleção. O preparador da versão anterior rejeita esse ledger. Considere
+restauração somente após avaliar as gravações feitas desde o backup e obter
+autorização específica.

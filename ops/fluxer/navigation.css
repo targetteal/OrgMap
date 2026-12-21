@@ -1,0 +1,171 @@
+/* Desktop guest controls are opt-in. Mobile, standalone and a shell from an
+   earlier deployment retain the native layout and keyboard bindings. */
+[data-om-lane], [data-om-roster]:empty, [data-om-reopen] { display: none; }
+:root[data-orgmap-navigation] [data-om-lane] {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 2px;
+  padding: 8px;
+  border-bottom: 1px solid var(--om-line);
+}
+:root[data-orgmap-navigation] [data-flx="channel.direct-message.dm-list.dm-list-container"] {
+  grid-template-rows: auto auto 1fr auto;
+}
+:root[data-orgmap-navigation] [data-om-tools],
+:root[data-orgmap-navigation] [data-om-roster],
+:root[data-orgmap-navigation] [data-flx="channel.active-now.active-now-sidebar.header"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+:root[data-orgmap-navigation] :is([data-om-action], [data-om-inbox] button, [data-om-fold], [data-om-reopen]) {
+  align-items: center;
+  justify-content: center;
+  color: var(--om-muted, currentColor);
+  border-radius: 8px;
+  background: transparent;
+  border: none;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+:root[data-orgmap-navigation] :is([data-om-action]:not([hidden]), [data-om-fold]) {
+  display: inline-flex;
+}
+:root[data-orgmap-navigation] :is([data-om-action], [data-om-inbox] button, [data-om-fold], [data-om-reopen]):is(:hover, [aria-expanded="true"]:not([data-om-fold])) {
+  background: var(--om-subtle);
+  color: var(--om-primary-ink);
+}
+:root[data-orgmap-navigation] :is([data-om-action], [data-om-fold], [data-om-reopen]):focus-visible {
+  outline: 2px solid var(--om-primary);
+  outline-offset: -2px;
+}
+:root[data-orgmap-navigation] [data-om-inbox] button::after {
+  content: attr(aria-label);
+}
+:root[data-orgmap-navigation] :is([data-om-action="direct"], [data-om-action="channels"], [data-om-inbox] button) {
+  display: flex;
+  flex: 1;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 0 10px;
+  height: 36px;
+  width: 100%;
+  color: var(--om-ink);
+  font: 600 14px/1.3 Manrope, sans-serif;
+}
+:root[data-orgmap-navigation] [data-om-inbox] button svg {
+  width: 18px;
+  height: 18px;
+}
+:root[data-orgmap-navigation] [data-flx="app.guild-header.header-wrapper"] [data-om-action="create"] {
+  position: relative;
+  flex: none;
+  align-self: center;
+  margin-inline-end: 8px;
+  color: var(--om-primary-ink);
+}
+:root[data-orgmap-navigation]:has([data-om-action="create"]:not([hidden])) [data-orgmap-create],
+:root[data-orgmap-navigation]:has([data-flx="channel.channel-header.header-right-section"] [data-om-action="menu"])
+  [data-om-lane] [data-om-action="menu"] { display: none; }
+/* Preserve the native context-menu anchors without exposing duplicate actions. */
+:root[data-orgmap-navigation] :is(
+  [data-flx="channel.channel-header.overflow-slot.favorites"],
+  [data-flx="channel.channel-header.overflow-slot.notifications"]
+) {
+  visibility: hidden;
+  display: flex;
+  position: absolute;
+  inset-inline-end: 0;
+  pointer-events: none;
+}
+:root[data-orgmap-navigation] [data-om-roster] {
+  flex: none;
+  padding: 7px 10px 7px 14px;
+  border-bottom: 1px solid var(--om-line);
+  color: var(--om-ink);
+  font: 600 14px/1.35 Manrope, sans-serif;
+}
+:root[data-orgmap-navigation] [data-om-fold="members"] { margin-inline-start: auto; }
+:root[data-orgmap-navigation] [data-om-fold="activity"] { order: 1; margin-inline-start: auto; }
+:root[data-orgmap-navigation]:has([data-om-fold="members"])
+  [data-flx="channel.channel-header.overflow-slot.members"]:has([aria-pressed="true"]) {
+  display: none;
+}
+:root[data-orgmap-navigation] [data-flx="threads.thread-side-panel.panel"] [data-om-roster] { display: none; }
+:root[data-orgmap-navigation]:has([data-flx="threads.thread-side-panel.panel"][data-orgmap-folded]) [data-om-reopen="thread"],
+:root[data-orgmap-navigation]:has([data-flx="channel.active-now.active-now-sidebar.sidebar"][data-orgmap-folded]) [data-om-reopen="activity"] {
+  display: inline-flex;
+  position: fixed;
+  inset-inline-end: 0;
+  top: calc(var(--layout-header-height, 56px) + 8px);
+  z-index: 10;
+  border: 1px solid var(--om-line);
+  background: var(--om-surface);
+  border-radius: 8px 0 0 8px;
+}
+
+[data-om-mobile] { display: none; }
+@media (max-width: 767px) {
+  :root[data-om-mobile-tools] [data-om-mobile] {
+    display: grid;
+    place-items: center;
+    order: 9;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    color: var(--om-ink);
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+  }
+  :root[data-om-mobile-tools] [data-om-mobile][aria-expanded=true] { background: var(--om-subtle); }
+  :root[data-om-compact] :is([data-flx="channel.channel-header.icon-button-mobile.toggle-favorite"],
+    [data-flx="threads.threads-button.channel-header-icon--mobile"]) { display: none; }
+  :root[data-om-mobile-tools] [data-flx="channel.channel-header.icon-button-mobile.search-click"] {
+    background: transparent;
+  }
+}
+@media (max-width: 380px) {
+  /* Keep the title readable even with the extra actions open. Search stays
+     one tap away on the regular conversation header. */
+  :root[data-om-mobile-tools]:not([data-om-compact]) :is(
+    [data-flx="channel.channel-header.icon-button-mobile.search-click"],
+    [data-flx="channel.channel-header.channel-icon"],
+    [data-flx="channel.channel-header.caret-right--3"]) {
+    display: none;
+  }
+}
+[data-om-workspace] { display: none; }
+:root[data-om-mobile-list] [data-flx="app.mobile-bottom-nav.container"] {
+  background: var(--om-neutral);
+  border-top: 1px solid var(--om-line);
+}
+:root[data-om-mobile-list]:not([data-om-compact]) [data-flx="app.mobile-bottom-nav.container"] {
+  visibility: hidden;
+}
+:root[data-om-mobile-list] [data-flx="app.mobile-bottom-nav.container"] > button {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  background: transparent;
+  color: var(--om-muted);
+  font: inherit;
+}
+:root[data-om-mobile-list] [data-flx="app.mobile-bottom-nav.container"] > button[aria-current="page"] {
+  color: var(--om-primary-ink);
+}
+:root[data-om-mobile-list] [data-flx="app.mobile-bottom-nav.container"] > button > span {
+  font-size: 11px;
+  line-height: 14px;
+}
+:root[data-om-mobile-list] [data-om-workspace] { order: -1; }

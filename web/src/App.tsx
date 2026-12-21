@@ -1,9 +1,12 @@
+import { formalStructureModules } from "./features/formal/metadata";
 import { SettingsFrame } from "./features/administration/SettingsFrame";
 import { settingsHome, usesOrganizationSettingsFrame } from "./features/administration/settings-navigation";
 import { AvatarProvider, PersonAvatar, PHOTO_CHANGED } from "./PersonAvatar";
 import {lazy,Suspense} from "react";
+import { announceChannelSession } from "./features/collaboration/FluxerSession";
 import { watchWorkspaceReturn } from "./workspace-access";
 import "./workspace-access.css";
+import { WorkspacePrivacy } from "./WorkspacePrivacy";
 import {useRailPreference,moveRailFocus,RailHint} from "./WorkspaceNavigation";
 import "./workspace-navigation.css";
 import { AccountMenu } from "./AccountMenu";
@@ -12,6 +15,7 @@ import {useMobileNavigation} from "./use-mobile-navigation";
 import {FeatureRoleMentions} from "./editor";
 import "./structure-desktop.css";
 import "./entity-drawer-mare.css";
+import {startChannelOpening} from "./features/collaboration/ChannelOpening";
 import {sessionOwnsBootstrap} from "./session-scope";
 import {OrgAdmission} from "./admission/OrgAdmission";
 import {admissionRoute,admissionPath} from "./admission-route";
@@ -109,6 +113,7 @@ import {
 } from "./account/formatting";
 import { EnrollmentPage } from "./features/interoperability/enrollment";
 import { AccountPage, AccountNavigation, RecoveryPage } from "./account";
+import { FluxerMount } from "./features/collaboration/FluxerMount";
 import { PluginLinks, CircleSpaces } from "./features/collaboration/PluginLinks";
 import { features } from "./features/registry";
 import type { FeatureContext } from "./feature-contract";
@@ -460,7 +465,7 @@ export function App() {
     >([]),
     [auditRead, setAuditRead] = useState<{state:"loading"|"ready"|"denied"|"error"; message?:string}>({state:"loading"}),
     [endRelation, setEndRelation] = useState<Relation | null>(null);
-  const mobileNavigation=useMobileNavigation(mobile,()=>setMobile(false));
+  const mobileNavigation=useMobileNavigation(mobile,()=>setMobile(false),/^\/channels(?:[/?#]|$)/.test(path));
   const generation = useRef(0);
   const installedAccount = useRef<string|null>(null);
   const accessDialog = useRef<HTMLDialogElement>(null);
@@ -574,8 +579,9 @@ export function App() {
   const contextualSettings = usesOrganizationSettingsFrame(matchPath + hash);
   const settingsSurface = contextualSettings || matchPath === "/structure/advanced" || /^\/(administration|settings)(?:\/|$)/.test(matchPath);
   const rail = useRailPreference(session?.account.id,orgId,focusedSurface);
-  const secondaryCollapsed = !rail.expanded;
-  useEffect(()=>{if(!mobileNavigation.narrow)setMobile(false)},[mobileNavigation.narrow]);
+  const secondaryCollapsed = mobileNavigation.layout === "rail" ? !mobile
+    : mobileNavigation.layout === "drawer" ? false : !rail.expanded;
+  useEffect(()=>{if(!mobileNavigation.overlay)setMobile(false)},[mobileNavigation.overlay]);
   const settingsPath =
     feature?.settingsPath ??
     (memberModule ? "/settings/members" : titlePlaceholder());
@@ -591,7 +597,7 @@ export function App() {
         ? membersNavLabel
         : feature?.module === "members" ? feature.label
         : (modules.find((m) => path.startsWith(m.path))?.label ?? "Estrutura");
-  const primaryPages: Record<string,string> = {"/plugins":"Plugins","/deliberations":shellText("deliberations"),"/knowledge":"Base de conhecimento","/channels":"Canais","/boards":"Quadros","/structure":structureNavLabel,"/structure/directory":structureNavLabel,"/structure/history":shellText('history'),"/structure/proposals":shellText('proposals'),"/structure/working-agreements":shellText('restrictions'),"/structure/tensions":shellText('tensions'),"/projects":moduleLabel('projects','Projetos'),"/goals":moduleLabel('goals','Objetivos'),"/meetings":moduleLabel('meetings','Reuniões'),"/members":membersNavLabel};
+  const primaryPages: Record<string,string> = {"/organograma":"Organograma","/cargos":"Cargos","/plugins":"Plugins","/deliberations":shellText("deliberations"),"/knowledge":"Base de conhecimento","/channels":"Canais","/boards":"Quadros","/structure":structureNavLabel,"/structure/directory":structureNavLabel,"/structure/history":shellText('history'),"/structure/proposals":shellText('proposals'),"/structure/working-agreements":shellText('restrictions'),"/structure/tensions":shellText('tensions'),"/projects":moduleLabel('projects','Projetos'),"/goals":moduleLabel('goals','Objetivos'),"/meetings":moduleLabel('meetings','Reuniões'),"/members":membersNavLabel};
   const primaryPage = (/^\/(?:roles|circles)\//.test(path)?structureNavLabel:undefined) ?? primaryPages[path] ?? Object.entries(primaryPages).filter(([base])=>base!=="/structure").find(([base])=>path.startsWith(base+"/"))?.[1] ?? (path.startsWith("/administration") || path.startsWith("/settings/") || path === "/structure/advanced" ? shellText('settings') : "");
   const activeOrg = session?.organizations.find((o) => o.id === orgId);
   const isUnavailable = Object.keys(unavailable).find((p) => path === p);
@@ -626,6 +632,8 @@ export function App() {
     if (requestedSpace && s.organizations.some(o=>o.id===requestedSpace))
       sessionStorage.setItem("orgmap.activeOrg", requestedSpace);
     if (installedAccount.current !== s.account.id || s.organizations.length) setAccessLostAccount("");
+    if (installedAccount.current && installedAccount.current !== s.account.id)
+      announceChannelSession();
     installedAccount.current=s.account.id;
     setSessionError(null);
     setSession((previous) =>
@@ -741,34 +749,45 @@ export function App() {
     setMembers([]);
     setAudit([]);
     const base = `/organizations/${orgId}`;
-    Promise.all([
-      request<Bootstrap>(base + "/bootstrap", { signal: controller.signal }),
-      request<Structure>(base + "/structure", { signal: controller.signal }),
-      request<{
+    const loadDirectory = async () => {
+      const m = await request<{
         items: Member[];
         page: { hasMore: boolean; nextCursor: string | null };
-      }>(base + "/members?limit=100", { signal: controller.signal }),
+      }>(base + "/members?limit=100", { signal: controller.signal });
+      let all = m.data.items;
+      let page = m.data.page;
+      while (page?.hasMore && page.nextCursor) {
+        const more = await request<{ items: Member[]; page: typeof page }>(
+          base +
+            "/members?limit=100&cursor=" +
+            encodeURIComponent(page.nextCursor),
+          { signal: controller.signal },
+        );
+        all = all.concat(more.data.items);
+        page = more.data.page;
+      }
+      return all;
+    };
+    const initialPath = location.pathname + location.search;
+    const loadBootstrap = async () => {
+      const b = await request<Bootstrap>(base + "/bootstrap", { signal: controller.signal });
+      const current = { ...b.data, capabilities: b.data.capabilities ?? b.capabilities };
+      // Only an explicit, still-current channel entry may start provisioning.
+      if (epoch === generation.current && !document.hidden &&
+          initialPath === location.pathname + location.search && initialPath === matchPath)
+        startChannelOpening(current, session, orgId, matchPath, controller.signal, request);
+      return current;
+    };
+    Promise.all([
+      loadBootstrap(),
+      request<Structure>(base + "/structure", { signal: controller.signal }),
+      loadDirectory(),
     ])
-      .then(async ([b, s, m]) => {
-        let all = m.data.items;
-        let page = m.data.page;
-        while (page?.hasMore && page.nextCursor) {
-          const more = await request<{ items: Member[]; page: typeof page }>(
-            base +
-              "/members?limit=100&cursor=" +
-              encodeURIComponent(page.nextCursor),
-            { signal: controller.signal },
-          );
-          all = all.concat(more.data.items);
-          page = more.data.page;
-        }
+      .then(([current, s, all]) => {
         if (epoch === generation.current) {
-          setGuestScope(isGuestBootstrap(b.data) ? session.account.id + ":" + orgId : "");
+          setGuestScope(isGuestBootstrap(current) ? session.account.id + ":" + orgId : "");
           setGuestSnapshotPath(matchPath);
-          setBootstrap({
-            ...b.data,
-            capabilities: b.data.capabilities ?? b.capabilities,
-          });
+          setBootstrap(current);
           setStructure({
             ...s.data,
             memberships: s.data.memberships.map((r) => ({
@@ -781,6 +800,7 @@ export function App() {
       })
       .catch((e) => {
         if (controller.signal.aborted || epoch !== generation.current) return;
+        controller.abort();
         if (e instanceof RequestError && e.code === "UNAUTHENTICATED") {
           setSession(null);
           setCsrf("");
@@ -851,7 +871,18 @@ export function App() {
       // authorize the next visit. Keep unsent edits mounted behind the dialog.
       pending?.abort();
       pending = undefined;
-      if (dialog && !dialog.open) dialog.showModal();
+      if (dialog && !dialog.open) {
+        // Preserve only geometry. No screenshot, message or account label is
+        // allowed to show through the membership boundary, including portals.
+        const rail = document.querySelector(".app-shell .mare-sidebar")?.getBoundingClientRect();
+        const bar = document.querySelector(".app-shell .topbar")?.getBoundingClientRect();
+        dialog.style.setProperty("--return-rail", Math.max(0, rail?.right ?? 0) + "px");
+        dialog.style.setProperty("--return-bar", Math.max(0, bar?.bottom ?? 0) + "px");
+        const panel = document.querySelector<HTMLElement>('.co-shell[data-plugin="chat"]');
+        dialog.toggleAttribute("data-chat", !!panel);
+        dialog.style.setProperty("--return-list", panel?.style.getPropertyValue("--fluxer-left") || "0px");
+        dialog.showModal();
+      }
     };
     const verify = (event: Event) => {
       if ((event as CustomEvent).detail?.organizationId === orgId) void check();
@@ -1183,6 +1214,7 @@ export function App() {
     if (!canNavigate()) return;
     try {
       await request("/auth/logout", { method: "POST", body: {} });
+      announceChannelSession();
       clearTenantContext();
       installedAccount.current=null;
       admissionCapability.current=null;
@@ -1517,7 +1549,7 @@ export function App() {
           sessionIssue={sessionError ? sessionError.kind==='expired' ? publicAuthTranslator(publicLocale)('sessionExpired') : formatError(sessionError.error,publicLocale) : undefined}
           onRetrySession={() => void loadSession()}
           brandingRef={new URLSearchParams(matchPath.split('?')[1] ?? '').get('branding')}
-          onSession={(value) => { implicitEntryLanding.current = !sessionStorage.getItem("orgmap.returnTo") || sessionStorage.getItem("orgmap.returnTo") === "/"; installSession(value); }}
+          onSession={(value) => { announceChannelSession(); implicitEntryLanding.current = !sessionStorage.getItem("orgmap.returnTo") || sessionStorage.getItem("orgmap.returnTo") === "/"; installSession(value); }}
           navigate={navigate}
         />
     );
@@ -1620,24 +1652,38 @@ export function App() {
       <AvatarProvider accountId={session.account.id} organizationId={bootstrap?.organization.id} revision={photoRevision + (bootstrap?.authorizationRevision ?? 0)}>
       <GlobalAccessibilityProvider accountId={session.account.id} organizationId={orgId || null} reducedMotion={accountPreferences?.reducedMotion}>
     <AccessibilitySkipLink />
-    <dialog className="workspace-access" ref={accessDialog} aria-labelledby="access-check-status" onCancel={event=>event.preventDefault()}>
-      <OrgMapBrand variant="symbol" />
-      <p id="access-check-status" role="status">{shellText(accessRetry ? "checkAccessFailed" : "checkingAccess")}</p>
-      {accessRetry && <Button className="primary">{shellText("retryAccess")}</Button>}
+    <dialog className="workspace-access" ref={accessDialog} data-retry={accessRetry || undefined}
+      aria-label={accessRetry ? shellText("checkAccessFailed") : shellText("mainNavigation")}
+      onCancel={event=>event.preventDefault()}>
+      {!accessRetry && <WorkspacePrivacy />}
+      {accessRetry && <>
+        <p role="alert">{shellText("checkAccessFailed")}</p>
+        <Button className="primary">{shellText("retryAccess")}</Button>
+      </>}
     </dialog>
     <WorkspaceBrandingShell organizationId={bootstrap?.organization.id ?? null} accountId={session.account.id}
       className={
-        "app-shell " + (secondaryCollapsed ? "secondary-collapsed" : "")
+        "app-shell " + (secondaryCollapsed ? "secondary-collapsed" : "") +
+        (mobileNavigation.layout === "drawer" ? " channel-drawer" :
+          mobileNavigation.layout === "rail" ? " channel-rail" : "")
       }
     >
-      {mobile && <div className="mobile-shade" onClick={() => setMobile(false)} />}
+      {mobileNavigation.modalOpen && <div className="mobile-shade" onClick={() => setMobile(false)} />}
       <aside onKeyDown={moveRailFocus} ref={mobileNavigation.sidebarRef} className={"sidebar mare-sidebar " + (mobile ? "open" : "")} aria-label={shellText('mainNavigation')} role={mobileNavigation.modalOpen ? "dialog" : undefined} aria-modal={mobileNavigation.modalOpen || undefined} inert={mobileNavigation.narrow && !mobile ? true : undefined}>
         {bootstrap && <>
-          <div className="mare-sidebar-head"><OrgMapHomeLink navigate={navigate} /><Button ariaLabel={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} title={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} onClick={() => mobileNavigation.narrow ? setMobile(false) : rail.toggle()}>{mobileNavigation.narrow ? <X size={20}/> : secondaryCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</Button></div>
+          <div className="mare-sidebar-head"><OrgMapHomeLink navigate={navigate} /><Button ariaLabel={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} title={mobileNavigation.narrow ? shellText('closeNavigation') : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')} onClick={event => {
+            if (!mobileNavigation.overlay) return rail.toggle();
+            if (!mobile) mobileNavigation.openerRef.current = event.currentTarget;
+            setMobile(!mobile);
+          }}>{mobileNavigation.narrow ? <X size={20}/> : secondaryCollapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}</Button></div>
           <nav aria-label={shellText("mainNavigation")} className="mare-sidebar-scroll">
             {guestModuleAvailable(bootstrap, "structure") && <>
               <div className="mare-section-title"><StructureIcon/> <span>{shellText('structureSection')}</span></div>
               <Button className={"nav-item mare-subnav " + (path === "/structure" || path === "/structure/directory" || !!selectedId ? "selected" : "")} title={structureNavLabel} ariaCurrent={path === "/structure" || path === "/structure/directory" || !!selectedId ? "page" : undefined} onClick={() => { navigate("/structure"); setMobile(false); }}><SourceIcon name="explore"/><span>{structureNavLabel}</span></Button>
+              {!isGuest && formalStructureModules.filter(plugin=>bootstrap.modules[plugin.id]===true).map(plugin=><Button
+                key={plugin.id} className={"nav-item mare-subnav "+(path.startsWith(plugin.path)?"selected":"")} title={plugin.name[locale === "pt-BR" ? 0 : 1]}
+                ariaCurrent={path.startsWith(plugin.path)?"page":undefined} onClick={()=>{navigate(plugin.path);setMobile(false);}}>
+                <plugin.icon size={18}/><span>{plugin.name[locale === "pt-BR" ? 0 : 1]}</span></Button>)}
               {!isGuest && <Button className={"nav-item mare-subnav " + (path === "/structure/history" ? "selected" : "")} title={shellText('historyTitle')} ariaCurrent={path === "/structure/history" ? "page" : undefined} onClick={() => { navigate("/structure/history"); setMobile(false); }}><SourceIcon name="history"/><span>{shellText('history')}</span></Button>}
             </>}
             {guestModuleAvailable(bootstrap, "governance") && <><div className="mare-section-title"><Scale size={20}/><span>{t('nav.governance')}</span></div>
@@ -1666,7 +1712,7 @@ export function App() {
             title={mobileNavigation.narrow ? (mobile ? shellText('closeNavigation') : shellText('openNavigation')) : secondaryCollapsed ? shellText('expandNavigation') : shellText('collapseNavigation')}
             onClick={event => {
               mobileNavigation.openerRef.current = event.currentTarget;
-              if (!mobileNavigation.narrow)
+              if (!mobileNavigation.overlay)
                 rail.toggle();
               else setMobile(!mobile);
             }}
@@ -1674,6 +1720,7 @@ export function App() {
             <Menu size={20} />
           </Button>
           <h1 className="mare-page-title">{primaryPage || title}</h1>
+          <div id="orgmap-workspace-links" style={{ display: "contents" }} />
           <div id="orgmap-page-tools" style={{ display: "contents" }} />
           {settingsSurface ? null : globalSearchFeature?.GlobalSearch && featureContext ? (
             <globalSearchFeature.GlobalSearch
@@ -1814,6 +1861,7 @@ export function App() {
               </Button>
             </Notice>
           )}
+          <FluxerMount context={!credentialGateOrg && !loading && guestRouteAllowed ? featureContext : null}>
           {credentialGateOrg === orgId && orgId && !bootstrap ? <OrganizationCredentialGate key={session.account.id + ":" + orgId} organizationId={orgId} onVerified={()=>setRefresh(v=>v+1)} navigate={navigate}/> : changingTrackingOrganization || loading || (knownGuest && guestSnapshotPath !== matchPath && !error) ? (
             <div className="loading-screen" role="status">
               Carregando organização…
@@ -2063,6 +2111,7 @@ export function App() {
               </Button>
             </div>
           )}
+          </FluxerMount>
         </main>
       </div>
       {lumeEnabled && featureContext && !knownGuest && !credentialGateOrg && (

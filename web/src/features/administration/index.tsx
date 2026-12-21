@@ -410,9 +410,10 @@ function Administration({ context: c }: { context: FeatureContext }) {
     setPublicUrl("");
     setPlan(null);
     setHistory([]);
+    const section = c.api<any>(base + "/" + tab, { signal: controller.signal });
     Promise.all([
-      c.api<any>(base + "/" + tab, { signal: controller.signal }),
-      c.api<any>(base + "/fields", { signal: controller.signal }),
+      section,
+      tab === "fields" ? section : c.api<any>(base + "/fields", { signal: controller.signal }),
     ])
       .then(([res, fs]) => {
         if (controller.signal.aborted) return;
@@ -1712,6 +1713,11 @@ function Administration({ context: c }: { context: FeatureContext }) {
                       {ts(permissionKeys[k])}
                     </option>
                   ))}
+                  <option value="organogram.manage">Manter o organograma</option>
+                  <option value="organogram.import">Conciliar importações do organograma</option>
+                  <option value="positions.manage">Manter fichas de cargo</option>
+                  <option value="positions.salary">Acessar faixas salariais</option>
+                  <option value="positions.practice">Conduzir escuta de prática</option>
                 </select>
               </Field>
             </>

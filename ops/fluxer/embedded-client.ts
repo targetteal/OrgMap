@@ -1,3 +1,5 @@
+import { fromOrgMap, toOrgMap, type FluxerMessage } from "../../packages/contracts/fluxer-bridge";
+
 // Runs in the isolated Fluxer origin. Exchange only navigation, never tokens or document bodies.
 // Production builds can pin the shell through ORGMAP_FLUXER_SHELL_ORIGIN.
 const shell =
@@ -44,7 +46,7 @@ function startOrgMapDeliberation(
   if (!orgMapDeliberationLabel(channel)) return false;
   const href = orgMapJump(channel, replyTo);
   if (!href) return false;
-  window.parent.postMessage({
+  toOrgMap({
     type: "orgmap:deliberation-draft",
     href: href.slice(shell.length),
   }, shell);
@@ -69,13 +71,12 @@ export function orgMapGovernanceCommand(
   if (!kind) return false;
   const messageId = replyTo ?? /^\/channels\/\d+\/\d+\/(\d+)$/.exec(location.pathname)?.[1];
   const href = messageId && !channel.isThread() ? orgMapJump(channel,messageId) : undefined;
-  window.parent.postMessage({ type:"orgmap:governance-draft", kind, href:href?.slice(shell.length) },shell);
+  toOrgMap({ type:"orgmap:governance-draft", kind, href:href?.slice(shell.length) },shell);
   return true;
 }
 export function connectOrgMap() {
   if (window.parent !== window) {
-    const send = (type: string, detail: Record<string, unknown> = {}) =>
-      window.parent.postMessage({ type, ...detail }, shell);
+    const send = (message: FluxerMessage) => toOrgMap(message, shell);
     const rootElement = document.documentElement;
     let deliberationTrigger: HTMLAnchorElement | undefined;
     let deliberationAck: number | undefined;
@@ -103,7 +104,7 @@ export function connectOrgMap() {
       deliberationAck = window.setTimeout(() => setDeliberationPanel(false), 1500);
       event.preventDefault();
       event.stopImmediatePropagation();
-      send("orgmap:open-deliberation", { id, organization, nativePath: location.pathname });
+      send({ type: "orgmap:open-deliberation", id, organization, nativePath: location.pathname });
     }, true);
     rootElement.setAttribute("data-orgmap-shell", "");
     const memberButton =
@@ -133,7 +134,7 @@ export function connectOrgMap() {
       lastPath = path;
       lastThread = topic?.threadId;
       lastParent = topic?.parentPath;
-      send("orgmap:location", {
+      send({ type: "orgmap:location",
         path: /^\/channels\/\d+\/\d+/.test(path) ? path : "",
         ...topic,
       });
@@ -160,6 +161,7 @@ export function connectOrgMap() {
           threadId: id,
           parentPath: `/channels/${guild}/${thread.parentId}`,
         };
+        return undefined;
       };
       autorun(reportLocation);
     }).catch(() => {
@@ -174,7 +176,7 @@ export function connectOrgMap() {
       const inDirect = location.pathname.startsWith("/channels/@me");
       if (inDirect !== direct && location.pathname.startsWith("/channels/")) {
         direct = inDirect;
-        send("orgmap:section", { direct });
+        send({ type: "orgmap:section", direct });
       }
       if (collapsedPanel && window.innerWidth <= 800) {
         collapsedPanel.removeAttribute("data-orgmap-folded");
@@ -195,9 +197,113 @@ export function connectOrgMap() {
         : members?.getAttribute("aria-pressed") === "true";
       const state = kind + open;
       if (state !== lastState) {
-        send("orgmap:right", { kind, open });
+        send({ type: "orgmap:right", kind, open });
         lastState = state;
       }
+    }
+    // The host retains the old toolbar until it has heard from this exact
+    // frame. Old hosts never opt in and continue using all native controls.
+    let navigationReady: boolean | undefined;
+    let creation: "space" | "channel" | "none" = "none";
+    let menuOpen = false;
+    let hostNavigation = false;
+    let mobileSupported = false;
+    let mobileExpanded = false;
+    let compact: boolean | undefined;
+    let inList = false;
+    function mobileTools() {
+      const button = mobileSupported && window.innerWidth <= 767
+        ? document.querySelector<HTMLElement>("[data-om-mobile]") : null;
+      const present = !!button?.parentElement?.getClientRects().length;
+      const list = !present && mobileSupported && window.innerWidth <= 767 &&
+        !!document.querySelector("[data-om-workspace]")?.parentElement?.getClientRects().length;
+      if ((!present && !list) || list !== inList) mobileExpanded = false;
+      const next = (present || list) && !mobileExpanded;
+      if (next !== compact || inList !== list) {
+        compact = next;
+        inList = list;
+        if (mobileSupported) send({type:"orgmap:mobile-tools", compact: next, list});
+      }
+      rootElement.toggleAttribute("data-om-mobile-list", list);
+      rootElement.toggleAttribute("data-om-mobile-tools", present);
+      rootElement.toggleAttribute("data-om-compact", next);
+      if (present && button?.getAttribute("aria-expanded") !== String(mobileExpanded))
+        button?.setAttribute("aria-expanded", String(mobileExpanded));
+    }
+    let lastMenu: {request: string; trigger: HTMLButtonElement; path: string} | undefined;
+    const favoriteSelector = '[data-flx="channel.channel-header.icon-button.toggle-favorite"]';
+    const notificationSelector = '[data-flx="channel.channel-header.overflow-slot.notifications"] button';
+    const nativeButton = (selector: string) => document.querySelector<HTMLButtonElement>(selector);
+    function syncNavigation() {
+      mobileTools();
+      const wide = window.innerWidth > 800;
+      const lane = wide && document.querySelector<HTMLElement>('[data-om-lane]');
+      const enabled = !!(lane && lane.parentElement?.getClientRects().length);
+      if (enabled !== navigationReady) {
+        navigationReady = enabled;
+        send({type: "orgmap:navigation-ready", enabled});
+      }
+      const active = enabled && hostNavigation;
+      if (rootElement.hasAttribute("data-orgmap-navigation") !== active) {
+        rootElement.toggleAttribute("data-orgmap-navigation", active);
+        window.dispatchEvent(new Event("orgmap:navigation-state"));
+      }
+      if (!active) { lastMenu = undefined; return; }
+      const trigger = nativeButton('[data-om-action="create"]');
+      if (trigger) {
+        const fallback = nativeButton("[data-orgmap-create]");
+        trigger.hidden = creation === "none" && !fallback;
+        const label = creation === "channel" ? "Novo canal" : "Adicionar espaço";
+        if (trigger.title !== label) {
+          trigger.title = label;
+          trigger.setAttribute("aria-label", label);
+        }
+      }
+      for (const button of document.querySelectorAll('[data-om-action="menu"]')) {
+        const pressed = String(menuOpen && lastMenu?.trigger === button);
+        if (button.getAttribute("aria-expanded") !== pressed) button.setAttribute("aria-expanded", pressed);
+      }
+    }
+    function togglePanel() {
+      const panel = rightPanel();
+      if (panel) {
+        collapsedPanel = collapsedPanel === panel ? null : panel;
+        panel.toggleAttribute("data-orgmap-folded", !!collapsedPanel);
+      } else nativeButton(memberButton)?.click();
+      requestAnimationFrame(rightState);
+    }
+    function navigationClick(trigger: HTMLButtonElement) {
+      if (!navigationReady || !hostNavigation) return;
+      if (trigger.dataset.omFold === "members") {
+        nativeButton(memberButton)?.click();
+        return;
+      }
+      if (trigger.hasAttribute("data-om-fold") || trigger.hasAttribute("data-om-reopen")) {
+        const kind = trigger.dataset.omFold || trigger.dataset.omReopen;
+        togglePanel();
+        requestAnimationFrame(() =>
+          nativeButton('[data-om-' + (collapsedPanel ? "reopen" : "fold") + '="' + kind + '"]')?.focus());
+        return;
+      }
+      const action = trigger.dataset.omAction;
+      if (action !== "menu" && action !== "create" && action !== "direct" && action !== "channels") return;
+      if (action === "create" && creation === "none") {
+        nativeButton("[data-orgmap-create]")?.click();
+        return;
+      }
+      const rect = trigger.getBoundingClientRect();
+      const coords = {x: Math.max(0, rect.right), y: Math.max(0, rect.bottom)};
+      if (action !== "menu") {
+        send({type: "orgmap:action", action, ...coords});
+        return;
+      }
+      const favorite = nativeButton(favoriteSelector);
+      const request = crypto.randomUUID();
+      lastMenu = {trigger, request, path: location.pathname};
+      send({type: "orgmap:action", action, ...coords, request,
+        favorite: favorite && !favorite.disabled ? favorite.getAttribute("aria-pressed") === "true" : undefined,
+        notifications: !!nativeButton(notificationSelector + ":not(:disabled)"),
+      });
     }
     // Retain only local DOM references. Draft content never leaves this origin.
     let editor: HTMLElement | null = null;
@@ -226,42 +332,69 @@ export function connectOrgMap() {
     });
     let activeCreation = "";
     window.addEventListener("message", (e) => {
-      if (e.source !== window.parent || e.origin !== shell) return;
-      if (e.data?.type === "orgmap:deliberation-panel" && typeof e.data.open === "boolean") {
-        setDeliberationPanel(e.data.open);
+      const data = fromOrgMap(e, window.parent, shell);
+      if (!data) return;
+      if (data.type === "orgmap:deliberation-panel") {
+        setDeliberationPanel(data.open);
         return;
       }
-      if (e.data?.type === "orgmap:restore-deliberation-focus") {
+      if (data.type === "orgmap:restore-deliberation-focus") {
         if (deliberationTrigger?.isConnected) deliberationTrigger.focus({ preventScroll: true });
         deliberationTrigger = undefined;
         return;
       }
-      if (e.data?.type === "orgmap:switch-account") {
+      if (data.type === "orgmap:close-tools" && inList) {
+        mobileExpanded = false;
+        mobileTools();
+        document.querySelector<HTMLElement>("[data-om-workspace]")?.focus();
+        return;
+      }
+      if (data.type === "orgmap:navigation") {
+        hostNavigation = true;
+        if (data.compact !== undefined && !mobileSupported) {
+          mobileSupported = true;
+          compact = undefined;
+        }
+        creation = data.creation;
+        menuOpen = data.menuOpen;
+        syncNavigation();
+        return;
+      }
+      if (data.type === "orgmap:channel-command") {
+        const menu = lastMenu;
+        if (!menu || !navigationReady || !menu.trigger.isConnected ||
+            menu.request !== data.request || menu.path !== location.pathname) return;
+        lastMenu = undefined;
+        menu.trigger.focus({preventScroll: true});
+        if (data.action === "focus-menu") return;
+        const button = nativeButton(data.action === "notifications" ? notificationSelector : favoriteSelector);
+        if (!button || button.disabled) return;
+        if (data.action === "favorite-options") {
+          const rect = menu.trigger.getBoundingClientRect();
+          button.dispatchEvent(new MouseEvent("contextmenu", {
+            bubbles: true, cancelable: true, clientX: rect.right, clientY: rect.bottom,
+          }));
+        } else button.click();
+        return;
+      }
+      if (data.type === "orgmap:switch-account") {
         // A stale frame must never log out a newer identity. The parent can
         // request a fresh OIDC login, but cannot choose the next user.
         const previous = reportedViewer;
-        if (!previous || e.data.previous !== previous || switching ||
+        if (!previous || data.previous !== previous || switching ||
             !/^orgmap-guild-[1-9]\d{15,19}$/.test(window.name)) return;
         switching = true;
         void import("@app/features/auth/state/Accounts").then(async ({ default: accounts }) => {
           if (reportedViewer !== previous) return;
           await accounts.logout({ redirectPath: "/login?sso=1" });
         }).catch(() => {
-          send("orgmap:viewer", { value: "unavailable" });
+          send({ type: "orgmap:viewer", value: "unavailable" });
         }).finally(() => { switching = false; });
         return;
       }
-      if (e.data?.type === "orgmap:channel-create") {
-        const { operationId, guildId, draft } = e.data;
-        const id = /^[1-9]\d{15,19}$/;
-        if (activeCreation || typeof operationId !== "string" ||
-            !/^[a-f0-9-]{36}$/.test(operationId) || !id.test(guildId) ||
-            window.name !== "orgmap-guild-" + guildId ||
-            draft?.type !== 0 || typeof draft.name !== "string" ||
-            !/^[a-z0-9][a-z0-9_-]{0,99}$/.test(draft.name) ||
-            (draft.parent_id !== null && !id.test(draft.parent_id)) ||
-            !Array.isArray(draft.permission_overwrites) || draft.permission_overwrites.length > 100)
-          return;
+      if (data.type === "orgmap:channel-create") {
+        const { operationId, guildId, draft } = data;
+        if (activeCreation || window.name !== "orgmap-guild-" + guildId) return;
         activeCreation = operationId;
         void import("@app/features/platform/transport/RestTransport").then(async ({ http }) => {
           const response = await http.post("/guilds/" + guildId + "/channels", {
@@ -270,41 +403,30 @@ export function connectOrgMap() {
             headers: {"X-Audit-Log-Reason": "orgmap-create:" + operationId},
             mode: "strict", retries: 0, timeoutMs: 9000,
           });
-          send("orgmap:channel-result", {
+          send({ type: "orgmap:channel-result",
             operationId, refused: [400, 401, 403, 404, 422].includes(response.status),
           });
         }).catch((error: unknown) => {
           const status = (error as { status?: number } | null)?.status;
-          send("orgmap:channel-result", {
+          send({ type: "orgmap:channel-result",
             operationId, refused: typeof status === "number" && [400, 401, 403, 404, 422].includes(status),
           });
         }).finally(() => { activeCreation = ""; });
         return;
       }
-      if (e.data?.type === "orgmap:space-create") {
-        const { requestId, guildId, space } = e.data;
+      if (data.type === "orgmap:space-create") {
+        const { requestId, guildId, space } = data;
         const id = /^[1-9]\d{15,19}$/;
-        const allowedTypes = new Set([0, 2, 5, 15, 16, 998]);
-        if (
-          activeCreation ||
-          typeof requestId !== "string" ||
-          !/^[a-f0-9-]{36}$/i.test(requestId) ||
-          !id.test(guildId) ||
-          window.name !== "orgmap-guild-" + guildId ||
-          !space ||
-          !allowedTypes.has(space.type) ||
-          typeof space.name !== "string"
-        )
-          return;
+        if (activeCreation || window.name !== "orgmap-guild-" + guildId) return;
         const name = space.name.trim().slice(0, 100);
         if (!name) {
-          send("orgmap:space-result", { requestId, ok: false, error: "Informe um nome válido." });
+          send({ type: "orgmap:space-result", requestId, ok: false, error: "Informe um nome válido." });
           return;
         }
         const body: Record<string, unknown> = { name, type: space.type };
         if (space.type === 998) {
           if (typeof space.url !== "string") {
-            send("orgmap:space-result", { requestId, ok: false, error: "Endereço inválido." });
+            send({ type: "orgmap:space-result", requestId, ok: false, error: "Endereço inválido." });
             return;
           }
           let validUrl = false;
@@ -319,7 +441,7 @@ export function connectOrgMap() {
             validUrl = false;
           }
           if (!validUrl) {
-            send("orgmap:space-result", { requestId, ok: false, error: "Endereço não permitido." });
+            send({ type: "orgmap:space-result", requestId, ok: false, error: "Endereço não permitido." });
             return;
           }
           body.url = space.url;
@@ -343,7 +465,7 @@ export function connectOrgMap() {
               window.dispatchEvent(new PopStateEvent("popstate"));
               requestAnimationFrame(rightState);
             }
-            send("orgmap:space-result", {
+            send({ type: "orgmap:space-result",
               requestId,
               ok: !!response.ok,
               channelId,
@@ -351,7 +473,7 @@ export function connectOrgMap() {
             });
           })
           .catch(() => {
-            send("orgmap:space-result", {
+            send({ type: "orgmap:space-result",
               requestId,
               ok: false,
               error: "Não foi possível criar o espaço.",
@@ -362,7 +484,7 @@ export function connectOrgMap() {
           });
         return;
       }
-      if (e.data?.type === "orgmap:restore-editor") {
+      if (data.type === "orgmap:restore-editor") {
         if (
           document.hidden ||
           !editor?.isConnected ||
@@ -382,43 +504,39 @@ export function connectOrgMap() {
         return;
       }
       if (
-        e.data?.type === "orgmap:room" &&
-        e.data.nativePath === location.pathname
+        data.type === "orgmap:room" &&
+        data.nativePath === location.pathname
       ) {
         sourceRoom =
-          typeof e.data.roomPath === "string" &&
-          /^\/channels\/[a-f0-9-]{36}$/i.test(e.data.roomPath)
+          typeof data.roomPath === "string" &&
+          /^\/channels\/[a-f0-9-]{36}$/i.test(data.roomPath)
             ? {
-                path: e.data.roomPath,
-                native: e.data.nativePath,
-                deliberationLabel: typeof e.data.deliberationLabel === "string" ? e.data.deliberationLabel : undefined,
-                deliberationOrganization: typeof e.data.deliberationOrganization === "string" ? e.data.deliberationOrganization : undefined,
+                path: data.roomPath,
+                native: data.nativePath,
+                deliberationLabel: data.deliberationLabel,
+                deliberationOrganization: data.deliberationOrganization,
               }
             : undefined;
         return;
       }
-      if (
-        e.data?.type === "orgmap:navigate" &&
-        typeof e.data.path === "string"
-      ) {
-        const navMatch = /^\/channels\/([1-9]\d{15,19})\/([1-9]\d{15,19})$/.exec(e.data.path);
+      if (data.type === "orgmap:navigate") {
+        const navMatch = /^\/channels\/([1-9]\d{15,19})\/([1-9]\d{15,19})$/.exec(data.path);
         if (navMatch && window.name === "orgmap-guild-" + navMatch[1]) {
-          conversation = e.data.path;
-          if (e.data.path !== location.pathname) {
-            history.pushState(null, "", e.data.path);
+          conversation = data.path;
+          if (data.path !== location.pathname) {
+            history.pushState(null, "", data.path);
             window.dispatchEvent(new PopStateEvent("popstate"));
             requestAnimationFrame(rightState);
           }
         }
         return;
       }
-      if (
-        e.data?.type === "orgmap:switch" &&
-        typeof e.data.direct === "boolean"
-      ) {
-        const path = e.data.direct
+      if (data.type === "orgmap:switch") {
+        mobileExpanded = false;
+        mobileTools();
+        const path = data.direct
           ? "/channels/@me"
-          : conversation || e.data.fallback;
+          : conversation || data.fallback;
         if (
           path !== "/channels/@me" &&
           !(
@@ -437,20 +555,12 @@ export function connectOrgMap() {
         }
         return;
       }
-      if (e.data?.type === "orgmap:toggle-right") {
-        const panel = rightPanel();
-        if (panel) {
-          collapsedPanel = collapsedPanel === panel ? null : panel;
-          panel.toggleAttribute("data-orgmap-folded", !!collapsedPanel);
-        } else document.querySelector<HTMLButtonElement>(memberButton)?.click();
-        requestAnimationFrame(rightState);
-      }
-      if (
-        e.data?.type !== "orgmap:theme" ||
-        !["dark", "light"].includes(e.data.mode)
-      )
+      if (data.type === "orgmap:toggle-right") {
+        togglePanel();
         return;
-      rootElement.dataset.orgmapTheme = e.data.mode;
+      }
+      if (data.type !== "orgmap:theme") return;
+      rootElement.dataset.orgmapTheme = data.mode;
       for (const name of [
         "primary",
         "on-primary",
@@ -463,12 +573,12 @@ export function connectOrgMap() {
         "ink",
         "muted",
       ]) {
-        const color = e.data.colors?.[name];
+        const color = data.colors?.[name];
         if (typeof color === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color))
           rootElement.style.setProperty("--om-" + name, color);
       }
-      if (typeof e.data.locale === "string" && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(e.data.locale)) {
-        const requestedLocale = e.data.locale;
+      if (typeof data.locale === "string" && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(data.locale)) {
+        const requestedLocale = data.locale;
         void import("@app/app/I18n")
           .then(({ applyLocaleChange }) => {
             applyLocaleChange(requestedLocale);
@@ -491,12 +601,15 @@ export function connectOrgMap() {
         observed = main;
         if (main) observer.observe(main);
       }
+      // Do not cover the channel list with a document while the main pane
+      // is being replaced or the retained frame has no layout yet.
       const x = main ? Math.round(main.getBoundingClientRect().left) : 0;
-      if (x !== previous) {
-        send("orgmap:layout", { left: x });
+      if (x !== previous && (x > 0 || (window.innerWidth > 0 && window.innerWidth <= 800))) {
+        send({ type: "orgmap:layout", left: x });
         previous = x;
       }
       if (main) main.inert = !!selected;
+      syncNavigation();
       rightState();
     };
     const observer = new ResizeObserver(sync);
@@ -521,10 +634,32 @@ export function connectOrgMap() {
         subtree: true,
       });
       window.addEventListener("resize", schedule);
+      document.addEventListener("keydown", event => {
+        if (mobileExpanded && event.key === "Escape" && !event.defaultPrevented &&
+            event.target instanceof Element && event.target.closest("[data-om-mobile]")) {
+          mobileExpanded = false;
+          mobileTools();
+        }
+      });
       document.addEventListener(
         "click",
         (event) => {
           if (!(event.target instanceof Element)) return;
+          if (event.target.closest("[data-om-mobile],[data-om-workspace]")) {
+            mobileExpanded = !mobileExpanded;
+            mobileTools();
+            return;
+          }
+          if (mobileExpanded) {
+            mobileExpanded = false;
+            mobileTools();
+          }
+          const control = event.target.closest<HTMLButtonElement>("[data-om-action],[data-om-fold],[data-om-reopen]");
+          if (control) {
+            if (selected) send({type: "orgmap:resume"});
+            navigationClick(control);
+            return;
+          }
           if (
             collapsedPanel &&
             event.target.closest(
@@ -536,24 +671,21 @@ export function connectOrgMap() {
             schedule();
           }
           lastChannel = event.target.closest("[data-scroll-id^=channel-]");
-          if (!selected) return;
+          if (!selected || event.target.closest("[data-om-resource]")) return;
           if (
             event.target.closest(
               '[data-flx="app.generic-channel-item.long-pressable.click"],[data-flx*="sidebar-thread-list"],[data-flx*="guild-list-item"],[data-flx*="home-button"]',
             )
           )
-            send("orgmap:resume");
+            send({ type: "orgmap:resume" });
         },
         true,
       );
       window.addEventListener("message", (event) => {
-        if (
-          event.origin !== shell ||
-          event.source !== window.parent ||
-          event.data?.type !== "orgmap:document"
-        )
-          return;
-        selected = event.data.active ? "yes" : "";
+        const data = fromOrgMap(event, window.parent, shell);
+        if (data?.type !== "orgmap:document") return;
+        if (data.active && !selected) previous = -1;
+        selected = data.active ? "yes" : "";
         if (!selected || lastChannel) {
           document
             .querySelectorAll("[data-orgmap-selected]")
@@ -567,7 +699,7 @@ export function connectOrgMap() {
         );
         sync();
       });
-      send("orgmap:ready");
+      send({ type: "orgmap:ready" });
       sync();
     };
     if (document.readyState === "loading")
@@ -589,7 +721,7 @@ export async function reportOrgMapViewer(userId: string | null) {
   const revision = ++viewerRevision;
   reportedViewer = undefined;
   const send = (value: string) =>
-    window.parent.postMessage({ type: "orgmap:viewer", value }, shell);
+    toOrgMap({ type: "orgmap:viewer", value }, shell);
   send(!userId && loginVisible ? "login" : "checking");
   if (!userId) return;
   try {
@@ -602,19 +734,48 @@ export async function reportOrgMapViewer(userId: string | null) {
         n.toString(16).padStart(2, "0"),
       ).join("");
       send(reportedViewer);
+      signalConversationPaint(revision, reportedViewer);
     }
   } catch {
     if (revision === viewerRevision) send("unavailable");
   }
 }
+// A verified identity can precede the themed conversation by several frames.
+// Allow non-editable channels and empty workspaces to finish independently.
+function signalConversationPaint(revision: number, value: string) {
+  // Timers are throttled in covered cross-origin frames. Observe the actual
+  // mount instead of waiting for the next timer tick.
+  const root = document.documentElement;
+  const observer = new MutationObserver(() => check());
+  const timeout = window.setTimeout(() => check(true), 2500);
+  function check(fallback = false) {
+    const current = revision === viewerRevision && value === reportedViewer;
+    if (current && !fallback) {
+      if (!root.dataset.orgmapTheme) return;
+      const content = document.querySelectorAll(
+        '[contenteditable="true"][role="textbox"], [data-scroll-id^="channel-"], [data-flx*="forum-channel"]',
+      );
+      if (!Array.from(content).some(node => node.getClientRects().length)) return;
+    }
+    observer.disconnect();
+    window.clearTimeout(timeout);
+    if (!current) return;
+    // The visible host owns the paint boundary. Covered cross-origin frames
+    // can have their animation callbacks delayed by a full second.
+    toOrgMap({ type: "orgmap:painted", value }, shell);
+  }
+  observer.observe(root, {subtree: true, childList: true, attributes: true,
+    attributeFilter: ["data-orgmap-theme", "contenteditable", "data-scroll-id"]});
+  check();
+}
 export function reportOrgMapLogin() {
   if (window.parent === window || !window.name.startsWith("orgmap-guild-"))
     return;
   loginVisible = true;
-  window.parent.postMessage({ type: "orgmap:viewer", value: "login" }, shell);
+  toOrgMap({ type: "orgmap:viewer", value: "login" }, shell);
   return () => {
     loginVisible = false;
-    window.parent.postMessage(
+    toOrgMap(
       { type: "orgmap:viewer", value: "checking" },
       shell,
     );

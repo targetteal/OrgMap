@@ -10,6 +10,10 @@ pessoa proprietária da organização em **Configurações → Plugins** (`/plug
 A desativação apenas esconde a ferramenta e corta o acesso às rotas; o conteúdo
 salvo é preservado e pode ser reaberto ao reativar o plugin.
 
+## Estrutura formal e objetivos
+
+A organização pode ativar Organograma, Cargos e Objetivos na mesma página de plugins. Cada ferramenta tem seu próprio acesso e URLs. Consulte [organograma, cargos e objetivos](formal-plugins.md) para configurar o recorte formal, importar um lote e conhecer os tipos de meta.
+
 ## Plugins
 
 | Plugin | Chave | Rota | Descrição |

@@ -23,7 +23,15 @@ permissions:
   packages: write
 
 jobs:
+  continuity:
+    if: ${{ !inputs.verify_only }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/continuity.yml
+    with:
+      checkout_ref: refs/tags/${{ inputs.version || github.ref_name }}
   publish:
+    needs: continuity
     if: ${{ !inputs.verify_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35

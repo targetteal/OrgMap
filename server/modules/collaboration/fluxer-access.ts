@@ -1,4 +1,5 @@
 import type { Ctx } from "../../src/runtime.js";
+import { visibleRoomAudience } from "./room-search.js";
 
 export type FluxerChannelBinding = {
   organizationId: string;
@@ -19,32 +20,52 @@ const valid = (b: FluxerChannelBinding) =>
   snowflake(b.guildId) &&
   snowflake(b.channelId);
 
-/** Call inside core.tenant with a server-owned binding and the regular RLS role. */
-export async function authorizeFluxerChannel(
+export function authorizeFluxerChannel(ctx: Ctx, binding: FluxerChannelBinding) {
+  return authorizeFluxerChannels(ctx, [binding]);
+}
+
+/** Call within each core.tenant read, including the recheck after remote I/O. */
+export async function authorizeFluxerChannels(
   ctx: Ctx,
-  b: FluxerChannelBinding,
+  bindings: readonly FluxerChannelBinding[],
 ): Promise<boolean> {
   if (
-    !valid(b) ||
+    !bindings.length ||
     ctx.principal ||
-    ctx.org.id !== b.organizationId ||
-    ctx.account.id !== b.accountId ||
-    ctx.member.id !== b.memberId ||
-    ctx.member.account_id !== b.accountId ||
-    ctx.member.organization_id !== b.organizationId ||
     ctx.member.status !== "ACTIVE" ||
-    ctx.member.member_type !== "MEMBER"
+    ctx.member.member_type !== "MEMBER" ||
+    ctx.member.account_id !== ctx.account.id ||
+    ctx.member.organization_id !== ctx.org.id
   )
     return false;
+  const roomIds = new Set<string>();
+  for (const binding of bindings) {
+    if (
+      !valid(binding) ||
+      binding.organizationId !== ctx.org.id ||
+      binding.accountId !== ctx.account.id ||
+      binding.memberId !== ctx.member.id ||
+      binding.subject !== bindings[0].subject ||
+      binding.guildId !== bindings[0].guildId ||
+      roomIds.has(binding.roomId)
+    )
+      return false;
+    roomIds.add(binding.roomId);
+  }
   await ctx.c.query(
     "SELECT set_config('orgmap.collaboration_member_id',$1,true)",
     [ctx.member.id],
   );
+  // Both keys are unique within the organization. Missing even one room
+  // under RLS invalidates the entire grant, just as with individual checks.
   const result = await ctx.c.query(
-    `SELECT r.id FROM collaboration_rooms r JOIN collaboration_settings s ON s.organization_id=r.organization_id WHERE r.organization_id=$1 AND r.id=$2 AND r.kind='channel' AND r.personal_owner_id IS NULL AND NOT r.archived AND 'chat'=ANY(s.enabled)`,
-    [b.organizationId, b.roomId],
+    `SELECT r.id FROM collaboration_rooms r JOIN collaboration_settings s ON s.organization_id=r.organization_id
+     WHERE r.organization_id=$1 AND r.id=ANY($2::uuid[]) AND r.kind='channel'
+       AND r.personal_owner_id IS NULL AND NOT r.archived AND 'chat'=ANY(s.enabled)
+       AND ${visibleRoomAudience}`,
+    [ctx.org.id, [...roomIds]],
   );
-  return result.rowCount === 1;
+  return result.rowCount === roomIds.size;
 }
 
 export interface FluxerAccessPort {

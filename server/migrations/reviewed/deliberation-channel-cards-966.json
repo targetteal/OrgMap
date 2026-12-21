@@ -1,0 +1,8 @@
+{
+  "scope": "965_deliberation_channel_cards.sql",
+  "sourceSha256": "be3ccf3fb643aaaaad77648dec00611a44ada8ca47b843137d4ed2a0b255ebaa",
+  "previousReviewedFingerprint": "7f87765cfd3e1b5c54bc843deeb3526740c794a8dedb2819d874c472b482eeb8",
+  "previousReviewedSnapshotSha256": "3b75bee55b794a7a39c3464c79fe7832f8a39b98a7714faaa3d734304adbe239",
+  "measuredFingerprint": "9abf176c02455b985068f098657dac757c838a1f9938746cdbdbb925b79264b8",
+  "review": "Two independently replayed disposable PostgreSQL 18 databases at checkpoint 964 produced this fingerprint after applying 965. Adds durable posting state for a linked Fluxer message."
+}

@@ -994,6 +994,10 @@ function MeetingSurface({ context }: { context: FeatureContext }) {
                     {t("Ativar editor rico")}
                   </Button>
                 )}
+              {detail.meeting.sections.some(section => section.id === tab && section.kind === "CHECKIN") &&
+                context.bootstrap.modules?.positions && context.bootstrap.membership.memberType !== "GUEST" && (
+                  <Button onClick={() => context.navigate("/cargos/escuta?meeting=" + id)}>Abrir escuta da prática</Button>
+              )}
               {docs && detail.accessMode === "GUEST_READ" ? (
                 <div>
                   <strong>{t("Notas compartilhadas · Somente leitura")}</strong>

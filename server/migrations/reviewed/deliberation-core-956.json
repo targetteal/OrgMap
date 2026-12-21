@@ -1,8 +1,0 @@
-{
-  "scope": "955_deliberation_core.sql",
-  "sourceSha256": "3a628d1c8628159d8df135c6a1e21e60a204c40cced1ff2c52eeba6dd6a1999f",
-  "previousReviewedFingerprint": "f0ecad547a8f7ef40d00155ff1522e22bf954454bcbeb6c02a4c56a7996096dc",
-  "previousReviewedSnapshotSha256": "77800263ba35719694a4bb9800849600a79c25496ad4686c6070800d3f20838d",
-  "measuredFingerprint": "bde440c4615a64ae4b67a0154814214d3b73c5b79ba5cb31f90fc0eb7aa1833c",
-  "review": "Two separate disposable PostgreSQL 18 databases migrated through 954 and independently produced this fingerprint after applying 955. The six tenant-owned tables are included in teardown, with ballot visibility gated by membership and round lifecycle."
-}

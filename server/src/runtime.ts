@@ -150,12 +150,13 @@ export type OrganizationSettingsView = {
     locale: string;
     timezone: string;
     modules: Record<string, boolean>;
+    goalModes?: {cascade:boolean;formalUnit:boolean;patterns:boolean};
     branding?: unknown;
     vocabulary?: unknown;
     oversight?: unknown;
   };
 };
-export type ModuleName = "work" | "goals" | "governance" | "meetings";
+export type ModuleName = "work" | "goals" | "governance" | "meetings" | "organogram" | "positions";
 export type ModuleScope = {
   module: ModuleName;
   routePrefixes: readonly string[];
@@ -194,7 +195,7 @@ export function createRuntime() {
   }
   function registerModuleScope(scope: ModuleScope) {
     if (
-      !["work", "goals", "governance", "meetings"].includes(scope.module) ||
+      !["work", "goals", "governance", "meetings", "organogram", "positions"].includes(scope.module) ||
       scopes.some((s) => s.module === scope.module) ||
       scope.routePrefixes.some(
         (p) =>

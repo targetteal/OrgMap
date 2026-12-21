@@ -16,6 +16,7 @@ export type Room = {
   studioV2?: boolean;
   inlineReview?: boolean;
   locked?: boolean;
+  managedBy?: "positions";
   id: string;
   kind: RoomKind;
   forum?: boolean;
@@ -56,6 +57,8 @@ export type ChannelPolicyInput = {
 export type ChannelPolicyView = ChannelPolicyInput & { rolesEnabled: boolean };
 export type ChannelCreation = { all: boolean; circles: string[] };
 export type Catalog = {
+  /** Installed creation routes only. Each action still requires server authorization. */
+  fluxerCreation?: "channels" | "spaces" | "none" | "both";
   fluxerRoutes?: Record<string,string>;
   channelCreation?: ChannelCreation;
   channelLayout?: ChannelLayout;

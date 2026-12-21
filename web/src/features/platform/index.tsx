@@ -1,3 +1,4 @@
+import { notificationScope, useNotificationFeed, type NotificationPage } from "./notification-feed";
 import { recent, recentResources } from "../collaboration/RoomVisits";
 import type { Catalog } from "../../../../packages/contracts/collaboration";
 import { CommentsThread } from "./CommentsThread";
@@ -204,7 +205,7 @@ function SearchOverlay({
   const [revision] = useSearchRevision();
   const browsing = !query.trim();
   const visits = browsing && context.bootstrap.membership.memberType !== "GUEST" ? recent(context) : [];
-  const catalog = useRead<Catalog>(context, visits.length ? "/organizations/" + context.organizationId + "/collaboration" : null, revision, false, searchRefreshMs);
+  const catalog = useRead<Catalog>(context, visits.length ? "/organizations/" + context.organizationId + "/collaboration?scope=resources" : null, revision, false, searchRefreshMs);
   const list = useRead<{
     items: { id: string; type: string; title: string; personal?: boolean }[];
   }>(context, browsing ? null : base(context) + "/search?q=" + encodeURIComponent(query), revision, false, searchRefreshMs);
@@ -1433,33 +1434,20 @@ export function Collections({
   favorites = false,
 }: Props & { favorites?: boolean }) {
   const {locale:accountLocale}=useLocalization();
-  const [rev, setRev] = useState(0),
-    [error, setError] = useState(""),[pending,setPending]=useState<string|null>(null);
-  const scope=JSON.stringify([context.organizationId,context.session?.account?.id,context.bootstrap.membership.id,context.bootstrap.authorizationRevision]),scopeRef=useRef(scope),marking=useRef<string|null>(null);
+  const [error, setError] = useState(""),[pending,setPending]=useState<string|null>(null);
+  const scope=notificationScope(context),scopeRef=useRef(scope),marking=useRef<string|null>(null);
   scopeRef.current=scope;
   useEffect(()=>{setError("");setPending(null);marking.current=null;},[scope]);
-  const list = useRead<{
-    locale?:string;
-    items: NotificationItem[];
-  }>(
-    context,
-    base(context) + (favorites ? "/favorites" : "/notifications"),
-    rev,
-    !favorites,
-  );
+  const notifications = useNotificationFeed(context, !favorites);
+  const saved = useRead<NotificationPage>(context, favorites ? base(context) + "/favorites" : null);
+  const list = favorites ? saved : notifications;
   const locale=notificationLocale(favorites?undefined:list.data?.locale??list.data?.items[0]?.presentation?.locale,accountLocale),t=platformTranslator(locale);
-  useEffect(()=>{
-    if(favorites)return;
-    const refresh=()=>{if(document.visibilityState!=="hidden")setRev(value=>value+1);};
-    const timer=window.setInterval(refresh,30000);window.addEventListener("focus",refresh);
-    return()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh);};
-  },[scope,favorites]);
   async function markRead(item:NotificationItem) {
     if(item.readAt||marking.current)return;
     marking.current=item.id;setPending(item.id);setError("");
     try {
       await context.api(base(context)+"/notifications/"+encodeURIComponent(item.id)+"/read",{method:"POST",body:{}});
-      if(scopeRef.current===scope)setRev(value=>value+1);
+      if(scopeRef.current===scope){notifications.confirmRead(item.id);void notifications.refresh();}
     } catch {if(scopeRef.current===scope)setError(t("notificationFailed"));}
     finally {if(scopeRef.current===scope){marking.current=null;setPending(null);}}
   }
@@ -1471,7 +1459,7 @@ export function Collections({
   return (
     <section lang={locale}>
       <h1>{t(favorites?"favorites":"notifications")}</h1>
-      {!favorites&&<div className="platform-notification-toolbar"><Button disabled={list.loading} onClick={()=>setRev(value=>value+1)}>{t("notificationRefresh")}</Button><Button onClick={()=>context.navigate(notificationWorkspacePath("/platform/preferences",context.organizationId))}>{t("preferences")}</Button></div>}
+      {!favorites&&<div className="platform-notification-toolbar"><Button disabled={list.loading} onClick={()=>void notifications.refresh()}>{t("notificationRefresh")}</Button><Button onClick={()=>context.navigate(notificationWorkspacePath("/platform/preferences",context.organizationId))}>{t("preferences")}</Button></div>}
       {(error || list.error) && <Notice>{error || (favorites?list.error:t("notificationFailed"))}</Notice>}
       {!list.data ? (
         !list.error&&<p role="status">{favorites?"Carregando…":t("notificationListLoading")}</p>

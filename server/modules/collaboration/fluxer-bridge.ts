@@ -3,11 +3,12 @@ import type { Ctx, OrgMapModule } from "../../src/runtime.js";
 import { withWorkerContext } from "../../src/identity.js";
 import type { Room } from "../../../packages/contracts/collaboration.js";
 import {
-  authorizeFluxerChannel,
+  authorizeFluxerChannels,
   type FluxerChannelBinding,
   type FluxerAccessPort,
 } from "./fluxer-access.js";
 import { fluxerCatalog, parseFluxerRoutes, readManagedFluxerLinks } from "./fluxer-catalog.js";
+import { fluxerLinkId } from "./fluxer-id.js";
 
 export interface FluxerBridge {
   routes: string;
@@ -25,13 +26,15 @@ export interface FluxerBridge {
   ) =>
     | {
         subject: string;
-        port: Pick<FluxerAccessPort, "canReadChannel"> &
+        port: Pick<FluxerAccessPort, "canReadChannel"> & {
+          canReadChannels?: (bindings: readonly FluxerChannelBinding[]) => Promise<boolean[]>;
+        } &
           Partial<import("./fluxer-events.js").FluxerMessagePort>;
       }
     | undefined;
 }
 
-export function eligibleFluxerMember(ctx: Ctx) {
+export function eligibleFluxerMember(ctx: Pick<Ctx, "account" | "member" | "org" | "principal">) {
   return (
     !ctx.principal &&
     ctx.member.member_type === "MEMBER" &&
@@ -48,11 +51,23 @@ export function resolveFluxerIdentity(ctx: Ctx, bridge: FluxerBridge) {
     return;
   }
 }
+
+export function prepareFixedFluxerAuthorization(ctx: Ctx, bridge: FluxerBridge) {
+  if (!eligibleFluxerMember(ctx)) return;
+  const config = parseFluxerRoutes(bridge.routes, ctx.org.id, ctx.member.id);
+  if (!config) return;
+  const mappedRoomIds = Object.keys(config.channels);
+  if (!mappedRoomIds.length || !mappedRoomIds.every((id) => fluxerLinkId.test(id))) return;
+  // These are candidates from the server configuration. prepareFluxerCatalog
+  // requires every binding to pass the current OrgMap room and audience checks.
+  return prepareFluxerCatalog(ctx, mappedRoomIds.map((id) => ({ id, kind: "channel" })), bridge);
+}
+
 // Resolve only server-owned mappings under the current RLS tenant. The caller runs
 // the returned remote check after committing, outside OrgMap's account locks.
 export async function prepareFluxerCatalog(
   ctx: Ctx,
-  rooms: Room[],
+  rooms: Pick<Room, "id" | "kind" | "personal">[],
   bridge: FluxerBridge,
 ) {
   if (!eligibleFluxerMember(ctx)) return;
@@ -77,13 +92,13 @@ export async function prepareFluxerCatalog(
       accountId: ctx.account.id,
       subject: identity.subject,
     };
-    if (!(await authorizeFluxerChannel(ctx, binding))) return;
     checks.push(binding);
   }
   // A single embedded client can switch among all of its channels. Deny the entire
   // integration on a mismatch rather than hiding a single link in the outer shell.
   const config = parseFluxerRoutes(bridge.routes, ctx.org.id, ctx.member.id);
   if (!config || checks.length !== Object.keys(config.channels).length) return;
+  if (!(await authorizeFluxerChannels(ctx, checks))) return;
   const canReadLinked = bridge.canReadLinkedChannel;
   const viewer = {
     organizationId: ctx.org.id, memberId: ctx.member.id, accountId: ctx.account.id,
@@ -98,8 +113,12 @@ export async function prepareFluxerCatalog(
       // The server already enforced every local binding above. Only a definite
       // denial by Fluxer itself may narrow this list. Fail closed on ambiguity.
       const fluxerRoutes: Record<string, string> = {};
-      for (const b of checks) {
-        const allowed = await identity.port.canReadChannel(b);
+      const batch = identity.port.canReadChannels
+        ? await identity.port.canReadChannels(checks)
+        : undefined;
+      if (identity.port.canReadChannels && (!Array.isArray(batch) || batch.length !== checks.length)) return;
+      for (const [index, b] of checks.entries()) {
+        const allowed = batch ? batch[index] : await identity.port.canReadChannel(b);
         if (allowed === false) continue;
         if (allowed !== true) return;
         fluxerRoutes[b.roomId] = catalog.fluxerRoutes[b.roomId];
@@ -134,14 +153,20 @@ export async function prepareFluxerCatalog(
         return;
       // For detecting a different locally restored Fluxer login only. This
       // fingerprint is not a credential and cannot authorize any operation.
-      const fluxerViewer = createHash("sha256")
-        .update(
-          "orgmap-fluxer-v1:" + checks[0].guildId + ":" + identity.subject,
-        )
-        .digest("hex");
+      const fluxerViewer = fixedFluxerViewer(checks[0].guildId, identity.subject);
       return { fluxerRoutes, fluxerViewer };
     } catch {
       return;
     }
   };
+}
+
+function fixedFluxerViewer(guildId: string, subject: string) {
+  return createHash("sha256").update(`orgmap-fluxer-v1:${guildId}:${subject}`).digest("hex");
+}
+
+export function currentFixedFluxerViewer(ctx: Ctx, bridge: FluxerBridge) {
+  const config = parseFluxerRoutes(bridge.routes, ctx.org.id, ctx.member.id);
+  const identity = resolveFluxerIdentity(ctx, bridge);
+  if (config && identity) return fixedFluxerViewer(config.guild, identity.subject);
 }

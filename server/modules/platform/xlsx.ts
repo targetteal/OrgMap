@@ -97,7 +97,9 @@ export function encodeXlsx(rows: string[]) {
       "</sheetData></worksheet>",
   });
 }
-export function decodeXlsx(bytes: Buffer) {
+function readEntries(bytes:Buffer,tabular=false) {
+  const extras=new Set(["xl/sharedStrings.xml","xl/styles.xml","xl/theme/theme1.xml","docProps/core.xml","docProps/app.xml"]);
+  if(bytes.length>5*1024*1024) fail(413,"FILE_TOO_LARGE");
   let offset = 0,
     total = 0;
   const entries = new Map<string, string>();
@@ -117,9 +119,9 @@ export function decodeXlsx(bytes: Buffer) {
       start = offset + 30 + len + extra;
     total += expanded;
     if (
-      flags !== 0 ||
+      (flags !== 0 && !(tabular && flags===0x800)) ||
       ![0, 8].includes(method) ||
-      !permitted.includes(name) ||
+      (!permitted.includes(name) && !(tabular&&extras.has(name))) ||
       entries.has(name) ||
       total > 8 * 1024 * 1024 ||
       start + size > bytes.length
@@ -139,24 +141,63 @@ export function decodeXlsx(bytes: Buffer) {
       fail(422, "INVALID_XLSX");
     const source = data.toString("utf8");
     if (
-      /<!DOCTYPE|<!ENTITY|<f[ >]|TargetMode\s*=|<external|<v[ >]/i.test(source)
+      /<!DOCTYPE|<!ENTITY|<(?:[a-z0-9]+:)?f\b|TargetMode\s*=|<external/i.test(source) ||
+      (!tabular && /<v[ >]/i.test(source))
     )
       fail(422, "UNSAFE_XLSX");
     entries.set(name, source);
     offset = start + size;
   }
   if (
-    entries.size !== permitted.length ||
+    !permitted.every(name=>entries.has(name)) ||
     offset + 4 > bytes.length ||
     bytes.readUInt32LE(offset) !== 0x02014b50
   )
     fail(422, "INVALID_XLSX");
-  const sheet = entries.get("xl/worksheets/sheet1.xml")!;
+  return entries;
+}
+export function decodeXlsx(bytes:Buffer) {
+  const sheet=readEntries(bytes).get("xl/worksheets/sheet1.xml")!;
   const rows = [
     ...sheet.matchAll(
       /<row r="\d+"><c r="A\d+" t="inlineStr"><is><t xml:space="preserve">([\s\S]*?)<\/t><\/is><\/c><\/row>/g,
     ),
   ].map((m) => unxml(m[1]));
   if (rows.length < 1 || rows.length > 1002) fail(422, "INVALID_XLSX");
+  return rows;
+}
+
+/** A bounded, single-sheet import of cell values. Never resolves relationships or evaluates formulas. */
+export function decodeWorkbookRows(bytes:Buffer):string[][] {
+  const entries=readEntries(bytes,true);
+  const sheet=entries.get("xl/worksheets/sheet1.xml")!;
+  const strings=entries.get("xl/sharedStrings.xml")??"";
+  const readText=(s:string)=>[...s.matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map(match=>unxml(match[1])).join("");
+  const shared=[...strings.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)].map(match=>readText(match[1]));
+  const rows:string[][]=[];
+  for(const row of sheet.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)){
+    const cells:string[]=[];
+    const used=new Set<number>();
+    for(const cell of row[1].matchAll(/<c(?=[\s/>])([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){
+      const coord=/\br="([A-Z]{1,2})[1-9]\d*"/.exec(cell[1]);
+      if(!coord) return fail(422,"INVALID_XLSX");
+      const column=[...coord[1]].reduce((index,letter)=>index*26+letter.charCodeAt(0)-64,0)-1;
+      if(column>=32||used.has(column)) return fail(422,"INVALID_XLSX");
+      used.add(column);
+      const type=/\bt="([a-zA-Z]+)"/.exec(cell[1])?.[1], body=cell[2]??"";
+      const scalar=/<v(?:\s[^>]*)?>([^<]*)<\/v>/.exec(body)?.[1];
+      let value="";
+      if(type==="inlineStr") value=readText(body);
+      else if(type==="s"){
+        if(!scalar||!/^\d+$/.test(scalar)||!Object.hasOwn(shared,Number(scalar))) return fail(422,"INVALID_XLSX");
+        value=shared[Number(scalar)];
+      }else if(scalar!==undefined && (!type||type==="n"||type==="str")) value=unxml(scalar);
+      else if(scalar!==undefined) return fail(422,"INVALID_XLSX");
+      cells[column]=value.trim();
+    }
+    if(cells.some(Boolean)) rows.push(cells);
+    if(rows.length>751) fail(422,"INVALID_XLSX");
+  }
+  if(rows.length<2) return fail(422,"INVALID_XLSX");
   return rows;
 }
