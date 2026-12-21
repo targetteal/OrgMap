@@ -38,9 +38,10 @@
 .builder-editor-heading { display: flex; justify-content: space-between; align-items: start; gap: 8px; border-bottom: 1px solid var(--mare-line); padding-bottom: 11px; }
 .builder-editor-heading h3 { margin: 3px 0 0; font-size: 21px; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .builder-editor-heading small, .builder-add-menu > small { font-size: 12px; color: var(--mare-muted); }
+.builder-draft-label { display: flex; align-items: center; gap: 3px; }
 .builder-editor .formal-form > fieldset { gap: 10px; }
 .builder-editor .formal-form > fieldset > label { font-size: 13px; }
-.builder-editor .formal-form details > label { margin-block: 7px 0; }
+.builder-options > .formal-help-field { margin-block-start: 7px; }
 .builder-editor button:not(.builder-back) { display: inline-flex; justify-content: center; align-items: center; gap: 6px; }
 .builder-editor > button:not(.builder-back) { justify-self: start; }
 .builder-editor button.builder-close { width: 32px; height: 32px; min-height: 32px; padding: 0; border-color: transparent; background: transparent; }

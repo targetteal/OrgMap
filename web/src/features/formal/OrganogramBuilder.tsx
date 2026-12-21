@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import type { FeatureContext } from "../../feature-contract";
 import { Feedback, Form, Select, type OrganogramData, type Seat, type Unit, useSave } from "./shared";
 import { StructureMap, type MapNode } from "./StructureMap";
+import { FieldHelp, HelpTip } from "./FieldHelp";
+import { organogramHelp } from "./organogram-help";
 import "./organogram-builder.css";
 
 type Level = OrganogramData["levels"][number];
@@ -290,7 +292,16 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
         <aside className="builder-editor" ref={editor} aria-labelledby="structure-editor-title">
           <div className="builder-editor-heading">
             <div>
-              <small>{draft ? "Rascunho" : currentLevel ? "Nível" : selectedPosition ? "Posição" : selectedUnit ? levelName(selectedUnit.levelId) : "Organograma"}</small>
+              {draft ? (
+                <div className="builder-draft-label">
+                  <small>Rascunho</small>
+                  <HelpTip topic="Rascunho">
+                    O contorno tracejado indica a prévia. Confirme a criação ou salve as alterações para aplicar as mudanças ao organograma.
+                  </HelpTip>
+                </div>
+              ) : (
+                <small>{currentLevel ? "Nível" : selectedPosition ? "Posição" : selectedUnit ? levelName(selectedUnit.levelId) : "Organograma"}</small>
+              )}
               <h3 id="structure-editor-title">{heading}</h3>
             </div>
             {draft && <button className="builder-close" aria-label="Cancelar edição" title="Cancelar edição" disabled={busy}
@@ -302,48 +313,70 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
             <Form key={draft.kind + (draft.id ?? "-nova")} busy={busy}
               onSubmit={() => void commit(draft)}>
               {draft.kind === "level" && <>
-                <label>Nome do nível<input data-autofocus required maxLength={180} value={draft.name}
-                  placeholder="Diretoria" onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-                {!draft.id && <Select label="Ordem do nível" value={String(draft.depth)}
+                <p className="builder-hint">{draft.parentId
+                  ? "Crie um nível para adicionar uma unidade abaixo de " + unitsById.get(draft.parentId)?.name + "."
+                  : "Um nível organiza unidades do mesmo tipo, como Diretoria ou Gerência."}</p>
+                <FieldHelp label="Nome do nível" help={organogramHelp.level}>
+                  {(attrs) => <input {...attrs} data-autofocus required maxLength={180} value={draft.name}
+                    placeholder="Diretoria" onChange={(event) => setDraft({ ...draft, name: event.target.value })} />}
+                </FieldHelp>
+                {!draft.id && <Select label="Ordem do nível" help={organogramHelp.levelOrder} value={String(draft.depth)}
                   options={unusedDepths.filter((n) => {
                     const parent = draft.parentId ? unitsById.get(draft.parentId) : undefined;
                     return !parent || n > depth(parent.levelId);
                   }).map((n) => [String(n), n === 0 ? "1 · Topo" : String(n + 1)])}
                   onChange={(value) => setDraft({ ...draft, depth: Number(value) })} />}
-                <p className="builder-hint">{draft.parentId
-                  ? "Crie um nível para adicionar uma unidade abaixo de " + unitsById.get(draft.parentId)?.name + "."
-                  : "O nível define o tipo de unidade e em que ordem aparece na estrutura."}</p>
               </>}
               {draft.kind === "unit" && <>
-                <label>Nome<input data-autofocus required maxLength={180} value={draft.name} placeholder="Operações"
-                  onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-                <Select label="Nível" value={draft.levelId} required
+                <p className="builder-hint">Uma unidade é uma área da organização. Por exemplo, Operações pode ser uma unidade do nível Diretoria.</p>
+                <FieldHelp label="Nome" help={organogramHelp.unitName}>
+                  {(attrs) => <input {...attrs} data-autofocus required maxLength={180} value={draft.name} placeholder="Operações"
+                    onChange={(event) => setDraft({ ...draft, name: event.target.value })} />}
+                </FieldHelp>
+                <Select label="Nível" help={organogramHelp.level} value={draft.levelId} required
                   options={[["", "Escolher nível"], ...levels.map((l): [string, string] => [l.id, l.name])]}
                   onChange={(value) => setDraft({ ...draft, levelId: value })} />
-                <Select label="Unidade superior" value={draft.parentId ?? ""}
+                <Select label="Unidade superior" help={organogramHelp.parentUnit} value={draft.parentId ?? ""}
                   options={[["", "Topo do organograma"], ...units.filter((u) => !descendsFrom(u, draft.id)).map((u): [string, string] => [u.id, u.name])]}
                   onChange={(value) => setDraft({ ...draft, parentId: value || null })} />
                 <p className="builder-hint">Clique em uma unidade do mapa para mudar o vínculo.</p>
-                <details className="mare-disclosure quiet"><summary>Sigla e staff</summary>
-                  <label>Sigla<input maxLength={24} value={draft.abbreviation}
-                    onChange={(event) => setDraft({ ...draft, abbreviation: event.target.value })} /></label>
-                  <label><input type="checkbox" checked={draft.staff} onChange={(event) => setDraft({ ...draft, staff: event.target.checked })} /> Unidade de staff</label>
+                <details className="mare-disclosure quiet builder-options"><summary>Sigla e assessoria</summary>
+                  <FieldHelp label="Sigla" help={organogramHelp.abbreviation}>
+                    {(attrs) => <input {...attrs} maxLength={24} value={draft.abbreviation}
+                      onChange={(event) => setDraft({ ...draft, abbreviation: event.target.value })} />}
+                  </FieldHelp>
+                  <FieldHelp label="Unidade de staff" help={organogramHelp.staff} checkbox>
+                    {(attrs) => <input {...attrs} type="checkbox" checked={draft.staff}
+                      onChange={(event) => setDraft({ ...draft, staff: event.target.checked })} />}
+                  </FieldHelp>
                 </details>
               </>}
               {draft.kind === "position" && <>
-                <label>Título da posição<input data-autofocus required maxLength={180} value={draft.label} placeholder="Gestão de Operações"
-                  onChange={(event) => setDraft({ ...draft, label: event.target.value })} /></label>
-                <Select label="Unidade" value={draft.unitId} required options={units.map((u) => [u.id, u.name])}
+                <p className="builder-hint">
+                  A posição é o lugar que alguém ocupa numa unidade.{" "}
+                  {context.bootstrap.modules.positions
+                    ? "A ficha de cargo descreve o trabalho e pode ser usada em várias posições."
+                    : "Ela aparece no mapa mesmo quando está vaga."}
+                </p>
+                <FieldHelp label="Título da posição" help={organogramHelp.positionTitle}>
+                  {(attrs) => <input {...attrs} data-autofocus required maxLength={180} value={draft.label} placeholder="Gestão de Operações"
+                    onChange={(event) => setDraft({ ...draft, label: event.target.value })} />}
+                </FieldHelp>
+                <Select label="Unidade" help={organogramHelp.positionUnit} value={draft.unitId} required options={units.map((u) => [u.id, u.name])}
                   onChange={(value) => setDraft({ ...draft, unitId: value })} />
-                <Select label="Reporta para" value={draft.reportsTo ?? ""}
+                <Select label="Reporta para" help={organogramHelp.reportsTo} value={draft.reportsTo ?? ""}
                   options={[["", "Sem reporte formal"], ...positions.filter((p) => p.id !== draft.id).map((p): [string, string] =>
                     [p.id, p.label + " · " + (unitsById.get(p.unitId)?.name ?? "")])]}
                   onChange={(value) => setDraft({ ...draft, reportsTo: value || null })} />
                 <p className="builder-hint">No mapa, clique numa unidade para mover a posição ou em outra posição para definir o reporte.</p>
-                <details className="mare-disclosure quiet"><summary>Cargo e titularidade</summary>
-                  {context.bootstrap.modules.positions && <Select label="Cargo" value={draft.profileId ?? ""} options={profiles}
+                <details className="mare-disclosure quiet builder-options">
+                  <summary>{context.bootstrap.modules.positions ? "Cargo e liderança da unidade" : "Liderança da unidade"}</summary>
+                  {context.bootstrap.modules.positions && <Select label="Cargo" help={organogramHelp.profile} value={draft.profileId ?? ""} options={profiles}
                     onChange={(value) => setDraft({ ...draft, profileId: value || null })} />}
-                  <label><input type="checkbox" checked={draft.head} onChange={(event) => setDraft({ ...draft, head: event.target.checked })} /> Titular da unidade</label>
+                  <FieldHelp label="Titular da unidade" help={organogramHelp.head} checkbox>
+                    {(attrs) => <input {...attrs} type="checkbox" checked={draft.head}
+                      onChange={(event) => setDraft({ ...draft, head: event.target.checked })} />}
+                  </FieldHelp>
                 </details>
               </>}
               {warning && <p className="builder-warning" role="status">{warning}</p>}

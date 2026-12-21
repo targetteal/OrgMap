@@ -27,7 +27,7 @@ export function DetailDrawer({
       id={panelId}
       aria-labelledby={headingId}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented) {
+        if (event.key === "Escape" && !event.defaultPrevented && !event.currentTarget.querySelector(":popover-open")) {
           event.stopPropagation();
           onClose();
         }

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { FeatureContext } from "../../feature-contract";
 import { Notice } from "../../ui";
+import { FieldHelp } from "./FieldHelp";
 import "./formal.css";
 
 export function resourcePath(context: FeatureContext, path: string) {
@@ -137,6 +138,7 @@ export function Select({
   onChange,
   required,
   initial,
+  help,
 }: {
   label: string;
   name?: string;
@@ -145,24 +147,30 @@ export function Select({
   onChange?: (value: string) => void;
   required?: boolean;
   initial?: string;
+  help?: string;
 }) {
+  const control = (attrs?: { id: string; "aria-describedby": string }) => (
+    <select
+      {...attrs}
+      name={name}
+      aria-label={label}
+      value={value}
+      defaultValue={value === undefined ? initial : undefined}
+      required={required}
+      onChange={(event) => onChange?.(event.target.value)}
+    >
+      {options.map(([id, label]) => (
+        <option key={id} value={id}>
+          {label}
+        </option>
+      ))}
+    </select>
+  );
+  if (help) return <FieldHelp label={label} help={help}>{control}</FieldHelp>;
   return (
     <label>
       {label}
-      <select
-        name={name}
-        aria-label={label}
-        value={value}
-        defaultValue={value === undefined ? initial : undefined}
-        required={required}
-        onChange={(event) => onChange?.(event.target.value)}
-      >
-        {options.map(([id, label]) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
-      </select>
+      {control()}
     </label>
   );
 }
