@@ -10,6 +10,9 @@ const formalOrganizationDigest = "6eebace96000f232c89237cd4d5a8a2f3939c9b2e67edd
 export const goalContractingAttestation = "972_goal_contracting_reviewed_baseline.sql";
 const goalContractingMigration = "971_goal_contracting.sql";
 const goalContractingDigest = "fd6085a750e74902fc9c88d75b2c70efa113b42c0d55e0f533a81cd68fa54664";
+export const mapStyleAttestation = "974_administration_map_style_reviewed_baseline.sql";
+const mapStyleMigration = "973_administration_map_style.sql";
+const mapStyleDigest = "d087833fac33d0300c85d8dbd5c3e24d7154964dd72a71add38d28c277398895";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import type { PoolClient } from "pg";
@@ -85,6 +88,7 @@ export type MigrationPlan = {
   deliberationCardsReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   deliberationCardWriterReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   goalContractingReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  mapStyleReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   deliberationCardResultsReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   deliberationReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   fluxerMarco2Review?: { schemaFingerprint: string; sourceSnapshotSha256: string };
@@ -163,6 +167,8 @@ export async function loadMigrationPlan(selection: MigrationSelection, directory
     throw Error("MIGRATION_DELIBERATION_CARD_WRITER_REQUIRES_968");
   if (selected.includes(goalContractingMigration) && !selected.includes(goalContractingAttestation))
     throw Error("MIGRATION_GOAL_CONTRACTING_REQUIRES_972");
+  if (selected.includes(mapStyleMigration) && !selected.includes(mapStyleAttestation))
+    throw Error("MIGRATION_MAP_STYLE_REQUIRES_974");
   if (selected.includes(deliberationCardResultsMigration) && !selected.includes(deliberationCardResultsAttestation))
     throw Error("MIGRATION_DELIBERATION_CARD_RESULTS_REQUIRES_970");
   let ordered = selected;
@@ -406,12 +412,24 @@ export async function loadMigrationPlan(selection: MigrationSelection, directory
       !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("GOAL_CONTRACTING_REVIEW_SOURCE_MISMATCH");
     goalContractingReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
   }
-  return { sources, historical, deferred, selected: ordered.map(name => sources.get(name)!), review, mareReview, workReview, tenantCommandReview, invitationLifecycleReview, notificationContextReview, ownershipReview, collaborationReview, fluxerProvisioningReview, fluxerMarco2Review, formalOrganizationReview, formalJourneysReview, positionSuccessorReview, deliberationReview, deliberationJourneysReview, deliberationCardsReview, deliberationCardWriterReview, deliberationCardResultsReview, goalContractingReview };
+  let mapStyleReview: MigrationPlan["mapStyleReview"];
+  if (sources.has(mapStyleAttestation)) {
+    const source = await readFile(new URL("reviewed/administration-map-style-974.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== mapStyleDigest) throw Error("MAP_STYLE_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!goalContractingReview || reviewed.scope !== mapStyleMigration ||
+      reviewed.sourceSha256 !== sources.get(mapStyleMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== goalContractingReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== goalContractingReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("MAP_STYLE_REVIEW_SOURCE_MISMATCH");
+    mapStyleReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  return { sources, historical, deferred, selected: ordered.map(name => sources.get(name)!), review, mareReview, workReview, tenantCommandReview, invitationLifecycleReview, notificationContextReview, ownershipReview, collaborationReview, fluxerProvisioningReview, fluxerMarco2Review, formalOrganizationReview, formalJourneysReview, positionSuccessorReview, deliberationReview, deliberationJourneysReview, deliberationCardsReview, deliberationCardWriterReview, deliberationCardResultsReview, goalContractingReview, mapStyleReview };
 }
 
 /** Replay may select an older prefix; authority follows the latest applied pin. */
 function appliedReview(plan: MigrationPlan, applied: ReadonlyMap<string, string | null>) {
-  return applied.has(goalContractingAttestation) ? plan.goalContractingReview : applied.has(deliberationCardResultsAttestation) ? plan.deliberationCardResultsReview : applied.has(deliberationCardWriterAttestation) ? plan.deliberationCardWriterReview : applied.has(deliberationCardsAttestation) ? plan.deliberationCardsReview : applied.has(deliberationJourneysAttestation) ? plan.deliberationJourneysReview : applied.has(deliberationAttestation) ? plan.deliberationReview : applied.has(positionSuccessorAttestation) ? plan.positionSuccessorReview : applied.has(formalJourneysAttestation) ? plan.formalJourneysReview : applied.has(formalOrganizationAttestation) ? plan.formalOrganizationReview : applied.has(fluxerMarco2Attestation) ? plan.fluxerMarco2Review : applied.has(fluxerProvisioningAttestation) ? plan.fluxerProvisioningReview : applied.has(collaborationAttestation) ? plan.collaborationReview : applied.has(ownershipAttestation) ? plan.ownershipReview : applied.has(notificationContextAttestation) ? plan.notificationContextReview : applied.has(invitationLifecycleAttestation) ? plan.invitationLifecycleReview : applied.has(tenantCommandAttestation) ? plan.tenantCommandReview : applied.has(workAttestation) ? plan.workReview : applied.has(mareAttestation) ? plan.mareReview : plan.review;
+  return applied.has(mapStyleAttestation) ? plan.mapStyleReview : applied.has(goalContractingAttestation) ? plan.goalContractingReview : applied.has(deliberationCardResultsAttestation) ? plan.deliberationCardResultsReview : applied.has(deliberationCardWriterAttestation) ? plan.deliberationCardWriterReview : applied.has(deliberationCardsAttestation) ? plan.deliberationCardsReview : applied.has(deliberationJourneysAttestation) ? plan.deliberationJourneysReview : applied.has(deliberationAttestation) ? plan.deliberationReview : applied.has(positionSuccessorAttestation) ? plan.positionSuccessorReview : applied.has(formalJourneysAttestation) ? plan.formalJourneysReview : applied.has(formalOrganizationAttestation) ? plan.formalOrganizationReview : applied.has(fluxerMarco2Attestation) ? plan.fluxerMarco2Review : applied.has(fluxerProvisioningAttestation) ? plan.fluxerProvisioningReview : applied.has(collaborationAttestation) ? plan.collaborationReview : applied.has(ownershipAttestation) ? plan.ownershipReview : applied.has(notificationContextAttestation) ? plan.notificationContextReview : applied.has(invitationLifecycleAttestation) ? plan.invitationLifecycleReview : applied.has(tenantCommandAttestation) ? plan.tenantCommandReview : applied.has(workAttestation) ? plan.workReview : applied.has(mareAttestation) ? plan.mareReview : plan.review;
 }
 
 /** Only the recorded 930 attestation can be superseded. It remains absent from
@@ -472,6 +490,8 @@ export async function classifyMigrationUpgrade(
   if (applied.has(deliberationCardWriterAttestation) && (!plan.deliberationCardWriterReview || [deliberationCardsAttestation, deliberationCardWriterMigration, deliberationCardWriterAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_DELIBERATION_CARD_WRITER_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && applied.has(goalContractingMigration) && !applied.has(goalContractingAttestation)) throw Error("MIGRATION_GOAL_CONTRACTING_LEDGER_INCOMPLETE");
   if (applied.has(goalContractingAttestation) && (!plan.goalContractingReview || [deliberationCardResultsAttestation, goalContractingMigration, goalContractingAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_GOAL_CONTRACTING_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(mapStyleMigration) && !applied.has(mapStyleAttestation)) throw Error("MIGRATION_MAP_STYLE_LEDGER_INCOMPLETE");
+  if (applied.has(mapStyleAttestation) && (!plan.mapStyleReview || [goalContractingAttestation, mapStyleMigration, mapStyleAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_MAP_STYLE_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && applied.has(deliberationCardResultsMigration) && !applied.has(deliberationCardResultsAttestation)) throw Error("MIGRATION_DELIBERATION_CARD_RESULTS_LEDGER_INCOMPLETE");
   if (applied.has(deliberationCardResultsAttestation) && (!plan.deliberationCardResultsReview || [deliberationCardWriterAttestation, deliberationCardResultsMigration, deliberationCardResultsAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_DELIBERATION_CARD_RESULTS_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && [...applied.keys()].some(name => /^943_/.test(name)) && !applied.has(invitationLifecycleAttestation)) throw Error("MIGRATION_INVITATION_LIFECYCLE_LEDGER_INCOMPLETE");
@@ -487,7 +507,7 @@ export async function classifyMigrationUpgrade(
   if (applied.has(integratedAttestation) && plan.selected.some(item => item.name === integratedAttestation)) {
     const actual = (await c.query("SELECT orgmap_deletion_schema_fingerprint_internal() AS fingerprint")).rows[0]?.fingerprint;
     const review = appliedReview(plan, applied);
-    const checkpoint = applied.has(goalContractingAttestation) ? 972 : applied.has(deliberationCardResultsAttestation) ? 970 : applied.has(deliberationCardWriterAttestation) ? 968 : applied.has(deliberationCardsAttestation) ? 966 : applied.has(deliberationJourneysAttestation) ? 964 : applied.has(deliberationAttestation) ? 962 : applied.has(positionSuccessorAttestation) ? 960 : applied.has(formalJourneysAttestation) ? 958 : applied.has(formalOrganizationAttestation) ? 956 : applied.has(fluxerMarco2Attestation) ? 954 : applied.has(fluxerProvisioningAttestation) ? 952 : applied.has(collaborationAttestation) ? 950 : applied.has(ownershipAttestation) ? 948 : applied.has(notificationContextAttestation) ? 946 : applied.has(invitationLifecycleAttestation) ? 944 : applied.has(tenantCommandAttestation) ? 942 : applied.has(workAttestation) ? 940 : applied.has(mareAttestation) ? 938 : 934;
+    const checkpoint = applied.has(mapStyleAttestation) ? 974 : applied.has(goalContractingAttestation) ? 972 : applied.has(deliberationCardResultsAttestation) ? 970 : applied.has(deliberationCardWriterAttestation) ? 968 : applied.has(deliberationCardsAttestation) ? 966 : applied.has(deliberationJourneysAttestation) ? 964 : applied.has(deliberationAttestation) ? 962 : applied.has(positionSuccessorAttestation) ? 960 : applied.has(formalJourneysAttestation) ? 958 : applied.has(formalOrganizationAttestation) ? 956 : applied.has(fluxerMarco2Attestation) ? 954 : applied.has(fluxerProvisioningAttestation) ? 952 : applied.has(collaborationAttestation) ? 950 : applied.has(ownershipAttestation) ? 948 : applied.has(notificationContextAttestation) ? 946 : applied.has(invitationLifecycleAttestation) ? 944 : applied.has(tenantCommandAttestation) ? 942 : applied.has(workAttestation) ? 940 : applied.has(mareAttestation) ? 938 : 934;
     if ([...plan.sources.values()].some(item => Number(item.name.slice(0,3)) <= checkpoint && item.name !== receiptAttestation && applied.get(item.name) !== item.checksum)) throw Error("MIGRATION_REVIEWED_LEDGER_INCOMPLETE");
     if (!review || actual !== review.schemaFingerprint) throw Error("MIGRATION_REVIEWED_SCHEMA_MISMATCH");
     const baseline = (await c.query("SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton")).rows[0];

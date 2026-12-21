@@ -98,19 +98,23 @@ export function MapStyleEditor({ state, draft, drawn, legibility, onDraft, onDir
         await state.saveOrganization({ style: draft, allowPersonal });
         notify("Estilo do mapa salvo para toda a organização.");
       } else {
-        if (!state.savePersonal(sameMapStyle(draft, state.organization.style) ? null : draft)) throw new Error("Não foi possível guardar neste navegador.");
-        notify("Seu estilo do mapa foi salvo neste navegador.");
+        await state.savePersonal(sameMapStyle(draft, state.organization.style) ? null : draft);
+        notify("Seu estilo do mapa foi salvo. Ele vale em qualquer aparelho em que você entrar.");
       }
       onDirtyChange(false);
       onClose();
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }
-  function useOrganizationStyle() {
-    state.savePersonal(null);
-    onDraft(state.organization.style);
-    setHistory({ past: [], future: [] });
-    notify("Você voltou a usar o estilo da organização.");
+  async function useOrganizationStyle() {
+    setBusy(true); setError("");
+    try {
+      await state.savePersonal(null);
+      onDraft(state.organization.style);
+      setHistory({ past: [], future: [] });
+      notify("Você voltou a usar o estilo da organização.");
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
   }
 
   const q = normalize(query.trim());
@@ -132,7 +136,7 @@ export function MapStyleEditor({ state, draft, drawn, legibility, onDraft, onDir
     {canManage && <div className="sx-style-scope" role="radiogroup" aria-label="Para quem é este estilo" onKeyDown={scopeKeys}>
       {([["personal", "Só para mim"], ["organization", "Para todos"]] as const).map(([value, label]) =>
         <button key={value} type="button" role="radio" data-scope={value} aria-checked={scope === value} tabIndex={scope === value ? 0 : -1}
-          title={value === "organization" ? "O estilo que toda a organização vê, inclusive convidados" : "Só você vê, neste navegador"}
+          title={value === "organization" ? "O estilo que toda a organização vê, inclusive convidados" : "Só você vê, em qualquer aparelho"}
           onClick={() => switchScope(value)}>{label}</button>)}
     </div>}
     {readOnly ? <div className="sx-style-body">
@@ -195,7 +199,7 @@ export function MapStyleEditor({ state, draft, drawn, legibility, onDraft, onDir
         <button ref={keepEditing} type="button" onClick={() => setConfirming(false)}>Continuar editando</button>
         <Button className="danger" onClick={() => { onDirtyChange(false); onClose(); }}>Descartar</Button>
       </footer> : <footer className="sx-style-foot">
-        {scope === "personal" && state.personal && <button type="button" className="sx-style-link" onClick={useOrganizationStyle}>Usar o estilo da organização</button>}
+        {scope === "personal" && state.personal && <button type="button" className="sx-style-link" disabled={busy} onClick={useOrganizationStyle}>Usar o estilo da organização</button>}
         <span className="toolbar-spacer"/>
         <Button onClick={requestClose}>Cancelar</Button>
         <Button className="primary" disabled={busy || !dirty} onClick={save}>{busy ? "Salvando…" : scope === "organization" ? "Salvar para todos" : "Salvar para mim"}</Button>

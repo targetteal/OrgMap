@@ -85,7 +85,7 @@ import type { DeliveryMetadataPort, ReadResourceWorkerContextPort } from '../mod
 import { BrevoNotificationTransport } from '../modules/platform/brevo.js';
 import type { ResourceAccessPort, SearchItem } from '../modules/platform/ports.js';
 import type { PendingScopeDispatchPort } from '../modules/platform/dispatcher.js';
-import { mapStyleReleased as isMapStyleReleased } from '../modules/administration/map-style.js';
+import { mapStyleReleased as isMapStyleReleased, registerPersonalMapStyle } from '../modules/administration/map-style.js';
 import { normalizeMapStyleSetting } from '../../packages/contracts/map-style.js';
 
 type ModuleName = 'work' | 'goals' | 'governance' | 'meetings';
@@ -581,6 +581,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
     }
     environment.branding.register(app, core);
     createAssistantAdministration({ canManageSettings: ctx => canManage(ctx, 'settings.manage') }).register(app, core);
+    registerPersonalMapStyle(app, core);
     registerAdministrationFeed(app, core, {
       gate: environment.publicationGate,
       enqueue: { enqueue: (ctx, input) => environment.exportJobs.enqueue(ctx, {

@@ -34,11 +34,11 @@ test('reviewed baseline installs and readiness enforces private login and schema
    try {
     const ready=async()=>{const c=await acceptance.connect();try{await c.query('BEGIN ISOLATION LEVEL READ COMMITTED');await c.query('SELECT pg_advisory_xact_lock(730184)');const result=(await c.query('SELECT orgmap_deletion_preflight_schema_ready() AS ok')).rows[0].ok;await c.query('COMMIT');return result;}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}};
     const baseline=(await source.query('SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton')).rows[0];
-    const {goalContractingReview} = await loadMigrationPlan({scope:'all'});
-    assert.ok(goalContractingReview);
+    const {mapStyleReview} = await loadMigrationPlan({scope:'all'});
+    assert.ok(mapStyleReview);
     assert.deepEqual(baseline,{
-      fingerprint:goalContractingReview.schemaFingerprint,
-      reviewed_snapshot_sha256:goalContractingReview.sourceSnapshotSha256,
+      fingerprint:mapStyleReview.schemaFingerprint,
+      reviewed_snapshot_sha256:mapStyleReview.sourceSnapshotSha256,
     });
     const appUrl=new URL(u);appUrl.username='orgmap_app';appUrl.password='orgmap_app_local_only';
     const appPool=new pg.Pool({connectionString:appUrl.href});

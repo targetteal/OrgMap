@@ -1,7 +1,8 @@
 import { normalizeMapStyle, type MapStyle } from "../../../packages/contracts/map-style";
 
-/** A person's own map style, per account and organization, kept in this
- * browser. Absent means "use the organization's style". */
+/** Where the first version kept a person's own map style, per account and
+ * organization, in this browser. The style now lives in the account; this is
+ * only read once to move it there, then cleared. */
 export type MapStyleScope = { accountId: string; organizationId: string };
 export type MapStyleStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export const MAP_STYLE_CHANGED = "orgmap:map-style-changed";

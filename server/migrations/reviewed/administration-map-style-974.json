@@ -1,0 +1,8 @@
+{
+  "scope": "973_administration_map_style.sql",
+  "sourceSha256": "a93591897fb57611b2bd5715ecf16c569062b61f9f91a5a5b743a07943922aa3",
+  "previousReviewedFingerprint": "62aa7eb1deb0457749e63d69a3afbcea85e64f54814d359f1a29651dba7e9a72",
+  "previousReviewedSnapshotSha256": "fd6085a750e74902fc9c88d75b2c70efa113b42c0d55e0f533a81cd68fa54664",
+  "measuredFingerprint": "3c9efb9e50a30084ba8cfaee5dbb4aff47cb950e4bb87f3590d3387d71fc1a1e",
+  "review": "PENDING HUMAN REVIEW. Measured by the agent after 973 in two disposable PostgreSQL 18 databases migrated to the 972 goal contracting attestation; not yet reviewed by a person. Adds administration_map_style_personal (organization_id, member_id, style jsonb up to 4 KiB, version) with RLS restricted to the active non-guest member set in orgmap.map_style_member_id, and FK to members without cascade. Organization deletion: appended last to the administration teardown cursor list and added to the foundation, tenant-owned and owner emptiness sets. No account-global data, no blobs."
+}

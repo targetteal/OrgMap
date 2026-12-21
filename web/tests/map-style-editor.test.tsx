@@ -33,6 +33,21 @@ const nodes = [
   { nodeId: "n-role", entityId: "r-guide", kind: "ROLE", parentNodeId: "n-team", name: "Guia", version: 1 },
   { nodeId: "n-empty", entityId: "r-empty", kind: "ROLE", parentNodeId: "n-team", name: "Escriba", version: 1 },
 ];
+/** In-memory stand-in for the account's personal map style endpoint. */
+const account = { style: null as unknown, version: 0, puts: 0 };
+async function api(path: string, options: { method?: string; version?: number; body?: any } = {}) {
+  if (path.endsWith("/administration/settings")) return { data: { version: 1, settings: {}, capabilities: { manage: false } } };
+  if (path.endsWith("/administration/map-style/personal")) {
+    if (options.method === "PUT") {
+      if (options.version !== account.version) throw Object.assign(new Error("VERSION_CONFLICT"), { code: "VERSION_CONFLICT" });
+      account.puts++;
+      if (options.body.style === null) { account.style = null; account.version = 0; }
+      else { account.style = options.body.style; account.version++; }
+    }
+    return { data: { style: account.style, version: account.version } };
+  }
+  throw Error("unexpected " + path);
+}
 function context(overrides: Record<string, unknown> = {}) {
   return {
     organizationId: "org",
@@ -48,7 +63,7 @@ function context(overrides: Record<string, unknown> = {}) {
     },
     members: [{ id: "m1", displayName: "Ana Bezerra" }],
     navigate: () => {},
-    api: async (path: string) => { if (path.endsWith("/administration/settings")) return { data: { version: 1, settings: {}, capabilities: { manage: false } } }; throw Error("unexpected " + path); },
+    api,
     notify: () => {},
     refresh: () => {},
     ...overrides,
@@ -93,10 +108,11 @@ test("the organization's style reaches every viewer and a lock hides the editor 
   } finally { await act(async () => root.unmount()); }
 });
 
-test("the editor previews live, asks before discarding, returns focus and saves per person", async () => {
+test("the editor previews live, asks before discarding, returns focus and saves to the person's account", async () => {
   const root = createRoot(container);
   const guards: (() => string | null)[] = [];
   localStorage.clear();
+  Object.assign(account, { style: null, version: 0, puts: 0 });
   try {
     await render(root, brand(undefined), context({ registerNavigationGuard: (guard: () => string | null) => { guards.push(guard); return () => guards.splice(guards.indexOf(guard), 1); } }));
     const trigger = button("Personalizar o mapa")!;
@@ -128,7 +144,25 @@ test("the editor previews live, asks before discarding, returns focus and saves 
     await click(button("Salvar para mim"));
     assert.equal(q(".sx-style-editor"), null);
     assert.ok(qa(".sx-tick").length > 0, "the saved style stays drawn");
-    assert.match(localStorage.getItem("orgmap.map-style.v1:acc:org:org") ?? "", /"border":"ticks"/);
+    assert.equal((account.style as any)?.border, "ticks", "stored in the account, not in this browser");
+    assert.equal(localStorage.getItem("orgmap.map-style.v1:acc:org:org"), null);
+  } finally { await act(async () => root.unmount()); localStorage.clear(); }
+});
+
+test("a style kept in this browser by the first version moves to the account once", async () => {
+  const root = createRoot(container);
+  Object.assign(account, { style: null, version: 0, puts: 0 });
+  localStorage.setItem("orgmap.map-style.v1:acc:org:org", JSON.stringify({ border: "ticks" }));
+  try {
+    await render(root, brand(undefined));
+    await act(async () => new Promise(r => setTimeout(r, 20)));
+    assert.equal((account.style as any)?.border, "ticks");
+    assert.equal(localStorage.getItem("orgmap.map-style.v1:acc:org:org"), null);
+    assert.ok(qa(".sx-tick").length > 0, "drawn from the account");
+    localStorage.setItem("orgmap.map-style.v1:acc:org:org", JSON.stringify({ border: "double" }));
+    await render(root, brand(undefined), context({ organizationId: "org" }));
+    await act(async () => new Promise(r => setTimeout(r, 20)));
+    assert.equal((account.style as any)?.border, "ticks", "an account style is never overwritten by an old browser copy");
   } finally { await act(async () => root.unmount()); localStorage.clear(); }
 });
 
