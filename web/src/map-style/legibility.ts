@@ -1,14 +1,14 @@
 import type { MapStyle } from "../../../packages/contracts/map-style";
-import { circleLevel } from "./pack-decor";
+import { circleLevel, texturedAt } from "./pack-decor";
 
 /** Legibility floor for map names. Every style is drawn through `guardStyle`,
  * so no combination of fill, texture and weight can push circle names below
  * WCAG AA contrast with the organization palette in use. */
-export type MapPalette = { ink: string; stroke: string; levels: string[] };
+export type MapPalette = { ink: string; stroke: string; levels: string[]; surface?: string };
 export type Legibility = { ratio: number; grade: "ótima" | "boa"; adjusted: ("texture" | "weight")[] };
 
 /** Share of a circle's area that each texture paints. */
-const coverage: Record<MapStyle["texture"], number> = { none: 0, dots: .068, lines: .183, grain: .04 };
+const coverage: Record<MapStyle["texture"], number> = { none: 0, dots: .068, lines: .183, grain: .04, checks: .26, grid: .26, waves: .14 };
 /** Glyphs fall on texture marks; weight the average toward the marks. */
 const LOCAL_NOISE = 3;
 export const MIN_CONTRAST = 4.5;
@@ -33,13 +33,15 @@ const mix = (a: [number, number, number], b: [number, number, number], t: number
 
 /** Worst contrast of names over the circle fills this style uses at `depths`. */
 export function nameContrast(style: MapStyle, palette: MapPalette, depths: number[], strength = style.textureStrength) {
-  const ink = rgb(palette.ink), stroke = rgb(palette.stroke);
+  const ink = rgb(palette.ink), stroke = rgb(palette.stroke), surface = rgb(palette.surface ?? "#ffffff") ?? [255, 255, 255] as [number, number, number];
   if (!ink || !stroke) return Infinity;
   const share = Math.min(1, coverage[style.texture] * LOCAL_NOISE * strength);
   let worst = Infinity;
   for (const depth of new Set(depths.length ? depths : [0])) {
-    const fill = rgb(palette.levels[circleLevel(style, depth) - 1] ?? "");
-    if (fill) worst = Math.min(worst, contrast(ink, mix(fill, stroke, share)));
+    const level = rgb(palette.levels[circleLevel(style, depth) - 1] ?? "");
+    if (!level) continue;
+    const fill = mix(surface, level, style.fillStrength);
+    worst = Math.min(worst, contrast(ink, texturedAt(style, depth) ? mix(fill, stroke, share) : fill));
   }
   return worst;
 }
@@ -65,6 +67,7 @@ export function guardStyle(style: MapStyle, palette: MapPalette | null, depths: 
 export function readMapPalette(element: Element | null): MapPalette | null {
   if (!element || typeof getComputedStyle === "undefined") return null;
   const css = getComputedStyle(element), read = (name: string) => css.getPropertyValue(name).trim();
-  const palette = { ink: read("--mare-ink"), stroke: read("--mare-map-stroke"), levels: [1, 2, 3, 4, 5].map(level => read(`--mare-map-level-${level}`)) };
+  const palette = { ink: read("--mare-ink"), stroke: read("--mare-map-stroke"), surface: read("--mare-surface"), levels: [1, 2, 3, 4, 5].map(level => read(`--mare-map-level-${level}`)) };
+  if (!rgb(palette.surface)) palette.surface = "#ffffff";
   return rgb(palette.ink) && rgb(palette.stroke) && palette.levels.every(level => rgb(level)) ? palette : null;
 }

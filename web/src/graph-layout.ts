@@ -1,6 +1,6 @@
 import { hierarchy, tree } from "d3-hierarchy";
 import type { StructureNode } from "./api";
-import { packedNodes, structureForest, type StructureBranch } from "./model";
+import { packedNodes, structureForest, type PackOptions, type StructureBranch } from "./model";
 export type GraphMode = "pack" | "hierarchy" | "network";
 export type PlacedNode = StructureNode & {
   x: number;
@@ -21,6 +21,7 @@ export function graphScene(
   mode: GraphMode,
   collapsed: Set<string> = new Set(),
   aspect = 1,
+  pack: PackOptions = {},
 ): Scene {
   if (!nodes.length)
     return {
@@ -30,7 +31,7 @@ export function graphScene(
     };
   if (mode === "pack")
     return {
-      nodes: packedNodes(nodes),
+      nodes: packedNodes(nodes, pack),
       links: [],
       bounds: { x: -8, y: -8, width: 916, height: 916 },
     };

@@ -105,3 +105,23 @@
 .organization-map-style small{color:var(--mare-muted)}
 .organization-map-style-actions{display:flex;flex-wrap:wrap;gap:8px}
 .organization-map-style-actions button{display:inline-flex;align-items:center;gap:6px}
+
+/* Estilo v2: linha, fundo, brilho, pedaços, contagem, rostos e título */
+.sx-graph[data-stroke] :is(.sx-pack-root,.sx-pack-circle,.sx-pack-role){stroke:var(--sx-stroke)}
+.sx-graph[data-stroke] :is(.sx-tick,.sx-inner-line,.sx-segments){stroke:var(--sx-stroke)}
+.sx-graph :is(.sx-pack-root,.sx-pack-circle){stroke-width:calc(1.35px * var(--sx-border-scale,1) * var(--sx-depth-scale,1))}
+.sx-graph.sx-border-segments .sx-node:not(:hover,:focus-visible,.sx-selected,.sx-highlighted)>:is(.sx-pack-root,.sx-pack-circle){stroke:transparent}
+.sx-graph .sx-segments,.sx-style-legend .sx-segments{fill:none;stroke:var(--mare-map-stroke);stroke-linecap:round}
+.sx-graph .sx-rim{fill:none;stroke:var(--mare-surface)}
+.sx-count-text{fill:var(--mare-muted);font-weight:600}
+.sx-count-badge-bg{fill:var(--mare-surface);stroke:var(--sx-stroke,var(--mare-map-stroke));stroke-width:1px}
+.sx-count-badge-text{fill:var(--mare-ink);font-weight:700}
+.sx-canvas.sx-bg-white{background:var(--mare-surface)}
+.sx-canvas.sx-bg-dots{background:radial-gradient(circle,color-mix(in srgb,var(--mare-map-stroke) 45%,transparent) 1px,transparent 1.4px) 0 0/18px 18px,var(--mare-neutral)}
+.sx-canvas.sx-bg-grid{background:linear-gradient(color-mix(in srgb,var(--mare-map-stroke) 22%,transparent) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,color-mix(in srgb,var(--mare-map-stroke) 22%,transparent) 1px,transparent 1px) 0 0/24px 24px,var(--mare-neutral)}
+.sx-canvas.sx-bg-paper{background:color-mix(in srgb,#f3ead8 55%,var(--mare-surface))}
+.sx-style-header{position:absolute;z-index:2;left:16px;top:12px;max-width:min(420px,60%);display:flex;flex-direction:column;gap:2px;pointer-events:none}
+.sx-style-header strong{font-size:26px;line-height:1.15;font-weight:750;color:var(--mare-ink);overflow-wrap:anywhere}
+.sx-style-header span{font-size:12px;color:var(--mare-muted);font-weight:600}
+.sx-canvas.sx-has-header .sx-style-legend{top:auto;bottom:16px}
+@media(max-width:850px){.sx-style-header strong{font-size:18px}}
