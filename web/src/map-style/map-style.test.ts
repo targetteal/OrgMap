@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_MAP_STYLE, mapStyleChoices, mapStyleRanges, normalizeMapStyle, normalizeMapStyleSetting, sameMapStyle } from '../../../packages/contracts/map-style';
 import { mapStylePresets, mapStyleSections, presetStyle } from './catalog';
-import { circleFill, motionFactor } from './pack-decor';
+import { circleFill, depthStroke, motionFactor, roleFill, strokeColor, texturedAt } from './pack-decor';
 import { personalMapStyleKey, readPersonalMapStyle, savePersonalMapStyle } from './storage';
 import { guardStyle, nameContrast, MIN_CONTRAST, type MapPalette } from './legibility';
 
@@ -72,4 +72,34 @@ test('the guard leaves legible styles untouched and reports the default as great
   assert.deepEqual(guardStyle(DEFAULT_MAP_STYLE, null, [0]).legibility, null);
   const light = { ...DEFAULT_MAP_STYLE, fill: 'light' as const, texture: 'dots' as const, textureStrength: .3 };
   assert.deepEqual(guardStyle(light, mare, [0, 1, 2, 3]).style, light);
+});
+test('a style saved by the first version keeps drawing the same map', () => {
+  const v1 = { version: 1, fill: 'alternate', border: 'ticks', texture: 'dots', vacant: 'tint', people: 'ring', circleNames: 'pill', nameWeight: 'bold', legend: 'corner', motion: 'calm', borderWeight: 1.5, textureStrength: 0.4 };
+  const style = normalizeMapStyle(v1);
+  for (const [key, value] of Object.entries(v1)) assert.equal((style as Record<string, unknown>)[key], value, key);
+  for (const key of Object.keys(DEFAULT_MAP_STYLE).filter(key => !(key in v1))) assert.equal((style as Record<string, unknown>)[key], (DEFAULT_MAP_STYLE as Record<string, unknown>)[key], key);
+  assert.equal(roleFill(style, 2), undefined, 'roles stay white');
+  assert.equal(strokeColor(style), undefined, 'outline keeps the map line');
+  assert.equal(depthStroke(style, 4), 1);
+  assert.equal(texturedAt(style, 0), true);
+});
+test('the default pack options reproduce the layout as it was', async () => {
+  const { packedNodes } = await import('../model');
+  const nodes = [
+    { nodeId: 'r', entityId: 'cr', kind: 'CIRCLE', parentNodeId: null, name: 'Raiz', version: 1 },
+    ...[1, 2, 3].map(i => ({ nodeId: 'c' + i, entityId: 'cc' + i, kind: 'CIRCLE', parentNodeId: 'r', name: 'C' + i, version: 1 })),
+    ...[1, 2, 3, 4, 5, 6, 7].map(i => ({ nodeId: 'p' + i, entityId: 'rp' + i, kind: 'ROLE', parentNodeId: 'c' + (1 + i % 3), name: 'P' + i, version: 1 })),
+  ] as never[];
+  const before = packedNodes(nodes), after = packedNodes(nodes, { spacing: 1, nameSpace: 1 });
+  for (let i = 0; i < before.length; i++) for (const key of ['x', 'y', 'r', 'band'] as const) assert.ok(Math.abs(before[i][key] - after[i][key]) < 1e-9, key);
+  const weighted = packedNodes(nodes, { rolePeople: id => id === 'rp1' ? 4 : 0 });
+  const r = (id: string) => weighted.find(n => n.entityId === id)!.r;
+  assert.ok(r('rp1') > r('rp4'), 'a role with more people is larger');
+});
+test('lowering the color strength washes circles toward white and keeps names legible', () => {
+  const style = normalizeMapStyle({ fillStrength: 0.3 });
+  assert.match(circleFill(style, 1), /color-mix\(in srgb, var\(--mare-map-level-2\) 30%, var\(--mare-surface\)\)/);
+  const palette: MapPalette = { ink: '#183237', stroke: '#5f8f93', surface: '#ffffff', levels: ['#eef5f5', '#dcebeb', '#c5dddd', '#a9cccc', '#8dbaba'] };
+  assert.ok(nameContrast(style, palette, [0, 1, 2]) >= nameContrast(DEFAULT_MAP_STYLE, palette, [0, 1, 2]));
+  for (const texture of mapStyleChoices.texture) assert.ok(guardStyle({ ...DEFAULT_MAP_STYLE, texture, textureStrength: 1 }, palette, [0, 1, 2, 3, 4]).legibility!.ratio >= MIN_CONTRAST, texture);
 });

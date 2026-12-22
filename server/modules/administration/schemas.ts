@@ -147,7 +147,7 @@ export function commandSchema(path: string) {
             directoryFields: { type: "array", items: string, maxItems: 2 },
             hoverFields: { type: "array", items: string, maxItems: 3 },
             // Circles map style; the domain normalizes every value.
-            map: closed({ style: { type: "object", maxProperties: 32 }, allowPersonal: bool }, []),
+            map: closed({ style: { type: "object", maxProperties: 64 }, allowPersonal: bool }, []),
           }, ["directoryFields", "hoverFields"]),
           notifications: closed({ emailEnabled: bool }),
           goalModes: closed({ cascade: bool, formalUnit: bool, patterns: bool }),

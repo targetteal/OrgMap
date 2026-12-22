@@ -5,7 +5,7 @@ import { errorMessage } from "../api";
 import { Button, Notice } from "../ui";
 import { mapStylePresets, mapStyleSections, presetStyle, sectionIsDefault, type MapStyleControl, type MapStyleSection } from "./catalog";
 import type { Legibility } from "./legibility";
-import { circleFill } from "./pack-decor";
+import { circleFill, roleFill, strokeColor } from "./pack-decor";
 import type { MapStyleState } from "./useMapStyle";
 import "./map-style-editor.css";
 
@@ -231,14 +231,15 @@ function StyleControl({ control, style, onChange }: { control: MapStyleControl; 
 
 /** Three nested circles with the preset's fill and outline. */
 function PresetThumb({ style }: { style: MapStyle }) {
-  const stroke = style.border === "none" ? "transparent" : "var(--mare-map-stroke)";
+  const stroke = style.border === "none" ? "transparent" : strokeColor(style) ?? "var(--mare-map-stroke)";
   return <svg className="sx-style-thumb" viewBox="0 0 48 48" aria-hidden="true">
     <circle cx={24} cy={24} r={21} style={{ fill: circleFill(style, 0), stroke }}/>
     {style.border === "double" && <circle cx={24} cy={24} r={18.6} fill="none" style={{ stroke }}/>}
     {style.border === "ticks" && [0, 1, 2, 3].map(i => { const a = -Math.PI / 2 + (i + .5) * Math.PI / 2; return <line key={i} x1={24 + 21 * Math.cos(a)} y1={24 + 21 * Math.sin(a)} x2={24 + 17.5 * Math.cos(a)} y2={24 + 17.5 * Math.sin(a)} style={{ stroke: "var(--mare-map-stroke)", strokeWidth: 1.6 }}/>; })}
     <circle cx={19} cy={27} r={10} style={{ fill: circleFill(style, 1), stroke }}/>
-    <circle cx={33} cy={21} r={6} style={{ fill: style.vacant === "tint" ? "var(--mare-warning-bg)" : "var(--mare-surface)", stroke: style.vacant === "plain" || style.vacant === "dashed" ? "var(--mare-map-stroke)" : "var(--mare-warning)", strokeDasharray: style.vacant === "dashed" ? "2 2" : undefined }}/>
+    <circle cx={33} cy={21} r={6} style={{ fill: style.vacant === "tint" ? "var(--mare-warning-bg)" : roleFill(style, 2) ?? "var(--mare-surface)", stroke: style.vacant === "plain" || style.vacant === "dashed" ? "var(--mare-map-stroke)" : "var(--mare-warning)", strokeDasharray: style.vacant === "dashed" ? "2 2" : undefined }}/>
     {(style.people === "ring" || style.people === "ringPhotos") && <><path d="M19 17.5 A9.5 9.5 0 0 1 28.4 26" fill="none" style={{ stroke: "var(--mare-primary-ink)", strokeWidth: 2 }}/><path d="M27.5 30 A9.5 9.5 0 0 1 10.5 31" fill="none" style={{ stroke: "var(--mare-map-stroke)", strokeWidth: 2 }}/></>}
+    {style.faces === "on" && [0, 1, 2].map(i => <circle key={"f" + i} cx={18 + i * 6} cy={44.5} r={2.6} style={{ fill: "var(--mare-subtle)", stroke: "var(--mare-map-stroke)", strokeWidth: .8 }}/>)}
     {style.texture !== "none" && <g style={{ fill: "var(--mare-map-stroke)" }} opacity={.6}>{[[12, 14], [16, 36], [30, 34], [38, 30], [24, 8]].map(([x, y]) => <circle key={x + "-" + y} cx={x} cy={y} r={.9}/>)}</g>}
   </svg>;
 }

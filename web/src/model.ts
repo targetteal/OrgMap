@@ -19,28 +19,41 @@ function descendantCount(branch: StructureBranch, seen = new Set<StructureBranch
 // Children fill 86% of a circle, shifted down 12%: the free height above
 // them (`band`) holds the circle's curved name without touching children.
 const FILL = .86, SHIFT = .12, BAND = 1 - FILL + SHIFT;
-export function packedNodes(nodes: StructureNode[]) {
+/** Map style knobs for the pack. The defaults reproduce the layout above. */
+export type PackOptions = {
+  /** Gap between siblings, as a multiple of today's. */
+  spacing?: number;
+  /** Room for the name above the children, as a multiple of today's band. */
+  nameSpace?: number;
+  /** People per role: roles with more people grow (square root, clamped). */
+  rolePeople?: (entityId: string) => number;
+};
+export function packedNodes(nodes: StructureNode[], options: PackOptions = {}) {
   if (!nodes.length) return [];
   const root = structureForest(nodes);
   const positioned: (StructureNode & {x:number; y:number; r:number; depth:number; band:number})[] = [];
+  const pad = .045 * (options.spacing ?? 1);
+  // Keep children inside the circle: the shift and the fill always add up to .98.
+  const band = BAND * (options.nameSpace ?? 1), shift = (band - .02) / 2, fill = .98 - shift;
+  const roleRadius = (node: StructureNode) => options.rolePeople ? Math.min(1.8, Math.max(.8, Math.sqrt(1 + options.rolePeople(node.entityId)) * .7)) : 1;
   type Disk = { branch: StructureBranch; x: number; y: number; r: number; actualRadius: number };
   const place = (branch: StructureBranch, x: number, y: number, radius: number, depth: number) => {
     const hasChildren = branch.children.length > 0;
-    if (branch.node) positioned.push({ ...branch.node, x, y, r: radius, depth, band: hasChildren ? radius * BAND : 0 });
+    if (branch.node) positioned.push({ ...branch.node, x, y, r: radius, depth, band: hasChildren ? radius * band : 0 });
     if (!hasChildren) return;
     // Roles share one size. Circles grow gently (square root, clamped) with
     // their contents so nested roles have room to be read, without letting a
     // large branch dwarf its siblings. The gap is packed and then removed.
     // Larger disks first lets small roles settle into the gaps instead of chaining.
     const children: Disk[] = branch.children.map(child => {
-      const actualRadius = child.node?.kind === "CIRCLE" ? Math.min(2.6, Math.max(1.3, Math.sqrt(1 + descendantCount(child)) * .55)) : 1;
-      return { branch: child, x: 0, y: 0, r: actualRadius + .045, actualRadius };
+      const actualRadius = child.node?.kind === "CIRCLE" ? Math.min(2.6, Math.max(1.3, Math.sqrt(1 + descendantCount(child)) * .55)) : child.node ? roleRadius(child.node) : 1;
+      return { branch: child, x: 0, y: 0, r: actualRadius + pad, actualRadius };
     }).sort((a, b) => b.r - a.r);
     packSiblings(children);
     const enclosure = packEnclose(children);
     if (!enclosure || !Number.isFinite(enclosure.r)) return;
-    const factor = radius * FILL / enclosure.r;
-    for (const child of children) place(child.branch, x + (child.x - enclosure.x) * factor, y + radius * SHIFT + (child.y - enclosure.y) * factor, child.actualRadius * factor, depth + (branch.node ? 1 : 0));
+    const factor = radius * fill / enclosure.r;
+    for (const child of children) place(child.branch, x + (child.x - enclosure.x) * factor, y + radius * shift + (child.y - enclosure.y) * factor, child.actualRadius * factor, depth + (branch.node ? 1 : 0));
   };
   place(root, 450, 450, 445, 0);
   return positioned;
