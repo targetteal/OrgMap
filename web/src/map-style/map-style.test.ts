@@ -103,3 +103,43 @@ test('lowering the color strength washes circles toward white and keeps names le
   assert.ok(nameContrast(style, palette, [0, 1, 2]) >= nameContrast(DEFAULT_MAP_STYLE, palette, [0, 1, 2]));
   for (const texture of mapStyleChoices.texture) assert.ok(guardStyle({ ...DEFAULT_MAP_STYLE, texture, textureStrength: 1 }, palette, [0, 1, 2, 3, 4]).legibility!.ratio >= MIN_CONTRAST, texture);
 });
+test('the count line never touches the name or the circle contents, at any zoom', async () => {
+  const { arcName, boxName, placeCaption } = await import('./circle-caption');
+  const width = (text: string) => text.length * .6;
+  const texts = ['6 papéis · 2 círculos · 9 pessoas', '6 papéis · 2 círculos', '6 papéis'];
+  let placed = 0;
+  for (const r of [20, 60, 140, 300]) for (const scale of [.5, 1, 2, 4, 8]) for (const nameFont of [.06, .1, .13].map(k => Math.min(18 / scale, r * k))) for (const nameEm of [4, 12, 22]) {
+    const circle = { x: 0, y: 0, r, band: r * .26 };
+    const shapes = [arcName(circle, nameFont, scale, nameEm), boxName(-r + r * .26 * .62 - nameFont * .65, -r + r * .26 * .62 + nameFont * .65)];
+    for (const name of shapes) {
+      const caption = placeCaption(circle, name, texts, width, scale);
+      if (!caption) continue;
+      placed++;
+      const half = width(caption.text) * caption.font / 2, top = caption.y - caption.font * .69, bottom = caption.y + caption.font * .69;
+      assert.ok(bottom <= name.top(half) || top >= name.bottom(half), `overlaps the name (r=${r}, zoom=${scale})`);
+      assert.ok(bottom <= circle.y - circle.r + circle.band, `reaches the contents (r=${r}, zoom=${scale})`);
+      assert.ok(caption.font * scale >= 7.5, 'never smaller than the readable floor');
+    }
+  }
+  assert.ok(placed > 40, 'large circles do show the count: ' + placed);
+});
+test('count lines drop parts that are zero and shorten before giving up', async () => {
+  const { tallyTexts } = await import('./circle-caption');
+  const nouns = { roles: ['papel', 'papéis'], circles: ['círculo', 'círculos'], people: ['pessoa', 'pessoas'] } as const;
+  assert.deepEqual(tallyTexts({ roles: 1, circles: 0, people: 3 }, ['roles', 'circles', 'people'], nouns as never), ['1 papel · 3 pessoas', '1 papel']);
+  assert.deepEqual(tallyTexts({ roles: 0, circles: 0, people: 0 }, ['roles'], nouns as never), []);
+});
+test('faces get their own room at the bottom of inner circles', async () => {
+  const { packedNodes } = await import('../model');
+  const nodes = [
+    { nodeId: 'r', entityId: 'cr', kind: 'CIRCLE', parentNodeId: null, name: 'Raiz', version: 1 },
+    { nodeId: 'c', entityId: 'cc', kind: 'CIRCLE', parentNodeId: 'r', name: 'C', version: 1 },
+    ...[1, 2, 3, 4, 5].map(i => ({ nodeId: 'p' + i, entityId: 'rp' + i, kind: 'ROLE', parentNodeId: 'c', name: 'P' + i, version: 1 })),
+  ] as never[];
+  const placed = packedNodes(nodes, { footer: .16 });
+  const circle = placed.find(n => n.nodeId === 'c')!;
+  for (const role of placed.filter(n => n.kind === 'ROLE')) {
+    assert.ok(role.y + role.r <= circle.y + circle.r * (1 - .16) + 1e-6, 'roles stay above the faces');
+    assert.ok(role.y - role.r >= circle.y - circle.r + circle.band - 1e-6, 'and below the name');
+  }
+});

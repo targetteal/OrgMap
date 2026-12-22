@@ -5,7 +5,7 @@ import { errorMessage } from "../api";
 import { Button, Notice } from "../ui";
 import { mapStylePresets, mapStyleSections, presetStyle, sectionIsDefault, type MapStyleControl, type MapStyleSection } from "./catalog";
 import type { Legibility } from "./legibility";
-import { circleFill, roleFill, strokeColor } from "./pack-decor";
+import { StyleThumb } from "./StyleThumb";
 import type { MapStyleState } from "./useMapStyle";
 import "./map-style-editor.css";
 
@@ -123,6 +123,12 @@ export function MapStyleEditor({ state, draft, drawn, legibility, onDraft, onDir
     controls: section.controls.filter(control => (fine || control.kind !== "range" || q) && (!q || controlText(section, control).includes(q))),
     hiddenFine: fine || q ? 0 : section.controls.filter(control => control.kind === "range").length,
   })).filter(item => item.controls.length);
+  const body = useRef<HTMLDivElement>(null);
+  const jump = (id: string) => {
+    const target = body.current?.querySelector<HTMLElement>("#sx-style-" + id);
+    if (!target || !body.current) return;
+    body.current.scrollTo({ top: target.offsetTop - body.current.offsetTop - 48, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
   const adjustedTexture = legibility?.adjusted.includes("texture") && draft.texture !== "none";
   const adjustedWeight = legibility?.adjusted.includes("weight");
 
@@ -150,7 +156,11 @@ export function MapStyleEditor({ state, draft, drawn, legibility, onDraft, onDir
         <Button title="Refazer" disabled={!history.future.length} onClick={redo}><Redo2 size={15}/><span>Refazer</span></Button>
         <Button title="Mostrar ajustes finos, como espessura e intensidade" pressed={fine} onClick={() => setFine(v => !v)}><SlidersHorizontal size={15}/><span>Ajustes finos</span></Button>
       </div>
-      <div className="sx-style-body">
+      <div className="sx-style-body" ref={body}>
+        {!q && <nav className="sx-style-jump" aria-label="Ir para a seção">
+          <button type="button" onClick={() => jump("presets")}>Estilos prontos</button>
+          {mapStyleSections.map(section => <button key={section.id} type="button" onClick={() => jump(section.id)}>{section.title}</button>)}
+        </nav>}
         {legibility && <div className="sx-style-legibility" role="status">
           <span className={"sx-style-grade sx-style-grade-" + (legibility.grade === "ótima" ? "great" : "good")} aria-hidden="true"/>
           <span>Leitura dos nomes: <strong>{legibility.grade}</strong> <small>(contraste {ratioText(legibility.ratio)})</small>
@@ -169,7 +179,7 @@ export function MapStyleEditor({ state, draft, drawn, legibility, onDraft, onDir
           <div className="sx-style-presets">{mapStylePresets.map(preset => {
             const style = presetStyle(preset), active = sameMapStyle(style, draft);
             return <button key={preset.id} type="button" className="sx-style-preset" aria-pressed={active} onClick={() => change(style)}>
-              <PresetThumb style={style}/>
+              <StyleThumb style={style}/>
               <span><strong>{preset.name}</strong><small>{preset.description}</small></span>
             </button>;
           })}</div>
@@ -208,6 +218,8 @@ export function MapStyleEditor({ state, draft, drawn, legibility, onDraft, onDir
   </aside>;
 }
 
+/** Options that change how the map looks get a miniature of the map with that option. */
+const THUMB_KEYS = new Set<string>(["fill", "background", "border", "strokeColor", "texture", "textureWhere", "roleFill", "vacant", "roleSize", "people", "count", "faces"]);
 function StyleControl({ control, style, onChange }: { control: MapStyleControl; style: MapStyle; onChange: (style: MapStyle) => void }) {
   const id = "sx-style-control-" + control.key;
   if (control.kind === "range") {
@@ -218,28 +230,15 @@ function StyleControl({ control, style, onChange }: { control: MapStyleControl; 
       <small>{control.hint}</small>
     </div>;
   }
+  const pictured = THUMB_KEYS.has(control.key);
   return <fieldset className="sx-style-control">
     <legend>{control.label}</legend>
-    <div className="sx-style-choices">{control.options.map(option =>
+    <div className={"sx-style-choices" + (pictured ? " sx-style-choices-pictured" : "")}>{control.options.map(option =>
       <label key={option.value} className={style[control.key] === option.value ? "selected" : ""}>
         <input type="radio" name={id} value={option.value} checked={style[control.key] === option.value} onChange={() => onChange({ ...style, [control.key]: option.value })}/>
-        {option.label}
+        {pictured && <StyleThumb style={{ ...style, [control.key]: option.value } as MapStyle} size={40} focus={control.key}/>}
+        <span>{option.label}</span>
       </label>)}</div>
     <small>{control.hint}</small>
   </fieldset>;
-}
-
-/** Three nested circles with the preset's fill and outline. */
-function PresetThumb({ style }: { style: MapStyle }) {
-  const stroke = style.border === "none" ? "transparent" : strokeColor(style) ?? "var(--mare-map-stroke)";
-  return <svg className="sx-style-thumb" viewBox="0 0 48 48" aria-hidden="true">
-    <circle cx={24} cy={24} r={21} style={{ fill: circleFill(style, 0), stroke }}/>
-    {style.border === "double" && <circle cx={24} cy={24} r={18.6} fill="none" style={{ stroke }}/>}
-    {style.border === "ticks" && [0, 1, 2, 3].map(i => { const a = -Math.PI / 2 + (i + .5) * Math.PI / 2; return <line key={i} x1={24 + 21 * Math.cos(a)} y1={24 + 21 * Math.sin(a)} x2={24 + 17.5 * Math.cos(a)} y2={24 + 17.5 * Math.sin(a)} style={{ stroke: "var(--mare-map-stroke)", strokeWidth: 1.6 }}/>; })}
-    <circle cx={19} cy={27} r={10} style={{ fill: circleFill(style, 1), stroke }}/>
-    <circle cx={33} cy={21} r={6} style={{ fill: style.vacant === "tint" ? "var(--mare-warning-bg)" : roleFill(style, 2) ?? "var(--mare-surface)", stroke: style.vacant === "plain" || style.vacant === "dashed" ? "var(--mare-map-stroke)" : "var(--mare-warning)", strokeDasharray: style.vacant === "dashed" ? "2 2" : undefined }}/>
-    {(style.people === "ring" || style.people === "ringPhotos") && <><path d="M19 17.5 A9.5 9.5 0 0 1 28.4 26" fill="none" style={{ stroke: "var(--mare-primary-ink)", strokeWidth: 2 }}/><path d="M27.5 30 A9.5 9.5 0 0 1 10.5 31" fill="none" style={{ stroke: "var(--mare-map-stroke)", strokeWidth: 2 }}/></>}
-    {style.faces === "on" && [0, 1, 2].map(i => <circle key={"f" + i} cx={18 + i * 6} cy={44.5} r={2.6} style={{ fill: "var(--mare-subtle)", stroke: "var(--mare-map-stroke)", strokeWidth: .8 }}/>)}
-    {style.texture !== "none" && <g style={{ fill: "var(--mare-map-stroke)" }} opacity={.6}>{[[12, 14], [16, 36], [30, 34], [38, 30], [24, 8]].map(([x, y]) => <circle key={x + "-" + y} cx={x} cy={y} r={.9}/>)}</g>}
-  </svg>;
 }

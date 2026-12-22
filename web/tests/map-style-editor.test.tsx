@@ -177,3 +177,19 @@ test("while editing, a role shows its summary instead of opening the drawer", as
     assert.ok(q("#structure-node-tooltip"));
   } finally { await act(async () => root.unmount()); }
 });
+
+test("counts, title and faces describe each circle without covering its name", async () => {
+  const root = createRoot(container);
+  Object.assign(account, { style: null, version: 0, puts: 0 });
+  try {
+    await render(root, brand({ style: { count: "below", countOf: "all", header: "title", faces: "on", nameCase: "upper" } }));
+    const title = q(".sx-style-header")?.textContent ?? "";
+    assert.match(title, /^PAGOANA/);
+    assert.match(title, /1 círculo/);
+    assert.match(title, /1 pessoa/);
+    const counts = [...qa(".sx-count-text")].map(text => text.textContent);
+    assert.ok(counts.some(text => /papéis · 1 pessoa/.test(text ?? "")), "the open circle tells roles and people: " + counts.join(", "));
+    await render(root, brand({ style: { count: "badge" } }));
+    assert.equal(qa(".sx-count-text").length, 0);
+  } finally { await act(async () => root.unmount()); }
+});
