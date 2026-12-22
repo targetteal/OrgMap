@@ -17,17 +17,20 @@ export const circleFill = (style: MapStyle, depth: number) => levelFill(style, c
 /** Whether the texture covers circles at `depth`. */
 export const texturedAt = (style: MapStyle, depth: number) => style.texture !== "none" &&
   (style.textureWhere === "all" || (style.textureWhere === "inner" ? depth > 0 : depth % 2 === 1));
-/** Role fill, before vacancy and highlight rules. `undefined` keeps today's white. */
-export function roleFill(style: MapStyle, depth: number): string | undefined {
-  const parent = circleLevel(style, Math.max(0, depth - 1));
+/** Role fill by the tonal level of its circle. `undefined` keeps today's white. */
+export function roleFillAtLevel(style: MapStyle, level: number): string | undefined {
   if (style.roleFill === "neutral") return "var(--mare-neutral)";
-  if (style.roleFill === "level") return levelFill(style, parent);
-  if (style.roleFill === "tint") return `color-mix(in srgb, ${levelFill(style, parent)} ${Math.round(style.roleTint * 100)}%, var(--mare-surface))`;
+  if (style.roleFill === "level") return levelFill(style, level);
+  if (style.roleFill === "tint") return `color-mix(in srgb, ${levelFill(style, level)} ${Math.round(style.roleTint * 100)}%, var(--mare-surface))`;
   return undefined;
 }
+/** Role fill, before vacancy and highlight rules. `undefined` keeps today's white. */
+export const roleFill = (style: MapStyle, depth: number) => roleFillAtLevel(style, circleLevel(style, Math.max(0, depth - 1)));
+/** Role fills that depend on the circle get one pattern per circle level; the others share one. */
+const roleFollowsCircle = (style: MapStyle) => style.roleFill === "level" || style.roleFill === "tint";
 /** Paint for a role: its fill, or the role texture pattern when roles are textured too. */
 export const rolePaint = (style: MapStyle, depth: number, idPrefix: string) =>
-  style.texture !== "none" && style.textureRoles === "on" ? `url(#${idPrefix}-role-${style.roleFill === "level" ? circleLevel(style, Math.max(0, depth - 1)) : 0})` : roleFill(style, depth);
+  style.texture !== "none" && style.textureRoles === "on" ? `url(#${idPrefix}-role-${roleFollowsCircle(style) ? circleLevel(style, Math.max(0, depth - 1)) : 0})` : roleFill(style, depth);
 export const strokeColor = (style: MapStyle) => ({ soft: undefined, ink: "var(--mare-ink)", primary: "var(--mare-primary-ink)", surface: "var(--mare-surface)" })[style.strokeColor];
 /** Outline scale for a circle at `depth`: inner circles get thinner as `strokeFall` grows. */
 export const depthStroke = (style: MapStyle, depth: number) => style.strokeFall ? 1 - style.strokeFall * .7 * Math.min(depth, 4) / 4 : 1;
@@ -56,7 +59,7 @@ const textureTile = { none: 0, dots: 9, lines: 6, grain: 14, checks: 8, grid: 8,
  * element per circle. */
 export function PackStyleDefs({ style, screenScale, idPrefix, levels }: { style: MapStyle; screenScale: number; idPrefix: string; levels: number[] }) {
   const k = patternScale(screenScale) * style.textureScale, tile = textureTile[style.texture];
-  const roleLevels = style.textureRoles === "on" && tile > 0 ? (style.roleFill === "level" ? [...new Set(levels)] : [0]) : [];
+  const roleLevels = style.textureRoles === "on" && tile > 0 ? (roleFollowsCircle(style) ? [...new Set(levels)] : [0]) : [];
   const transform = `scale(${k})` + (style.texture === "lines" ? " rotate(35)" : "");
   if (!tile && style.vacant !== "hatch") return null;
   return <defs>
@@ -65,7 +68,7 @@ export function PackStyleDefs({ style, screenScale, idPrefix, levels }: { style:
       <TextureMarks texture={style.texture} strength={style.textureStrength}/>
     </pattern>)}
     {roleLevels.map(level => <pattern key={"role" + level} id={`${idPrefix}-role-${level}`} width={tile} height={tile} patternUnits="userSpaceOnUse" patternTransform={transform}>
-      <rect width={tile} height={tile} style={{ fill: level ? levelFill(style, level) : roleFill(style, 1) ?? "var(--mare-surface)" }}/>
+      <rect width={tile} height={tile} style={{ fill: (level ? roleFillAtLevel(style, level) : roleFillAtLevel(style, 1)) ?? "var(--mare-surface)" }}/>
       <TextureMarks texture={style.texture} strength={style.textureStrength * .7}/>
     </pattern>)}
     {style.vacant === "hatch" && <pattern id={idPrefix + "-hatch"} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform={`scale(${patternScale(screenScale)}) rotate(-45)`}>

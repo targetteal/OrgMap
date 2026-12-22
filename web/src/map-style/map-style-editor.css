@@ -43,6 +43,15 @@
 .sx-style-choices label.selected{border-color:var(--mare-primary-ink);background:var(--mare-subtle);color:var(--mare-primary-ink);font-weight:600}
 .sx-style-choices label:focus-within{outline:2px solid var(--mare-primary-ink);outline-offset:2px}
 .sx-style-editor .sx-style-choices input{position:absolute;inset:0;opacity:0;width:1px;height:1px;min-height:0;margin:0}
+.sx-style-choices-pictured{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+.sx-style-choices-pictured label{flex-direction:column;justify-content:flex-start;gap:4px;min-height:0;padding:6px 6px 8px;border-radius:10px;text-align:center;line-height:1.25}
+.sx-style-choices-pictured label .sx-style-thumb{width:40px;height:40px}
+.sx-style-thumb{display:block;flex:none}
+.sx-style-jump{position:sticky;top:-12px;z-index:1;flex:none;display:flex;gap:6px;overflow-x:auto;margin:-12px -16px 0;padding:10px 16px 8px;background:var(--mare-surface);border-bottom:1px solid var(--mare-line);scrollbar-width:none}
+.sx-style-jump::-webkit-scrollbar{display:none}
+.sx-style-jump button{flex:none;min-height:28px;padding:0 10px;border:1px solid var(--mare-line);border-radius:999px;background:var(--mare-surface);color:var(--mare-ink);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.sx-style-jump button:hover{border-color:var(--mare-map-stroke)}
+.sx-style-section h3{scroll-margin-top:52px}
 .sx-style-allow{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--mare-line);border-radius:10px}
 .sx-style-allow input{margin-top:2px;accent-color:var(--mare-primary-ink)}
 .sx-style-allow span{display:flex;flex-direction:column;gap:2px}
@@ -51,8 +60,13 @@
 .sx-style-foot .toolbar-spacer{flex:1}
 /* No celular, folha na parte de baixo: o mapa continua visível em cima para a prévia. */
 @media(max-width:850px){
-.sx-style-editor{top:auto;left:0;right:0;bottom:0;width:100%;height:58%;border-radius:14px 14px 0 0;border-width:1px 0 0}
-.sx-explorer.sx-styling .sx-graph{height:42%}
+.sx-style-editor{top:auto;left:0;right:0;bottom:0;width:100%;height:66%;border-radius:14px 14px 0 0;border-width:1px 0 0}
+.sx-explorer.sx-styling .sx-graph{height:34%}
+.sx-style-tools{gap:4px;padding-bottom:6px}.sx-style-tools button{padding:0 10px}.sx-style-tools button:not(:last-child) span{display:none}
+.sx-style-editor-head{padding:8px 12px 0}.sx-style-editor-head h2{font-size:15px}
+.sx-style-scope{margin:2px 12px 6px}.sx-style-editor .sx-style-scope button{min-height:34px}
+.sx-style-editor .sx-style-jump button{min-height:32px}
+.sx-style-jump{top:-8px;margin-top:-8px}
 .sx-explorer.sx-styling .sx-map-controls{display:none}
 .sx-style-editor-head{padding:12px 16px 4px}.sx-style-editor-head h2{font-size:16px}
 .sx-style-steps{display:none}.sx-style-scope{margin:4px 16px 8px}
@@ -120,8 +134,9 @@
 .sx-canvas.sx-bg-dots{background:radial-gradient(circle,color-mix(in srgb,var(--mare-map-stroke) 45%,transparent) 1px,transparent 1.4px) 0 0/18px 18px,var(--mare-neutral)}
 .sx-canvas.sx-bg-grid{background:linear-gradient(color-mix(in srgb,var(--mare-map-stroke) 22%,transparent) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,color-mix(in srgb,var(--mare-map-stroke) 22%,transparent) 1px,transparent 1px) 0 0/24px 24px,var(--mare-neutral)}
 .sx-canvas.sx-bg-paper{background:color-mix(in srgb,#f3ead8 55%,var(--mare-surface))}
-.sx-style-header{position:absolute;z-index:2;left:16px;top:12px;max-width:min(420px,60%);display:flex;flex-direction:column;gap:2px;pointer-events:none}
+.sx-style-overlays{position:absolute;z-index:2;left:16px;top:12px;max-width:min(420px,calc(100% - 32px));display:flex;flex-direction:column;align-items:flex-start;gap:10px;pointer-events:none}
+.sx-style-overlays .sx-style-legend{position:static}
+.sx-style-header{display:flex;flex-direction:column;gap:2px}
 .sx-style-header strong{font-size:26px;line-height:1.15;font-weight:750;color:var(--mare-ink);overflow-wrap:anywhere}
 .sx-style-header span{font-size:12px;color:var(--mare-muted);font-weight:600}
-.sx-canvas.sx-has-header .sx-style-legend{top:auto;bottom:16px}
 @media(max-width:850px){.sx-style-header strong{font-size:18px}}

@@ -57,8 +57,8 @@ export const mapStyleSections: MapStyleSection[] = [
       fine("borderWeight", "Espessura da linha", "Mais grossa fica mais fácil de ver de longe.", times),
       fine("strokeFall", "Linha mais fina nos círculos de dentro", "Deixa os círculos de fora mais marcados.", percent),
       fine("rim", "Brilho na borda", "Um reflexo leve que dá volume, sem usar sombra.", percent),
-      fine("spacing", "Espaço entre os círculos", "Mais espaço deixa o mapa mais arejado.", times),
-      fine("nameSpace", "Espaço para o nome no topo", "Mais espaço deixa o nome mais legível; os itens de dentro ficam um pouco menores.", times),
+      fine("spacing", "Espaço entre os círculos", "Mais espaço deixa o mapa mais arejado. O mapa se reorganiza.", times),
+      fine("nameSpace", "Espaço para o nome no topo", "Mais espaço deixa o nome e os números mais legíveis; os itens de dentro ficam um pouco menores.", times),
     ],
   },
   {
@@ -98,7 +98,7 @@ export const mapStyleSections: MapStyleSection[] = [
         { value: "hatch", label: "Riscado de alerta" },
         { value: "tint", label: "Fundo de alerta" },
       ]),
-      choice("roleSize", "Tamanho dos papéis", "“Maior com mais pessoas” mostra onde há mais gente; o tamanho deixa de ser igual para todos.", [
+      choice("roleSize", "Tamanho dos papéis", "“Maior com mais pessoas” mostra onde há mais gente. O mapa se reorganiza para caber os tamanhos novos.", [
         { value: "uniform", label: "Todos iguais" },
         { value: "people", label: "Maior com mais pessoas" },
       ]),
@@ -115,7 +115,7 @@ export const mapStyleSections: MapStyleSection[] = [
         { value: "ringPhotos", label: "Anel e fotos" },
         { value: "none", label: "Não mostrar" },
       ]),
-      onOff("faces", "Rostos na borda dos círculos", "Aparecem quando o círculo está grande o bastante na tela."),
+      onOff("faces", "Rostos na borda dos círculos", "Ficam por dentro da borda, embaixo; o mapa abre espaço para eles. Aparecem quando o círculo está grande o bastante na tela."),
     ],
   },
   {
@@ -129,10 +129,15 @@ export const mapStyleSections: MapStyleSection[] = [
         { value: "normal", label: "Normais" },
         { value: "upper", label: "MAIÚSCULAS" },
       ]),
-      choice("count", "Quantidade de papéis", "Mostra quantos papéis cada círculo tem.", [
+      choice("count", "Números de cada círculo", "Abaixo do nome, o número só aparece onde cabe sem encostar no nome. A etiqueta mostra só os papéis.", [
         { value: "none", label: "Não mostrar" },
         { value: "below", label: "Abaixo do nome" },
         { value: "badge", label: "Etiqueta na borda" },
+      ]),
+      choice("countOf", "O que contar", "Pessoas conta cada uma uma vez só, mesmo que cuide de vários papéis dentro do círculo.", [
+        { value: "roles", label: "Papéis" },
+        { value: "rolesCircles", label: "Papéis e círculos" },
+        { value: "all", label: "Papéis, círculos e pessoas" },
       ]),
       choice("header", "Título no canto do mapa", "Repete o nome do círculo aberto, em tamanho grande.", [
         { value: "none", label: "Sem título" },
@@ -173,11 +178,11 @@ export type MapStylePreset = { id: string; name: string; description: string; st
 export const mapStylePresets: MapStylePreset[] = [
   { id: "today", name: "Mapa de hoje", description: "O mapa como sempre foi.", style: {} },
   { id: "polished", name: "Caprichado", description: "Linha dupla, pontinhos leves e papéis com um toque de cor.", style: { border: "double", texture: "dots", textureStrength: 0.35, nameWeight: "bold", roleFill: "tint", roleTint: 0.3, rim: 0.5, cascade: "on" } },
-  { id: "atlas", name: "Atlas", description: "Nomes em maiúsculas, título grande, rostos na borda e fundo pontilhado.", style: { border: "double", texture: "dots", textureWhere: "inner", textureStrength: 0.4, roleFill: "tint", people: "ringPhotos", faces: "on", nameCase: "upper", count: "below", header: "title", background: "dots", legend: "corner", cascade: "on" } },
+  { id: "atlas", name: "Atlas", description: "Nomes em maiúsculas, título grande, rostos na borda e fundo pontilhado.", style: { border: "double", texture: "dots", textureWhere: "inner", textureStrength: 0.4, roleFill: "tint", people: "ringPhotos", faces: "on", nameCase: "upper", count: "below", countOf: "all", header: "title", background: "dots", legend: "corner", cascade: "on" } },
   { id: "dial", name: "Mostrador", description: "Um tracinho por papel na borda e a quantidade numa etiqueta.", style: { border: "ticks", fill: "light", circleNames: "pill", strokeColor: "ink", borderWeight: 1.25, strokeFall: 0.5, rim: 0.7, count: "badge", roleFill: "neutral", people: "initials", legend: "corner" } },
   { id: "engraving", name: "Gravura", description: "Só linhas e riscos, como um desenho impresso.", style: { fill: "alternate", fillStrength: 0.35, texture: "lines", textureWhere: "alternate", textureStrength: 0.45, border: "line", strokeColor: "ink", borderWeight: 1.75, strokeFall: 0.65, vacant: "hatch", nameCase: "upper", count: "below", nameWeight: "bold", background: "paper" } },
   { id: "topography", name: "Topografia", description: "Cores alternadas e ondas, como um mapa de relevo.", style: { fill: "alternate", texture: "waves", textureWhere: "alternate", textureStrength: 0.6, roleFill: "tint", background: "dots", header: "title", cascade: "on" } },
-  { id: "vacancies", name: "Onde falta gente", description: "Papéis sem ninguém saltam aos olhos.", style: { fill: "light", border: "none", roleFill: "tint", vacant: "tint", people: "ring", nameCase: "upper", count: "below", legend: "corner" } },
+  { id: "vacancies", name: "Onde falta gente", description: "Papéis sem ninguém saltam aos olhos.", style: { fill: "light", border: "none", roleFill: "tint", vacant: "tint", people: "ring", nameCase: "upper", count: "below", countOf: "all", legend: "corner" } },
   { id: "people", name: "Papéis são pessoas", description: "Um trecho de anel por pessoa, fotos e rostos na borda.", style: { people: "ringPhotos", fill: "light", border: "double", faces: "on", vacant: "hatch", nameCase: "upper" } },
   { id: "weight", name: "Peso real", description: "Papéis maiores quando têm mais gente.", style: { roleSize: "people", roleFill: "tint", people: "ringPhotos", legend: "corner" } },
 ];

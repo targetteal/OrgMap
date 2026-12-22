@@ -45,6 +45,7 @@ import {
 import type { MapStyle } from "../../packages/contracts/map-style";
 import { useMapStyle } from "./map-style/useMapStyle";
 import { MapStyleEditor, type MapStyleScope } from "./map-style/MapStyleEditor";
+import { arcName, boxName, placeCaption, tallyTexts, type Caption, type CircleTally, type NameShape } from "./map-style/circle-caption";
 import { circleFill, circleLevel, circlePaint, depthStroke, motionFactor, MapStyleLegend, PackNodeDecor, PackStyleDefs, PeopleRing, rolePaint, showsChips, showsPhotos, showsRing, strokeColor } from "./map-style/pack-decor";
 import { guardStyle, readMapPalette, type MapPalette } from "./map-style/legibility";
 import "./structure-explorer.css";
@@ -79,9 +80,10 @@ export type ExplorerSnapshot = {
 // Map labels follow DESIGN.md: 7.5–16px on screen, full name, curved margin.
 // Anything that cannot be drawn at the legible floor is omitted, not shrunk.
 const MAP_LABEL_MIN = 7.5;
-const labelWidthOf = (line: string) => labelWidth(line);
 function labelWidth(line: string) {
-  return [...line].reduce((sum, ch) => sum + (/[MW@%]/.test(ch) ? .95 : /[ilI., ]/.test(ch) ? .3 : .6), 0);
+  // Lines in capitals (a style option) use capital widths, which run wider.
+  const caps = line.length > 1 && line === line.toLocaleUpperCase("pt-BR") && /\p{Lu}.*\p{Lu}/u.test(line);
+  return [...line].reduce((sum, ch) => sum + (/[MW@%]/.test(ch) ? .95 : /[ilI., ]/.test(ch) ? .3 : caps && /\p{Lu}/u.test(ch) ? .7 : .6), 0);
 }
 function labelRows(name: string) {
   const words = name.trim().split(/\s+/);
@@ -116,11 +118,11 @@ function PackLabelText({node, label, opacity}: {node: PlacedNode; label: PackLab
 }
 /** A circle with contents names itself along its inner top edge, inside the
  * band that the pack layout keeps free of children. */
-function CircleArcLabel({node: placed, screenScale, opacity, pathId, halo = `var(--mare-map-level-${Math.min(5, placed.depth + 1)})`, pill = false, upper = false, scale = 1}: {node: PlacedNode; screenScale: number; opacity: number; pathId: string; halo?: string; pill?: boolean; upper?: boolean; scale?: number}) {
-  // Capitals are wider than the width table assumes for mixed case.
+function CircleArcLabel({node: placed, screenScale, opacity, pathId, halo = `var(--mare-map-level-${Math.min(5, placed.depth + 1)})`, pill = false, upper = false, scale = 1, captions = []}: {node: PlacedNode; screenScale: number; opacity: number; pathId: string; halo?: string; pill?: boolean; upper?: boolean; scale?: number; captions?: string[]}) {
   const node = upper ? { ...placed, name: placed.name.toLocaleUpperCase("pt-BR") } : placed;
-  const labelWidth = (line: string) => labelWidthOf(line) * (upper ? 1.15 : 1);
   const band = node.band ?? node.r * .26;
+  const circle = { x: node.x, y: node.y, r: node.r, band };
+  const caption = (name: NameShape) => captions.length ? placeCaption(circle, name, captions, labelWidth, screenScale) : null;
   const arcFont = (span: number) => Math.min(18 * scale / screenScale, node.r * .13 * scale, band * .5, 2 * span * node.r * .86 * .92 / Math.max(1, labelWidth(node.name)));
   // A longer arc gives long names room before giving up on the curved form.
   const span = arcFont(1.05) * screenScale >= MAP_LABEL_MIN ? 1.05 : 1.45;
@@ -144,6 +146,7 @@ function CircleArcLabel({node: placed, screenScale, opacity, pathId, halo = `var
       return <g pointerEvents="none" aria-hidden="true" opacity={opacity} className="sx-circle-pill">
         <rect x={node.x - width / 2} y={y - height / 2} width={width} height={height} rx={height / 2}/>
         <text className="mare-fitted-label mare-arc-label" x={node.x} y={y} textAnchor="middle" dominantBaseline="central" style={{fontSize:size}}>{node.name}</text>
+        <CaptionText caption={caption(boxName(y - height / 2, y + height / 2))}/>
       </g>;
     }
   }
@@ -152,30 +155,34 @@ function CircleArcLabel({node: placed, screenScale, opacity, pathId, halo = `var
   return <g pointerEvents="none" aria-hidden="true" opacity={opacity}>
     <path id={pathId} d={`M${node.x - dx},${node.y - dy} A${baseline},${baseline} 0 0 1 ${node.x + dx},${node.y - dy}`} fill="none" stroke="none"/>
     <text className="mare-fitted-label mare-arc-label" style={{fontSize:font}}><textPath href={"#" + pathId} startOffset="50%" textAnchor="middle">{node.name}</textPath></text>
+    <CaptionText caption={caption(arcName(circle, font, screenScale, labelWidth(node.name)))}/>
   </g>;
 }
-/** Number of roles in a circle: a small line under its curved name, or a tag on its edge. */
-function CircleCount({node, count, noun, screenScale, opacity, badge}: {node: PlacedNode; count: number; noun: string; screenScale: number; opacity: number; badge: boolean}) {
-  if (badge) {
-    const r = 9 / screenScale;
-    if (node.r * screenScale < 30) return null;
-    const x = node.x + node.r * Math.SQRT1_2, y = node.y + node.r * Math.SQRT1_2;
-    return <g pointerEvents="none" aria-hidden="true" opacity={opacity}><circle cx={x} cy={y} r={r} className="sx-count-badge-bg"/><text x={x} y={y} textAnchor="middle" dominantBaseline="central" className="sx-count-badge-text" style={{fontSize: r * (count > 99 ? .8 : 1.05)}}>{count}</text></g>;
-  }
-  const band = node.band ?? node.r * .26, text = `${count} ${noun}`;
-  const font = Math.min(11 / screenScale, band * .24, node.r * 1.2 / Math.max(1, labelWidth(text)));
-  if (font * screenScale < MAP_LABEL_MIN) return null;
-  return <text x={node.x} y={node.y - node.r + band * .6} textAnchor="middle" dominantBaseline="middle" className="sx-count-text" pointerEvents="none" aria-hidden="true" opacity={opacity} style={{fontSize: font}}>{text}</text>;
+function CaptionText({caption}: {caption: Caption | null}) {
+  return caption && <text x={caption.x} y={caption.y} textAnchor="middle" dominantBaseline="central" className="sx-count-text" style={{fontSize: caption.font}}>{caption.text}</text>;
 }
-/** Photos of a circle's people along the bottom of its edge, once the circle is large on screen. */
+/** Shape of a centred multi-line name, as drawn by PackLabelText: each line
+ * reaches .82em above and .58em below its middle (measured). */
+const packLabelShape = (label: PackLabel) => boxName(label.y - ((label.lines.length - 1) * .6 + .85) * label.font, label.y + ((label.lines.length - 1) * .6 + .62) * label.font);
+/** Number of roles on a tag at the circle's edge. */
+function CircleCountBadge({node, count, screenScale, opacity}: {node: PlacedNode; count: number; screenScale: number; opacity: number}) {
+  const r = 9 / screenScale;
+  if (node.r * screenScale < 30) return null;
+  const x = node.x + node.r * Math.SQRT1_2, y = node.y + node.r * Math.SQRT1_2;
+  return <g pointerEvents="none" aria-hidden="true" opacity={opacity}><circle cx={x} cy={y} r={r} className="sx-count-badge-bg"/><text x={x} y={y} textAnchor="middle" dominantBaseline="central" className="sx-count-badge-text" style={{fontSize: r * (count > 99 ? .8 : 1.05)}}>{count}</text></g>;
+}
+/** Photos of a circle's people inside the bottom of its edge, in the room the
+ * pack keeps free there when faces are on. Shown once they are readable. */
+export const FACES_FOOTER = .16;
 function CircleFaces({node, people, screenScale, opacity, photos}: {node: PlacedNode; people: {id: string; displayName: string}[]; screenScale: number; opacity: number; photos: boolean}) {
-  if (!people.length || node.r * screenScale < 70) return null;
-  const r = 10 / screenScale, step = 2.5 * r / node.r;
-  const room = Math.max(1, Math.min(6, Math.floor(Math.PI * .5 / step)));
+  const r = Math.min(10 / screenScale, node.r * FACES_FOOTER * .4);
+  if (!people.length || r * screenScale < 7) return null;
+  const ring = node.r - r - Math.max(2 / screenScale, node.r * .015), step = 2.3 * r / ring;
+  const room = Math.max(1, Math.min(7, Math.floor(1.1 / step) + 1));
   const shown = people.length > room ? room - 1 : people.length;
   const items = [...people.slice(0, shown).map(m => ({ key: m.id, text: initials(m.displayName) })), ...(shown < people.length ? [{ key: "more", text: "+" + (people.length - shown) }] : [])];
   return <g className="sx-member-chips sx-circle-faces" pointerEvents="none" aria-hidden="true" opacity={opacity}>{items.map((item, i) => {
-    const a = Math.PI / 2 + (i - (items.length - 1) / 2) * step, x = node.x + node.r * Math.cos(a), y = node.y + node.r * Math.sin(a);
+    const a = Math.PI / 2 + (i - (items.length - 1) / 2) * step, x = node.x + ring * Math.cos(a), y = node.y + ring * Math.sin(a);
     return <g key={item.key}><circle cx={x} cy={y} r={r} className="sx-member-chip"/><text x={x} y={y} textAnchor="middle" dominantBaseline="central" className="sx-member-chip-text" style={{fontSize: r * (item.text.length > 2 ? .78 : .92)}}>{item.text}</text>{photos && item.key !== "more" && <MapAvatar memberId={item.key} x={x} y={y} r={r}/>}</g>;
   })}</g>;
 }
@@ -637,7 +644,7 @@ export function StructureExplorer({
   // Layout knobs of the map style. They come from the style as chosen: the
   // legibility guard only touches texture and weight, never the layout.
   const layoutStyle = mode === "pack" ? styleDraft ?? mapStyleState.style : null;
-  const packSpacing = layoutStyle?.spacing ?? 1, packNameSpace = layoutStyle?.nameSpace ?? 1, packByPeople = layoutStyle?.roleSize === "people";
+  const packSpacing = layoutStyle?.spacing ?? 1, packNameSpace = layoutStyle?.nameSpace ?? 1, packByPeople = layoutStyle?.roleSize === "people", packFooter = layoutStyle?.faces === "on" ? FACES_FOOTER : 0;
   const scene = useMemo(() => {
     let rolePeople: ((roleId: string) => number) | undefined;
     if (packByPeople) {
@@ -645,8 +652,8 @@ export function StructureExplorer({
       for (const o of structure.occupancies.filter(active)) if (o.roleId && o.memberId) (people.get(o.roleId) ?? people.set(o.roleId, new Set()).get(o.roleId)!).add(o.memberId);
       rolePeople = roleId => people.get(roleId)?.size ?? 0;
     }
-    return graphScene(structure.nodes, mode, collapsed, aspect, { spacing: packSpacing, nameSpace: packNameSpace, rolePeople });
-  }, [structure.nodes, mode, collapsed, aspect, packSpacing, packNameSpace, packByPeople, packByPeople ? structure.occupancies : null]);
+    return graphScene(structure.nodes, mode, collapsed, aspect, { spacing: packSpacing, nameSpace: packNameSpace, footer: packFooter, rolePeople });
+  }, [structure.nodes, mode, collapsed, aspect, packSpacing, packNameSpace, packFooter, packByPeople, packByPeople ? structure.occupancies : null]);
   const parentNodeIds = useMemo(
     () => new Set(scene.nodes.map((node) => node.parentNodeId).filter(Boolean)),
     [scene.nodes],
@@ -705,6 +712,27 @@ export function StructureExplorer({
     }
     return [roles, items];
   }, [scene.nodes]);
+  // Direct roles and circles of each circle, and the distinct people anywhere inside it.
+  const tally = useMemo(() => {
+    const byNode = new Map(scene.nodes.map(n => [n.nodeId, n]));
+    const circles = new Map<string, number>(), people = new Map<string, Set<string>>();
+    for (const n of scene.nodes) {
+      if (n.kind !== "CIRCLE") continue;
+      if (n.parentNodeId) circles.set(n.parentNodeId, (circles.get(n.parentNodeId) ?? 0) + 1);
+      const ids = memberIndex.byCircle.get(n.entityId);
+      if (!ids) continue;
+      for (let at: PlacedNode | undefined = n, guard = 0; at && guard < 64; at = at.parentNodeId ? byNode.get(at.parentNodeId) : undefined, guard++) {
+        let set = people.get(at.nodeId);
+        if (!set) people.set(at.nodeId, set = new Set());
+        ids.forEach(id => set!.add(id));
+      }
+    }
+    return (nodeId: string): CircleTally => ({ roles: roleCounts.get(nodeId) ?? 0, circles: circles.get(nodeId) ?? 0, people: people.get(nodeId)?.size ?? 0 });
+  }, [scene.nodes, memberIndex, roleCounts]);
+  const tallyNouns = { roles: [vocabulary.role, vocabulary.roles], circles: [vocabulary.circle, vocabulary.circles], people: ["pessoa", "pessoas"] } as Record<keyof CircleTally, [string, string]>;
+  for (const key of Object.keys(tallyNouns) as (keyof CircleTally)[]) tallyNouns[key] = tallyNouns[key].map(word => word.toLocaleLowerCase("pt-BR")) as [string, string];
+  const countParts: (keyof CircleTally)[] = mapStyle.countOf === "all" ? ["roles", "circles", "people"] : mapStyle.countOf === "rolesCircles" ? ["roles", "circles"] : ["roles"];
+  const captionsFor = (n: PlacedNode) => mode === "pack" && mapStyle.count === "below" && n.kind === "CIRCLE" ? tallyTexts(tally(n.nodeId), countParts, tallyNouns) : [];
   const styleIds = arcIdPrefix + "-style";
   // "Itens de dentro aparecem um a um": the opened circle's children fade in in turn.
   const cascade = mode === "pack" && mapStyle.cascade === "on";
@@ -1441,8 +1469,9 @@ export function StructureExplorer({
               const fade = opacity(n);
               return <g key={"content" + n.nodeId} pointerEvents="none" aria-hidden="true">
                 {avatars && showsRing(mapStyle) && n.kind === "ROLE" && <PeopleRing node={n} count={nodeMembers(n).length} screenScale={screenScale} opacity={fade}/>}
-                {labels && layout.arc && <CircleArcLabel node={n} screenScale={screenScale} opacity={fade} halo={circleFill(mapStyle, n.depth)} pill={mapStyle.circleNames === "pill"} upper={mapStyle.nameCase === "upper"} scale={mapStyle.nameScale} pathId={arcIdPrefix + "-" + n.nodeId.replace(/[^a-zA-Z0-9_-]/g, "")}/>}
-                {labels && n.kind === "CIRCLE" && mapStyle.count !== "none" && (roleCounts.get(n.nodeId) ?? 0) > 0 && <CircleCount node={n} count={roleCounts.get(n.nodeId)!} screenScale={screenScale} opacity={fade} badge={mapStyle.count === "badge"} noun={(roleCounts.get(n.nodeId) === 1 ? vocabulary.role : vocabulary.roles).toLocaleLowerCase("pt-BR")}/>}
+                {labels && layout.arc && <CircleArcLabel node={n} screenScale={screenScale} opacity={fade} halo={circleFill(mapStyle, n.depth)} pill={mapStyle.circleNames === "pill"} upper={mapStyle.nameCase === "upper"} scale={mapStyle.nameScale} captions={captionsFor(n)} pathId={arcIdPrefix + "-" + n.nodeId.replace(/[^a-zA-Z0-9_-]/g, "")}/>}
+                {labels && !layout.arc && layout.label && n.kind === "CIRCLE" && parentNodeIds.has(n.nodeId) && captionsFor(n).length > 0 && <g opacity={fade}><CaptionText caption={placeCaption({ x: n.x, y: n.y, r: n.r, band: n.band ?? n.r * .26 }, packLabelShape(layout.label), captionsFor(n), labelWidth, screenScale, 13)}/></g>}
+                {labels && n.kind === "CIRCLE" && mapStyle.count === "badge" && (roleCounts.get(n.nodeId) ?? 0) > 0 && <CircleCountBadge node={n} count={roleCounts.get(n.nodeId)!} screenScale={screenScale} opacity={fade}/>}
                 {avatars && mapStyle.faces === "on" && n.kind === "CIRCLE" && n.depth > 0 && <CircleFaces node={n} people={nodeMembers(n)} screenScale={screenScale} opacity={fade} photos={showsPhotos(mapStyle) || mapStyle.people === "ring"}/>}
                 {labels && layout.label && <PackLabelText node={n} label={layout.label} opacity={fade}/>}
                 {layout.chips.length > 0 && <g className="sx-member-chips" opacity={fade}>{layout.chips.map(chip => <g key={chip.key}><circle cx={chip.x} cy={chip.y} r={chip.r} className="sx-member-chip"/><text x={chip.x} y={chip.y} textAnchor="middle" dominantBaseline="central" className="sx-member-chip-text" style={{fontSize: chip.r * (chip.text.length > 2 ? .78 : .92)}}>{chip.text}</text>{chip.key !== "more" && showsPhotos(mapStyle) && <MapAvatar memberId={chip.key} x={chip.x} y={chip.y} r={chip.r}/>}</g>)}</g>}
@@ -1502,11 +1531,13 @@ export function StructureExplorer({
             {mode === "pack" && avatars && showsRing(mapStyle) && inspected?.kind === "ROLE" && <span><b>Quem cuida:</b> {nodeMembers(inspected).map(m => m.displayName).join(", ") || "Ninguém por enquanto"}</span>}
             <span><b>Responsabilidades:</b> {inspectedDefinition?.responsibilities?.length ? inspectedDefinition.responsibilities.map(item => item.richText ? toPlainText(item.richText) : item.text).join("; ") : "Nenhuma definida"}</span>
           </div>}
-          {mode === "pack" && !empty && mapStyle.header === "title" && headerNode && <div className="sx-style-header" aria-hidden="true">
+          {mode === "pack" && !empty && (mapStyle.header === "title" || mapStyle.legend === "corner") && <div className="sx-style-overlays">
+            {mapStyle.header === "title" && headerNode && <div className="sx-style-header" aria-hidden="true">
             <strong>{mapStyle.nameCase === "upper" ? headerNode.name.toLocaleUpperCase("pt-BR") : headerNode.name}</strong>
-            <span>{headerNode.depth === 0 ? "Organização" : `${vocabulary.circle} · nível ${headerNode.depth + 1}`}{roleCounts.get(headerNode.nodeId) ? ` · ${roleCounts.get(headerNode.nodeId)} ${(roleCounts.get(headerNode.nodeId) === 1 ? vocabulary.role : vocabulary.roles).toLocaleLowerCase("pt-BR")}` : ""}</span>
+            <span>{[headerNode.depth === 0 ? "Organização" : `${vocabulary.circle} · nível ${headerNode.depth + 1}`, tallyTexts(tally(headerNode.nodeId), ["roles", "circles", "people"], tallyNouns)[0]].filter(Boolean).join(" · ")}</span>
           </div>}
-          {mode === "pack" && !empty && mapStyle.legend === "corner" && <MapStyleLegend style={mapStyle} circle={vocabulary.circle} role={vocabulary.role} roles={vocabulary.roles} people={avatars}/>}
+          {mapStyle.legend === "corner" && <MapStyleLegend style={mapStyle} circle={vocabulary.circle} role={vocabulary.role} roles={vocabulary.roles} people={avatars}/>}
+          </div>}
           {styleDraft && !context.selectedEntity && <MapStyleEditor state={mapStyleState} draft={styleDraft} drawn={mapStyle} legibility={guarded.legibility} onDraft={setStyleDraft} onDirtyChange={setStyleDirty} closeRequest={styleCloseRequest} initialScope={styleScope} onClose={closeStyleEditor} notify={context.notify}/>}
           {empty && mode === "pack" && (
             <div className="sx-empty">

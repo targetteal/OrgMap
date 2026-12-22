@@ -25,6 +25,8 @@ export type PackOptions = {
   spacing?: number;
   /** Room for the name above the children, as a multiple of today's band. */
   nameSpace?: number;
+  /** Room kept free at the bottom of inner circles (fraction of the radius), for faces. */
+  footer?: number;
   /** People per role: roles with more people grow (square root, clamped). */
   rolePeople?: (entityId: string) => number;
 };
@@ -33,8 +35,10 @@ export function packedNodes(nodes: StructureNode[], options: PackOptions = {}) {
   const root = structureForest(nodes);
   const positioned: (StructureNode & {x:number; y:number; r:number; depth:number; band:number})[] = [];
   const pad = .045 * (options.spacing ?? 1);
-  // Keep children inside the circle: the shift and the fill always add up to .98.
-  const band = BAND * (options.nameSpace ?? 1), shift = (band - .02) / 2, fill = .98 - shift;
+  // Children sit between the name band at the top and the footer at the bottom:
+  // 1 - fill + shift = band and fill + shift = .98 - footer.
+  const band = BAND * (options.nameSpace ?? 1);
+  const frame = (footer: number) => { const shift = (band - footer - .02) / 2; return { shift, fill: .98 - footer - shift }; };
   const roleRadius = (node: StructureNode) => options.rolePeople ? Math.min(1.8, Math.max(.8, Math.sqrt(1 + options.rolePeople(node.entityId)) * .7)) : 1;
   type Disk = { branch: StructureBranch; x: number; y: number; r: number; actualRadius: number };
   const place = (branch: StructureBranch, x: number, y: number, radius: number, depth: number) => {
@@ -52,6 +56,7 @@ export function packedNodes(nodes: StructureNode[], options: PackOptions = {}) {
     packSiblings(children);
     const enclosure = packEnclose(children);
     if (!enclosure || !Number.isFinite(enclosure.r)) return;
+    const { shift, fill } = frame(depth > 0 ? options.footer ?? 0 : 0);
     const factor = radius * fill / enclosure.r;
     for (const child of children) place(child.branch, x + (child.x - enclosure.x) * factor, y + radius * shift + (child.y - enclosure.y) * factor, child.actualRadius * factor, depth + (branch.node ? 1 : 0));
   };

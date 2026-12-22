@@ -34,6 +34,8 @@ export const mapStyleChoices = {
   nameCase: ["normal", "upper"],
   /** Number of roles in a circle: under its name or on a tag at its edge. */
   count: ["none", "below", "badge"],
+  /** What the count line includes: roles, roles and circles, or also people. */
+  countOf: ["roles", "rolesCircles", "all"],
   /** Large title in the map corner with the open circle's name. */
   header: ["none", "title"],
   /** Items inside an opened circle appear one after another. */
@@ -85,6 +87,7 @@ export const DEFAULT_MAP_STYLE: Readonly<MapStyle> = Object.freeze({
   faces: "off",
   nameCase: "normal",
   count: "none",
+  countOf: "roles",
   header: "none",
   cascade: "off",
   fillStrength: 1,
