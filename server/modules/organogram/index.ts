@@ -142,6 +142,14 @@ export type FormalUnitReader = (
   id: string,
 ) => Promise<{ id: string; name: string } | null>;
 type Options = {
+  review: {
+    create(ctx: Ctx, r: FastifyRequest, input: {
+      id: string; title: string; body: string; movedUnits: string[];
+      expected: {id: string; version: number; members: string[]}[];
+    }): Promise<{ id: string }>;
+    state(ctx: Ctx, id: string, scenarioId: string): Promise<ScenarioState | null>;
+    apply(ctx: Ctx, r: FastifyRequest, id: string, scenarioId: string): Promise<void>;
+  };
   assertDirectTransferAllowed: (ctx: Ctx, unitId: string) => Promise<void>;
   can: Grant;
   readProfile: (
@@ -1284,7 +1292,9 @@ export function createOrganogram(options: Options): OrgMapModule {
       );
       if (!record) return fail(404, "RESOURCE_NOT_FOUND");
       const data = record.data as StoredScenario;
-      const proposal = await options.governance.state(ctx, r, data.proposalId);
+      const proposal = data.structural
+        ? await options.review.state(ctx, data.proposalId, id)
+        : await options.governance.state(ctx, r, data.proposalId);
       if (!proposal) return fail(404, "RESOURCE_NOT_FOUND");
       return {
         id: record.id as string,
@@ -1299,15 +1309,13 @@ export function createOrganogram(options: Options): OrgMapModule {
         regular(ctx);
         const rows = await values(
           ctx,
-          "SELECT id,label,captured_at,data->>'proposalId' AS proposal_id,data->>'plannedFor' AS planned_for,data->>'appliedAt' AS applied_at FROM organogram_captures WHERE organization_id=$1 AND data->>'kind'='SCENARIO' ORDER BY captured_at DESC LIMIT 100",
+          "SELECT id,label,captured_at,data->>'proposalId' AS proposal_id,data->>'structural' AS structural,data->>'plannedFor' AS planned_for,data->>'appliedAt' AS applied_at FROM organogram_captures WHERE organization_id=$1 AND data->>'kind'='SCENARIO' ORDER BY captured_at DESC LIMIT 100",
         );
         const items = [];
         for (const row of rows) {
-          const proposal = await options.governance.state(
-            ctx,
-            r,
-            row.proposalId,
-          );
+          const proposal = row.structural === "true"
+            ? await options.review.state(ctx, row.proposalId, row.id)
+            : await options.governance.state(ctx, r, row.proposalId);
           if (proposal) items.push({ ...row, proposal });
         }
         return { items };
@@ -1321,9 +1329,11 @@ export function createOrganogram(options: Options): OrgMapModule {
         let previous;
         if (previousScenarioId) {
           const [source] = await values(ctx,
-            "SELECT label,data->>'proposalId' AS proposal_id FROM organogram_captures WHERE organization_id=$1 AND id=$2 AND data->>'kind'='SCENARIO'",
+            "SELECT label,data->>'proposalId' AS proposal_id,data->>'structural' AS structural FROM organogram_captures WHERE organization_id=$1 AND id=$2 AND data->>'kind'='SCENARIO'",
             [previousScenarioId]);
-          if (source && await options.governance.state(ctx, r, source.proposalId))
+          if (source && (source.structural === "true"
+              ? await options.review.state(ctx, source.proposalId, previousScenarioId)
+              : await options.governance.state(ctx, r, source.proposalId)))
             previous = { id: previousScenarioId, label: source.label };
         }
         return {
@@ -1355,19 +1365,20 @@ export function createOrganogram(options: Options): OrgMapModule {
           await scenario(ctx, r, plan.previousScenarioId);
         const computed = projectScenario(before, plan),
           lines = scenarioSummary(before, computed.after, computed.changes);
-        const proposal = await options.governance.create(ctx, r, {
-          circleId: plan.circleId,
-          title: plan.label,
-          body: [
-            `Cenário formal previsto para ${plan.plannedFor}`,
-            plan.reason,
-            ...lines,
-          ].join("\n\n"),
-        });
+        const structural = (await core.organizationSettings(ctx)).settings.modules.governance !== true;
+        const body = [`Cenário formal previsto para ${plan.plannedFor}`, plan.reason, ...lines].join("\n\n");
+        if (structural ? (!plan.approvals || plan.circleId) : (!plan.circleId || plan.approvals))
+          return fail(409, "SCENARIO_REVIEW_CHANGED");
+        const movedUnits = computed.changes.units.filter(id =>
+          before.units.find(u => u.id === id)?.parentId !== computed.after.units.find(u => u.id === id)?.parentId);
+        const proposal = structural
+          ? await options.review.create(ctx, r, { id: rid, title: plan.label, body, movedUnits, expected: plan.approvals! })
+          : await options.governance.create(ctx, r, { circleId: plan.circleId!, title: plan.label, body });
         const data: StoredScenario = {
           kind: "SCENARIO",
           proposalId: proposal.id,
           previousScenarioId: plan.previousScenarioId,
+          structural,
           plannedFor: plan.plannedFor,
           baseRevision: before.revision,
           before,
@@ -1387,13 +1398,17 @@ export function createOrganogram(options: Options): OrgMapModule {
         if (data.appliedAt) return { id, appliedAt: data.appliedAt };
         if (
           proposal.verdict !== "ADOPT" ||
-          proposal.applyState !== "APPLIED" ||
+          (data.structural ? proposal.state !== "READY" : proposal.applyState !== "APPLIED") ||
           proposal.revision !== 1
         )
           fail(409, "ORGANOGRAM_SCENARIO_UNAPPROVED");
         if (data.baseRevision !== (await revision(ctx)))
           fail(409, "ORGANOGRAM_SCENARIO_STALE");
-        for (const unit of data.after.units) {
+        if (data.structural) {
+          if ((await core.organizationSettings(ctx)).settings.modules.governance === true)
+            return fail(409, "SCENARIO_REVIEW_CHANGED");
+          await options.review.apply(ctx, r, data.proposalId, id);
+        } else for (const unit of data.after.units) {
           if (data.changes.units.includes(unit.id) &&
               data.before.units.find(x=>x.id===unit.id)?.parentId !== unit.parentId)
             await options.assertDirectTransferAllowed(ctx,unit.id);

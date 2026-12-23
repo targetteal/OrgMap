@@ -18,7 +18,10 @@ export const scenarioInput = z
     label: z.string().trim().min(1).max(180),
     plannedFor: z.iso.date(),
     previousScenarioId: z.uuid().optional(),
-    circleId: z.uuid(),
+    circleId: z.uuid().optional(),
+    approvals: z.array(z.strictObject({
+      id: z.uuid(), version: z.number().int().positive(), members: z.array(z.uuid()).max(10000),
+    })).min(1).max(31).optional(),
     reason: z.string().trim().min(1).max(1000),
     units: z.array(unitChange).max(30).default([]),
     positions: z.array(positionChange).max(40).default([]),
@@ -50,6 +53,8 @@ export type StructureFrame = {
   positions: Seat[];
 };
 export type ScenarioState = {
+  mayApply?: boolean;
+  structural?: boolean;
   id: string;
   state: string;
   revision: number;
@@ -60,6 +65,7 @@ export type StoredScenario = {
   kind: "SCENARIO";
   proposalId: string;
   previousScenarioId?: string;
+  structural?: boolean;
   plannedFor: string;
   baseRevision: string;
   before: StructureFrame;

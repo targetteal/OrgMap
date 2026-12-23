@@ -86,6 +86,7 @@ const groupRef = (r: Ref) => r.kind === "UNIT" || r.kind === "CIRCLE";
 type Rule = {
   relation?: keyof typeof relations;
   enforceTransfer?: boolean;
+  enforceScenario?: boolean;
   maxCents?: number | null;
   id: string;
   version: number;
@@ -106,6 +107,7 @@ type Rule = {
   }[];
 };
 type Decision = {
+  scenarioReview?: { id: string };
   hasSource?: boolean;
   basis?: { version: number; amountCents?: number };
   ruleSubject?: string;
@@ -144,6 +146,7 @@ type Data = {
   canTransfer: boolean;
 };
 type Start = {
+  scenario?: boolean;
   suggestion?: boolean;
   scope?: string;
   dest?: string;
@@ -752,7 +755,7 @@ function Directory({
               )}
               <div className="sd-bar">
                 {valid(x, d) &&
-                  x.kind === "AUTHORITY" &&
+                  x.kind === "AUTHORITY" && !x.enforceScenario &&
                   !!ref(x.refId)?.people.length &&
                   (x.maxCents == null ||
                     !amount ||
@@ -833,7 +836,7 @@ function Directory({
               >
                 <span>
                   <small>
-                    {pending ? "Sua vez" : status[x.status]} · Rodada {x.round}
+                    {pending ? "Sua vez" : (x.scenarioReview && x.status === "READY" ? "Aprovações registradas" : status[x.status])} · Rodada {x.round}
                   </small>
                   {x.title}
                   <small>
@@ -871,10 +874,11 @@ function EditRule({
 }) {
   const rule = d.rules.find((r) => r.id === page.item);
   const link = page.view === "link";
+  const scenario = !!(rule?.enforceScenario || page.scenario);
   const [scope, S] = useState(rule?.scopeId || page.scope || ""),
     [id, I] = useState(rule?.refId || ""),
     [del, D] = useState(false),
-    [subject, T] = useState(rule?.subject || "");
+    [subject, T] = useState(rule?.subject || (scenario ? "Aprovar cenários do organograma" : ""));
   const [relation, setRelation] = useState<keyof typeof relations>(
     rule?.relation || "COOPERATION",
   );
@@ -911,6 +915,7 @@ function EditRule({
         refId: id,
         ...(link ? { relation } : {}),
         enforceTransfer: protect,
+        enforceScenario: scenario,
         maxCents: fd.get("max") ? cents(String(fd.get("max"))) : null,
         startsOn: fd.get("start") || null,
         endsOn: fd.get("end") || null,
@@ -963,7 +968,9 @@ function EditRule({
           }
         />
       </label>
-      {rule?.enforceTransfer ? (
+      {scenario ? (
+        <p className="sd-note">Vale para o organograma inteiro quando Governança está desativada. Cada cenário precisa de aprovação. Se uma unidade tiver uma regra própria de transferência, ela também será exigida.</p>
+      ) : rule?.enforceTransfer ? (
         <div className="sd-note">
           <small>Unidade protegida</small>
           <b>{label(d.refs.find((x) => x.id === scope))}</b>
@@ -1013,7 +1020,7 @@ function EditRule({
             {names(current)}
           </p>
           {!link &&
-            !protect &&
+            !protect && !scenario &&
             "Este registro orienta propostas. Não concede acesso nem cria aprovações obrigatórias."}
         </div>
       )}
@@ -1056,7 +1063,7 @@ function EditRule({
           defaultValue={rule?.description}
         />
       </label>
-      {!link && !protect && (
+      {!link && !protect && !scenario && (
         <details open={rule?.maxCents != null}>
           <summary>Definir limite de valor</summary>
           <label>
@@ -1076,7 +1083,7 @@ function EditRule({
           </small>
         </details>
       )}
-      {!protect && (
+      {!protect && !scenario && (
         <details open={!!(rule?.startsOn || rule?.endsOn)}>
           <summary>Definir período de validade</summary>
           <div className="sd-bar">
@@ -1626,7 +1633,7 @@ function Respond({
   const missing = x.participants.filter((p) => !fresh(p.refId)?.people.length);
   const open = x.status === "OPEN",
     locked =
-      !alreadyMoved &&
+      !x.scenarioReview && !alreadyMoved &&
       !missing.length &&
       (x.status === "CHANGED" || x.status === "BLOCKED");
   const done = x.status === "APPROVED" || x.status === "CANCELLED";
@@ -1668,7 +1675,7 @@ function Respond({
     <>
       <div className="sd-tip">
         <small>
-          Rodada {x.round} · {status[x.status]}
+          Rodada {x.round} · {(x.scenarioReview && x.status === "READY" ? "Aprovações registradas" : status[x.status])}
         </small>
         <h3>{x.title}</h3>
         {x.basis && (
@@ -1680,6 +1687,17 @@ function Respond({
         <p>{x.description}</p>
         <small>Proposta de {view(x.authorId)}</small>
       </div>
+      {x.scenarioReview && <div className="sd-note">
+        <p>{x.status === "APPROVED" ? "Cenário aplicado ao organograma."
+          : x.status === "CANCELLED" ? "A proposta foi cancelada e o mapa não foi alterado."
+          : x.status === "BLOCKED" || x.status === "CHANGED"
+          ? "Prepare outra versão no organograma. A discussão desta versão será preservada."
+          : "A aprovação não altera o mapa. Quem propôs precisa aplicar o cenário no organograma."}</p>
+        <button className="sd-text" onClick={() => {
+          close();
+          c.navigate("/organograma?view=history&scenario=" + x.scenarioReview!.id);
+        }}>Ver cenário no organograma</button>
+      </div>}
       {x.hasSource && <DecisionSource c={c} decisionId={x.id} close={close} />}
       {parentChanged && (
         <div className="sd-note">
@@ -1721,7 +1739,7 @@ function Respond({
           </p>
         </div>
       )}
-      {x.status === "CHANGED" && !alreadyMoved && !missing.length && (
+      {!x.scenarioReview && x.status === "CHANGED" && !alreadyMoved && !missing.length && (
         <p role="alert">
           A estrutura mudou. Confira quem ocupa cada função agora. A nova rodada
           pedirá todas as confirmações novamente.
@@ -1865,7 +1883,7 @@ function Respond({
               Enviar nova rodada
             </button>
           )}
-          {author && x.status === "READY" && (
+          {author && !x.scenarioReview && x.status === "READY" && (
             <button className="sd-main" onClick={() => action("APPLY")}>
               Aplicar transferência
             </button>

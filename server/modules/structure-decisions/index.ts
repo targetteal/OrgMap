@@ -46,6 +46,7 @@ const rule = z.strictObject({
   maxCents: cents,
   relation: z.enum(["COOPERATION", "DEPENDENCY", "REPRESENTATION"]).optional(),
   enforceTransfer: z.boolean().default(false),
+  enforceScenario: z.boolean().default(false),
   scopeId: scope,
   refId: ref,
   description,
@@ -94,6 +95,7 @@ type Event = {
 };
 type Decision = Omit<z.output<typeof proposal>, "participants"> & {
   kind: "DECISION";
+  scenarioReview?: ScenarioReview;
   authorId: string;
   id: string;
   version: number;
@@ -265,6 +267,105 @@ async function transferPolicy(ctx: Ctx, unitId: string) {
 export async function assertDirectTransferAllowed(ctx: Ctx, unitId: string) {
   if (await transferPolicy(ctx, unitId)) fail(409, "TRANSFER_REVIEW_REQUIRED");
 }
+type ScenarioRequirement = { id: string; version: number; refId: string };
+type ScenarioReview = {
+  id: string;
+  movedUnits: string[];
+  requirements: ScenarioRequirement[];
+};
+
+async function scenarioPolicy(ctx: Ctx) {
+  const result = await ctx.c.query<{ document: Rule }>(
+    `SELECT document FROM structure_decisions WHERE organization_id=$1
+     AND kind='AUTHORITY' AND document->>'enforceScenario'='true'
+     AND document->>'retired' IS DISTINCT FROM 'true'`,
+    [ctx.org.id],
+  );
+  if (result.rows.length > 1) return fail(409, "SCENARIO_POLICY_CONFLICT");
+  return result.rows[0]?.document;
+}
+
+async function requirements(ctx: Ctx, units: string[]) {
+  const policy = await scenarioPolicy(ctx);
+  if (!policy) return [];
+  const rows = [policy];
+  for (const unit of units) {
+    const extra = await transferPolicy(ctx, unit);
+    if (extra) rows.push(extra);
+  }
+  return rows.map(({ id, version, refId }) => ({ id, version, refId }));
+}
+
+async function policyChanged(ctx: Ctx, review: ScenarioReview) {
+  const current = await requirements(ctx, review.movedUnits);
+  return current.length !== review.requirements.length || current.some((row, index) => {
+    const prior = review.requirements[index];
+    return row.id !== prior.id || row.version !== prior.version || row.refId !== prior.refId;
+  });
+}
+
+/** A scenario owns its exact decision. A client cannot attach an unrelated
+ * approval or replace the terms through the ordinary proposal editor. */
+export function scenarioReviewPort(core: ModuleRuntime) {
+  return {
+    async create(ctx: Ctx, r: FastifyRequest, input: {
+      id: string; title: string; body: string; movedUnits: string[];
+      expected: { id: string; version: number; members: string[] }[];
+    }) {
+      const rules = await requirements(ctx, input.movedUnits);
+      if (!rules.length) return fail(409, "SCENARIO_POLICY_REQUIRED");
+      if (rules.length !== input.expected.length ||
+          new Set(input.expected.map(x => x.id)).size !== rules.length)
+        return fail(409, "AUTHORITY_CHANGED");
+      const refs = await directory(ctx, core);
+      const participants = new Map<string, Participant>();
+      for (const rule of rules) {
+        const match = input.expected.find(x => x.id === rule.id && x.version === rule.version);
+        if (!match) return fail(409, "AUTHORITY_CHANGED");
+        const [participant] = resolve([{ refId: rule.refId, mode: "APPROVE",
+          expectedMemberIds: match.members }], refs);
+        participants.set(rule.refId, participant);
+      }
+      const decision: Decision = {
+        kind: "DECISION", id: uuid(), sourceId: null, scopeId: null, destinationId: null,
+        title: input.title, description: input.body, authorId: ctx.member.id,
+        version: 1, round: 1, status: "OPEN", responses: [], events: [],
+        participants: [...participants.values()],
+        scenarioReview: { id: input.id, movedUnits: input.movedUnits, requirements: rules },
+      };
+      history(ctx, decision, "CREATE", "");
+      return save(ctx, decision, r, core);
+    },
+    async state(ctx: Ctx, id: string, scenarioId: string) {
+      const { rows } = await ctx.c.query<{ document: Decision }>(
+        "SELECT document FROM structure_decisions WHERE organization_id=$1 AND id=$2 AND kind='DECISION'",
+        [ctx.org.id, id]);
+      const d = rows[0]?.document;
+      if (!d || d.scenarioReview?.id !== scenarioId || !authorOrParticipant(d, ctx.member.id)) return null;
+      const outdated = d.status !== "APPROVED" && d.status !== "CANCELLED" &&
+        (changed(d, await directory(ctx, core)) || await policyChanged(ctx, d.scenarioReview));
+      const ready = !outdated && (d.status === "READY" || d.status === "APPROVED");
+      return { id, state: outdated ? "CHANGED" : d.status, revision: d.round,
+        verdict: ready ? "ADOPT" : null, applyState: d.status === "APPROVED" ? "APPLIED" : "PENDING",
+        structural: true, mayApply: d.authorId === ctx.member.id };
+    },
+    async apply(ctx: Ctx, r: FastifyRequest, id: string, scenarioId: string) {
+      const { rows } = await ctx.c.query<{ document: Decision }>(
+        "SELECT document FROM structure_decisions WHERE organization_id=$1 AND id=$2 AND kind='DECISION' FOR UPDATE",
+        [ctx.org.id, id]);
+      const d = rows[0]?.document;
+      if (!d || d.scenarioReview?.id !== scenarioId || d.authorId !== ctx.member.id)
+        return fail(403, "ACTION_DENIED");
+      if (d.status !== "READY" || changed(d, await directory(ctx, core)) ||
+          await policyChanged(ctx, d.scenarioReview)) return fail(409, "AUTHORITY_CHANGED");
+      d.status = "APPROVED";
+      d.version++;
+      history(ctx, d, "APPLY", "");
+      await save(ctx, d, r, core);
+    },
+  };
+}
+
 export function createStructureDecisions(options: Options): OrgMapModule {
   return async (app, core) => {
     const base = "/api/v1/organizations/:organizationId/structure-decisions";
@@ -324,12 +425,22 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         );
         const decisions: Decision[] = [],
           rules: Rule[] = [];
+        const scenarioRules = rows.map(row => row.document).filter(
+          (x): x is Rule => x.kind === "AUTHORITY" && (x.enforceScenario || x.enforceTransfer));
         for (const { document: d } of rows) {
           if (d.kind === "DECISION") {
             if (!authorOrParticipant(d, ctx.member.id)) continue;
+            const review = d.scenarioReview;
+            if (review && d.status !== "CANCELLED" && d.status !== "APPROVED") {
+              const live = scenarioRules.filter(rule => rule.enforceScenario ||
+                (rule.scopeId && review.movedUnits.includes(rule.scopeId)));
+              if (live.length !== review.requirements.length ||
+                  live.some(rule => !review.requirements.some(x => x.id === rule.id && x.version === rule.version)))
+                d.status = "CHANGED";
+            }
             if (changed(d, refs)) d.status = "CHANGED";
             decisions.push(d);
-          } else if (refs.has(d.refId) && (!d.scopeId || refs.has(d.scopeId)))
+          } else if (d.enforceScenario || (refs.has(d.refId) && (!d.scopeId || refs.has(d.scopeId))))
             rules.push(d);
         }
         return {
@@ -355,7 +466,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
     ) {
       const refs = await directory(ctx, core);
       if (
-        !refs.has(values.refId) ||
+        (!refs.has(values.refId) && !(retired && previous?.enforceScenario)) ||
         (values.scopeId && !refs.has(values.scopeId))
       )
         fail(404, "RESOURCE_NOT_FOUND");
@@ -383,6 +494,16 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           (!group(values.scopeId!) || !group(values.refId))
         )
           return fail(422, "DEPENDENCY_TARGET");
+      }
+      if (previous?.enforceScenario && !values.enforceScenario && !retired)
+        return fail(409, "SCENARIO_POLICY_RETIRE_FIRST");
+      if (values.enforceScenario && !retired) {
+        if (values.kind !== "AUTHORITY" || values.scopeId || values.enforceTransfer ||
+            values.startsOn || values.endsOn || values.maxCents != null)
+          return fail(422, "INVALID_REQUEST");
+        const existing = await scenarioPolicy(ctx);
+        if (existing && existing.id !== previous?.id)
+          return fail(409, "SCENARIO_POLICY_CONFLICT");
       }
       if (values.enforceTransfer && !retired) {
         if (
@@ -416,9 +537,9 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           ...(previous?.history ?? []),
           {
             ...values,
-            refName: refs.get(values.refId)!.name,
+            refName: refs.get(values.refId)?.name ?? previous?.history.at(-1)?.refName ?? "Função indisponível",
             scopeName: values.scopeId ? refs.get(values.scopeId)!.name : null,
-            people: refs.get(values.refId)!.people,
+            people: refs.get(values.refId)?.people ?? [],
             at: new Date().toISOString(),
             actorId: ctx.member.id,
             version: next,
@@ -496,6 +617,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
       if (
         !current ||
         current.kind !== "AUTHORITY" ||
+        current.enforceScenario ||
         (current.enforceTransfer && !d.destinationId) ||
         current.retired ||
         current.version !== d.basis.version ||
@@ -556,7 +678,11 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         if (d.kind !== "DECISION") return fail(404, "RESOURCE_NOT_FOUND");
         if (d.status === "CANCELLED" || d.status === "APPROVED")
           return fail(409, "VERSION_CONFLICT");
-        if (action !== "CANCEL") await checkBasis(ctx, d);
+        if (action !== "CANCEL") {
+          await checkBasis(ctx, d);
+          if (d.scenarioReview && (action === "REVISE" ||
+              await policyChanged(ctx, d.scenarioReview))) return fail(409, "AUTHORITY_CHANGED");
+        }
         const actor = ctx.member.id;
         const refs = await directory(ctx, core);
         if (action === "REVISE" || action === "CANCEL" || action === "APPLY") {
@@ -623,7 +749,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
                 ),
               )
           )
-            d.status = d.destinationId ? "READY" : "APPROVED";
+            d.status = d.destinationId || d.scenarioReview ? "READY" : "APPROVED";
         }
         d.version++;
         history(ctx, d, action, note);

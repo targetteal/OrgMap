@@ -638,6 +638,51 @@ test("authority, consent, consult, transfer and tenant boundary with independent
     const closed = ok(await invoke("GET", "/structure-decisions")).decisions[0];
     assert.equal(closed.status, "APPROVED");
     assert.equal(closed.responses.length, 1);
+    // A structural review must cover both the organization and every protected
+    // unit. It must not turn off a governance review in an organization using it.
+    await toggle({ governance: false });
+    const sceneRule = { kind: "AUTHORITY", subject: "Aprovar cenários",
+      enforceScenario: true, refId: support };
+    const scenes = "/organogram/scenarios";
+    const plan = { label: "Suporte em Operações", plannedFor: "2027-03-15",
+      reason: "Redistribuir a cobertura", units: [{ id: team.id, parentId: unit.id }] };
+    const submit = async (approvals: object[]) => call("POST", scenes, { ...plan, approvals },
+      ok(await call("GET", "/organogram")).revision);
+    assert.equal((await submit([{ id: policy.id, version: 1, members: [second.memberId] }])).statusCode, 409);
+    assert.equal((await adviser.person.call("POST", api + "/rules", sceneRule)).statusCode, 403);
+    const global = ok(await owner.call("POST", api + "/rules", sceneRule));
+    assert.equal((await owner.call("POST", api + "/rules", sceneRule)).statusCode, 409);
+    const expected = [{ id: global.id, version: 1, members: [adviser.memberId] },
+      { id: policy.id, version: 1, members: [second.memberId] }];
+    assert.equal((await submit(expected.slice(0, 1))).statusCode, 409);
+    assert.equal((await submit([{ ...expected[0], members: [first.memberId] }, expected[1]])).statusCode, 409);
+    await toggle({ governance: true });
+    assert.equal((await submit(expected)).statusCode, 409);
+    await toggle({ governance: false });
+    async function reviewPlan() {
+      const path = scenes + "/" + ok(await submit(expected)).id;
+      const { proposal } = ok(await call("GET", path));
+      assert.equal(proposal.structural, true);
+      assert.equal((await observer.person.call("GET", base + path)).statusCode, 404);
+      const actions = api + "/decisions/" + proposal.id + "/actions";
+      assert.equal((await owner.call("POST", actions, { action: "REVISE", note: "Substituir", version: 1 })).statusCode, 409);
+      ok(await adviser.person.call("POST", actions, { action: "AGREE", version: 1 }));
+      assert.equal((await call("POST", path + "/apply", {})).statusCode, 409);
+      ok(await second.person.call("POST", actions, { action: "AGREE", version: 2 }));
+      assert.equal((await owner.call("POST", actions, { action: "APPLY", version: 3 })).statusCode, 409);
+      return path;
+    }
+    const outdated = await reviewPlan();
+    await occupy(support, first.memberId);
+    assert.equal((await call("POST", outdated + "/apply", {})).statusCode, 409);
+    await occupy(support, adviser.memberId);
+    const reviewed = await reviewPlan();
+    await toggle({ governance: true });
+    assert.equal((await call("POST", reviewed + "/apply", {})).statusCode, 409);
+    await toggle({ governance: false });
+    const effective = ok(await call("POST", reviewed + "/apply", {}));
+    assert.equal(ok(await call("POST", reviewed + "/apply", {})).appliedAt, effective.appliedAt);
+    assert.equal((await directory()).refs.find((x: StructuralRef) => x.id === team.id).parentId, unit.id);
     const guest = await actor("Visitante de teste");
     const guestId = randomUUID();
     await admin.query(

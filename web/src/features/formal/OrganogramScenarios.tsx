@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
+import { showDecision } from "./Decisions";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FeatureContext } from "../../feature-contract";
 import {
   Block,
@@ -16,7 +17,18 @@ type Frame = Pick<
   OrganogramData,
   "revision" | "positions" | "units" | "levels"
 >;
+type ApprovalRule = {
+  id: string; version: number; refId: string; scopeId: string | null;
+  enforceScenario?: boolean; enforceTransfer?: boolean; subject: string;
+};
+type ReviewDirectory = {
+  canManage: boolean;
+  rules: ApprovalRule[];
+  refs: { id: string; name: string; people: { id: string; name: string }[] }[];
+};
 type Proposal = {
+  mayApply?: boolean;
+  structural?: boolean;
   id: string;
   state: string;
   revision: number;
@@ -45,6 +57,10 @@ type Scenario = {
   };
 };
 function ProposalStatus({ row, applied }: { row: Proposal; applied?: string }) {
+  if (row.structural && !applied) return <span>{({
+    OPEN: "Aguardando aprovação", BLOCKED: "Com objeção", CANCELLED: "Cancelado",
+    CHANGED: "Responsabilidade alterada", READY: "Aprovado · pronto para aplicar",
+  } as Record<string,string>)[row.state] ?? "Em análise"}</span>;
   const label = applied
     ? "Aplicado ao mapa"
     : row.revision !== 1
@@ -192,13 +208,27 @@ export function OrganogramScenarios({
   tick: number;
   refresh: () => void;
 }) {
-  const [current, select] = useState("");
+  const requested = new URL(c.path, "http://local").searchParams.get("scenario") ?? "";
+  const [current, select] = useState(requested);
+  useEffect(() => { if (requested) select(requested); }, [requested]);
+  const [changes, setChanges] = useState<FormData>();
+  const [round, reload] = useState(0);
+  useEffect(() => {
+    const update = () => reload(t => t + 1);
+    window.addEventListener("orgmap-decision-change", update);
+    window.addEventListener("focus", update);
+    return () => {
+      window.removeEventListener("orgmap-decision-change", update);
+      window.removeEventListener("focus", update);
+    };
+  }, []);
   const editor = useRef<HTMLDetailsElement>(null);
   const [dirty, setDirty] = useState(false);
   const [origin, setOrigin] = useState<Scenario>();
   const [draft, setDraft] = useState<Change[]>([{ id: 1, kind: "position" }]);
   function reset() {
     setOrigin(undefined);
+    setChanges(undefined);
     setDraft([{ id: 1, kind: "position" }]);
     setDirty(false);
     if (editor.current) {
@@ -209,13 +239,13 @@ export function OrganogramScenarios({
   const governance = c.bootstrap.modules.governance === true;
   const list = useResource<{ items: ScenarioList[] }>(
     c,
-    governance ? "/organogram/scenarios" : null,
-    tick,
+    "/organogram/scenarios",
+    tick + round,
   );
   const item = useResource<Scenario>(
     c,
     current ? "/organogram/scenarios/" + current : null,
-    tick,
+    tick + round,
   );
   const { save, busy, error } = useSave(c, refresh);
   const units = model.units.map((u): [string, string] => [u.id, u.name]);
@@ -228,25 +258,47 @@ export function OrganogramScenarios({
     .map((node): [string, string] => [node.entityId, node.name]);
   const scenario = item.data;
   const preserve = "@keep";
+  const review = useResource<ReviewDirectory>(c, !governance && model.capabilities.manage ? "/structure-decisions" : null, tick + round);
+  const policy = review.data?.rules.find(r => r.enforceScenario);
+  const ref = (rule: ApprovalRule) => review.data?.refs.find(x => x.id === rule.refId);
+  function affected(form?: FormData) {
+    const ids = new Set<string>();
+    for (const row of draft) {
+      if (row.kind !== "unit") continue;
+      const id = form?.get("target" + row.id) ?? row.target;
+      const to = form?.get("parent" + row.id) ?? row.parent ?? preserve;
+      if (typeof id === "string" && to !== preserve && (to || null) !== model.units.find(u => u.id === id)?.parentId) ids.add(id);
+    }
+    return (review.data?.rules ?? []).filter(r => r.enforceScenario || (r.enforceTransfer && r.scopeId && ids.has(r.scopeId)));
+  }
+  const approvalRules = affected(changes);
+  const vacant = approvalRules.some(rule => !ref(rule)?.people.length);
   return (
     <Block title="Cenários futuros">
       <Feedback error={error || list.error || item.error} busy={busy} />
-      {!governance ? (
-        <p>
-          Ative Governança para preparar e consultar cenários vinculados a
-          propostas.
-        </p>
-      ) : (
+      {!governance && model.capabilities.manage && <section className="scenario-comparison">
+        <div className="scenario-policy"><div>
+          <small>Quem aprova as mudanças no mapa</small>
+          <strong>{policy ? ref(policy)?.name : "Defina a função responsável pelos cenários"}</strong>
+          <span>{policy ? ref(policy)?.people.map(p => p.name).join(", ") || "Preencha a função vaga antes de enviar." :
+            "A aprovação acompanha a função quando a pessoa muda. Nenhuma chefia é escolhida automaticamente."}</span>
+          {review.error && <p role="alert">Não foi possível consultar as responsabilidades.</p>}
+          </div>
+          {review.data?.canManage ? <button type="button" onClick={() => showDecision({ view: "rule", scenario: true, item: policy?.id })}>
+            {policy ? "Editar responsabilidade" : "Definir quem aprova"}
+          </button> : !policy && review.data && <p>Peça à administração para definir quem aprova.</p>}
+        </div>
+      </section>}
         <>
-          {model.capabilities.manage &&
+          {model.capabilities.manage && (governance || policy) &&
             (units.length > 0 || seats.length > 0) && (
               <details ref={editor}>
                 <summary>{origin ? "Preparar nova versão" : "Planejar uma mudança"}</summary>
                 {origin && <p>Partimos de “{origin.label}”. Confira os destinos no mapa atual e escolha uma nova data. A discussão anterior ficará na proposta de origem. Esta versão exige nova decisão.</p>}
                 <Form
                   key={origin?.id ?? "new"}
-                  onChange={() => setDirty(true)}
-                  label="Criar cenário e proposta"
+                  onChange={(form) => { setDirty(true); setChanges(form); }}
+                  id="scenario-plan"
                   busy={busy}
                   onSubmit={async (form) => {
                     const move = (field: string, id: number) => {
@@ -257,7 +309,11 @@ export function OrganogramScenarios({
                       previousScenarioId: origin?.id,
                       label: str(form, "label"),
                       plannedFor: str(form, "plannedFor"),
-                      circleId: str(form, "circle"),
+                      ...(governance ? { circleId: str(form, "circle") } : {
+                        approvals: affected(form).map(rule => ({
+                          id: rule.id, version: rule.version, members: ref(rule)?.people.map(p => p.id) ?? [],
+                        })),
+                      }),
                       reason: str(form, "reason"),
                       units: draft
                         .filter((x) => x.kind === "unit")
@@ -292,12 +348,12 @@ export function OrganogramScenarios({
                       Data prevista
                       <input name="plannedFor" type="date" required />
                     </label>
-                    <Select
+                    {governance && <Select
                       label="Círculo que decide"
                       name="circle"
                       required
                       options={[["", "Selecione"], ...circles]}
-                    />
+                    />}
                   </div>
                   <p>A data serve para o planejamento. Depois da aprovação, quem administra o organograma precisa aplicar a mudança.</p>
                   <label>
@@ -400,6 +456,17 @@ export function OrganogramScenarios({
                       Adicionar mudança
                     </button>
                   )}
+                  {!governance && <div className="scenario-comparison">
+                    {approvalRules.map(rule => <div key={rule.id}><div>
+                      <small>{rule.subject}</small>
+                      <strong>{ref(rule)?.name}</strong>
+                      <span>{ref(rule)?.people.map(p => p.name).join(", ") || "Sem ocupante"}</span>
+                    </div></div>)}
+                    {vacant && <p role="alert">Preencha a função vaga no mapa antes de enviar.</p>}
+                  </div>}
+                  <button className="primary" disabled={busy || (!governance && vacant)}>
+                    {governance ? "Criar cenário e proposta" : "Enviar cenário para aprovação"}
+                  </button>
                 </Form>
                 {(origin || dirty) && <button disabled={busy} type="button" onClick={reset}>Descartar rascunho</button>}
               </details>
@@ -423,17 +490,18 @@ export function OrganogramScenarios({
                 <time dateTime={scenario.data.plannedFor}>
                   {scenario.data.plannedFor}
                 </time>
-                <ProposalStatus
-                  row={scenario.proposal}
-                  applied={scenario.data.appliedAt}
-                />
-                <button
+                {!scenario.data.appliedAt && scenario.stale
+                  ? <span>Desatualizado · nova versão necessária</span>
+                  : <ProposalStatus row={scenario.proposal} applied={scenario.data.appliedAt} />}
+                {scenario.proposal.structural ? (
+                  <button onClick={() => showDecision({ view: "detail", item: scenario.proposal.id })}>Acompanhar aprovação</button>
+                ) : <button
                   onClick={() =>
                     c.navigate("/structure/proposals/" + scenario.proposal.id)
                   }
                 >
                   Abrir proposta em Governança
-                </button>
+                </button>}
               </div>
               {!scenario.data.appliedAt && scenario.stale && (
                 <p>
@@ -450,6 +518,7 @@ export function OrganogramScenarios({
                   <button type="button" disabled={busy} onClick={() => {
                     setDraft(copyChanges(scenario.data));
                     setOrigin(scenario);
+                    setChanges(undefined);
                     if (editor.current) editor.current.open = true;
                     requestAnimationFrame(() => {
                       editor.current?.scrollIntoView({ block: "center" });
@@ -473,10 +542,12 @@ export function OrganogramScenarios({
               </details>
               {model.capabilities.manage &&
                 !scenario.data.appliedAt &&
-                !scenario.stale &&
+                !scenario.stale && !(governance && scenario.proposal.structural) &&
                 scenario.proposal.revision === 1 &&
                 scenario.proposal.verdict === "ADOPT" &&
-                scenario.proposal.applyState === "APPLIED" && (
+                (scenario.proposal.structural
+                  ? scenario.proposal.mayApply && scenario.proposal.state === "READY"
+                  : scenario.proposal.applyState === "APPLIED") && (
                   <button
                     className="primary"
                     disabled={busy}
@@ -493,7 +564,6 @@ export function OrganogramScenarios({
             </>
           )}
         </>
-      )}
     </Block>
   );
 }

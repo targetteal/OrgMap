@@ -1017,3 +1017,14 @@
 .scenario-comparison > div > div { display: grid; align-content: start; gap: 4px; overflow-wrap: anywhere; }
 .scenario-comparison small { color: var(--mare-primary-ink); font-weight: 600; }
 .scenario-comparison span { font-size: 13px; }
+.scenario-comparison > .scenario-policy {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+#scenario-plan .formal-toolbar label { flex: 1 1 180px; }
+#scenario-plan .formal-toolbar label:has(input[name="label"]) { flex-grow: 3; }
+#scenario-plan fieldset { gap: 16px; padding-block: 14px; }
+@media (max-width: 740px) {
+  .scenario-comparison > .scenario-policy { grid-template-columns: 1fr; }
+  .scenario-comparison > .scenario-policy button { justify-self: start; }
+}

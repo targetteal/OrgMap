@@ -7,7 +7,7 @@ import { channelCardParticipant } from '../modules/deliberation/channel-card-res
 import { createDeliberationWorker } from '../modules/deliberation/worker.js';
 import type {PositionCatalogPort} from "../modules/collaboration/position-catalog.js";
 import {decisionPages} from "../modules/collaboration/decision-pages.js";
-import {assertDirectTransferAllowed,createStructureDecisions} from "../modules/structure-decisions/index.js";
+import {assertDirectTransferAllowed,createStructureDecisions,scenarioReviewPort} from "../modules/structure-decisions/index.js";
 import {lockMap,reviewedUnitTransfer,createOrganogram,organogramPorts,organogramImportAdapter,formalUnitSearch} from "../modules/organogram/index.js";
 import {createPositions,positionProfilePort,positionProfileSearch,fromPlainText} from "../modules/positions/index.js";
 import {Governance} from "../modules/governance/service.js";
@@ -541,7 +541,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
       };
     const plugins = [
       createStructureDecisions({decisionPages,lockStructure:lockMap,can:canManage,transfer:reviewedUnitTransfer}),
-      createOrganogram({assertDirectTransferAllowed,can:canManage,readProfile,governance:formalGovernance,readLive:async ctx=>{
+      createOrganogram({review:scenarioReviewPort(core),assertDirectTransferAllowed,can:canManage,readProfile,governance:formalGovernance,readLive:async ctx=>{
         if((await core.organizationSettings(ctx)).settings.modules.structure===false) return [];
         return (await ctx.c.query(`SELECT DISTINCT o.member_id AS "memberId", r.id AS "roleId",r.name AS role,c.id AS "circleId",c.name AS circle
           FROM occupancies o JOIN entities r ON r.organization_id=o.organization_id AND r.id=o.role_id AND NOT r.archived
