@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 523 capturas organizadas por modelo e 123 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 538 capturas organizadas por modelo e 132 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -96,6 +96,12 @@ J31 foi exercitada em Mosaico, Horizonte e Atlas com o serviço local em execuç
 O serviço bloqueou a mudança uma vez. A interface mostrou a divergência e permitiu preparar outra versão. Sem nova aprovação, o servidor recusou a aplicação. Depois do novo aceite e da confirmação de horário na interface, o serviço transferiu Projetos para Operações. Conferimos o resultado após recarregar, o histórico das duas versões, a manutenção da parceria com Comercial e a mesma data de aplicação ao repetir o pedido.
 
 O teste de integração adicional executou duas chamadas concorrentes ao serviço no mesmo processo. Também cobriu cancelamento e horário vencido. Não aguardamos um dia inteiro. Ainda é preciso testar recuperação após interrupção e o caso em que o serviço não consegue abrir a sessão da conta suspensa.
+
+## Nona rodada · o que acontece com a objeção depois de uma transferência
+
+Retomamos as objeções registradas em J30 na configuração de origem de Mosaico, Horizonte e Atlas. A API recusou aplicar o cenário contestado. Criamos pela API uma nova proposta ligada a ele, com outro destino e o compromisso de preservar o canal de atendimento. A alternativa também foi recusada até receber a aprovação competente. Verificamos que a revisão do mapa e a unidade superior continuavam intactas após essa aprovação.
+
+A autora aplicou a alternativa pela interface. Conferimos o novo destino por API e no histórico. O servidor continuou recusando a versão contestada e o texto da discordância anterior foi preservado. A fonte na Mosaico é a proposta do círculo. Na Horizonte e na Atlas é a decisão da posição ou papel configurado. Os cenários anteriores também estavam desatualizados, portanto a recusa isolada não prova qual condição prevaleceu. J23 permanece parcial até reproduzir um parecer majoritário sem autoridade para mudar a estrutura.
 
 ## Condições para liberar
 
