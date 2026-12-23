@@ -1,7 +1,7 @@
 import type { AutomationScope } from "../../../packages/contracts/base-automation-data.js";
 import type { Ctx } from "../../src/runtime.js";
 import { isComputedAutomationProperty } from "./automation-dependencies.js";
-import type { AutomationEvent, RecordAddress } from "./automation-events.js";
+import type { AutomationButtonEvent, AutomationEvent, RecordAddress } from "./automation-events.js";
 import { createAutomationReader } from "./automation-projection.js";
 import {
   matchesAutomationPropertyConditions, matchesAutomationPropertyTrigger, type AutomationPropertyRules,
@@ -54,7 +54,7 @@ export function automationPropertyState(
     return result;
   }
 
-  async function matchConditions(rule: Rule, event: AutomationEvent) {
+  async function matchConditions(rule: Rule, event: AutomationEvent | AutomationButtonEvent) {
     const recordId = "recordId" in event ? event.recordId : undefined;
     const state = await project(event.event === "record.deleted" ? "before" : "after", rule, recordId);
     return !!state && matchesAutomationPropertyConditions(rule.property_conditions, state);

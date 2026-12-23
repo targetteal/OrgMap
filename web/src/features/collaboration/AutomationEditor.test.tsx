@@ -60,11 +60,14 @@ function byLabel<T extends HTMLElement = HTMLButtonElement>(label: string) {
 }
 
 async function choose(label: string, value: string) {
-  await act(async () => {
-    const select = byLabel<HTMLSelectElement>(label);
-    select.value = value;
-    select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-  });
+  const panel = byLabel<HTMLDivElement>(label);
+  const trigger = panel.parentElement!.querySelector("button")!;
+  await act(async () => trigger.click());
+  const option = [...panel.querySelectorAll("button")].find(
+    (b) => b.value === value,
+  );
+  assert.ok(option && !option.disabled, label + " · " + value);
+  await act(async () => option.click());
 }
 
 async function type(label: string, value: string) {
@@ -250,8 +253,9 @@ test("configura gatilho, condição numérica e webhook com seleção por ID e p
     });
     await choose("Mudança da propriedade", "cleared");
     assert.equal(
-      byLabel<HTMLSelectElement>("Mudança da propriedade").selectedOptions[0]
-        ?.textContent,
+      byLabel<HTMLDivElement>("Mudança da propriedade").querySelector(
+        "[aria-pressed=true]",
+      )?.textContent,
       "Foi limpa",
     );
     assert.equal(

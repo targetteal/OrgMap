@@ -533,6 +533,7 @@ export function LibraryShelves({
           ),
           folderHost,
         )}
+      {renderPages && <h2 className="kh-sidebar-heading">Atalhos</h2>}
       <div className="ls-switch">
         <BookOpen size={15} />
         <select
@@ -652,7 +653,7 @@ export function LibraryShelves({
                 if (room.kind === "page" && workspace && refresh) {
                   return (
                     <div className="ls-page-shortcut" key={room.id}>
-                      {pageRow(room, Icon)}
+                      {pageRow(room, link.icon === "page" ? undefined : Icon)}
                     </div>
                   );
                 }
@@ -732,7 +733,12 @@ export function LibraryShelves({
           )}
         </div>
       )}
-      {renderPages?.(pageRow)}
+      {renderPages && (
+        <div className="kh-catalog">
+          <h2 className="kh-sidebar-heading">Páginas</h2>
+          {renderPages(pageRow)}
+        </div>
+      )}
       <dialog
         ref={dialog}
         aria-label="Organizar bibliotecas"

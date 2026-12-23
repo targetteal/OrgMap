@@ -1,0 +1,138 @@
+.co-shell[data-plugin="pages"] .kh-sidebar {
+  background: color-mix(in srgb, var(--mare-neutral) 78%, var(--surface));
+  padding: 4px 11px 24px;
+  scrollbar-width: thin;
+}
+.co-shell .kh-sidebar > .co-title {
+  height: 52px;
+  min-height: 52px;
+  padding-inline: 5px 1px;
+}
+.co-shell .kh-sidebar > .co-title strong {
+  font-size: 17px;
+  letter-spacing: -.025em;
+}
+.co-shell .kh-sidebar .ls-input {
+  min-height: 35px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--mare-line);
+}
+.co-shell .kh-sidebar .ls-input:focus-within {
+  box-shadow: none;
+}
+.kh-sidebar .kh-sidebar-heading {
+  margin: 0;
+  padding: 0 7px 4px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 680;
+  color: var(--mare-ink);
+}
+.co-shell .kh-sidebar .ls-root {
+  margin-top: 17px;
+  row-gap: 4px;
+}
+.co-shell .kh-sidebar .ls-switch {
+  padding: 1px 4px 1px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--mare-ink) 4%, transparent);
+}
+.co-shell .kh-sidebar .ls-root .ls-switch select {
+  font-size: 12px;
+  font-weight: 560;
+}
+.co-shell .kh-sidebar .ls-root details.ls-group {
+  padding-inline: 0;
+  border: 0;
+}
+.co-shell[data-plugin="pages"] .kh-sidebar .ls-group summary {
+  font-size: 12px;
+  font-weight: 560;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.kh-sidebar .kh-catalog {
+  border-top: 1px solid var(--mare-line);
+  padding-top: 13px;
+  margin-top: 9px;
+}
+.co-shell .kh-sidebar .kh-page-group {
+  margin-top: 0;
+}
+.co-shell .kh-sidebar .kh-page-group + .kh-page-group {
+  margin-top: 8px;
+}
+.co-shell[data-plugin="pages"] .kh-sidebar .co-label {
+  gap: 3px;
+  padding-inline: 0;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.co-shell .kh-sidebar .kh-group-toggle {
+  flex: 1;
+  min-height: 29px;
+  justify-content: flex-start;
+  gap: 6px;
+  padding-inline: 6px;
+  font-size: 12px;
+  font-weight: 630;
+  color: var(--muted);
+}
+.co-shell .kh-sidebar .kh-group-toggle span {
+  text-align: left;
+}
+.co-shell[data-plugin="pages"] .kh-sidebar .co-branch .co-item {
+  min-height: 31px;
+  padding-inline: 7px;
+  gap: 7px;
+}
+.co-shell .kh-sidebar .co-item[aria-current="page"] {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--mare-ink);
+}
+.co-shell .kh-sidebar .kh-archive {
+  margin-top: 16px;
+}
+.co-shell .kh-sidebar .kh-archive > summary {
+  padding: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.co-shell .kh-sidebar .ls-history:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.co-shell .kh-sidebar .co-branch .co-fold {
+  flex: none;
+  width: 23px;
+  min-width: 23px;
+  padding-inline: 3px;
+  color: var(--muted);
+}
+@media (pointer: coarse) {
+  .co-shell .kh-sidebar .kh-group-toggle {
+    min-height: 39px;
+  }
+}
+.kh-page-group [data-page-drop] {
+  position: relative;
+}
+.kh-page-group [data-page-drop="inside"] {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--hover);
+  border-radius: 6px;
+}
+.kh-page-group [data-page-drop="before"]::before,
+.kh-page-group [data-page-drop="after"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 6px;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 1;
+}
+.kh-page-group [data-page-drop="before"]::before { top: 0; }
+.kh-page-group [data-page-drop="after"]::after { bottom: 0; }

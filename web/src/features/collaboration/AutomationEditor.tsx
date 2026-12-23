@@ -1,3 +1,4 @@
+import { LayoutChoice } from "./LayoutChoice";
 import { useRef, useState } from "react";
 import {
   Database,
@@ -97,6 +98,7 @@ export function AutomationEditor({
   const properties = catalog?.properties.filter(isAutomationRuleProperty) ?? [];
   const hasWebhook = actions.some((id) => id !== null);
   const choices = (Object.keys(events) as Rule["event"][]).filter((event) => {
+    if (event === "button.clicked") return scope === "database";
     if (event === "property.changed")
       return (
         scope !== "organization" &&
@@ -126,6 +128,7 @@ export function AutomationEditor({
     const valid = triggers.filter(
       (event) =>
         event !== "property.changed" &&
+        (event !== "button.clicked" || next === "database") &&
         (next !== "database" || event !== "page.updated"),
     );
     when(
@@ -234,23 +237,26 @@ export function AutomationEditor({
         ) : (
           <FileText />
         )}
-        <select
-          aria-label="Onde"
-          value={scope}
-          onChange={(e) => changeScope(e.target.value as Rule["scope"])}
-        >
-          <option value="page">Esta página · {title}</option>
-          <option value="database" disabled={!collections.size}>
-            Base de dados
-          </option>
-          <option value="organization">Toda a organização</option>
-        </select>
+        <LayoutChoice
+          label="Onde"
+          selected={scope}
+          options={[
+            ["page", "Esta página · " + title],
+            ["database", "Base de dados"],
+            ["organization", "Toda a organização"],
+          ]}
+          disabledKeys={collections.size ? [] : ["database"]}
+          onChange={(value) => changeScope(value as Rule["scope"])}
+        />
         {scope === "database" && (
-          <select
-            aria-label="Base de dados"
-            required
-            value={db}
-            onChange={(e) => {
+          <LayoutChoice
+            label="Base de dados"
+            selected={db}
+            options={[...collections].map(([id, d], i) => [
+              id,
+              d.title || "Sem título " + (i + 1),
+            ])}
+            onChange={(value) => {
               resetProperties();
               if (hasPropertyTrigger) {
                 const other = triggers.filter(
@@ -258,15 +264,9 @@ export function AutomationEditor({
                 );
                 when(other.length ? other : ["record.created"]);
               }
-              setDb(e.target.value);
+              setDb(value);
             }}
-          >
-            {[...collections].map(([id, d], i) => (
-              <option key={id} value={id}>
-                {d.title || "Sem título " + (i + 1)}
-              </option>
-            ))}
-          </select>
+          />
         )}
       </div>
       <section>
@@ -276,27 +276,19 @@ export function AutomationEditor({
           <div className="ba-trigger" key={event}>
             <div className="ba-line">
               <Zap />
-              <select
-                aria-label={"Quando " + (i + 1)}
-                value={event}
-                onChange={(e) =>
+              <LayoutChoice
+                label={"Quando " + (i + 1)}
+                selected={event}
+                options={choices.map((id) => [id, events[id]])}
+                disabledKeys={triggers.filter((id) => id !== event)}
+                onChange={(value) =>
                   when(
                     triggers.map((v, j) =>
-                      j === i ? (e.target.value as Rule["event"]) : v,
+                      j === i ? (value as Rule["event"]) : v,
                     ),
                   )
                 }
-              >
-                {choices.map((id) => (
-                  <option
-                    key={id}
-                    disabled={id !== event && triggers.includes(id)}
-                    value={id}
-                  >
-                    {events[id]}
-                  </option>
-                ))}
-              </select>
+              />
               {triggers.length > 1 && (
                 <button
                   type="button"
@@ -331,17 +323,12 @@ export function AutomationEditor({
         <strong>Se</strong>
         <div className="ba-line">
           <UserRound />
-          <select
-            aria-label="Quem fez a alteração"
-            value={condition}
-            onChange={(e) => by(e.target.value as Rule["condition"])}
-          >
-            {Object.entries(conditions).map(([id, text]) => (
-              <option key={id} value={id}>
-                {text}
-              </option>
-            ))}
-          </select>
+          <LayoutChoice
+            label="Quem fez a alteração"
+            selected={condition}
+            options={Object.entries(conditions)}
+            onChange={(v) => by(v as Rule["condition"])}
+          />
         </div>
         <PropertyConditions
           properties={properties}
@@ -383,24 +370,22 @@ export function AutomationEditor({
             <div key={i} className="ba-action">
               <div className="ba-line">
                 {id === null ? <History /> : <Webhook />}
-                <select
-                  aria-label={"Ação " + (i + 1)}
-                  value={id === null ? "history" : "webhook"}
+                <LayoutChoice
+                  label={"Ação " + (i + 1)}
+                  selected={id === null ? "history" : "webhook"}
                   disabled={creating !== undefined}
-                  onChange={(e) => {
-                    pick(i, e.target.value === "history" ? null : "");
-                    if (e.target.value === "webhook" && !active.length)
-                      create(i);
+                  options={[
+                    ["history", "Registrar no histórico"],
+                    ["webhook", "Enviar webhook"],
+                  ]}
+                  disabledKeys={
+                    id !== null && actions.includes(null) ? ["history"] : []
+                  }
+                  onChange={(v) => {
+                    pick(i, v === "history" ? null : "");
+                    if (v === "webhook" && !active.length) create(i);
                   }}
-                >
-                  <option
-                    value="history"
-                    disabled={id !== null && actions.includes(null)}
-                  >
-                    Registrar no histórico
-                  </option>
-                  <option value="webhook">Enviar webhook</option>
-                </select>
+                />
                 {actions.length > 1 && creating === undefined && (
                   <button
                     type="button"

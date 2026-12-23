@@ -1,4 +1,8 @@
+import {syncSiteTree} from "./site-tree.js";
+import { registerBaseSites } from "./base-sites.js";
 import {createPositionCatalogPort,isPositionCatalogPage,type PositionCatalogPort} from "./position-catalog.js";
+import { registerPageInvites } from "./page-invites.js";
+import { registerDateReminders, type DateReminderPort } from "./date-reminders.js";
 import { registerAutomationDataRoutes } from "./automation-data-routes.js";
 import { registerAutomations, type AutomationDeliveryPort } from "./automations.js";
 import { registerAutomationDestinations, type AutomationDestinationsPort } from "./automation-destinations.js";
@@ -17,7 +21,8 @@ import {
 } from "./fluxer-provisioner.js";
 import { registerMultiOrgFluxerSpaces } from "./fluxer-multi-org-spaces.js";
 import { registerMultiOrgFluxerBots } from "./fluxer-multi-org-bots.js";
-import { registerRecordPages } from "./record-pages.js";
+import { trackRecordProperties } from "./record-properties.js";
+import { activeRecord, registerRecordPages, resolveRecordDocument } from "./record-pages.js";
 import { creation, registerChannelPolicy } from "./channel-policy.js";
 import { visibleRoomAudience } from "./room-search.js";
 import { readArchivedMessages } from "./archived-messages.js";
@@ -200,8 +205,40 @@ async function managedRoom(ctx: Ctx, roomId: string, allowArchived = false) {
   return current;
 }
 
+async function collectionAttachmentRecord(ctx: Ctx, assetId: string, attach: boolean, includeFiles = false) {
+  if (ctx.member.member_type !== "MEMBER") return false;
+  await ctx.c.query("SELECT set_config('orgmap.collaboration_member_id',$1,true)", [ctx.member.id]);
+  const { rows: [ref] } = await ctx.c.query<{
+    roomId: string; path: string; collectionId: string; recordId: string;
+  }>(
+    `SELECT room_id AS "roomId", parent_path AS path, collection_id AS "collectionId", record_id AS "recordId"
+     FROM collaboration_record_properties WHERE organization_id=$1 AND asset_id=$2`,
+    [ctx.org.id, assetId],
+  );
+  if (!ref) return false;
+  try {
+    const snapshot = await resolveRecordDocument(ctx, {
+      ...ref, ids: ref.path ? ref.path.split("/") : [],
+    }, room, attach);
+    return activeRecord(snapshot, ref.collectionId, ref.recordId, includeFiles);
+  } catch (error) {
+    if (error instanceof Failure && [403, 404].includes(error.status)) return false;
+    throw error;
+  }
+}
+
 // Drawing files use the same membership, RLS and feature gate as their room.
 export const drawingFileAdapters = {
+  "collection-record": {
+    async authorize(ctx: Ctx, assetId: string, action: string) {
+      if (!["read", "attach"].includes(action)) return false;
+      return !!await collectionAttachmentRecord(ctx, assetId, action === "attach");
+    },
+    async linkedFileIds(ctx: Ctx, assetId: string) {
+      const record = await collectionAttachmentRecord(ctx, assetId, false, true);
+      return record ? record.files ?? [] : [];
+    },
+  },
   "drawing-board-image": {
     async authorize(ctx: Ctx, id: string, action: string) {
       if (ctx.member.member_type !== "MEMBER" || !["read", "attach"].includes(action))
@@ -226,7 +263,7 @@ export const drawingFileAdapters = {
 const pathRoomId = (request: FastifyRequest) =>
   id((request.params as { roomId: string }).roomId);
 
-export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: FluxerBridge, automationDelivery?: AutomationDeliveryPort & AutomationDestinationsPort, fluxerAdmin?: FluxerAdminClient, shellOrigin?: string, connectCatalog?: (port:PositionCatalogPort)=>void): OrgMapModule => async (app, core) => {
+export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: FluxerBridge, automationDelivery?: AutomationDeliveryPort & AutomationDestinationsPort, fluxerAdmin?: FluxerAdminClient, shellOrigin?: string, connectCatalog?: (port:PositionCatalogPort)=>void, reminders?:DateReminderPort): OrgMapModule => async (app, core) => {
   const base = "/api/v1/organizations/:organizationId/collaboration";
   if (fluxer) await fluxerEvents(fluxer)(app,core);
   if (fluxerAdmin) {
@@ -241,6 +278,7 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
     owner = false,
   ): TenantOptions => ({
     mode,
+    afterWrite: ctx => syncSiteTree(ctx),
     authorize: async (ctx) => {
       if (
         ctx.member.member_type !== "MEMBER" ||
@@ -255,13 +293,16 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
     },
   });
 
+  registerPageInvites(app, core, base, scope, room);
+  if(reminders)registerDateReminders(app,core,base,scope,reminders);
+  registerBaseSites(app, core, base, scope, room);
   registerAutomationDataRoutes(app, core, base, scope);
-  const emitAutomation = registerAutomations(app, core, base, scope, automationDelivery);
+  const wake = registerLive(app, core, base, scope, room);
+  const emitAutomation = registerAutomations(app, core, base, scope, automationDelivery, wake);
   connectCatalog?.(createPositionCatalogPort(emitAutomation));
   if (automationDelivery) registerAutomationDestinations(app, core, base, scope, automationDelivery);
-  const wake = registerLive(app, core, base, scope, room);
   registerDrawing(app, core, base, scope, room, wake.drawing);
-  registerRecordPages(app, core, base, scope, room, wake.records, wake, emitAutomation);
+  registerRecordPages(app, core, base, scope, room, wake.records, wake, wake.catalog, emitAutomation);
   registerCollectionForm(app, core, base, scope, wake, emitAutomation);
   registerProtectedRows(app, core, base, scope, request => { wake(request, true); wake.catalog(request); });
   registerAssistants(app, core, base, scope, room);
@@ -364,8 +405,8 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
     reply.header("Cache-Control", "no-store");
     return core.tenant(request, scope("read"), async (ctx) => {
       await requireEnabled(ctx, "page");
-      const query = request.query as { pageIds?: unknown; revision?: unknown };
-      return relationDirectory(ctx, query.pageIds, query.revision);
+      const query = request.query as { pageIds?: unknown; revision?: unknown; lookup?: unknown };
+      return relationDirectory(ctx, query.pageIds, query.revision, query.lookup);
     });
   });
 
@@ -1040,6 +1081,9 @@ export const createCollaborationModule = (directory?: AgentDirectory, fluxer?: F
           "UPDATE collaboration_rooms SET snapshot=$3 WHERE organization_id=$1 AND id=$2",
           [ctx.org.id, roomId, snapshot],
         );
+        if (kind === "page") {
+          await trackRecordProperties(ctx, { roomId, path: "" }, rows[0]?.snapshot ?? null, snapshot);
+        }
         if (!current.personal && !snapshot.equals(rows[0]?.snapshot ?? Buffer.alloc(0))) {
           await core.publishNotification(ctx, roomNotice(roomId, kind, ctx.member.id, addedComments));
           if (kind === "page") await emitAutomation(ctx, roomId, { before: rows[0]?.snapshot ?? null, after: snapshot });

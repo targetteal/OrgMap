@@ -75,78 +75,42 @@
   border-bottom-color: currentColor;
 }
 .co-shell .collab-page .cv-bar .collab-collection-add {
-  color: var(--accent-foreground);
-  background: var(--accent);
-  font-weight: 660;
-  padding-inline: 11px;
-  margin-left: 5px;
+  color: var(--mare-primary-ink);
+  background: var(--selected);
+  font-weight: 650;
+  gap: 3px;
+  padding-inline: 7px;
+  margin-inline-start: 3px;
 }
 .co-shell .collab-page .cv-bar .collab-collection-add:hover {
-  background: var(--accent-hover);
-  color: var(--accent-foreground);
+  background: var(--hover);
+  color: var(--mare-primary-ink);
 }
-.co-shell
-  .collab-page
-  .collab-collection
-  .collab-collection-views[data-choosing="false"],
-.co-shell
-  .collab-page
-  .collab-collection-controls[data-expanded="false"][data-search="false"],
-.co-shell
-  .collab-page
-  .collab-collection-controls[data-expanded="false"]
-  > :not(.collab-collection-search) {
-  display: none;
-}
-.co-shell
-  .collab-page
-  .collab-collection
-  .collab-collection-views[data-choosing="true"] {
+.co-shell .cv-layout-options:popover-open {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  width: min(420px, 100%);
-  position: absolute;
-  z-index: 6;
-  background: var(--surface);
-  box-shadow: 0 5px 24px color-mix(in srgb, var(--mare-ink) 16%, transparent);
-  border: 1px solid var(--border);
-  padding: 6px;
-  border-radius: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
 }
-.co-shell
-  .collab-page
-  .collab-collection
-  .collab-collection-views[data-choosing="true"]
-  button {
-  font-size: 13px;
-  border: none;
-  border-radius: 6px;
+
+.co-shell .collab-page .cv-layout-options button {
+  display: flex;
   justify-content: flex-start;
-  min-height: 40px;
+  gap: 6px;
+  padding-inline: 6px;
+  min-height: 34px;
+  font-size: 12px;
+  border: 0;
+  background: transparent;
 }
-.co-shell
-  .collab-page
-  .collab-collection
-  .collab-collection-views[data-choosing="true"]
-  button[aria-pressed="true"] {
-  background: var(--mare-subtle);
+
+.co-shell .collab-page .cv-layout-options button:is(:hover, [aria-pressed="true"]) {
+  background: var(--hover);
 }
-.co-shell
-  .collab-page
-  .collab-collection
-  .collab-collection-controls[data-expanded="true"] {
-  display: flex;
-  background: var(--mare-neutral);
-  border-radius: 8px;
-  margin-bottom: 10px;
+
+.cv-layout-options button svg {
+  flex: none;
 }
-.co-shell
-  .collab-page
-  .collab-collection
-  .collab-collection-controls[data-expanded="true"]
-  > * {
-  display: flex;
-}
+
 .co-shell .collab-page .collab-collection .cv-gallery {
   padding: 0;
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
@@ -270,15 +234,6 @@
   .co-shell .collab-page .cv-bar button.collab-collection-add {
     padding: 6px;
   }
-  .cv-actions > button:nth-child(2) {
-    display: none;
-  }
-  .co-shell
-    .collab-page
-    .collab-collection
-    .collab-collection-views[data-choosing="true"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .co-shell .collab-page .collab-collection .cv-gallery {
     gap: 12px;
   }
@@ -315,43 +270,12 @@
   margin-left: auto;
   font-weight: bold;
 }
-.cv-properties {
-  padding: 12px 16px;
-  display: grid;
-  gap: 4px;
-  border-block: 1px solid var(--border);
-}
-.cv-properties > label,
-.cv-properties > div {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.cv-properties > div {
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-.cv-properties > label > input {
-  flex: 1;
-  min-width: 60px;
-}
-.cv-properties > label > small {
-  color: var(--muted);
-  text-align: right;
-}
-.cv-properties > div > select {
-  width: auto;
-  max-width: 100%;
-}
 .co-shell .collab-page .collab-collection input[type="checkbox"] {
   width: 18px;
   min-width: 18px;
   height: 18px;
   min-height: 18px;
   accent-color: var(--accent);
-}
-.cv-properties > div > button {
-  color: var(--accent);
 }
 .collab-collection-table output {
   display: block;
@@ -405,31 +329,278 @@
   justify-content: space-between;
   padding: 10px 14px;
 }
-.cv-property-panel .cv-properties > label {
-  display: grid;
-  grid-template-columns: 16px 1fr auto;
-  gap: 3px 8px;
-  padding: 4px 0;
+.co-shell .cv-column-panel {
+  width: min(300px, calc(100vw - 24px));
+  inset: 12px 12px auto auto;
 }
-.cv-property-panel .cv-properties > label input {
-  width: 100%;
+.cv-column-panel > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 7px 12px;
+  background: var(--surface);
+}
+.co-shell .collab-page .cv-column-panel > header button {
   border-color: transparent;
   background: transparent;
-  font-weight: 540;
 }
-.cv-property-panel .cv-properties > label input:hover {
+.cv-property-create {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.cv-property-create > label {
+  display: grid;
+  gap: 4px;
+}
+.cv-column-config {
+  display: grid;
+  gap: 10px;
+}
+.cv-column-config > label {
+  display: grid;
+  gap: 4px;
+}
+.cv-property-create > .cv-column-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+.cv-property-create .cv-column-search input {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 2px;
+}
+.cv-column-search svg {
+  flex: none;
+}
+.cv-column-types {
+  display: grid;
+  gap: 9px;
+}
+.cv-column-types > div {
+  display: grid;
+  gap: 1px;
+}
+.cv-column-types small {
+  padding: 0 7px 4px;
+}
+.co-shell .collab-page .cv-column-types button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  justify-content: stretch;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  text-align: start;
+  min-height: 32px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 7px;
+}
+.co-shell .collab-page .cv-column-types button:hover {
   background: var(--hover);
 }
-.cv-property-panel .cv-properties > label .cv-expression {
-  grid-column: 2/-1;
-  text-align: left;
-  margin: 0 0 6px 9px;
-  overflow-wrap: anywhere;
-  color: var(--accent);
+.cv-column-types button > svg {
+  color: var(--muted);
 }
-.cv-property-panel .cv-properties > div {
+.cv-column-config .cv-create-column,
+.cv-column-back {
+  justify-self: start;
+}
+.cv-add-property-details > summary {
+  padding-block: 8px;
+  cursor: pointer;
+}
+.cv-contact {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cv-contact input {
+  flex: 1;
+  min-width: 0;
+}
+.cv-contact a {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 24px;
+}
+.cv-choice > button {
+  flex-wrap: wrap;
+  gap: 3px;
+  text-align: start;
+}
+.cv-choice-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--mare-primary-ink);
+  background: var(--selected);
+}
+.cv-choice-mark {
+  width: 15px;
+}
+.cv-column-config textarea {
+  width: 100%;
+  resize: vertical;
+}
+@media (pointer: coarse) {
+  .co-shell .collab-page .cv-column-types button {
+    min-height: 44px;
+  }
+}
+.cv-property-create :is(select, input:not([type="checkbox"])) {
+  width: 100%;
+  min-width: 0;
+}
+.cv-property-create .cv-create-column {
+  justify-self: end;
+  color: var(--mare-primary-ink);
+}
+.cv-property-create small {
+  color: var(--muted);
+}
+.cv-property-create small[role="alert"] {
+  color: var(--mare-error);
+}
+.co-shell .cv-relation-targets {
+  display: grid;
+  gap: 3px;
+  list-style: none;
+  overflow-y: auto;
+  max-height: 144px;
+  margin: -6px 0 0;
+  padding: 0;
+}
+.co-shell .cv-relation-targets button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cv-column-limit {
+  padding: 0 14px;
+}
+.cv-properties {
+  display: grid;
+  gap: 7px;
+  padding: 6px 10px 10px;
+  font-size: 13px;
+}
+
+.cv-property-panel:not(.cv-column-panel) {
+  width: min(320px, calc(100vw - 24px));
+}
+
+.cv-property-panel > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.cv-property-list {
+  display: grid;
+  gap: 2px;
+}
+
+.co-shell .collab-page .cv-property-panel .cv-property-entry {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr) 15px;
+  gap: 9px;
+  align-items: center;
+  text-align: start;
+  width: 100%;
+  padding: 6px 8px;
+  border-color: transparent;
+  border-radius: 7px;
+  background: transparent;
+}
+
+.co-shell .collab-page .cv-property-panel .cv-property-entry:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+
+.cv-property-entry > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cv-property-entry strong,
+.cv-property-source span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.cv-property-entry small,
+.cv-property-entry svg,
+.cv-property-source small,
+.cv-property-empty {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cv-property-empty {
+  margin: 6px 4px;
+}
+
+.cv-property-footer {
   border-top: 1px solid var(--border);
-  padding-block: 14px 4px;
+  padding-top: 6px;
+}
+
+.co-shell .collab-page .cv-property-panel :is(.cv-property-back, .cv-property-footer button) {
+  justify-content: flex-start;
+  padding-inline: 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--mare-primary-ink);
+}
+
+.co-shell .collab-page .cv-property-panel :is(.cv-property-back, .cv-property-footer button):hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.cv-property-back {
+  justify-self: start;
+}
+
+.cv-property-name,
+.cv-property-source {
+  display: grid;
+  gap: 3px;
+}
+
+.cv-property-type {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.cv-view-options .cv-card-visibility label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 590px) {
+  .cv-add-property-trigger > span {
+    display: none;
+  }
 }
 
 /* A hidden ProseMirror node selection must not recolor controls in the collection. */
@@ -496,4 +667,91 @@
 }
 .co-shell .collab-page .collab-collection[data-card-size=large] .cv-gallery {
   grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+}
+
+.cv-new-group {
+  display: inline-flex;
+  align-items: stretch;
+  margin-inline-start: 4px;
+}
+
+.co-shell .collab-page .cv-bar .cv-new-group .collab-collection-add {
+  margin-inline-start: 0;
+  padding-inline: 9px;
+}
+
+.co-shell .collab-page .cv-bar .cv-new-group:has(.cv-new-options) .collab-collection-add {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.co-shell .collab-page .cv-bar .cv-new-options {
+  background: var(--selected);
+  color: var(--mare-primary-ink);
+  border-inline-start: 1px solid var(--border);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.co-shell .collab-page .cv-bar .cv-new-options:is(:hover, [aria-expanded="true"]) {
+  background: var(--hover);
+}
+
+.cv-search-row {
+  margin-block: 0 10px;
+  max-width: 260px;
+}
+
+.cv-search-row .collab-collection-search {
+  display: flex;
+}
+
+.cv-view-options .cv-view-section {
+  padding: 6px 8px;
+  border-top: 1px solid var(--border);
+}
+
+.cv-view-section {
+  display: grid;
+  gap: 6px;
+}
+
+.cv-view-section[hidden] {
+  display: none;
+}
+
+.cv-view-option {
+  display: grid;
+  grid-template-columns: minmax(62px, 1fr) minmax(0, 1.55fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.cv-view-options select {
+  min-width: 0;
+  width: 100%;
+}
+
+.cv-view-saved .collab-saved-views > select {
+  max-width: 100%;
+}
+
+.cv-view-saved .collab-saved-views > button {
+  border-color: transparent;
+  padding-inline: 5px;
+}
+
+.co-shell .cv-view-options form.collab-saved-views-edit {
+  display: flex;
+  gap: 6px;
+  padding: 0;
+  margin-block-start: 4px;
+}
+
+/* A block-level trigger inside an inline wrapper creates anonymous boxes
+   that can intercept clicks on empty choices in cards and property rows. */
+.co-shell :is(.cv-choice, .db-date-anchor) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
 }

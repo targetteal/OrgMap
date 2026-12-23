@@ -1,6 +1,19 @@
+import { validItemLayout, type ItemLayout } from "./collection-layout.js";
 export const styleRoot = "pageStyle";
 export const htmlLimit = 60000;
 export const covers = ["mar", "sol", "noite", "mata"] as const;
+export type ItemPropertyLayout = ItemLayout;
+export function readItemPropertyLayout(
+  value: string | undefined,
+): ItemPropertyLayout | undefined {
+  if (!value || value.length > 24000) return;
+  try {
+    const layout: unknown = JSON.parse(value);
+    if (validItemLayout(layout)) return layout;
+  } catch {
+    return;
+  }
+}
 export function validStyle(key: string, value: unknown) {
   if (typeof value !== "string") return false;
   switch (key) {
@@ -26,6 +39,8 @@ export function validStyle(key: string, value: unknown) {
       return ["blocks", "html"].includes(value);
     case "code":
       return value.length <= htmlLimit;
+    case "itemProperties":
+      return readItemPropertyLayout(value) !== undefined;
     default:
       return false;
   }

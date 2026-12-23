@@ -1,0 +1,59 @@
+.status-picker {
+  display: inline-flex;
+  max-width: 100%;
+}
+.co-shell button.status-chip,
+.status-chip {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+  min-height: 26px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: inherit;
+}
+.co-shell .status-chip[data-phase="doing"], .status-chip[data-phase="doing"] {
+  color: var(--mare-warning);
+  background: color-mix(in srgb, var(--mare-warning) 11%, var(--surface));
+}
+.co-shell .status-chip[data-phase="done"], .status-chip[data-phase="done"] {
+  color: var(--mare-success);
+  background: color-mix(in srgb, var(--mare-success) 11%, var(--surface));
+}
+.status-chip > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.status-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-create {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.status-option-group .library-popover-option {
+  justify-content: space-between;
+}
+.status-create label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.status-popover p {
+  margin: 6px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}

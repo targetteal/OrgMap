@@ -132,7 +132,7 @@ export function transformBlocks(editor: Editor, target: Range, kind: string) {
   const paragraph = (line: Node) =>
     line.type === nodes.paragraph
       ? line
-      : nodes.paragraph.createChecked(null, line.content);
+      : nodes.paragraph.createChecked(line.attrs, line.content);
   let result: Node[];
   if (Object.hasOwn(lists, kind)) {
     const item = kind === "task" ? nodes.taskItem : nodes.listItem;
@@ -156,7 +156,7 @@ export function transformBlocks(editor: Editor, target: Range, kind: string) {
     );
   else
     result = source.map((line) =>
-      nodes.heading.createChecked({ level: Number(kind) }, line.content),
+      nodes.heading.createChecked({ ...line.attrs, level: Number(kind) }, line.content),
     );
   const start = doc.resolve(0).posAtIndex(index),
     end = doc.resolve(0).posAtIndex(index + count);

@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { LocateFixed, MapPin, Minus, Plus } from "lucide-react";
+import { LayoutChoice } from "./LayoutChoice";
+import { useLayoutEffect, useRef, useState } from "react";
+import { LocateFixed, MapPin, Minus, Plus, Scan } from "lucide-react";
 import { validLocation } from "../../../../packages/contracts/collection-location";
 import type { Row } from "./CollectionData";
 import "./collection-map.css";
@@ -7,24 +8,28 @@ import "./collection-map.css";
 export function PlaceInput({
   row,
   save,
+  label,
 }: {
-  row: Row;
+  row: Pick<Row, "location">;
   save: (location?: string) => void;
+  label?: string;
 }) {
-  const [text, setText] = useState(row.location ?? "");
+  const [draft, setText] = useState<string>();
+  const text = draft ?? row.location ?? "";
   const [invalid, report] = useState(false);
   function accept() {
     const value = text.replace(/\s+/g, "");
     if (!value || validLocation(value)) {
       save(value || undefined);
+      setText(undefined);
       report(false);
     } else report(true);
   }
   return (
     <label>
-      Localização
+      {!label && "Localização"}
       <input
-        aria-label="Latitude e longitude"
+        aria-label={label ?? "Latitude e longitude"}
         aria-invalid={invalid}
         placeholder="Latitude, longitude"
         value={text}
@@ -35,6 +40,7 @@ export function PlaceInput({
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
+            e.stopPropagation();
             accept();
           }
         }}
@@ -45,7 +51,7 @@ export function PlaceInput({
           Use latitude de −90 a 90 e longitude de −180 a 180, com ponto decimal.
         </small>
       ) : (
-        <small>Exemplo brasileiro · -23.55, -46.63</small>
+        !label && <small>Exemplo brasileiro · -23.55, -46.63</small>
       )}
     </label>
   );
@@ -67,38 +73,115 @@ export function CollectionMap({
 }) {
   const located = rows.filter((r) => r.location);
   const [placing, pick] = useState("");
-  const [zoom, scale] = useState(1);
-  const [center, pan] = useState({ x: 0.5, y: 0.5 });
+  const [camera, setCamera] = useState<{
+    x: number;
+    y: number;
+    zoom: number;
+  }>();
+  const [highlight, highlightRow] = useState("");
+  const points = located.map((row) => point(row.location!));
+  const xs = points.map((p) => p.x),
+    ys = points.map((p) => p.y);
+  const left = Math.min(...xs),
+    right = Math.max(...xs);
+  const top = Math.min(...ys),
+    bottom = Math.max(...ys);
+  const fitted = points.length
+    ? {
+        x: (left + right) / 2,
+        y: (top + bottom) / 2,
+        zoom: Math.min(16, 0.76 / Math.max(right - left, bottom - top)),
+      }
+    : { x: 0.5, y: 0.5, zoom: 1 };
+  const center = camera ?? { ...fitted, zoom: Math.max(1, fitted.zoom) };
+  const zoom = center.zoom;
+  function scale(value: number) {
+    select(undefined);
+    setCamera({ ...pos, zoom: clamp(value, 1, 32) });
+  }
   const drag = useRef<
-    { x: number; y: number; origin: typeof center } | undefined
+    { x: number; y: number; origin: { x: number; y: number } } | undefined
   >(undefined);
   const pos = {
     x: clamp(center.x, 0.5 / zoom, 1 - 0.5 / zoom),
     y: clamp(center.y, 0.5 / zoom, 1 - 0.5 / zoom),
   };
   const current = rows.find((r) => r.id === placing);
+  const atlas = useRef<HTMLDivElement>(null);
+  const [width, resize] = useState(0);
+  const [selection, select] = useState<string>();
+  useLayoutEffect(() => {
+    const el = atlas.current;
+    if (!el) return;
+    const measure = () => resize(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // Group by actual screen distance. Recompute on zoom, pan and split-view resize.
+  const screen = (ratio: number, size: number) =>
+    clamp(ratio * size, 16, size - 16);
+  const pins: { x: number; y: number; rows: Row[]; index: number }[] = [];
+  located.forEach((row, index) => {
+    const p = point(row.location!);
+    const x = 0.5 + (p.x - pos.x) * zoom,
+      y = 0.5 + (p.y - pos.y) * zoom;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    const pin =
+      width &&
+      pins.find(
+        (other) =>
+          Math.hypot(
+            screen(x, width) - screen(other.x, width),
+            screen(y, width / 2) - screen(other.y, width / 2),
+          ) < 32,
+      );
+    if (pin) pin.rows.push(row);
+    else pins.push({ x, y, rows: [row], index });
+  });
+  const cluster = pins.find(
+    (pin) => pin.rows.length > 1 && pin.rows[0].id === selection,
+  );
+  const indexRows = [...located, ...rows.filter((r) => !r.location)];
   return (
     <div className="cm-map">
       <div className="cm-bar">
-        <select
-          aria-label="Marcar item no mapa"
-          value={current?.id ?? ""}
-          onChange={(e) => pick(e.target.value)}
-        >
-          <option value="">Posicionar item…</option>
-          {rows.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name || "Item sem nome"}
-            </option>
-          ))}
-        </select>
+        <LayoutChoice
+          label="Marcar item no mapa"
+          selected={current?.id ?? ""}
+          onChange={(id) => {
+            select(undefined);
+            pick(id);
+          }}
+          options={[
+            ["", "Posicionar item…"],
+            ...rows.map((row): [string, string] => [
+              row.id,
+              row.name || "Item sem nome",
+            ]),
+          ]}
+        />
         <small role="status">
           {current
             ? "Clique no mapa para posicionar o item."
             : located.length + " de " + rows.length + " localizados"}
         </small>
         <button
+          aria-label="Enquadrar locais"
+          title="Enquadrar locais"
+          disabled={!located.length}
+          onClick={() => {
+            setCamera(undefined);
+            select(undefined);
+          }}
+        >
+          <Scan size={15} />
+        </button>
+        <button
           aria-label="Reduzir mapa"
+          title="Reduzir mapa"
           disabled={zoom === 1}
           onClick={() => scale(zoom / 2)}
         >
@@ -106,15 +189,17 @@ export function CollectionMap({
         </button>
         <button
           aria-label="Centralizar mapa"
+          title="Ver mapa inteiro"
           onClick={() => {
-            scale(1);
-            pan({ x: 0.5, y: 0.5 });
+            select(undefined);
+            setCamera({ x: 0.5, y: 0.5, zoom: 1 });
           }}
         >
           <LocateFixed size={15} />
         </button>
         <button
           aria-label="Ampliar mapa"
+          title="Ampliar mapa"
           disabled={zoom >= 32}
           onClick={() => scale(zoom * 2)}
         >
@@ -122,10 +207,17 @@ export function CollectionMap({
         </button>
       </div>
       <div
+        ref={atlas}
         className="cm-atlas"
         data-placing={!!current}
+        data-zoomed={zoom > 1}
         onPointerDown={(e) => {
-          if ((e.target as HTMLElement).closest("button")) return;
+          if (
+            !e.isPrimary ||
+            e.button !== 0 ||
+            (e.target as HTMLElement).closest("button")
+          )
+            return;
           const box = e.currentTarget.getBoundingClientRect();
           if (current) {
             const lon = clamp(
@@ -156,7 +248,8 @@ export function CollectionMap({
         onPointerMove={(e) => {
           const start = drag.current;
           if (!start) return;
-          pan({
+          setCamera({
+            zoom,
             x:
               start.origin.x +
               (start.x - e.clientX) / e.currentTarget.clientWidth / zoom,
@@ -178,33 +271,72 @@ export function CollectionMap({
             top: (0.5 - pos.y * zoom) * 100 + "%",
           }}
         />
-        {located.map((r, i) => {
-          const p = point(r.location!),
-            left = (0.5 + (p.x - pos.x) * zoom) * 100,
-            top = (0.5 + (p.y - pos.y) * zoom) * 100;
-          if (left < 0 || left > 100 || top < 0 || top > 100) return null;
+        {pins.map(({ x, y, rows: items, index }) => {
+          const r = items[0],
+            grouped = items.length > 1;
+          const caption = grouped
+            ? "Ver " +
+              items.length +
+              " itens próximos · " +
+              (r.name || "Item sem nome")
+            : "Abrir " + (r.name || "Item sem nome");
           return (
             <button
+              type="button"
               className="cm-pin"
               key={r.id}
-              title={r.name}
-              aria-label={"Abrir " + r.name}
-              style={{ left: left + "%", top: top + "%" }}
-              onClick={() => edit(r.id)}
+              title={caption}
+              data-highlight={items.some((item) => item.id === highlight)}
+              onMouseEnter={() => highlightRow(r.id)}
+              onMouseLeave={() => highlightRow("")}
+              onFocus={() => highlightRow(r.id)}
+              onBlur={() => highlightRow("")}
+              aria-label={caption}
+              aria-pressed={grouped ? cluster?.rows === items : undefined}
+              style={{
+                left: "clamp(16px," + x * 100 + "%,100% - 16px)",
+                top: "clamp(16px," + y * 100 + "%,100% - 16px)",
+              }}
+              onClick={() =>
+                grouped
+                  ? select(cluster?.rows === items ? undefined : r.id)
+                  : edit(r.id)
+              }
             >
-              {i + 1}
+              {grouped ? "×" + items.length : index + 1}
             </button>
           );
         })}
       </div>
-      <div className="cm-index">
-        {[...located, ...rows.filter((r) => !r.location)].map((r, i) => (
-          <button key={r.id} onClick={() => edit(r.id)}>
-            {r.location ? <b>{i + 1}</b> : <MapPin size={14} />}
-            {r.name || "Item sem nome"}
-            <small>{r.location?.replace(",", ", ") ?? "Sem localização"}</small>
+      {cluster && (
+        <div className="cm-selection">
+          <strong>{cluster.rows.length} itens próximos</strong>
+          <button type="button" onClick={() => select(undefined)}>
+            Mostrar todos
           </button>
-        ))}
+        </div>
+      )}
+      <div className="cm-index" role="group" aria-label="Itens do mapa">
+        {indexRows.map((r, i) =>
+          !cluster || cluster.rows.includes(r) ? (
+            <button
+              type="button"
+              key={r.id}
+              onClick={() => edit(r.id)}
+              data-highlight={highlight === r.id}
+              onMouseEnter={() => highlightRow(r.id)}
+              onMouseLeave={() => highlightRow("")}
+              onFocus={() => highlightRow(r.id)}
+              onBlur={() => highlightRow("")}
+            >
+              {r.location ? <b>{i + 1}</b> : <MapPin size={14} />}
+              <span>{r.name || "Item sem nome"}</span>
+              <small>
+                {r.location?.replace(",", ", ") ?? "Sem localização"}
+              </small>
+            </button>
+          ) : null,
+        )}
       </div>
     </div>
   );

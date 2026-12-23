@@ -1,17 +1,20 @@
 import { useState, useRef, useId } from "react";
+import { createPortal } from "react-dom";
 import { LockKeyhole } from "lucide-react";
 import type { FeatureContext } from "../../feature-contract";
 import { paths } from "./metadata";
 import { service, type Detail } from "./model";
 import { recordPath } from "./RecordContext";
 
-export function ProtectRecord({ scope, collectionId, rowId }: {
+export function ProtectRecord({ scope, collectionId, rowId, menu = false }: {
   scope: { context: FeatureContext; roomId: string; acknowledged?: { current: () => Promise<boolean> } };
   collectionId: string;
   rowId: string;
+  menu?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const [dialogHost, setDialogHost] = useState<Element | null>(null);
   const [busy, wait] = useState(false);
   const [error, report] = useState("");
   const saving = useRef(false);
@@ -37,20 +40,8 @@ export function ProtectRecord({ scope, collectionId, rowId }: {
       wait(false);
     }
   }
-  return (
-    <>
-      <button
-        type="button"
-        aria-label="Restringir registro"
-        title="Restringir registro"
-        onClick={() => {
-          report("");
-          dialog.current?.showModal();
-        }}
-      >
-        <LockKeyhole size={16} aria-hidden="true" />
-      </button>
-      <dialog
+  const confirmation = (
+    <dialog
         ref={dialog}
         className="ci-protect"
         aria-labelledby={titleId}
@@ -67,6 +58,26 @@ export function ProtectRecord({ scope, collectionId, rowId }: {
           <button type="button" className="co-primary" disabled={busy} onClick={() => void protect()}>Tornar registro pessoal</button>
         </footer>
       </dialog>
+  );
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={menu ? "Mover para…" : "Restringir registro"}
+        title={menu ? "Mover para o espaço pessoal" : "Restringir registro"}
+        data-popover-option={menu || undefined}
+        ref={button => {
+          if (menu && button) setDialogHost(button.closest(".ci-record-panel"));
+        }}
+        onClick={() => {
+          report("");
+          dialog.current?.showModal();
+        }}
+      >
+        <LockKeyhole size={16} aria-hidden="true" />
+        {menu && "Mover para…"}
+      </button>
+      {menu ? dialogHost && createPortal(confirmation, dialogHost) : confirmation}
     </>
   );
 }

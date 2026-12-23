@@ -62,6 +62,7 @@ function useCoverWidth(
     }
   });
   useEffect(() => {
+    if (shared) return;
     function sync() {
       try {
         set(localStorage.getItem(key) === "full");
@@ -70,7 +71,7 @@ function useCoverWidth(
     sync();
     window.addEventListener("orgmap-cover-width", sync);
     return () => window.removeEventListener("orgmap-cover-width", sync);
-  }, [key]);
+  }, [key, shared]);
   return {
     wide: shared ? style.get("coverWidth") === "full" : local,
     change: (wide: boolean) => {
@@ -139,10 +140,142 @@ async function resize(file: File) {
     img.close();
   }
 }
-type Revision = { version: string; at: string; author: string | null };
+export function PageAppearanceFields({ style, roomId, shared = false }: {
+  style: Y.Map<string>;
+  roomId?: string;
+  shared?: boolean;
+}) {
+  const { wide, change } = useCoverWidth(style, roomId, shared);
+  const [notice, say] = useState("");
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+  function choose(
+    label: string,
+    key: string,
+    choices: string[],
+    labels: string[],
+  ) {
+    return (
+      <label>
+        {label}
+        <select
+          value={style.get(key) ?? choices[0]}
+          onChange={(e) => style.set(key, e.target.value)}
+        >
+          {choices.map((v, i) => (
+            <option key={v} value={v}>
+              {labels[i]}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  return <>
+    <small>Capa</small>
+    <div className="ps-swatches">
+      {covers.map((v) => (
+        <button
+          key={v}
+          data-cover={v}
+          title={names[v]}
+          aria-label={"Capa " + names[v]}
+          aria-pressed={style.get("cover") === v}
+          onClick={() => style.set("cover", v)}
+        >
+          {style.get("cover") === v && <Check size={17} />}
+        </button>
+      ))}
+    </div>
+    <label className="ps-file">
+      <ImagePlus size={16} />
+      Enviar imagem
+      <input
+        type="file"
+        aria-label="Enviar imagem de capa"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          try {
+            const img = await resize(f);
+            if (alive.current) {
+              style.set("cover", img);
+              say("");
+            }
+          } catch {
+            say(
+              "Escolha JPEG, PNG ou WebP menor que 8 MB e de menor resolução.",
+            );
+          }
+        }}
+      />
+    </label>
+    {style.get("cover") && (
+      <>
+        <label>
+          <input
+            type="checkbox"
+            checked={wide}
+            onChange={(e) => change(e.target.checked)}
+          />
+          Capa de ponta a ponta
+        </label>
+        <label>
+          Posição
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={style.get("position") ?? "50"}
+            onChange={(e) => style.set("position", e.target.value)}
+          />
+        </label>
+        <button onClick={() => style.delete("cover")}>
+          Remover capa
+        </button>
+      </>
+    )}
+    <label>
+      Ícone
+      <input
+        aria-label="Ícone da página"
+        maxLength={16}
+        placeholder="📖"
+        value={style.get("icon") ?? ""}
+        onChange={(e) => style.set("icon", e.target.value)}
+      />
+    </label>
+    {choose(
+      "Fonte",
+      "font",
+      ["sans", "serif", "mono"],
+      ["Padrão", "Serifada", "Monoespaçada"],
+    )}
+    {choose(
+      "Texto",
+      "size",
+      ["medium", "small", "large"],
+      ["Normal", "Pequeno", "Grande"],
+    )}
+    {choose(
+      "Largura",
+      "width",
+      ["normal", "wide", "full"],
+      ["Editorial", "Ampla", "Completa"],
+    )}
+    <small>Estas escolhas valem para todos que leem a página.</small>
+    {notice && <small role="alert">{notice}</small>}
+  </>;
+}
+
+type Revision = { version: string; at: string | null; author: string | null };
 type Activity = {
   edits: string;
-  at: string;
+  at: string | null;
   author: string | null;
   versions: Revision[];
 };
@@ -158,6 +291,7 @@ export function PageActions({
   title,
   roomId,
   shared = false,
+  recordPage,
 }: {
   personal?: boolean;
   c: FeatureContext;
@@ -170,13 +304,22 @@ export function PageActions({
   manage?: (action: "edit" | "archive" | "context") => void;
   title: string;
   roomId: string;
+  recordPage?: {
+    path: string;
+    canLock: boolean;
+    comments?: () => void;
+    cover: () => HTMLElement | null;
+    move?: React.ReactNode;
+    automations?: () => void;
+  };
 }) {
   const menuId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const automation = useRef<() => void>(() => {});
   const canAutomate = !personal && c.bootstrap.membership.orgRole === "OWNER";
+  const path = "/rooms/" + roomId + (recordPage ? "/records/" + recordPage.path : "");
+  const href = "/knowledge/" + roomId + (recordPage ? "?record=" + encodeURIComponent(recordPage.path) + "&recordView=full" : "");
   const style = usePageStyle(doc);
-  const { wide, change } = useCoverWidth(style, roomId, shared);
   const [query, find] = useState(""),
     [appearance, settings] = useState(false),
     [notice, say] = useState("");
@@ -198,7 +341,7 @@ export function PageActions({
     const request = new AbortController();
     void service(c)
       .get<{ text: string }>(
-        "/rooms/" + roomId + "/versions/" + revision,
+        path + "/versions/" + revision,
         request.signal,
       )
       .then((result) => {
@@ -209,7 +352,7 @@ export function PageActions({
         if (!request.signal.aborted) setPreview({ key: revisionKey });
       });
     return () => request.abort();
-  }, [revisionKey, revision, history, shared, roomId, c.api]);
+  }, [revisionKey, revision, history, shared, path, c.api]);
   const [busy, setBusy] = useState(false);
   const preference = [
     "orgmap",
@@ -217,6 +360,7 @@ export function PageActions({
     c.organizationId,
     c.bootstrap.membership.id,
     roomId,
+    ...(recordPage ? [recordPage.path] : []),
   ].join(":");
   const [watch, subscribe] = useState(() => {
     try {
@@ -250,7 +394,6 @@ export function PageActions({
       signal("");
     };
   }, [doc, watch]);
-  const path = "/rooms/" + roomId;
   const api = service(c);
   async function run(op: () => Promise<void>) {
     if (busy) return;
@@ -370,28 +513,6 @@ export function PageActions({
     ref.current?.hidePopover();
     manage?.(stage);
   }
-  function choose(
-    label: string,
-    key: string,
-    choices: string[],
-    labels: string[],
-  ) {
-    return (
-      <label>
-        {label}
-        <select
-          value={style.get(key) ?? choices[0]}
-          onChange={(e) => style.set(key, e.target.value)}
-        >
-          {choices.map((v, i) => (
-            <option key={v} value={v}>
-              {labels[i]}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  }
   return (
     <>
       <button
@@ -450,11 +571,9 @@ export function PageActions({
               <ChevronLeft size={16} />
               Histórico de versões
             </button>
-            <small>
-              Até oito versões anteriores. A restauração cria outra página com
-              os corpos atuais dos registros. Links continuam apontando para as
-              origens.
-            </small>
+            <small>{recordPage
+              ? "Até oito versões anteriores do conteúdo. Restaurar uma versão cria uma cópia na Biblioteca."
+              : "Até oito versões anteriores. A restauração cria outra página com os corpos atuais dos registros. Links continuam apontando para as origens."}</small>
             {activity?.versions.map((v) => (
               <button
                 key={v.version}
@@ -463,7 +582,7 @@ export function PageActions({
               >
                 <Files size={16} />
                 Ver versão v{v.version} ·{" "}
-                {new Date(v.at).toLocaleString("pt-BR")}
+                {v.at ? new Date(v.at).toLocaleString("pt-BR") : "Sem data"}
               </button>
             ))}
             {revision && (
@@ -504,98 +623,7 @@ export function PageActions({
               <ChevronLeft size={16} />
               Aparência e layout
             </button>
-            <small>Capa</small>
-            <div className="ps-swatches">
-              {covers.map((v) => (
-                <button
-                  key={v}
-                  data-cover={v}
-                  title={names[v]}
-                  aria-label={"Capa " + names[v]}
-                  aria-pressed={style.get("cover") === v}
-                  onClick={() => style.set("cover", v)}
-                >
-                  {style.get("cover") === v && <Check size={17} />}
-                </button>
-              ))}
-            </div>
-            <label className="ps-file">
-              <ImagePlus size={16} />
-              Enviar imagem
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  try {
-                    const img = await resize(f);
-                    if (ref.current) {
-                      style.set("cover", img);
-                      say("");
-                    }
-                  } catch {
-                    say(
-                      "Escolha JPEG, PNG ou WebP menor que 8 MB e de menor resolução.",
-                    );
-                  }
-                }}
-              />
-            </label>
-            {style.get("cover") && (
-              <>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={wide}
-                    onChange={(e) => change(e.target.checked)}
-                  />
-                  Capa de ponta a ponta
-                </label>
-                <label>
-                  Posição
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={style.get("position") ?? "50"}
-                    onChange={(e) => style.set("position", e.target.value)}
-                  />
-                </label>
-                <button onClick={() => style.delete("cover")}>
-                  Remover capa
-                </button>
-              </>
-            )}
-            <label>
-              Ícone
-              <input
-                aria-label="Ícone da página"
-                maxLength={16}
-                placeholder="📖"
-                value={style.get("icon") ?? ""}
-                onChange={(e) => style.set("icon", e.target.value)}
-              />
-            </label>
-            {choose(
-              "Fonte",
-              "font",
-              ["sans", "serif", "mono"],
-              ["Padrão", "Serifada", "Monoespaçada"],
-            )}
-            {choose(
-              "Texto",
-              "size",
-              ["medium", "small", "large"],
-              ["Normal", "Pequeno", "Grande"],
-            )}
-            {choose(
-              "Largura",
-              "width",
-              ["normal", "wide", "full"],
-              ["Editorial", "Ampla", "Completa"],
-            )}
-            <small>Estas escolhas valem para todos que leem a página.</small>
+            <PageAppearanceFields style={style} roomId={roomId} shared={shared} />
           </>
         ) : (
           <>
@@ -624,7 +652,7 @@ export function PageActions({
                   <section aria-label="Página">
                     {action("Abrir em nova aba", ExternalLink, () => {
                       window.open(
-                        "/knowledge/" + roomId,
+                        href,
                         "_blank",
                         "noopener,noreferrer",
                       );
@@ -632,24 +660,26 @@ export function PageActions({
                     })}
                     {action("Copiar link", Link2, () =>
                       copy(
-                        new URL("/knowledge/" + roomId, location.origin).href,
+                        new URL(href, location.origin).href,
                       ),
                     )}
-                    {canAutomate &&
+                    {(recordPage ? !!recordPage.automations : canAutomate) &&
                       action(
                         "Automações e webhooks",
                         Zap,
                         () => {
                           ref.current?.hidePopover();
-                          automation.current();
+                          if (recordPage?.automations) recordPage.automations();
+                          else automation.current();
                         },
                         "webhook regras gatilhos histórico",
                       )}
                     {!locked &&
                       manage &&
                       action("Renomear", Pencil, () => go("edit"))}
-                    {manage &&
-                      action("Mover para…", FolderInput, () => go("context"))}
+                    {recordPage
+                      ? (!query.trim() || format("mover para espaço pessoal restringir").includes(format(query.trim()))) && recordPage.move
+                      : manage && action("Mover para…", FolderInput, () => go("context"))}
                     {!locked &&
                       action(
                         "Aparência e layout",
@@ -668,6 +698,11 @@ export function PageActions({
                         "Comentários e sugestões",
                         MessageSquareText,
                         () => {
+                          if (recordPage) {
+                            ref.current?.hidePopover();
+                            recordPage.comments?.();
+                            return;
+                          }
                           const trigger = ref.current
                             ?.closest(".co-room")
                             ?.querySelector<HTMLButtonElement>(
@@ -688,7 +723,7 @@ export function PageActions({
                         "atualizações atividade",
                       )}
                     {shared &&
-                      manage &&
+                      (recordPage ? recordPage.canLock : !!manage) &&
                       !managed &&
                       action(
                         locked ? "Desbloquear página" : "Bloquear página",
@@ -737,7 +772,7 @@ export function PageActions({
                       "Markdown DOCX Word PDF",
                     )}
                   {action("Baixar para leitura offline", Download, () => {
-                    const cover = ref.current
+                    const cover = recordPage ? recordPage.cover() : ref.current
                       ?.closest(".co-room")
                       ?.querySelector<HTMLElement>(".collab-page > .ps-cover");
                     const a = document.createElement("a");
@@ -824,7 +859,7 @@ export function PageActions({
                       ?.displayName ?? "Página"}{" "}
                     · {activity.edits}{" "}
                     {Number(activity.edits) === 1 ? "gravação" : "gravações"} ·{" "}
-                    {new Date(activity.at).toLocaleString("pt-BR")} ·{" "}
+                    {activity.at ? new Date(activity.at).toLocaleString("pt-BR") : "Sem data"} ·{" "}
                     {content().trim().split(/\s+/).filter(Boolean).length}{" "}
                     palavras
                   </small>
@@ -846,7 +881,7 @@ export function PageActions({
         )}
         {notice && <small role="status">{notice}</small>}
       </div>
-      {canAutomate && (
+      {!recordPage && canAutomate && (
         <BaseAutomations
           c={c}
           doc={doc}

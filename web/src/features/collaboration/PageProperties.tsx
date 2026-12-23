@@ -1,14 +1,20 @@
-import { useState, useLayoutEffect } from "react";
+import { useState, useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   ArrowUpRight,
   ChevronRight,
   Plus,
-  Settings2,
+  CalendarDays,
+  CircleDashed,
+  FileText,
+  Hash,
+  SquareCheck,
+  Type,
+  UserRound,
   Trash2,
 } from "lucide-react";
 import * as Y from "yjs";
 import {
-  pagePropertiesRoot,
+  pagePropertiesRoot, pageStatusOptions,
   propertyLimit,
   propertyKinds,
   propertyModes,
@@ -16,6 +22,11 @@ import {
   type PageProperty,
 } from "../../../../packages/contracts/page-properties";
 import type { PageProps } from "./PageReferences";
+import { useLibraryPopover } from "./LibraryPopover";
+import { service } from "./model";
+import { LayoutChoice } from "./LayoutChoice";
+import { StatusPicker } from "./StatusPicker";
+import { maxStatusOptions } from "../../../../packages/contracts/collection-status";
 import "./PageProperties.css";
 
 const labels = {
@@ -27,17 +38,21 @@ const labels = {
   status: "Situação",
   checkbox: "Caixa de seleção",
 };
+const icons = {
+  text: Type,
+  number: Hash,
+  date: CalendarDays,
+  page: FileText,
+  member: UserRound,
+  status: CircleDashed,
+  checkbox: SquareCheck,
+};
 const modes = {
   normal: "Visível",
   filled: "Se preenchida",
   pinned: "No cabeçalho",
   hidden: "Oculta",
 };
-const states = [
-  ["todo", "A fazer"],
-  ["doing", "Em andamento"],
-  ["done", "Concluído"],
-];
 const templates: Record<
   string,
   [string, PageProperty["kind"], PageProperty["mode"]][]
@@ -160,7 +175,7 @@ function PropertyName({
             e.preventDefault();
             commit();
           }
-          if (e.key === "Escape") {
+          if (e.key === "Escape" && draft) {
             e.preventDefault();
             e.stopPropagation();
             edit(undefined);
@@ -175,17 +190,53 @@ function PropertyName({
     </div>
   );
 }
+function PropertyMenu({ prop, children, onOpen }: {
+  prop: PageProperty;
+  children: ReactNode;
+  onOpen: () => void;
+}) {
+  const menu = useLibraryPopover("start");
+  const Icon = icons[prop.kind];
+  return (
+    <div className="pp-key">
+      <button type="button" ref={menu.trigger} className="pp-key-button"
+        aria-label={"Configurar " + prop.label} aria-expanded={menu.open}
+        aria-controls={menu.id} popoverTarget={menu.id}
+        onClick={event => {
+          event.preventDefault();
+          onOpen();
+          menu.toggle("input");
+        }}>
+        <Icon size={15} aria-hidden="true" />
+        <span>{prop.label}</span>
+      </button>
+      <div className="library-popover pp-property-menu" id={menu.id} ref={menu.panel}
+        role="group" aria-label={"Configuração de " + prop.label}
+        popover="auto" onToggle={menu.sync} onKeyDown={event => {
+          if (event.key !== "Escape" || event.defaultPrevented) return;
+          event.preventDefault();
+          event.stopPropagation();
+          menu.close();
+        }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function PageProperties({
   doc,
   roomId,
   rooms,
   context,
-  open,
-}: Required<Pick<PageProps, "doc" | "roomId" | "rooms" | "context" | "open">>) {
+  open, refreshCatalog,
+}: Pick<PageProps,"refreshCatalog"> & Required<Pick<PageProps, "doc" | "roomId" | "rooms" | "context" | "open">>) {
   const store = doc.getMap<Y.Map<string>>(pagePropertiesRoot);
   const [, render] = useState(0);
-  const [expanded, toggle] = useState(false),
-    [settings, configure] = useState(false);
+  const [expanded, toggle] = useState(() => store.size > 0);
+  const [showHidden, setShowHidden] = useState(false);
+  const addMenu = useLibraryPopover("start");
+  const header = useRef<HTMLButtonElement>(null);
   const [kind, pick] = useState<PageProperty["kind"]>("text"),
     [label, name] = useState("");
   const [deleting, ask] = useState("");
@@ -204,9 +255,8 @@ export function PageProperties({
     store.observeDeep(update);
     return () => store.unobserveDeep(update);
   }, [store]);
-  const supported = rooms.find(
-    (room) => room.id === roomId,
-  )?.supportsPageProperties;
+  const parent = rooms.find(room => room.id === roomId);
+  const supported = parent?.supportsPageProperties && !parent.locked;
   if (!supported && !store.size) return null;
   const pages = rooms.filter(
     (room) => room.kind === "page" && room.id !== roomId,
@@ -232,7 +282,6 @@ export function PageProperties({
         );
       }
     });
-    configure(false);
     ask("");
   }
   function add() {
@@ -243,15 +292,13 @@ export function PageProperties({
     store.set(id, new Y.Map<string>(Object.entries(prop)));
     name("");
     pick("text");
-    configure(false);
+    addMenu.close();
     toggle(true);
     requestAnimationFrame(() => document.getElementById("prop-" + id)?.focus());
   }
   function field({ id, entry, prop }: (typeof fields)[number]) {
-    const choices =
-      prop.kind === "status"
-        ? states
-        : prop.kind === "member"
+    const options = pageStatusOptions(prop.options);
+    const choices: [string,string][] | null = prop.kind === "member"
           ? context.members.map((m) => [m.id, m.displayName])
           : prop.kind === "page"
             ? pages.map((p) => [p.id, p.title])
@@ -262,42 +309,109 @@ export function PageProperties({
       if (
         supported &&
         store.get(id) === entry &&
-        validPageProperty({ ...prop, value })
+        entry.get("kind") === prop.kind && validPageProperty({ ...entry.toJSON(), value })
       )
         entry.set("value", value);
     }
     return (
       <div className="pp-row" key={id}>
-        {settings && supported ? (
-          <PropertyName
-            prop={prop}
-            entry={entry}
-            live={() => store.get(id) === entry}
-          />
+        {supported ? (
+          <PropertyMenu prop={prop} onOpen={() => ask("")}>
+            <PropertyName prop={prop} entry={entry} live={() => store.get(id) === entry} />
+            <div className="pp-setting">
+              Tipo
+              <LayoutChoice label={"Tipo de " + prop.label} selected={prop.kind}
+                options={propertyKinds.map(k => [k, labels[k]])} disabled={!!prop.value}
+                onChange={kind => {
+                  if (store.get(id) !== entry || entry.get("value") !== "" || kind === prop.kind) return;
+                  doc.transact(() => {
+                    entry.delete("options");
+                    entry.set("kind", kind);
+                  });
+                }} />
+              {!!prop.value && <small>Limpe o valor para mudar o tipo.</small>}
+            </div>
+            <div className="pp-setting">
+              Visibilidade
+              <LayoutChoice label={"Visibilidade de " + prop.label} selected={prop.mode}
+                options={propertyModes.map(m => [m, modes[m]])}
+                onChange={mode => {
+                  if (store.get(id) !== entry) return;
+                  if (mode === "hidden" || mode === "filled") setShowHidden(true);
+                  entry.set("mode", mode);
+                }} />
+            </div>
+            {deleting === id ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!unchanged(entry)}
+                  onClick={() => {
+                    if (store.get(id) !== entry || !unchanged(entry)) return;
+                    remember((items) => [...items.slice(-23), { id, prop }]);
+                    store.delete(id);
+                    ask("");
+                    header.current?.focus();
+                  }}
+                >
+                  Excluir
+                </button>
+                <span role="status" className="pp-check">
+                  {unchanged(entry)
+                    ? "Remover o campo e seu valor desta página?"
+                    : "O campo mudou. Cancele e confira o valor atual."}
+                </span>
+                <button type="button" onClick={() => ask("")}>
+                  Cancelar
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="pp-remove"
+                aria-label={"Excluir " + prop.label}
+                onClick={() => {
+                  review(prop);
+                  ask(id);
+                }}
+              >
+                <Trash2 size={15} aria-hidden="true" /> Excluir propriedade
+              </button>
+            )}
+          </PropertyMenu>
         ) : (
           <label htmlFor={"prop-" + id}>{prop.label}</label>
         )}
         <div className="pp-value">
-          {choices ? (
-            <select
-              aria-label={prop.label}
-              id={"prop-" + id}
-              disabled={!supported}
-              value={prop.value}
-              onChange={(e) => save(e.target.value)}
-            >
-              <option value="">Sem valor</option>
-              {missing && (
-                <option disabled value={prop.value}>
-                  Indisponível
-                </option>
-              )}
-              {choices.map(([key, text]) => (
-                <option key={key} value={key}>
-                  {text}
-                </option>
-              ))}
-            </select>
+          {prop.kind === "status" ? (
+            <StatusPicker label={prop.label} value={prop.value} allowEmpty options={options}
+              canCreate={!!supported && options.length < maxStatusOptions}
+              onChange={!supported ? undefined : change => {
+                if ("choice" in change) return save(change.choice);
+                if (store.get(id) !== entry || entry.get("kind") !== "status" || entry.get("options") !== prop.options)
+                  throw {code:"VERSION_CONFLICT"};
+                const value = crypto.randomUUID();
+                const next = JSON.stringify([...options, {id:value, ...change}]);
+                if (!validPageProperty({...prop, options:next, value})) throw new Error("invalid status");
+                doc.transact(() => {
+                  entry.set("options", next);
+                  entry.set("value", value);
+                });
+              }} />
+          ) : choices ? (
+            <LayoutChoice label={prop.label} selected={prop.value} options={choices}
+              clearable disabled={!supported} onChange={save}
+              placeholder={missing ? "Indisponível" : "Sem valor"}
+              searchHint={prop.kind === "member" ? "Buscar pessoa…" : "Buscar ou criar subpágina…"}
+              createPage={prop.kind !== "page" || !supported || !parent ? undefined : async (title,key) => {
+                const child = await service(context).post("/rooms", {
+                  kind:"page", parentId:roomId, circleId:parent.circleId ?? null, personal:!!parent.personal, title,
+                }, key);
+                if (store.get(id) === entry && entry.get("kind") === "page" && entry.get("value") === prop.value)
+                  save(child.id);
+                else context.notify("Página criada na biblioteca. A propriedade mudou e o vínculo foi preservado.");
+                refreshCatalog?.();
+              }} />
           ) : prop.kind === "checkbox" ? (
             <input
               type="checkbox"
@@ -336,80 +450,7 @@ export function PageProperties({
             </button>
           )}
         </div>
-        {settings && supported && (
-          <div className="pp-settings">
-            <select
-              aria-label={"Tipo de " + prop.label}
-              title={
-                prop.value
-                  ? "Para mudar o tipo, primeiro limpe o valor."
-                  : "Tipo da propriedade"
-              }
-              value={prop.kind}
-              disabled={!!prop.value}
-              onChange={(e) => {
-                if (
-                  store.get(id) === entry &&
-                  entry.get("value") === "" &&
-                  validPageProperty({ ...prop, kind: e.target.value })
-                )
-                  entry.set("kind", e.target.value);
-              }}
-            >
-              {propertyKinds.map((k) => (
-                <option key={k} value={k}>
-                  {labels[k]}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label={"Visibilidade de " + prop.label}
-              value={prop.mode}
-              onChange={(e) => entry.set("mode", e.target.value)}
-            >
-              {propertyModes.map((m) => (
-                <option key={m} value={m}>
-                  {modes[m]}
-                </option>
-              ))}
-            </select>
-            {deleting === id ? (
-              <>
-                <button
-                  type="button"
-                  disabled={!unchanged(entry)}
-                  onClick={() => {
-                    if (store.get(id) !== entry || !unchanged(entry)) return;
-                    remember((items) => [...items.slice(-23), { id, prop }]);
-                    store.delete(id);
-                    ask("");
-                  }}
-                >
-                  Excluir
-                </button>
-                <span role="status" className="pp-check">
-                  {unchanged(entry)
-                    ? "Remover o campo e seu valor desta página?"
-                    : "O campo mudou. Cancele e confira o valor atual."}
-                </span>
-                <button type="button" onClick={() => ask("")}>
-                  Cancelar
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                aria-label={"Excluir " + prop.label}
-                onClick={() => {
-                  review(prop);
-                  ask(id);
-                }}
-              >
-                <Trash2 size={15} />
-              </button>
-            )}
-          </div>
-        )}
+
       </div>
     );
   }
@@ -418,31 +459,18 @@ export function PageProperties({
       <div className="pp-bar">
         <button
           type="button"
+          ref={header}
           aria-expanded={expanded}
           onClick={() => {
             toggle(!expanded);
-            configure(false);
+            if (addMenu.open) addMenu.close();
+            setShowHidden(false);
             ask("");
           }}
         >
           <ChevronRight size={15} />
-          Propriedades{fields.length > 0 && <span>{fields.length}</span>}
+          Propriedades
         </button>
-        {supported && (
-          <button
-            type="button"
-            aria-label="Configurar propriedades da página"
-            title="Configurar propriedades da página"
-            aria-pressed={settings}
-            onClick={() => {
-              toggle(true);
-              configure(!settings);
-              ask("");
-            }}
-          >
-            <Settings2 size={16} />
-          </button>
-        )}
       </div>
       {supported && removed.length > 0 && (
         <div className="pp-restore" role="status">
@@ -467,7 +495,7 @@ export function PageProperties({
               );
               remember((items) => items.slice(0, -1));
               toggle(true);
-              configure(true);
+              setShowHidden(true);
             }}
           >
             Desfazer
@@ -484,30 +512,13 @@ export function PageProperties({
       {fields
         .filter(
           ({ prop }) =>
-            settings ||
+            (expanded && showHidden) ||
             prop.mode === "pinned" ||
             (expanded &&
               (prop.mode === "normal" ||
                 (prop.mode === "filled" && prop.value))),
         )
         .map(field)}
-      {expanded && !settings && supported && omitted > 0 && (
-        <button
-          className="pp-omitted"
-          type="button"
-          onClick={() => configure(true)}
-        >
-          {omitted === 1
-            ? "Mostrar 1 propriedade oculta"
-            : "Mostrar " + omitted + " propriedades ocultas"}
-        </button>
-      )}
-      {settings && (
-        <p>
-          Visibilidade altera a apresentação para todos que acessam a página.
-          Ocultar não restringe acesso.
-        </p>
-      )}
       {expanded && supported && !store.size && (
         <div
           className="pp-templates"
@@ -527,40 +538,56 @@ export function PageProperties({
           ))}
         </div>
       )}
-      {expanded && supported && (
-        <form
-          className="pp-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <input
-            placeholder="Nome da propriedade"
-            aria-label="Nome da nova propriedade"
-            maxLength={60}
-            value={label}
-            onChange={(e) => name(e.target.value)}
-          />
-          <select
-            aria-label="Tipo da nova propriedade"
-            value={kind}
-            onChange={(e) => pick(e.target.value as PageProperty["kind"])}
-          >
-            {propertyKinds.map((k) => (
-              <option key={k} value={k}>
-                {labels[k]}
-              </option>
-            ))}
-          </select>
-          <button
-            disabled={!label.trim() || store.size >= propertyLimit}
-            type="submit"
-          >
-            <Plus size={15} />
-            Adicionar
-          </button>
-        </form>
+      {expanded && (
+        <div className="pp-actions">
+          {supported && store.size < propertyLimit && (
+            <button type="button" className="pp-add-button" ref={addMenu.trigger}
+              aria-expanded={addMenu.open} aria-controls={addMenu.id} popoverTarget={addMenu.id}
+              onClick={event => { event.preventDefault(); addMenu.toggle("input"); }}>
+              <Plus size={15} aria-hidden="true" /> Adicionar propriedade
+            </button>
+          )}
+          {omitted > 0 && (
+            <button type="button" className="pp-omitted" aria-expanded={showHidden}
+              onClick={() => setShowHidden(!showHidden)}>
+              {showHidden ? "Recolher propriedades ocultas"
+                : omitted === 1 ? "Mostrar 1 propriedade oculta"
+                : "Mostrar " + omitted + " propriedades ocultas"}
+            </button>
+          )}
+          {supported && (
+            <div className="library-popover pp-property-menu" id={addMenu.id} ref={addMenu.panel}
+              aria-label="Nova propriedade" role="group" popover="auto" onToggle={addMenu.sync}
+              onKeyDown={event => {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                event.stopPropagation();
+                addMenu.close();
+              }}>
+              <form className="pp-add" onSubmit={event => { event.preventDefault(); add(); }}>
+                <label>
+                  Nome da propriedade
+                  <input placeholder="Ex.: Prioridade" aria-label="Nome da nova propriedade"
+                    maxLength={60} value={label} onChange={event => name(event.target.value)} />
+                </label>
+                <div className="pp-type-options" role="group" aria-label="Tipo da nova propriedade">
+                  {propertyKinds.map(type => {
+                    const Icon = icons[type];
+                    return (
+                      <button key={type} type="button" aria-pressed={kind === type}
+                        onClick={() => pick(type)}>
+                        <Icon size={15} aria-hidden="true" /> {labels[type]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button type="submit" disabled={!label.trim() || store.size >= propertyLimit}>
+                  Adicionar
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
       )}
       {expanded && store.size >= propertyLimit && (
         <p>Limite de {propertyLimit} propriedades por página.</p>

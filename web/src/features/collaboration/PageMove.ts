@@ -68,6 +68,9 @@ export function duplicatePageBlocks(editor: Editor, index: number, count = 1) {
     doc.content.cut(start, end).toJSON(),
   );
   const tr = state.tr.insert(end, copy);
+  copy.descendants((node,pos)=>{
+    if(node.type.name==="pageImage")tr.setNodeMarkup(end+pos,undefined,{...node.attrs,imageId:crypto.randomUUID()});
+  });
   return commit(editor, tr, start, end, end);
 }
 function commit(

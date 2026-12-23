@@ -1,3 +1,4 @@
+import { PageBlockColor } from "../../../../packages/content/page-block-color";
 import { PageImage } from "./PageImage";
 import { readPreview } from "./PreviewBatch";
 import { usePageHeadingJump } from "./PageHeadingJump";
@@ -25,6 +26,7 @@ import Collaboration from "@tiptap/extension-collaboration";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { TextSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { X } from "lucide-react";
 import {
@@ -50,11 +52,18 @@ import "./page.css";
 import { readMentionText } from "./ChatMentionText";
 import { Reference, ReferenceContext, type PageProps } from "./PageReferences";
 import { BlockKeyboard, PageLink, PageTools } from "./PageTools";
+import { baseItemOrigin, type BaseItemOrigin } from "./BaseItemRoute";
+import { BaseItemFields } from "./BaseItemFields";
+import { createPortal } from "react-dom";
 
 export { appendReference } from "./reference";
 
 export function Page({
   heading,
+  reviewBar,
+  itemRoute,
+  closeItemPage,
+  onItemSavePending,
   refreshCatalog,
   onReview,
   doc,
@@ -65,6 +74,7 @@ export function Page({
   relationRooms,
   open,
   openAlongside,
+  openItemAlongside,
   context,
   resolveMessage,
   readingPort,
@@ -75,7 +85,31 @@ export function Page({
   const menuId = useId();
   const mentions = useKnowledgeMentions(context);
   const page = rooms.find(r => r.id === (recordScope?.roomId ?? roomId));
-  const locked = page?.locked;
+  const routeOrigin = roomId && context && !recordScope ? baseItemOrigin(itemRoute ?? context.path, roomId) : undefined;
+  const parent = page?.parentId;
+  const originKey = context && roomId && parent && !recordScope && !routeOrigin
+    ? [context.organizationId, context.bootstrap.membership.id, context.bootstrap.authorizationRevision, roomId, parent].join(":")
+    : "";
+  const [originLookup, setOriginLookup] = useState<{ key: string; origin?: BaseItemOrigin }>();
+  useEffect(() => {
+    if (!originKey || !context || !roomId) return;
+    const controller = new AbortController();
+    void context.api<Partial<BaseItemOrigin>>(
+      "/organizations/" + context.organizationId + "/collaboration/rooms/" + roomId + "/base-item-origin",
+      { signal: controller.signal },
+    ).then(({ data }) => {
+      if (!controller.signal.aborted) setOriginLookup({ key: originKey,
+        origin: data.roomId && data.path && data.collectionId
+          ? { roomId: data.roomId, path: data.path, collectionId: data.collectionId } : undefined,
+      });
+    }).catch(() => {
+      if (!controller.signal.aborted) setOriginLookup({ key: originKey });
+    });
+    return () => controller.abort();
+  }, [originKey]);
+  const origin = routeOrigin ?? (originLookup?.key === originKey ? originLookup.origin : undefined);
+  const resolvingOrigin = !!originKey && originLookup?.key !== originKey;
+  const locked = page?.locked || recordScope?.locked;
   const managed = page?.managedBy === "positions";
   const preferences = useMemo(
     () => pageTablePreferences(doc, context, roomId, acknowledged),
@@ -101,6 +135,7 @@ export function Page({
       immediatelyRender: false,
       editable: !managed,
       extensions: [
+        PageBlockColor,
         StarterKit.configure({
           undoRedo: false,
           trailingNode: false,
@@ -108,7 +143,7 @@ export function Page({
         }),
         Collaboration.configure({ document: doc, field: "default" }),
         PageLink,
-        PageImage,
+        PageImage.configure({notify:setCollectionNotice}),
         PageColumn,PageColumns, HtmlEmbed,
         Callout,
         Fold,
@@ -204,7 +239,7 @@ export function Page({
       recordScope ??
       (roomId ? { roomId, rootDoc: doc, acknowledged } : undefined);
     return scope && context
-      ? { ...scope, rooms, relationRooms, open, resolveMessage, context, jump }
+      ? { ...scope, rooms, relationRooms, open, openItemAlongside, resolveMessage, context, jump }
       : null;
   }, [
     recordScope,
@@ -215,13 +250,26 @@ export function Page({
     rooms,
     relationRooms,
     open,
+    openItemAlongside,
     resolveMessage,
     context,
   ]);
   const appearance=usePageStyle(doc)
   const html=appearance.get("format")==="html"
   const [mode, setMode] = useState<{id:string;value:TextMode}>();
+  const reviewActions = useRef<{ begin: (kind: "comment" | "suggest", imagePos?:number) => void }>(null);
   const textMode = editor && mode?.id === editor.instanceId && !html && !locked && context && rooms.some(r=>r.pageStudio) ? mode.value : "edit";
+  const review = editor && !managed && !html && context && rooms.some(r => r.pageStudio) ? (
+    <PageReview
+      actions={reviewActions}
+      key={editor.instanceId + "-review"} editor={editor} doc={doc} context={context}
+      roomId={recordScope?.roomId ?? roomId} recordPath={recordScope?.path}
+      protectionRevision={rooms.find(r => r.id === roomId)?.protectionRevision}
+      acknowledged={recordScope?.acknowledged ?? acknowledged} textMode={textMode}
+      changeMode={value => setMode({ id: editor.instanceId, value })}
+      locked={locked} expanded={rooms.find(r => r.id === roomId)?.inlineReview}
+    />
+  ) : null;
   const direct = textMode === "edit";
   const references = useMemo(
     () => ({ rooms, open, openAlongside, context, resolveMessage: readableSource }),
@@ -238,14 +286,15 @@ export function Page({
           <KnowledgeMentionContext.Provider
             value={{ mentions, navigate: context?.navigate }}
           >
-            {editor && !html && !recordScope && roomId && context && (
+            {editor && !html && (roomId || recordScope) && context && (
               <PageTransferDialog key={editor.instanceId + "-transfer"} editor={editor} doc={doc}
-                canEdit={direct && !locked} title={rooms.find(r=>r.id===roomId)?.title ?? "Página"} />
+                canEdit={direct && !locked} title={recordScope?.title ?? rooms.find(r=>r.id===roomId)?.title ?? "Página"} />
             )}
             {editor && direct && !html && !locked && !recordScope && roomId && context && (
               <PageFormatBar key={editor.instanceId+"-format"} editor={editor} />
             )}
             {editor && !html && !recordScope && roomId && <PageIndex key={editor.instanceId + "-index"} editor={editor}/>}
+            {review && reviewBar && createPortal(review, reviewBar)}
             <section
               className="collab-page"
               inert={!!locked && !html && !managed}
@@ -267,10 +316,10 @@ export function Page({
                   doc={doc}
                 />
               )}
-              {!html&&<Cover style={appearance} roomId={roomId} shared={rooms.find(r=>r.id===roomId)?.studioV2}/>}
+              {!html&&!recordScope&&<Cover style={appearance} roomId={roomId} shared={rooms.find(r=>r.id===roomId)?.studioV2}/>}
               {!html&&<div className="co-doc-top">
                 {heading}
-              {editor && !managed && !html && context && rooms.some(r=>r.pageStudio) && <PageReview roomId={recordScope?.roomId ?? roomId} recordPath={recordScope?.path} protectionRevision={rooms.find(r=>r.id===roomId)?.protectionRevision} acknowledged={recordScope?.acknowledged ?? acknowledged} textMode={textMode} changeMode={value=>setMode({id:editor.instanceId,value})} locked={locked} expanded={rooms.find(r=>r.id===roomId)?.inlineReview} key={editor.instanceId+"review"} editor={editor} doc={doc} context={context}/>}
+              {reviewBar === undefined && review}
                 {!direct && (
                   <span id={menuId+"-help"} className="collab-page-help">
                     {textMode==="read" ? "Leitura do texto. Selecione um trecho para comentar." : "Digite uma sugestão ou use Esc para voltar à edição."}
@@ -278,14 +327,19 @@ export function Page({
                 )}
                 {editor && direct && !html && !managed && (
                   <PageTools
+                    review={review && !locked ? kind => reviewActions.current?.begin(kind) : undefined}
                     key={editor.instanceId}
                     editor={editor}
                     helpId={`${menuId}-help`}
                   />
                 )}
               </div>}
-              {!html && roomId && !recordScope && context && !managed && (
-                <PageProperties key={roomId} doc={doc} roomId={roomId} rooms={rooms} context={context} open={open}/>
+              {origin && roomId && record && (
+                <BaseItemFields key={origin.roomId + "/" + origin.path + "/" + roomId}
+                  origin={origin} pageId={roomId} close={closeItemPage} onSavePending={onItemSavePending} />
+              )}
+              {!origin && !resolvingOrigin && !html && roomId && !recordScope && context && !managed && (
+                <PageProperties refreshCatalog={refreshCatalog} key={roomId} doc={doc} roomId={roomId} rooms={rooms} context={context} open={open}/>
               )}
               {collectionNotice && (
                 <div className="collab-collection-notice" role="status">
@@ -305,6 +359,40 @@ export function Page({
                   editor={editor}
                   hidden={html}
                   className="collab-page-content"
+                  data-write-gaps={(direct && !locked && !managed && !html) || undefined}
+                  onMouseDownCapture={event => {
+                    if (!editor?.isEditable || !direct || locked || managed || html ||
+                        event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+                    const { view, state } = editor;
+                    const target = event.target;
+                    let pos = state.doc.content.size;
+                    if (target === event.currentTarget || target === view.dom) {
+                      const last = state.doc.lastChild;
+                      const block = last && view.nodeDOM(pos - last.nodeSize);
+                      if (!(block instanceof Element) || event.clientY < block.getBoundingClientRect().bottom) return;
+                    } else {
+                      // The blank strip belongs to the node view wrapper, outside its controls.
+                      if (!(target instanceof HTMLElement) || target.parentElement !== view.dom) return;
+                      const base = target.querySelector(":scope > .collab-collection");
+                      if (!base || event.clientY >= base.getBoundingClientRect().top) return;
+                      pos = view.posAtDOM(view.dom, Array.prototype.indexOf.call(view.dom.childNodes, target));
+                      if (state.doc.nodeAt(pos)?.type.name !== "knowledgeCollection") return;
+                    }
+
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const tr = state.tr;
+                    const previous = state.doc.resolve(pos).nodeBefore;
+                    const paragraph = state.schema.nodes.paragraph;
+                    if (previous?.type === paragraph && !previous.content.size) {
+                      pos -= previous.nodeSize;
+                    } else {
+                      tr.insert(pos, paragraph.create());
+                    }
+                    tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+                    view.dispatch(tr.scrollIntoView());
+                    view.focus();
+                  }}
                 />
               </TableScope.Provider>
               {!html && !recordScope && context && roomId && rooms.some(r=>r.id===roomId && r.pageStudio) && (
@@ -313,7 +401,9 @@ export function Page({
               )}
               {editor && !managed && <Subpage key={editor.instanceId + "-subpage"} editor={editor} refresh={refreshCatalog} />}
               {editor && direct && !html && !menu && !managed && (
-                <PageGrip editor={editor} key={editor.instanceId + "-grip"} />
+                <PageGrip editor={editor} key={editor.instanceId + "-grip"}
+                  doc={doc} roomId={recordScope ? undefined : roomId} context={context}
+                  review={review && !locked ? (kind,pos) => reviewActions.current?.begin(kind,pos) : undefined} />
               )}
               {editor && direct && !html && menu && !managed && (
                 <SlashOptions

@@ -10,13 +10,15 @@ import { CalendarMove } from "./CalendarMove";
 import { calendarRange, includesDate } from "./calendarRange";
 import { calendarWeeks } from "./calendarWeeks";
 import { useCalendarDrag } from "./useCalendarDrag";
-import { statuses, type Row } from "./CollectionData";
+import { statusChoices, statusValue, type Row } from "./CollectionData";
+import type { StatusOption } from "../../../../packages/contracts/collection-status";
 import type { Reschedule } from "./CollectionTimeline";
 import { adjustPeriod, periodLabel } from "./timelinePeriod";
 import "./calendar.css";
 
 type Props = {
   rows: Row[];
+  statusOptions?: StatusOption[];
   edit: (id: string) => void;
   create: (day: string) => void;
   full: boolean;
@@ -37,16 +39,11 @@ const monthName = new Intl.DateTimeFormat("pt-BR", {
   year: "numeric",
   timeZone: "UTC",
 });
-const describe = (row: Row) =>
-  [
-    title(row),
-    periodLabel(row.period),
-    statuses.find((s) => s.id === row.status)?.label,
-  ].join(" · ");
 type Feedback = { text: string; undo?: { row: Row; previous?: string } };
 
 export function CollectionCalendar({
   rows,
+  statusOptions,
   edit,
   create,
   full,
@@ -55,6 +52,10 @@ export function CollectionCalendar({
   anchor,
   move,
 }: Props) {
+  const choices = statusChoices(statusOptions);
+  const describe = (row: Row) => [title(row), periodLabel(row.period),
+    choices.find(option => option.id === statusValue(row, statusOptions))?.label,
+  ].join(" · ");
   const [weekly, week] = useState(false);
   const [changing, change] = useState<Row>();
   const [feedback, inform] = useState<Feedback>();

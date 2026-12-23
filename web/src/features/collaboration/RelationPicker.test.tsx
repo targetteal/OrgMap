@@ -3,7 +3,8 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { act } from "react";
-import type { Field, Row } from "./CollectionData";
+import type { CollectionData, Field, Row } from "./CollectionData";
+import { relationAddress, validPropertyCell, validSpec } from "../../../../packages/contracts/collection-property";
 
 const dom = new JSDOM("<!doctype html><main class='co-shell'></main>", {
   pretendToBeVisual: true,
@@ -28,6 +29,7 @@ registerHooks({
 });
 const { createRoot } = await import("react-dom/client");
 const { PropertyCell } = await import("./CollectionProperty");
+const { RelationScope } = await import("./CollectionRelations");
 const rows: Row[] = Array.from({ length: 200 }, (_, i) => ({
   id: String(i),
   name: i === 54 ? "Revisão editorial" : "Item " + i,
@@ -66,6 +68,40 @@ function press(target: HTMLElement, key: string) {
   target.dispatchEvent(event);
   return event;
 }
+
+test("uma coluna de consulta exibe o valor atual e o remove quando a origem deixa de estar visível", async () => {
+  const source = "93667c79-968f-4d73-92eb-ef49a0950422";
+  const target = relationAddress("68ffcd6e-85b6-4c6c-af20-5c9d8e2d678f", "8e709703-9d1e-4271-982f-05d5a82a71dc");
+  const relationId = "0862bfaf-3000-496a-9b80-00b42e154df4";
+  const fieldId = "a314b290-1d5f-4734-be79-8cbd0679d218";
+  const lookup: Field = { id: "lookup", label: "Formato", rank: 1, spec: { kind: "lookup", relationId, fieldId } };
+  const linked: Row = { ...rows[0], cells: { [fieldId]: "Newsletter" } };
+  const row: Row = { ...rows[1], cells: { [relationId]: linked.id } };
+  const current: CollectionData = { title: "Pautas", rows: [row],
+    fields: [{ id: relationId, label: "Edição", rank: 0, spec: { kind: "relation", collectionId: target } }, lookup] };
+  const other: CollectionData = { title: "Edições", rows: [linked],
+    fields: [{ id: fieldId, label: "Formato", rank: 0 }] };
+  assert.ok(validSpec(lookup.spec));
+  assert.equal(validPropertyCell(lookup.spec, "Newsletter"), false);
+  const root = createRoot(container);
+  async function render(collections: Map<string, CollectionData>) {
+    await act(async () => root.render(
+      <RelationScope.Provider value={{ id: source, collections }}>
+        <PropertyCell field={lookup} label="Formato de Pauta" rows={[row]} row={row} value=""
+          save={() => assert.fail("consultas não gravam na linha")} />
+      </RelationScope.Provider>,
+    ));
+    return container.querySelector("output")?.textContent;
+  }
+  try {
+    assert.equal(await render(new Map([[source, current], [target, other]])), "Newsletter");
+    const updated = { ...other, rows: [{ ...linked, cells: { [fieldId]: "Artigo" } }] };
+    assert.equal(await render(new Map([[source, current], [target, updated]])), "Artigo");
+    assert.equal(await render(new Map([[source, current]])), "Item indisponível");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 
 test("duzentas células só montam as opções da relação aberta, com busca e teclado", async () => {
   const root = createRoot(container);

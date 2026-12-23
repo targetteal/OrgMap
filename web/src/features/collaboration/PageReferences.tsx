@@ -23,9 +23,14 @@ import { createContext, useContext, useEffect, useId, useState } from "react";
 import { type Doc } from "yjs";
 import type { FeatureContext } from "../../feature-contract";
 import { referenceNode } from "./reference";
-type Room = { id: string; kind: string; title: string; personal?:boolean; supportsPageProperties?:boolean; pageStudio?:boolean; studioV2?:boolean; inlineReview?:boolean; protectionRevision?:number; locked?:boolean; circleId?:string|null; managedBy?: "positions" };
+type Room = { id: string; kind: string; title: string; parentId?: string | null; personal?:boolean; supportsPageProperties?:boolean; pageStudio?:boolean; studioV2?:boolean; inlineReview?:boolean; protectionRevision?:number; locked?:boolean; circleId?:string|null; managedBy?: "positions" };
 type MessageExcerpt = { text: string; author?: string; time?: string };
 type PageProps = {
+  reviewBar?: HTMLElement | null;
+  itemRoute?: string;
+  closeItemPage?: () => void;
+  onItemSavePending?: (pending: boolean) => void;
+  openItemAlongside?: (id: string, route: string) => void;
   refreshCatalog?: () => void;
   heading?: React.ReactNode;
   onReview?: (pending: boolean) => void;

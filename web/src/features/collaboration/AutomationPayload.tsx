@@ -1,3 +1,4 @@
+import { LayoutChoice } from "./LayoutChoice";
 import { Check, Code2, Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -451,16 +452,12 @@ export function AutomationPayload({
             {triggers.length > 1 && (
               <label>
                 Evento de exemplo
-                <select
-                  value={event}
-                  onChange={(e) => selectEvent(e.target.value as Rule["event"])}
-                >
-                  {triggers.map((type) => (
-                    <option value={type} key={type}>
-                      {events[type]}
-                    </option>
-                  ))}
-                </select>
+                <LayoutChoice
+                  label="Evento de exemplo"
+                  selected={event}
+                  options={triggers.map((type) => [type, events[type]])}
+                  onChange={(v) => selectEvent(v as Rule["event"])}
+                />
               </label>
             )}
             {useRecord && (

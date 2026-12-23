@@ -1,0 +1,79 @@
+.co-shell .ps-sharing form.ps-invites {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.psi-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+.psi-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  border-radius: 7px;
+  gap: 4px;
+  border: 1px solid var(--border);
+  min-width: 0;
+  padding: 3px 5px;
+  min-height: 32px;
+  box-sizing: border-box;
+}
+.psi-field:focus-within {
+  border-color: #2383e2;
+  box-shadow: 0 0 0 1px #2383e2;
+}
+.co-shell .ps-sharing .psi-field input:not([type="checkbox"]) {
+  flex: 1 1 90px;
+  width: auto;
+  min-width: 0;
+  min-height: 24px;
+  height: 24px;
+  padding: 0 2px;
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+.co-shell .ps-sharing .psi-field button.psi-chip {
+  padding: 2px 6px;
+  min-height: 23px;
+  max-width: 100%;
+  background: var(--selected);
+  color: var(--accent);
+  font-size: 12px;
+  gap: 4px;
+  border: 0;
+}
+.psi-chip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.psi-results {
+  max-height: min(186px, 32dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.co-shell .ps-sharing .psi-results button {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  text-align: start;
+  padding: 4px 6px;
+  gap: 8px;
+  font-size: 13px;
+}
+.co-shell .ps-sharing .psi-results button:is(:hover, [aria-selected="true"]) {
+  background: var(--mare-neutral);
+}
+.co-shell .ps-sharing .ps-invites small {
+  margin: 0;
+}
+.co-shell .ps-sharing .ps-invites .co-avatar {
+  border-radius: 50%;
+}

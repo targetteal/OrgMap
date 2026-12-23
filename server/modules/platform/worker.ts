@@ -354,8 +354,8 @@ export class PlatformWorker {
           }
           if (d.channel === "IN_APP") {
             await ctx.c.query(
-              "UPDATE platform_deliveries SET state='DELIVERED',lease_token=NULL,lease_until=NULL WHERE organization_id=$1 AND id=$2",
-              [organizationId, d.id],
+              "UPDATE platform_deliveries SET state='DELIVERED',lease_token=NULL,lease_until=NULL WHERE organization_id=$1 AND id=$2 AND state='PENDING' AND lease_token=$3",
+              [organizationId, d.id, d.token],
             );
             return null;
           }

@@ -133,7 +133,6 @@
   white-space: nowrap;
   text-align: left;
   border: none;
-  border-left: 3px solid var(--cv-color);
   background: color-mix(in srgb, var(--cv-color) 13%, var(--surface));
   font-size: 12px;
   border-radius: 4px;
@@ -229,7 +228,7 @@
 .co-shell .collab-page .collab-collection .collab-saved-views {
   flex-basis: 100%;
 }
-.co-shell .collab-page .collab-collection button {
+.co-shell .collab-page .collab-collection button:not(:where(.collab-collection [popover] *)) {
   font-size: 12px;
 }
 .co-shell .collab-page .collab-collection .collab-collection-views button {
@@ -273,7 +272,6 @@
   background: color-mix(in srgb, var(--cv-color) 13%, var(--surface));
   color: var(--mare-ink);
   border: 0;
-  border-left: 3px solid var(--cv-color);
   padding: 4px;
   min-height: 25px;
 }
@@ -345,71 +343,222 @@
 }
 
 .collab-collection .collab-collection-board {
-  gap: 12px;
-  padding: 12px;
-  grid-auto-columns: minmax(min(15rem, 84%), 1fr);
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: 12px;
-}
-.collab-collection .collab-collection-board > section {
-  scroll-snap-align: start;
+  display: grid;
+  overflow-x: auto;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(min(15.5rem, 84%), 1fr);
+  align-items: stretch;
   gap: 10px;
+  padding: 0 0 8px;
+  scroll-snap-type: x proximity;
 }
-.collab-collection .collab-collection-board article {
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-  padding: 10px 12px 4px;
-  gap: 4px;
-  border-radius: 12px;
-  overflow-wrap: anywhere;
-}
-.co-shell .collab-page .collab-collection button.cb-open {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+
+.collab-collection-board > section {
+  --cb-stage-ink: var(--muted);
+  --cb-stage-tint: var(--mare-neutral);
+  display: grid;
+  align-content: start;
   gap: 8px;
-  width: 100%;
-  padding: 4px 0;
-  text-align: left;
-  font-size: 15px;
-  border: none;
-  white-space: normal;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--cb-stage-tint) 44%, var(--surface));
+  scroll-snap-align: start;
 }
-.cb-open svg {
-  flex: none;
-  color: var(--accent);
+
+.collab-collection-board > section[data-status="doing"] {
+  --cb-stage-ink: var(--mare-info);
+  --cb-stage-tint: var(--mare-info-bg, var(--mare-subtle));
 }
-.cb-owner,
-.cb-edit summary {
+
+.collab-collection-board > section[data-status="done"] {
+  --cb-stage-ink: var(--mare-success);
+  --cb-stage-tint: var(--mare-success-bg, var(--mare-subtle));
+}
+
+.cb-stage,
+.cb-stage h4 {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.cb-stage {
+  min-height: 32px;
+}
+
+.cb-stage h4 {
+  margin: 0;
   font-size: 13px;
 }
-.cb-edit summary {
-  display: flex;
+
+.cb-stage small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cb-status {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--cb-stage-tint);
+  color: var(--cb-stage-ink);
+}
+
+.collab-collection-board article {
+  position: relative;
+  display: grid;
+  min-width: 0;
   gap: 6px;
-  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.collab-collection-board article[aria-current="true"] {
+  border-color: var(--mare-primary-ink);
+}
+
+.co-shell .collab-page .collab-collection button.cb-open {
+  display: block;
+  width: 100%;
+  padding: 4px 32px 4px 0;
+  background: transparent;
+  border-color: transparent;
+  text-align: start;
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.co-shell .collab-page .collab-collection button.cb-open:hover {
+  color: var(--mare-primary-ink);
+}
+
+.cb-properties {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  color: var(--mare-ink);
+  font-size: 12px;
+}
+
+.cb-properties > div {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  gap: 6px;
+}
+
+.cb-properties dt {
+  display: flex;
+  align-items: start;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.cb-properties dt svg {
+  flex: none;
+}
+
+.cb-properties dt span,
+.cb-properties dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.cb-tags > span {
+  padding-inline: 5px;
+  border-radius: 4px;
+  background: var(--selected);
+  color: var(--mare-primary-ink);
+}
+
+.cb-edit summary {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 6px;
   color: var(--muted);
   cursor: pointer;
-  min-height: 36px;
   list-style: none;
 }
+
 .cb-edit summary::-webkit-details-marker {
   display: none;
 }
-.cb-edit[open] > summary svg {
-  transform: rotate(180deg);
+
+.cb-edit summary:is(:hover, :focus-visible),
+.cb-edit[open] > summary {
+  background: var(--hover);
+  color: var(--mare-primary-ink);
 }
-.cb-edit label {
-  margin-bottom: 8px;
+
+.collab-collection-board article:has(.cb-edit[open]) > .cb-properties {
+  display: none;
+}
+
+.cb-edit-fields {
+  display: grid;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.cb-edit-fields label {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
 }
+
 .cb-edit .collab-collection-card-tools {
   flex-wrap: nowrap;
-  margin-bottom: 6px;
 }
+
 .co-shell .cb-edit .collab-collection-card-tools select {
   width: auto;
   min-width: 0;
 }
+
+.co-shell .collab-page .collab-collection .collab-collection-board button.cb-add-card {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  justify-content: flex-start;
+  padding-inline: 6px;
+}
+
+.co-shell .collab-page .collab-collection .collab-collection-board button.cb-add-card:hover:not(:disabled) {
+  color: var(--mare-primary-ink);
+  background: var(--hover);
+}
+
+@media (pointer: coarse) {
+  .cb-edit summary {
+    width: 40px;
+    height: 40px;
+  }
+  .co-shell .collab-page .collab-collection button.cb-open {
+    padding-inline-end: 44px;
+  }
+}
+
 .co-shell .collab-page .collab-collection .cv-list button.cv-entry {
   min-height: 48px;
   font-size: 14px;
@@ -436,5 +585,117 @@
   }
   .cv-list .cv-entry small {
     font-size: 12px;
+  }
+}
+
+.co-shell .collab-page .collab-collection[data-collection-layout] {
+  & .cv-list { border: 0; padding: 0; }
+  & :is(.cv-list,.cv-schedule) button.cv-entry {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) minmax(100px, 19%) minmax(132px, 22%);
+    align-items: center;
+    min-height: 46px;
+    gap: 10px;
+    border: 0;
+    border-bottom: 1px solid var(--mare-line);
+    border-radius: 0;
+    padding: 9px 6px;
+    font-size: 14px;
+    text-align: start;
+    line-height: 1.4;
+    & strong { font-weight: 550; }
+    & > svg { color: var(--muted); }
+    & > small { text-align: end; font-size: 12px; color: var(--muted); }
+    & .cv-list-stage {
+      display: inline-flex;
+      align-items: center;
+      justify-self: start;
+      padding: 3px 8px;
+      border-radius: 12px;
+      gap: 5px;
+      line-height: 1.35;
+      background: color-mix(in srgb,var(--cv-color) 10%,var(--surface));
+      color: var(--cv-color);
+      & i { width: 6px; height: 6px; }
+    }
+    &[data-stage=done] { --cv-color: var(--mare-success); }
+  }
+  & .cv-schedule button.cv-entry { grid-template-columns: 18px minmax(0, 1fr) auto; }
+  & .collab-collection-board {
+    gap: 12px;
+    scrollbar-width: thin;
+    & > section {
+      padding: 8px;
+      border-color: transparent;
+      gap: 8px;
+      background: color-mix(in srgb, var(--cb-stage-ink) 5%, var(--surface));
+    }
+    & > section[data-drop=true] { background: var(--selected); }
+    & .cb-stage h4 { margin: 0; padding-inline: 2px; line-height: 1.4; }
+    & .cb-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 550;
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 14px;
+      overflow-wrap: anywhere;
+      background: color-mix(in srgb, var(--cb-stage-ink) 10%,var(--surface));
+      &::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
+    }
+    & article {
+      padding: 11px;
+      line-height: 1.4;
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--mare-ink) 5%, transparent);
+      &:hover { border-color: var(--mare-stroke, var(--muted)); }
+    }
+    & button.cb-open {
+      line-height: 1.4;
+      padding-block: 0;
+      min-height: 22px;
+      margin: 0;
+      border: 0;
+      & strong { font-weight: 600; }
+    }
+    & .cb-properties { gap: 7px; margin: 4px 0 0; }
+    & .cb-properties > div { grid-template-columns: minmax(0, 39%) minmax(0, 1fr); }
+    & .cb-properties dt { align-items: center; }
+    & .cb-properties dd { font-variant-numeric: tabular-nums; }
+    & .cb-edit summary { background: var(--surface); width: 26px; height: 26px; top: 8px; }
+    & .cb-edit summary:hover { background: var(--selected); }
+    & .cb-add-card { font-size: 13px; }
+  }
+  & .cc-calendar .cc-item button.cc-open { justify-content: flex-start; min-width: 0; }
+  & .cc-calendar details, & .cv-schedule details { margin-top: 8px; }
+  & :is(.cc-calendar,.cv-schedule) details > summary {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    padding: 10px 4px;
+  }
+}
+@container (max-width: 560px) {
+  .co-shell .collab-page .collab-collection[data-collection-layout] :is(.cv-list,.cv-schedule) button.cv-entry {
+    grid-template-columns: 16px minmax(0,1fr) auto;
+    gap: 6px 8px;
+    & strong { grid-column: 2/-1; }
+    & .cv-list-stage { grid-column: 2; }
+  }
+}
+@media (hover:hover) and (pointer:fine) {
+  .collab-collection-board article:not(:hover,:focus-within) .cb-edit:not([open]) summary { opacity: 0; }
+}
+@container (max-width: 560px) {
+  .collab-collection:not([data-card-size]) .collab-collection-board,
+  .collab-collection[data-card-size="medium"] .collab-collection-board {
+    grid-auto-columns: min(290px, 85%);
+  }
+}
+@media (pointer: coarse) {
+  .co-shell .collab-page .collab-collection[data-collection-layout] .collab-collection-board .cb-edit summary {
+    width: 38px;
+    height: 38px;
+    top: 2px;
   }
 }

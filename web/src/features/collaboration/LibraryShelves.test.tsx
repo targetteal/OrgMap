@@ -21,7 +21,60 @@ Object.assign(globalThis, {
 });
 const { createRoot } = await import("react-dom/client");
 const { LibraryShelves } = await import("./LibraryShelves");
+const { pageOrderDrag, useLibraryPageOrder } = await import("./LibraryPageOrder");
 test.after(() => dom.window.close());
+
+test("reordena páginas irmãs e move para dentro ou para a raiz sem aceitar ciclos ou outra audiência", async () => {
+  const main = document.querySelector("main")!;
+  const root = createRoot(main);
+  const source = { id: "source", kind: "page", title: "Documento", personal: true } as const;
+  const folder = { id: "folder", kind: "page", title: "Pasta", personal: true } as const;
+  const child = { ...folder, id: "child", parentId: source.id };
+  const shared = { ...folder, id: "shared", personal: false };
+  const writes: unknown[] = [];
+  let rooms: Catalog["rooms"] = [source, folder, child, shared];
+  const context = {
+    organizationId: "tree", bootstrap: { membership: { id: "member" } }, notify() {},
+    api: async (_: string, { body }: { body: { parentId: string | null } }) => {
+      writes.push(body);
+      rooms = rooms.map(room => room.id === source.id ? { ...room, parentId: body.parentId } : room);
+      return { data: {} };
+    },
+  } as unknown as import("../../feature-contract").FeatureContext;
+  function Tree() {
+    const { ordered, row } = useLibraryPageOrder(context, rooms, () => root.render(<Tree />), () => {});
+    return <><div id="root" {...row(undefined, true)} />
+      {ordered(rooms.filter(room => !room.parentId && room.personal), true).concat(rooms.filter(room => room.parentId || !room.personal))
+        .map(room => <div key={room.id} id={room.id} {...row(room, !!room.personal)}>{room.title}</div>)}
+    </>;
+  }
+  function drag(target: string, type: string, y: number) {
+    const node = document.getElementById(target)!;
+    node.getBoundingClientRect = () => ({ top: 0, height: 32 } as DOMRect);
+    const event = new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientY: y });
+    Object.defineProperty(event, "dataTransfer", { value: { types: [pageOrderDrag], getData: () => source.id } });
+    node.dispatchEvent(event);
+  }
+  try {
+    await act(async () => root.render(<Tree />));
+    await act(async () => { drag("source", "dragstart", 15); drag("folder", "dragover", 31); });
+    assert.equal(document.getElementById("folder")!.dataset.pageDrop, "after");
+    await act(async () => drag("folder", "drop", 31));
+    assert.equal(main.children[1].id, "folder");
+    assert.deepEqual(writes, []);
+    for (const invalid of ["child", "shared"]) {
+      await act(async () => { drag("source", "dragstart", 15); drag(invalid, "dragover", 15); });
+      assert.equal(document.getElementById(invalid)!.dataset.pageDrop, undefined);
+      await act(async () => drag(invalid, "drop", 15));
+    }
+    assert.deepEqual(writes, []);
+    await act(async () => { drag("source", "dragstart", 15); drag("folder", "drop", 15); });
+    await act(async () => { drag("source", "dragstart", 15); drag("root", "drop", 15); });
+    assert.deepEqual(writes, [{ parentId: folder.id, circleId: null }, { parentId: null, circleId: null }]);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 
 test("legacy shortcuts preserve inaccessible IDs without counting or moving them", async () => {
   const scope = "library";

@@ -23,6 +23,8 @@ const copy = {
   TaskAssigned: ['Tarefa atribuída','Task assigned','Tarea asignada','Tâche attribuée','Aufgabe zugewiesen','Attività assegnata','タスクが割り当てられました','Taak toegewezen'],
   ProjectUpdated: ['Projeto atualizado','Project updated','Proyecto actualizado','Projet mis à jour','Projekt aktualisiert','Progetto aggiornato','プロジェクトが更新されました','Project bijgewerkt'],
   MeetingScheduled: ['Reunião agendada','Meeting scheduled','Reunión programada','Réunion planifiée','Besprechung geplant','Riunione programmata','会議が予定されました','Vergadering gepland'],
+  KnowledgeDateReminder: ["Lembrete da base", "Database reminder", "Recordatorio de la base", "Rappel de la base", "Datenbankerinnerung", "Promemoria del database", "データベースのリマインダー", "Databaseherinnering"],
+  KnowledgePageInvitation: ["Convite para uma página", "Page invitation", "Invitación a una página", "Invitation à une page", "Einladung zu einer Seite", "Invito a una pagina", "ページへの招待", "Uitnodiging voor een pagina"],
   KnowledgePageUpdated: ["Página atualizada", "Page updated", "Página actualizada", "Page mise à jour", "Seite aktualisiert", "Pagina aggiornata", "ページが更新されました", "Pagina bijgewerkt"],
   BoardUpdated: ["Quadro atualizado", "Board updated", "Tablero actualizado", "Tableau mis à jour", "Board aktualisiert", "Lavagna aggiornata", "ボードが更新されました", "Bord bijgewerkt"],
   ChannelMessagePosted: ["Nova mensagem no canal", "New channel message", "Nuevo mensaje en el canal", "Nouveau message dans le canal", "Neue Kanalnachricht", "Nuovo messaggio nel canale", "チャンネルの新着メッセージ", "Nieuw kanaalbericht"],
@@ -134,7 +136,13 @@ export async function notificationPresentation(ctx:Ctx,registry:ResourceRegistry
     }
     return (values as Record<string,Translations>)[value]?.[SUPPORTED_LOCALES.indexOf(locale)]??value;
   };
-  const event=clean(d.event,100),occurredAt=d.created_at?new Date(d.created_at).toISOString():undefined;
+  const event=clean(d.event,100);
+  const occurred=event==="KnowledgeDateReminder"?d.available_at??d.created_at:d.created_at;
+  const occurredAt=occurred?new Date(occurred).toISOString():undefined;
+  const reminder=event==="KnowledgeDateReminder"&&!guest&&d.resource_type==="collaboration-room"&&d.context?.reminderSource;
+  const identifier=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+  const itemLink=reminder&&resource?.destination&&identifier.test(reminder.collectionId)&&identifier.test(reminder.rowId)
+    ?resource.destination+"?record="+reminder.collectionId+"."+reminder.rowId:undefined;
   return {locale,heading:notificationHeading(locale,event),resourceTitle,
     ...(event==='InvitationDeliveryFailed'?{summary:notificationText(locale,'failureNote')}:context.excerpt?{summary:context.excerpt}:{}),
     ...(!guest&&clean(d.actor_name,200)?{actorName:clean(d.actor_name,200)}:{}),...(occurredAt?{occurredAt}:{}),
@@ -142,6 +150,6 @@ export async function notificationPresentation(ctx:Ctx,registry:ResourceRegistry
     destination:notificationDestination(d.resource_type,d.resource_id,ctx.org.id,
       d.resource_type==="fluxer-channel" && context.fluxerMessage && resource?.destination
         ? resource.destination+"?fluxer=1&fluxerMessage="+context.fluxerMessage
-        : resource?.destination),
+        : itemLink??resource?.destination),
     preferencesDestination:'/platform/preferences?'+new URLSearchParams({organizationId:ctx.org.id,event})};
 }

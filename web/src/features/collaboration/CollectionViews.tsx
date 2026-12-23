@@ -1,9 +1,13 @@
+import { LayoutChoice } from "./LayoutChoice";
+import { CollectionChart } from "./CollectionChart";
+import "./collection-surfaces.css";
 import { CollectionTimeline, type Reschedule } from "./CollectionTimeline";
 import { periodLabel, span } from "./timelinePeriod";
 export { periodLabel, span } from "./timelinePeriod";
 import { CollectionGallery } from "./CollectionGallery";
 import { useState } from "react";
 import {
+  FileText,
   MapPinned,
   ClipboardList,
   CalendarDays,
@@ -16,8 +20,9 @@ import {
   List,
   Table2,
 } from "lucide-react";
-import { statuses, type Field, type Row } from "./CollectionData";
-import type { ViewConfig } from "../../../../packages/contracts/collection-views";
+import { statusChoices, statusValue, type Field, type Row } from "./CollectionData";
+import type { StatusOption } from "../../../../packages/contracts/collection-status";
+import type { CollectionChartFormat, ViewConfig } from "../../../../packages/contracts/collection-views";
 import { civilDate } from "../../../../packages/contracts/collection-period";
 import "./collection-views.css";
 
@@ -84,11 +89,18 @@ export function PeriodEditor({
   );
 }
 type Props = {
+  queryConfig?: import("../../../../packages/contracts/collection-query").Query;
+  columns?:Map<string,import("./ViewEngine").Column>;
+  cardHidden?:string[];
+  recordMeta?:Map<string,import("./RecordProperties").RecordProperty>;
   selected?: string;
   layout: ViewConfig["layout"];
   rows: Row[];
   allRows?: Row[];
+  preview: (row: Row, field: Field) => string;
   cover?: string;
+  chartFormat: CollectionChartFormat;
+  changeChartFormat: (format: CollectionChartFormat) => void;
   fields: Field[];
   edit: (id: string) => void;
   create: (date: string) => void;
@@ -96,16 +108,19 @@ type Props = {
   reschedule: Reschedule;
   statusControl: (r: Row) => React.ReactNode;
   content: (r: Row, f: Field) => React.ReactNode;
+  statusOptions?: StatusOption[];
 };
-const statusLabel = (row: Row) =>
-  statuses.find((s) => s.id === row.status)!.label;
 const name = (r: Row) => r.name || "Item sem nome";
 export function CollectionViews({
+  queryConfig,columns,cardHidden,recordMeta,
   selected,
   layout,
   rows,
   allRows = rows,
+  preview,
   cover,
+  chartFormat,
+  changeChartFormat,
   fields,
   edit,
   create,
@@ -113,7 +128,9 @@ export function CollectionViews({
   reschedule,
   statusControl,
   content,
+  statusOptions,
 }: Props) {
+  const choices = statusChoices(statusOptions);
   const now = new Date();
   const current = Date.UTC(now.getFullYear(), now.getMonth(), 1);
   const [anchor, move] = useState(() => {
@@ -127,7 +144,6 @@ export function CollectionViews({
       : current;
   });
   const [scale, setScale] = useState("month");
-  const [group, setGroup] = useState("");
   const compact = (r: Row) => (
     <button
       type="button"
@@ -138,22 +154,22 @@ export function CollectionViews({
       onClick={() => edit(r.id)}
       key={r.id}
     >
-      <i />
+      <FileText size={16} aria-hidden />
       <strong>{name(r)}</strong>
-      <span>{statusLabel(r)}</span>
-      <small>{periodLabel(r.period)}</small>
+      <span className="cv-list-stage"><i />{choices.find(option => option.id === statusValue(r, statusOptions))?.label}</span>
+      {layout === "list" && <small>{periodLabel(r.period)}</small>}
     </button>
   );
   if (layout === "list")
     return <div className="cv-list">{rows.map(compact)}</div>;
   if (layout === "gallery")
     return (
-      <CollectionGallery
+      <CollectionGallery cardHidden={cardHidden} recordMeta={recordMeta} tint={columns?.get(queryConfig?.tint??"")}
         selected={selected}
         {...{
           fields,
           rows,
-          allRows,
+          preview,
           cover,
           edit,
           reschedule,
@@ -162,34 +178,7 @@ export function CollectionViews({
         }}
       />
     );
-  if (layout === "chart")
-    return (
-      <div className="cv-chart">
-        <small>
-          {rows.length} {rows.length === 1 ? "item" : "itens"} por status
-        </small>
-        {statuses.map((s) => {
-          const n = rows.filter((r) => r.status === s.id).length;
-          return (
-            <button
-              key={s.id}
-              data-stage={s.id}
-              onClick={() => setGroup(group === s.id ? "" : s.id)}
-              aria-pressed={group === s.id}
-            >
-              <span>{s.label}</span>
-              <span>
-                <i
-                  style={{ width: (n * 100) / Math.max(1, rows.length) + "%" }}
-                />
-              </span>
-              <b>{n}</b>
-            </button>
-          );
-        })}
-        {rows.filter((r) => r.status === group).map(compact)}
-      </div>
-    );
+  if (layout === "chart") return <CollectionChart config={queryConfig} columns={columns} rows={rows} edit={edit} mode={chartFormat} setMode={changeChartFormat} statusOptions={statusOptions} />;
   const today = iso(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
   const weekly = scale === "week";
   const lower = Date.UTC(1000, 0, 1),
@@ -227,11 +216,8 @@ export function CollectionViews({
               })}
         </strong>
         {layout === "timeline" && (
-          <select
-            aria-label="Escala da timeline"
-            value={scale}
-            onChange={(e) => {
-              if (e.target.value === "week" && anchor === month) {
+          <LayoutChoice label="Escala da timeline" selected={scale} options={[["week","Semana"],["month","Mês"]]}
+            onChange={value=>{              if (value === "week" && anchor === month) {
                 const first = scheduled
                   .map((r) => Date.parse(r.period!.slice(0, 10)))
                   .sort((a, b) => a - b)[0];
@@ -241,12 +227,8 @@ export function CollectionViews({
                     : Math.max(month, first ?? month),
                 );
               }
-              setScale(e.target.value);
-            }}
-          >
-            <option value="week">Semana</option>
-            <option value="month">Mês</option>
-          </select>
+              setScale(value);
+}}/>
         )}
         <button
           aria-label={weekly ? "Semana anterior" : "Mês anterior"}
@@ -268,6 +250,7 @@ export function CollectionViews({
         <CollectionTimeline
           allRows={allRows}
           reveal={move}
+          statusOptions={statusOptions}
           {...{ days, today, weekly, edit, create, full, reschedule }}
           rows={scheduled}
         />

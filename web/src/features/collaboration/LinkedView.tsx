@@ -1,3 +1,4 @@
+import { LayoutChoice } from "./LayoutChoice";
 import { parseRelationAddress } from "../../../../packages/contracts/collection-property";
 import { calculateRollup, type CollectionIndex } from "./CollectionRollup";
 import { useContext, useEffect, useState } from "react";
@@ -14,7 +15,12 @@ import { paths } from "./metadata";
 import { statuses, type Row } from "./CollectionData";
 import { periodLabel } from "./timelinePeriod";
 import "./LinkedView.css";
-const formats = { list: "Lista", board: "Kanban", table: "Tabela", agenda: "Agenda" };
+const formats = {
+  list: "Lista",
+  board: "Kanban",
+  table: "Tabela",
+  agenda: "Agenda",
+};
 export function LinkedView({
   source,
   config,
@@ -28,14 +34,29 @@ export function LinkedView({
 }) {
   const scope = useContext(RecordContext);
   const context = scope?.context;
-  const availableRooms = JSON.stringify((scope?.relationRooms ?? scope?.rooms ?? [])
-    .filter(room => room.kind === "page")
-    .map(room => [room.id, room.title]));
-  const access = JSON.stringify([context?.organizationId, context?.bootstrap.membership.id,
-    context?.bootstrap.authorizationRevision, source.id, config.collection, availableRooms]);
-  const [snapshot, set] = useState<{ access: string; index: CollectionIndex; ids: string[] }>();
+  const availableRooms = JSON.stringify(
+    (scope?.relationRooms ?? scope?.rooms ?? [])
+      .filter((room) => room.kind === "page")
+      .map((room) => [room.id, room.title]),
+  );
+  const access = JSON.stringify([
+    context?.organizationId,
+    context?.bootstrap.membership.id,
+    context?.bootstrap.authorizationRevision,
+    source.id,
+    config.collection,
+    availableRooms,
+  ]);
+  const [snapshot, set] = useState<{
+    access: string;
+    index: CollectionIndex;
+    ids: string[];
+  }>();
   const currentSnapshot = snapshot?.access === access ? snapshot : undefined;
-  const sources = currentSnapshot?.ids.map(id => ({ id, data: currentSnapshot.index.get(id)! }));
+  const sources = currentSnapshot?.ids.map((id) => ({
+    id,
+    data: currentSnapshot.index.get(id)!,
+  }));
   const [failed, fail] = useState(false);
   const [retry, request] = useState(0);
   const [query, search] = useState("");
@@ -72,23 +93,38 @@ export function LinkedView({
         if (stopped || current !== flight) return;
         const row = next.get(source.id)?.pages.find((p) => p.id === source.id);
         if (!row) throw Error("Unavailable");
-        const local = new Map(row.collections.map(item => [item.id, item.data]));
+        const local = new Map(
+          row.collections.map((item) => [item.id, item.data]),
+        );
         const needed = new Set<string>();
-        for (const { spec } of local.get(config.collection ?? "")?.fields ?? []) {
+        for (const { spec } of local.get(config.collection ?? "")?.fields ??
+          []) {
           if (spec?.kind !== "rollup") continue;
           for (const item of [spec, ...(spec.additional ?? [])]) {
             const target = parseRelationAddress(item.collectionId);
-            if (target && target.roomId !== source.id && titles.has(target.roomId)) needed.add(target.roomId);
+            if (
+              target &&
+              target.roomId !== source.id &&
+              titles.has(target.roomId)
+            )
+              needed.add(target.roomId);
           }
         }
-        const related = await readDirectory([...needed].sort(), dependencyCache,
-          path => api.get(path, current.signal));
+        const related = await readDirectory(
+          [...needed].sort(),
+          dependencyCache,
+          (path) => api.get(path, current.signal),
+        );
         if (stopped || current !== flight) return;
         if (current.signal.aborted) throw Error("Expired");
         cache = next;
         dependencyCache = related;
-        const pages = [...related.values()].flatMap(batch => batch.pages);
-        set({ access, index: joinDirectory(local, source.id, titles, pages), ids: [...local.keys()] });
+        const pages = [...related.values()].flatMap((batch) => batch.pages);
+        set({
+          access,
+          index: joinDirectory(local, source.id, titles, pages),
+          ids: [...local.keys()],
+        });
         fail(false);
       } catch {
         if (!stopped && current === flight) {
@@ -127,14 +163,21 @@ export function LinkedView({
   ]);
   if (!scope) return <button onClick={open}>{source.title}</button>;
   const data = sources?.find((entry) => entry.id === config.collection)?.data;
-  const owner = data?.fields.find(f => !f.spec && /^respons[aá]vel$/iu.test(f.label.trim()));
+  const owner = data?.fields.find(
+    (f) => !f.spec && /^respons[aá]vel$/iu.test(f.label.trim()),
+  );
   const members = scope.context.members;
-  const person = members.find(m => m.id === config.person);
+  const person = members.find((m) => m.id === config.person);
   const rows =
     data?.rows.filter(
       (r) =>
-        (!config.person || (owner && person && (r.cells[owner.id] === person.id ||
-          (r.cells[owner.id]?.trim() === person.displayName && members.filter(m => m.displayName === person.displayName).length === 1)))) &&
+        (!config.person ||
+          (owner &&
+            person &&
+            (r.cells[owner.id] === person.id ||
+              (r.cells[owner.id]?.trim() === person.displayName &&
+                members.filter((m) => m.displayName === person.displayName)
+                  .length === 1)))) &&
         (!config.status || r.status === config.status) &&
         r.name
           .toLocaleLowerCase("pt-BR")
@@ -147,14 +190,19 @@ export function LinkedView({
         (config.sort === "asc" ? 1 : -1),
     );
   if (config.layout === "agenda" && config.sort === "rank")
-    rows.sort((a,b) => (a.period || "9999-12-31").localeCompare(b.period || "9999-12-31"));
+    rows.sort((a, b) =>
+      (a.period || "9999-12-31").localeCompare(b.period || "9999-12-31"),
+    );
   const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 30) - 1)),
     visible = rows.slice(current * 30, current * 30 + 30);
   function update(patch: Partial<LinkedViewConfig>) {
     turn(0);
     save({ ...config, ...patch });
   }
-  const available = data?.fields.filter((f) => f.spec?.kind === "number" || f.spec?.kind === "rollup") ?? [];
+  const available =
+    data?.fields.filter(
+      (f) => f.spec?.kind === "number" || f.spec?.kind === "rollup",
+    ) ?? [];
   const numbers = config.columns
     ? available.filter((f) => config.columns!.includes(f.id))
     : available.slice(0, 3);
@@ -177,7 +225,9 @@ export function LinkedView({
           )
         }
       >
-        {config.layout === "agenda" && <time title={r.period}>{periodLabel(r.period)}</time>}
+        {config.layout === "agenda" && (
+          <time title={r.period}>{periodLabel(r.period)}</time>
+        )}
         <strong>{r.name || "Item sem nome"}</strong>
         {!grouped && !config.hideStatus && (
           <small>{statuses.find((s) => s.id === r.status)?.label}</small>
@@ -224,77 +274,78 @@ export function LinkedView({
       ) : (
         <>
           <div className="lv-controls">
-            <select
-              aria-label="Base de origem"
-              value={data ? config.collection! : ""}
-              onChange={(e) => {
-                search("");
-                update({ collection: e.target.value, columns: undefined, person: undefined });
-              }}
-            >
-              <option disabled value="">
-                {config.collection
+            <LayoutChoice
+              label="Base de origem"
+              selected={data ? config.collection! : ""}
+              placeholder={
+                config.collection
                   ? "Base indisponível"
-                  : "Escolher base de dados"}
-              </option>
-              {sources.map(({ id, data }, i) => (
-                <option value={id} key={id}>
-                  {data.title || "Base sem título " + (i + 1)}
-                </option>
-              ))}
-            </select>
+                  : "Escolher base de dados"
+              }
+              options={sources.map(({ id, data }, i) => [
+                id,
+                data.title || "Base sem título " + (i + 1),
+              ])}
+              onChange={(collection) => {
+                search("");
+                update({ collection, columns: undefined, person: undefined });
+              }}
+            />
             {data && (
               <>
-                <select
-                  aria-label="Formato da vista vinculada"
-                  value={config.layout}
-                  onChange={(e) =>
-                    update({
-                      layout: e.target.value as LinkedViewConfig["layout"],
-                    })
+                <LayoutChoice
+                  label="Formato da vista vinculada"
+                  selected={config.layout}
+                  options={linkedLayouts.map((l) => [l, formats[l]])}
+                  onChange={(value) =>
+                    update({ layout: value as LinkedViewConfig["layout"] })
                   }
-                >
-                  {linkedLayouts.map((l) => (
-                    <option value={l} key={l}>
-                      {formats[l]}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Status da vista vinculada"
-                  value={config.status}
-                  onChange={(e) =>
-                    update({
-                      status: e.target.value as LinkedViewConfig["status"],
-                    })
+                />
+                <LayoutChoice
+                  label="Status da vista vinculada"
+                  selected={config.status}
+                  options={[
+                    ["", "Todos os status"],
+                    ...statuses.map((s): [string, string] => [s.id, s.label]),
+                  ]}
+                  onChange={(value) =>
+                    update({ status: value as LinkedViewConfig["status"] })
                   }
-                >
-                  <option value="">Todos os status</option>
-                  {statuses.map((s) => (
-                    <option value={s.id} key={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
+                />
                 {(owner || config.person) && (
-                  <select aria-label="Responsável da vista" value={config.person ?? ""}
-                    onChange={e => update({person: e.target.value || undefined})}>
-                    <option value="">Todas as pessoas</option>
-                    {config.person && (!owner || !person) && <option disabled value={config.person}>Indisponível</option>}
-                    {owner && members.map(m => <option key={m.id} value={m.id}>{m.displayName}</option>)}
-                  </select>
+                  <LayoutChoice
+                    label="Responsável da vista"
+                    selected={config.person ?? ""}
+                    placeholder="Indisponível"
+                    options={[
+                      ["", "Todas as pessoas"],
+                      ...(owner
+                        ? members.map((m): [string, string] => [
+                            m.id,
+                            m.displayName,
+                          ])
+                        : []),
+                    ]}
+                    onChange={(value) => update({ person: value || undefined })}
+                  />
                 )}
-                <select
-                  aria-label="Ordem da vista vinculada"
-                  value={config.sort}
-                  onChange={(e) =>
-                    update({ sort: e.target.value as LinkedViewConfig["sort"] })
+                <LayoutChoice
+                  label="Ordem da vista vinculada"
+                  selected={config.sort}
+                  options={[
+                    [
+                      "rank",
+                      config.layout === "agenda"
+                        ? "Por data"
+                        : "Ordem original",
+                    ],
+                    ["asc", "A → Z"],
+                    ["desc", "Z → A"],
+                  ]}
+                  onChange={(value) =>
+                    update({ sort: value as LinkedViewConfig["sort"] })
                   }
-                >
-                  <option value="rank">{config.layout === "agenda" ? "Por data" : "Ordem original"}</option>
-                  <option value="asc">A → Z</option>
-                  <option value="desc">Z → A</option>
-                </select>
+                />
               </>
             )}
           </div>
@@ -404,9 +455,16 @@ export function LinkedView({
                         <tr key={r.id}>
                           <td>{record(r)}</td>
                           {numbers.map((f) => (
-                            <td key={f.id}>{f.spec?.kind === "rollup" && currentSnapshot
-                              ? calculateRollup(f.spec, currentSnapshot.index, config.collection!, r.id)?.text ?? "—"
-                              : r.cells[f.id] ?? "—"}</td>
+                            <td key={f.id}>
+                              {f.spec?.kind === "rollup" && currentSnapshot
+                                ? (calculateRollup(
+                                    f.spec,
+                                    currentSnapshot.index,
+                                    config.collection!,
+                                    r.id,
+                                  )?.text ?? "—")
+                                : (r.cells[f.id] ?? "—")}
+                            </td>
                           ))}
                         </tr>
                       ))}

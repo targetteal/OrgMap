@@ -60,7 +60,7 @@ export function readReview(raw: unknown): Review | undefined {
       if (
         !v.start ||
         !v.end ||
-        /[\r\n]/.test(v.text) ||
+        /\r/.test(v.text) ||
         (!v.quote && (!v.text || v.start !== v.end))
       )
         return;
@@ -76,4 +76,15 @@ export function readReview(raw: unknown): Review | undefined {
   } catch {
     return;
   }
+}
+
+// Distinct from encoded Yjs text positions. Keep both endpoints identical.
+export function imageReviewId(anchor:Pick<Review,"start"|"end">) {
+  if(anchor.start!==anchor.end||!/^imag[a-f0-9]{32}$/i.test(anchor.start))return;
+  const id=anchor.start.slice(4);
+  return [id.slice(0,8),id.slice(8,12),id.slice(12,16),id.slice(16,20),id.slice(20)].join("-");
+}
+export function imageReviewAnchor(id:string,caption?:string|null) {
+  const key="imag"+id.replaceAll("-","");
+  return {start:key,end:key,quote:caption||"Imagem sem legenda"};
 }

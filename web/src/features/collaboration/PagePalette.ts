@@ -36,10 +36,8 @@ export function usePagePalette(
   cancelLink: () => void,
 ) {
   const panel = useRef<HTMLElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const [mode, setMode] = useState<"closed" | "manual" | "selection">("closed");
   const open = linking || mode !== "closed";
-  const keyboard = useRef(false);
   const focusFirst = useRef(false);
   const cancel = useRef(cancelLink);
   cancel.current = cancelLink;
@@ -71,7 +69,7 @@ export function usePagePalette(
     }
     function outside(event: Event) {
       const node = event.target as Node;
-      if (panel.current?.contains(node) || trigger.current?.contains(node))
+      if (panel.current?.contains(node))
         return;
       if (dom.contains(node) && event.type === "focusin") {
         if (editor.state.selection.empty) setMode("closed");
@@ -83,7 +81,6 @@ export function usePagePalette(
     function shortcut(event: KeyboardEvent) {
       if (event.altKey && event.key === "F10") {
         event.preventDefault();
-        keyboard.current = true;
         focusFirst.current = true;
         setMode("manual");
         if (panel.current?.offsetHeight) {
@@ -129,37 +126,17 @@ export function usePagePalette(
       const view = scroll.getBoundingClientRect();
       const origin = page.getBoundingClientRect();
       const s = editor.state.selection;
-      const button =
-        mode === "manual"
-          ? trigger.current?.getBoundingClientRect()
-          : undefined;
       const heading = page
         .querySelector(".co-doc-heading")
         ?.getBoundingClientRect();
-      let anchor: Box;
-      if (
-        mode === "manual" &&
-        !keyboard.current &&
-        button &&
-        !linking &&
-        s.empty
-      ) {
-        anchor = {
-          left: button.left,
-          right: button.right,
-          top: button.top,
-          bottom: Math.max(button.bottom, heading?.bottom ?? 0),
-        };
-      } else {
-        const first = editor.view.coordsAtPos(s.from, 1);
-        const last = editor.view.coordsAtPos(s.to, -1);
-        anchor = {
-          left: first.left,
-          right: last.right,
-          top: first.top,
-          bottom: last.bottom,
-        };
-      }
+      const first = editor.view.coordsAtPos(s.from, 1);
+      const last = editor.view.coordsAtPos(s.to, -1);
+      const anchor = {
+        left: first.left,
+        right: last.right,
+        top: first.top,
+        bottom: last.bottom,
+      };
       const offscreen = anchor.bottom < view.top || anchor.top > view.bottom;
       el.style.visibility =
         offscreen &&
@@ -216,13 +193,7 @@ export function usePagePalette(
 
   return {
     panel,
-    trigger,
     open,
     manual: mode === "manual",
-    toggle: () => {
-      keyboard.current = false;
-      cancel.current();
-      setMode(open ? "closed" : "manual");
-    },
   };
 }

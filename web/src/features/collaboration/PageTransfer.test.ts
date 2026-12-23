@@ -9,7 +9,7 @@ import {
   readWord,
   wordFile,
 } from "./PageTransfer";
-import { csvText } from "./TableCsv";
+import { csvText } from "./TableCsvText";
 import { parseDelimited } from "./TablePaste";
 
 test("transfers retain readable text and links without expanding references or script embeds", async () => {

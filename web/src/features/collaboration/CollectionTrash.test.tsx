@@ -111,7 +111,7 @@ test("abre a lixeira, mostra a ocupação, oferece ações pelo nome e foca Desf
 
   await act(async () => toggle.click());
   assert.equal(panel.hidden, false);
-  assert.match(panel.textContent!, /2 de 200 vagas ocupadas/);
+  assert.match(panel.textContent!, /2 de 1000 vagas ocupadas/);
   assert.doesNotMatch(panel.textContent!, /Agenda/);
   await act(async () => {
     panel

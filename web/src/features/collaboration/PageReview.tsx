@@ -3,8 +3,16 @@ import { PageEditMode, type TextMode } from "./PageEditMode";
 import { createPortal, flushSync } from "react-dom";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
+import {
+  ArrowUp,
   MessageSquareText,
   GitPullRequestArrow,
   X,
@@ -21,7 +29,7 @@ import {
 } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import {
-  reviewRoot,
+  imageReviewId, imageReviewAnchor, reviewRoot,
   readReview,
   reviewLimit,
   type Review,
@@ -35,8 +43,9 @@ function capture(
   editor: Editor,
   suggestion = false,
   remove?: string,
+  selection?: { from: number; to: number },
 ): Anchor | undefined {
-  let { from, to } = editor.state.selection;
+  let { from, to } = selection ?? editor.state.selection;
   const doc = editor.state.doc;
   if (from === to) {
     if (!suggestion) return empty;
@@ -74,6 +83,17 @@ function capture(
 }
 function locate(editor: Editor, anchor: Anchor) {
   if (!anchor.start || editor.isDestroyed) return;
+  const imageId=imageReviewId(anchor);
+  if(imageId){
+    const positions:number[]=[];
+    editor.state.doc.descendants((n,pos)=>{
+      if(n.type.name==="pageImage"&&n.attrs.imageId===imageId)positions.push(pos);
+    });
+    if(positions.length!==1)return;
+    const from=positions[0];
+    if(("kind" in anchor)&&anchor.kind==="suggest"&&imageReviewAnchor(imageId,editor.state.doc.nodeAt(from)?.attrs.caption).quote!==anchor.quote)return;
+    return {from,to:from+1,imageId};
+  }
   const binding = ySyncPluginKey.getState(editor.state)?.binding;
   if (!binding) return;
   try {
@@ -105,6 +125,7 @@ function locate(editor: Editor, anchor: Anchor) {
 }
 type Post = Review & { id: string };
 export function PageReview({
+  actions,
   roomId,
   recordPath,
   protectionRevision = 0,
@@ -117,6 +138,7 @@ export function PageReview({
   doc,
   context,
 }: {
+  actions?: Ref<{ begin: (kind: "comment" | "suggest", imagePos?:number) => void }>;
   roomId?: string;
   recordPath?: string;
   protectionRevision?: number;
@@ -131,6 +153,7 @@ export function PageReview({
 }) {
   const events = doc.getMap<string>(reviewRoot);
   const [, render] = useState(0);
+  const [local, contextual] = useState(false);
   const [open, toggle] = useState(false),
     [closed, filter] = useState(false);
   const [draft, set] = useState<{
@@ -189,6 +212,7 @@ export function PageReview({
     anchor: Anchor;
     host: HTMLSpanElement;
     initial: string;
+    pristine: boolean;
   }>();
   const currentInline = useRef(inline);
   currentInline.current = inline;
@@ -209,6 +233,7 @@ export function PageReview({
     events.observe(update);
     editor.on("selectionUpdate", selection);
     function shortcut(e: KeyboardEvent) {
+      if (e.defaultPrevented) return;
       if (
         (e.ctrlKey || e.metaKey) &&
         e.altKey &&
@@ -227,6 +252,29 @@ export function PageReview({
       document.removeEventListener("keydown", shortcut);
     };
   }, [editor, events]);
+  function compose(anchor: Anchor, text: string, pristine = false) {
+    const host = document.createElement("span");
+    host.contentEditable = "false";
+    host.className = "rv-compose";
+    const initial = text.replace(/\r\n?/g, "\n");
+    flushSync(() => {
+      contextual(false);
+      toggle(false);
+      startInline({ host, anchor, initial, pristine });
+    });
+    const field = host.querySelector<HTMLSpanElement>(".rv-writing");
+    if (field) {
+      // WebKit places the caret before a trailing LF without a following text position.
+      field.textContent = initial.endsWith("\n") ? initial + "\u200b" : initial;
+      field.focus();
+      const range = document.createRange();
+      range.selectNodeContents(field);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+  }
   // Capture textual changes before the browser or ProseMirror applies them.
   // Other clients' transactions still flow through the Yjs binding.
   useLayoutEffect(() => {
@@ -244,7 +292,9 @@ export function PageReview({
     );
     function propose(text: string, remove?: string) {
       if (currentInline.current) {
-        currentInline.current.host.querySelector("input")?.focus();
+        currentInline.current.host
+          .querySelector<HTMLSpanElement>(".rv-writing")
+          ?.focus();
         return;
       }
       if (currentDraft.current) {
@@ -261,16 +311,7 @@ export function PageReview({
         return;
       }
       report("");
-      const host = document.createElement("span");
-      host.contentEditable = "false";
-      host.className = "rv-compose";
-      flushSync(() => {
-        toggle(false);
-        startInline({ host, anchor, initial: text });
-      });
-      const field = host.querySelector("input");
-      field?.focus();
-      field?.setSelectionRange(text.length, text.length);
+      compose(anchor, text);
     }
     function input(e: InputEvent) {
       if (
@@ -281,7 +322,9 @@ export function PageReview({
       e.preventDefault();
       e.stopImmediatePropagation();
       propose(
-        e.data ?? "",
+        /^(insertParagraph|insertLineBreak)$/.test(e.inputType)
+          ? "\n"
+          : (e.data ?? ""),
         e.inputType.startsWith("delete")
           ? e.inputType.includes("Backward")
             ? "Backspace"
@@ -326,7 +369,10 @@ export function PageReview({
       if (["Enter", "Backspace", "Delete"].includes(e.key)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        propose("", e.key === "Enter" ? undefined : e.key);
+        propose(
+          e.key === "Enter" ? "\n" : "",
+          e.key === "Enter" ? undefined : e.key,
+        );
       }
     }
     dom.addEventListener("beforeinput", input, true);
@@ -367,6 +413,15 @@ export function PageReview({
   const [activeThread, highlight] = useState("");
   const pending = useRef(roots);
   pending.current = roots;
+  function showThread(id: string) {
+    if (currentDraft.current || currentInline.current) return;
+    highlight(id);
+    contextual(true);
+    search("");
+    filter(false);
+    narrow(false);
+    toggle(true);
+  }
   const markers = useRef<PluginKey<DecorationSet>>(
     new PluginKey("reviewMarks"),
   );
@@ -387,16 +442,7 @@ export function PageReview({
             "[data-review-thread]",
           )?.dataset.reviewThread;
           if (!id) return false;
-          highlight(id);
-          search("");
-          toggle(true);
-          filter(false);
-          narrow(false);
-          requestAnimationFrame(() =>
-            panel.current
-              ?.querySelector<HTMLElement>('[data-review-id="' + id + '"]')
-              ?.scrollIntoView({ block: "nearest" }),
-          );
+          showThread(id);
           return false;
         },
       },
@@ -408,8 +454,6 @@ export function PageReview({
   }, [editor]);
   const [outdated, setOutdated] = useState<Set<string>>(() => new Set());
   const version = items.length;
-  const decisions = useRef(decide);
-  decisions.current = decide;
   useLayoutEffect(() => {
     function refresh() {
       if (editor.isDestroyed) return;
@@ -422,6 +466,10 @@ export function PageReview({
           if (root.kind === "suggest") unmatched.add(root.id);
           continue;
         }
+        if(range.imageId){
+          marks.push(Decoration.node(range.from,range.to,{class:"rv-image"+(open&&activeThread===root.id?" rv-active":"" )}));
+          continue;
+        }
         if (range.from < range.to)
           marks.push(
             Decoration.inline(range.from, range.to, {
@@ -431,7 +479,7 @@ export function PageReview({
                 (open && activeThread === root.id ? " rv-active" : ""),
             }),
           );
-        if (root.kind !== "suggest") continue;
+        if (root.kind !== "suggest" || !root.text) continue;
         marks.push(
           Decoration.widget(
             range.to,
@@ -440,40 +488,38 @@ export function PageReview({
               el.className = "rv-inline";
               el.contentEditable = "false";
               const word = document.createElement("ins");
-              word.textContent = root.text || "Excluir";
+              word.textContent = root.text;
               word.title = author(root);
               el.append(word);
-              const actions = document.createElement("span");
-              actions.className = "rv-decisions";
-              el.append(actions);
-              for (const [label, icon] of [
-                ["Aceitar", "✓"],
-                ["Rejeitar", "×"],
-              ]) {
-                const button = document.createElement("button");
-                button.type = "button";
-                button.textContent = icon;
-                button.title = label + " sugestão de " + author(root);
-                button.setAttribute("aria-label", button.title);
-                button.onclick = () => {
-                  if (
-                    !pending.current.some(
-                      (t) => t.root.id === root.id && !t.done,
-                    )
-                  )
-                    return;
-                  void decisions.current(
-                    root,
-                    label === "Aceitar" ? "accept" : "reject",
-                  );
-                };
-                actions.append(button);
-              }
+              el.dataset.reviewThread = root.id;
+              el.tabIndex = 0;
+              el.setAttribute("role", "button");
+              el.setAttribute(
+                "aria-label",
+                "Sugestão de " + author(root) + " · " + root.text,
+              );
+              el.onclick = () => showThread(root.id);
+              el.onkeydown = (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  showThread(root.id);
+                }
+              };
               return el;
             },
             { key: root.id, stopEvent: () => true, ignoreSelection: true },
           ),
         );
+      }
+      if (local && open && draft?.anchor.quote) {
+        const selection = locate(editor, draft.anchor);
+        if (selection && !selection.imageId)
+          marks.push(
+            Decoration.inline(selection.from, selection.to, {
+              class: "rv-mark rv-active",
+              spellcheck: "false",
+            }),
+          );
       }
       if (inline) {
         const range = locate(editor, inline.anchor);
@@ -491,7 +537,8 @@ export function PageReview({
           );
         } else {
           const text =
-            inline.host.querySelector("input")?.value ?? inline.initial;
+            inline.host.querySelector<HTMLSpanElement>(".rv-writing")
+              ?.textContent?.replaceAll("\u200b", "") ?? inline.initial;
           startInline(undefined);
           toggle(true);
           set({ kind: "suggest", text, anchor: inline.anchor });
@@ -526,22 +573,45 @@ export function PageReview({
       editor.off("update", queue);
       cancelAnimationFrame(frame);
     };
-  }, [editor, version, inline, open, activeThread]);
+  }, [editor, version, inline, open, activeThread, local, draft?.anchor]);
   function begin(kind: "suggest" | "comment" | "reply", thread?: string) {
+    if (locked || (reading && kind === "suggest")) return;
+    if (draft || inline) {
+      toggle(true);
+      report("Conclua o rascunho em andamento.");
+      return;
+    }
     report("");
     const anchor = thread ? empty : capture(editor);
     if (!anchor || (!anchor.quote && kind === "suggest")) {
+      toggle(true);
       report("Selecione até 1.000 caracteres de um único parágrafo.");
+      return;
+    }
+    if (kind === "suggest") {
+      compose(anchor, "", true);
       return;
     }
     toggle(true);
     if (!thread) {
+      contextual(!!anchor.quote);
+      highlight("");
       search("");
       filter(false);
       narrow(false);
     }
     set({ kind, anchor, thread, text: "" });
   }
+  useImperativeHandle(actions, () => ({ begin(kind,imagePos){
+    if(imagePos===undefined)return begin(kind);
+    if(locked || reading || editor.isDestroyed)return;
+    if(draft||inline){toggle(true);report("Conclua o rascunho em andamento.");return}
+    const n=editor.state.doc.nodeAt(imagePos);
+    if(n?.type.name!=="pageImage" || !n.attrs.imageId)return;
+    const anchor=imageReviewAnchor(n.attrs.imageId,n.attrs.caption);
+    report("");toggle(true);contextual(true);highlight("");search("");filter(false);narrow(false);
+    set({kind,anchor,text:kind==="suggest"?n.attrs.caption??"":""});
+  }}));
   function post(
     kind: Review["kind"],
     thread?: string,
@@ -562,7 +632,13 @@ export function PageReview({
       return false;
     }
     events.set(id, raw);
-    if (kind === "resolve") remember(id);
+    if (kind === "comment" || kind === "suggest") {
+      highlight(id);
+    }
+    if (kind === "resolve") {
+      remember(id);
+      contextual(false);
+    }
     if (kind === "reopen" && thread) {
       search("");
       filter(false);
@@ -635,7 +711,13 @@ export function PageReview({
       const { key, update } = decision;
       await context.api(path, {
         method: "POST",
-        body: recordPath ? { update } : { memberId, update, ...(protectionRevision ? { protectionRevision } : {}) },
+        body: recordPath
+          ? { update }
+          : {
+              memberId,
+              update,
+              ...(protectionRevision ? { protectionRevision } : {}),
+            },
         key,
         expectedSessionCsrf: context.session.csrfToken,
       });
@@ -656,27 +738,95 @@ export function PageReview({
       if (!editor.isDestroyed) setDecisionState(false);
     }
   }
+  function finishProposal() {
+    const proposal = currentInline.current;
+    if (!proposal || editor.isDestroyed) return;
+    currentInline.current = undefined;
+    const text =
+      proposal.host.querySelector<HTMLSpanElement>(".rv-writing")
+        ?.textContent?.replaceAll("\u200b", "") ?? proposal.initial;
+    startInline(undefined);
+    if ((proposal.pristine && !text) || text === proposal.anchor.quote) return;
+    if (
+      !locate(editor, proposal.anchor) ||
+      (!expanded && !text) ||
+      !post("suggest", undefined, text, proposal.anchor)
+    ) {
+      contextual(false);
+      set({ kind: "suggest", text, anchor: proposal.anchor });
+      report(
+        "Não foi possível registrar a sugestão. Confira o trecho e o rascunho.",
+      );
+      toggle(true);
+    }
+  }
+  useEffect(() => {
+    if (!inline) return;
+    function leave(event: Event) {
+      if (
+        event.target instanceof window.Node &&
+        inline?.host.contains(event.target)
+      )
+        return;
+      finishProposal();
+    }
+    document.addEventListener("pointerdown", leave, true);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      document.removeEventListener("pointerdown", leave, true);
+      window.removeEventListener("pagehide", leave);
+    };
+  }, [inline]);
   function author(row: Post) {
     return (
       context.members.find((m) => m.id === row.author)?.displayName ?? "Membro"
     );
   }
   function close() {
+    contextual(false);
     toggle(false);
     first.current?.focus();
   }
+  const composing = local && draft?.kind === "comment";
+  const message = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const field = message.current;
+    if (!field || !open) return;
+    field.style.height = "auto";
+    field.style.height = field.scrollHeight + "px";
+  }, [draft?.text, open, local]);
   function form() {
     if (!draft) return null;
     const suggestion = draft.kind === "suggest";
+    const image=imageReviewId(draft.anchor);
+    const compact = composing || draft.kind === "reply";
     return (
       <form
+        className={compact ? "rv-message" : undefined}
+        aria-label={
+          composing
+            ? "Comentário neste trecho · " + draft.anchor.quote
+            : undefined
+        }
         onSubmit={(e) => {
           e.preventDefault();
           post(draft.kind, draft.thread, draft.text.trim(), draft.anchor);
         }}
       >
-        {draft.anchor.quote && <blockquote>{draft.anchor.quote}</blockquote>}
+        {!compact && (
+          <small className="rv-draft-scope">
+            {suggestion
+              ? image?"Sugerir legenda da imagem":"Trecho que será substituído"
+              : draft.anchor.quote
+                ? "Comentário neste trecho"
+                : "Comentário na página inteira"}
+          </small>
+        )}
+        {!compact && draft.anchor.quote && (
+          <blockquote>{draft.anchor.quote}</blockquote>
+        )}
         <textarea
+          ref={compact ? message : undefined}
           aria-label={suggestion ? "Texto sugerido" : "Comentário"}
           autoFocus
           onKeyDown={(e) => {
@@ -691,29 +841,52 @@ export function PageReview({
             }
           }}
           aria-keyshortcuts="Control+Enter Meta+Enter"
-          rows={3}
+          rows={compact ? 1 : 3}
           required
-          maxLength={2000}
+          maxLength={image?1000:2000}
           value={draft.text}
           placeholder={
-            suggestion ? "Substituir pelo texto…" : "Escreva um comentário…"
+            suggestion
+              ? image?"Escreva a legenda sugerida…":"Substituir pelo texto…"
+              : draft.kind === "reply"
+                ? "Responder…"
+                : "Comentar…"
           }
           onChange={(e) => set({ ...draft, text: e.target.value })}
         />
         <footer>
-          <button type="button" onClick={() => set(undefined)}>
-            Cancelar
+          <button
+            type="button"
+            aria-label="Cancelar"
+            title="Cancelar"
+            onClick={() => {
+              set(undefined);
+              if (local && !draft.thread) close();
+            }}
+          >
+            {compact ? <X size={15} /> : "Cancelar"}
           </button>
-          <button type="submit" disabled={!draft.text.trim()}>
-            {suggestion ? "Enviar sugestão" : "Enviar"}
+          <button
+            type="submit"
+            disabled={!draft.text.trim()}
+            aria-label={suggestion ? "Enviar sugestão" : "Enviar"}
+            title="Enviar · Ctrl/⌘ + Enter"
+          >
+            {compact ? (
+              <ArrowUp size={16} />
+            ) : suggestion ? (
+              "Enviar sugestão"
+            ) : (
+              "Enviar"
+            )}
           </button>
         </footer>
       </form>
     );
   }
   const dock =
-    open && !first.current?.closest("[data-record-editor]")
-      ? first.current?.closest(".ci-workspace")
+    open && !recordPath && !editor.isDestroyed
+      ? editor.view.dom.closest(".ci-workspace")
       : null;
   const normalize = (text: string) =>
     text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -735,6 +908,7 @@ export function PageReview({
     count,
   }));
   function openProposals() {
+    contextual(false);
     const firstAuthor = incoming[0]?.root.author;
     if (!firstAuthor) return;
     report("");
@@ -785,142 +959,270 @@ export function PageReview({
       else report("O trecho foi alterado ou removido.");
     });
   }
+  const focused = visible.find((x) => x.root.id === activeThread);
+  const anchor =
+    local && open
+      ? draft?.anchor.start
+        ? draft.anchor
+        : focused?.root
+      : undefined;
+  useLayoutEffect(() => {
+    const surface = panel.current;
+    if (!surface || !anchor || editor.isDestroyed) return;
+    const dom = editor.view.dom;
+    function place() {
+      if (!surface || !anchor || editor.isDestroyed) return;
+      const range = locate(editor, anchor);
+      if (!range) return;
+      const rect = (range.imageId ? (editor.view.nodeDOM(range.from) as HTMLElement|null)?.getBoundingClientRect() : undefined) ?? editor.view.coordsAtPos(range.from);
+      const edge = dom.getBoundingClientRect().right + 36;
+      const w = surface.offsetWidth,
+        h = surface.offsetHeight;
+      const right = Math.min(edge, window.innerWidth - w - 12);
+      const line = document.createRange();
+      const start = editor.view.domAtPos(range.from);
+      line.setStart(start.node, start.offset);
+      line.setEndAfter(
+        start.node.parentElement?.closest("p,h1,h2,h3,h4,h5,h6,pre") ??
+          start.node,
+      );
+      const lineEnd = range.imageId ? rect.right : Array.from(line.getClientRects()).reduce(
+        (end, box) =>
+          box.top < rect.bottom && box.bottom > rect.top
+            ? Math.max(end, box.right)
+            : end,
+        rect.right,
+      );
+      const side = right > lineEnd + 12;
+      const top = side
+        ? rect.top - 10
+        : rect.bottom + h + 18 <= window.innerHeight || rect.top < h + 18
+          ? rect.bottom + 8
+          : rect.top - h - 8;
+      surface.style.left = Math.max(10, right) + "px";
+      surface.style.top =
+        Math.max(10, Math.min(top, window.innerHeight - h - 10)) + "px";
+    }
+    function outside(e: Event) {
+      if (
+        !inline &&
+        (!draft || (composing && !currentDraft.current?.text.trim())) &&
+        e.target instanceof HTMLElement &&
+        !surface?.contains(e.target) &&
+        !first.current?.contains(e.target)
+      ) {
+        if (composing) set(undefined);
+        contextual(false);
+        toggle(false);
+      }
+    }
+    place();
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    observer?.observe(dom);
+    observer?.observe(surface);
+    editor.on("update", place);
+
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      editor.off("update", place);
+      surface.style.removeProperty("top");
+      surface.style.removeProperty("left");
+      observer?.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      document.removeEventListener("pointerdown", outside, true);
+    };
+  }, [editor, inline, anchor, !!draft]);
+  useEffect(() => {
+    if (local && open && !draft && !focused && !error) {
+      contextual(false);
+      toggle(false);
+    }
+  }, [local, open, draft, focused, undoable, error]);
+  const [pins, setPins] = useState<{ top: number; ids: string[] }[]>([]);
+  const body = !editor.isDestroyed
+    ? editor.view.dom.closest(".collab-page-content")
+    : null;
+  useLayoutEffect(() => {
+    if (!body || locked || editor.isDestroyed) return;
+    let frame = 0;
+    function measure() {
+      if (!body || editor.isDestroyed) return;
+      const base = body.getBoundingClientRect().top;
+      const rows: { top: number; ids: string[] }[] = [];
+      for (const { root, done } of pending.current) {
+        if (done || (root.kind !== "comment" && !imageReviewId(root)) || !root.start) continue;
+        const range = locate(editor, root);
+        if (!range) continue;
+        const rect = (range.imageId ? (editor.view.nodeDOM(range.from) as HTMLElement|null)?.getBoundingClientRect() : undefined) ?? editor.view.coordsAtPos(range.from);
+        const top = Math.round((rect.top + rect.bottom) / 2 - base - 12);
+        const row = rows.find((row) => Math.abs(row.top - top) < 22);
+        if (row) row.ids.push(root.id);
+        else rows.push({ top, ids: [root.id] });
+      }
+      setPins(rows);
+    }
+    function queue() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    }
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(queue) : null;
+    observer?.observe(body);
+    editor.on("update", queue);
+    queue();
+    return () => {
+      cancelAnimationFrame(frame);
+      editor.off("update", queue);
+      observer?.disconnect();
+    };
+  }, [body, editor, locked, version, inline]);
   const review = open && (
     <aside
       data-writer={!!writer || undefined}
+      data-composing={composing || undefined}
       ref={panel}
-      className="rv-panel"
+      className={local ? "rv-panel rv-context" : "rv-panel"}
       aria-label="Revisão da página"
     >
-      <header>
-        <strong>Revisão</strong>
-        {visible.length > 1 && !draft && (
-          <div className="rv-step">
-            <span aria-live="polite">
-              {currentIndex < 0
-                ? visible.length + " conversas"
-                : currentIndex + 1 + " de " + visible.length}
-            </span>
-            <button aria-label="Conversa anterior" onClick={() => step(-1)}>
-              <ChevronUp size={16} />
-            </button>
-            <button aria-label="Próxima conversa" onClick={() => step(1)}>
-              <ChevronDown size={16} />
-            </button>
-          </div>
-        )}
-        <button aria-label="Fechar revisão" onClick={close}>
-          <X size={16} />
-        </button>
-      </header>
-      {!writer && (
-        <button
-          disabled={!!draft || reading}
-          aria-pressed={suggesting}
-          onClick={() => {
-            mode(!suggesting);
-            report("");
-            filter(false);
-            narrow(false);
-            if (!suggesting) toggle(false);
-          }}
-        >
-          <PencilLine size={15} />
-          {suggesting ? "Voltar à edição" : "Sugerir ao digitar"}
-        </button>
-      )}
-      {suggesting && (
-        <small>
-          Selecione o trecho e digite a substituição. Esc no texto encerra o
-          modo.
-        </small>
-      )}
-      <div className="rv-tabs">
-        {["Em aberto", "Sugestões", "Concluídas"].map((name, i) => (
+      {composing ? null : local ? (
+        <header>
+          <strong>
+            {draft?.kind === "suggest" || focused?.root.kind === "suggest"
+              ? "Sugestão"
+              : "Comentário"}
+          </strong>
           <button
-            key={name}
-            aria-pressed={(closed ? 2 : onlySuggestions ? 1 : 0) === i}
-            disabled={!!draft}
-            onClick={() => {
-              filter(i === 2);
-              narrow(i === 1);
-            }}
+            aria-label="Ver todas as conversas"
+            title="Ver todas as conversas"
+            onClick={() => contextual(false)}
           >
-            {name} ·{" "}
-            {
-              roots.filter((r) =>
-                i === 2
-                  ? r.done
-                  : !r.done && (i === 0 || r.root.kind === "suggest"),
-              ).length
-            }
+            <MessageSquareText size={16} />
           </button>
-        ))}
-      </div>
-      {onlySuggestions && (writer || proposals.length > 0) && (
-        <select
-          className="rv-author"
-          ref={writerPicker}
-          disabled={!!draft}
-          aria-label="Filtrar propostas por autor"
-          value={writer}
-          onChange={(event) => {
-            setWriter(event.target.value);
-            highlight("");
-            report("");
-          }}
-        >
-          <option value="">Todos os autores · {proposals.length}</option>
-          {options.map(({ id, name, count }) => {
-            if (!count && id !== writer) return null;
-            const namesakes = options.filter(
-              (o) => o.name === name && o.id !== self,
-            );
-            const label =
-              id === self
-                ? "Você"
-                : namesakes.length > 1
-                  ? name +
-                    " (" +
-                    (namesakes.findIndex((o) => o.id === id) + 1) +
-                    ")"
-                  : name;
-            return (
-              <option key={id} value={id}>
-                {label} · {count}
-              </option>
-            );
-          })}
-        </select>
-      )}
-      {decisionState && <small role="status">Salvando decisão…</small>}
-      {!decisionState && writer && !term && !visible.length && (
-        <small role="status">
-          {acknowledged
-            ? "Todas as propostas deste autor foram revisadas."
-            : "Nenhuma outra proposta deste autor nesta sessão."}
-        </small>
-      )}
-      {(roots.length > 1 || query) && (
-        <input
-          className="rv-search"
-          type="search"
-          placeholder="Buscar nas conversas"
-          aria-label="Buscar nas conversas"
-          disabled={!!draft}
-          value={query}
-          onChange={(e) => search(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && query) {
-              e.stopPropagation();
-              e.preventDefault();
-              search("");
-            }
-          }}
-        />
-      )}
-      {term && !visible.length && (
-        <small role="status">Nenhum resultado nesta aba.</small>
+          <button aria-label="Fechar revisão" onClick={close}>
+            <X size={16} />
+          </button>
+        </header>
+      ) : (
+        <>
+          <header>
+            <strong>Revisão</strong>
+            {visible.length > 1 && !draft && (
+              <div className="rv-step">
+                <span aria-live="polite">
+                  {currentIndex < 0
+                    ? visible.length + " conversas"
+                    : currentIndex + 1 + " de " + visible.length}
+                </span>
+                <button aria-label="Conversa anterior" onClick={() => step(-1)}>
+                  <ChevronUp size={16} />
+                </button>
+                <button aria-label="Próxima conversa" onClick={() => step(1)}>
+                  <ChevronDown size={16} />
+                </button>
+              </div>
+            )}
+            <button aria-label="Fechar revisão" onClick={close}>
+              <X size={16} />
+            </button>
+          </header>
+          {suggesting && (
+            <small>
+              Selecione o trecho e digite a substituição. Esc no texto encerra o
+              modo.
+            </small>
+          )}
+          <div className="rv-tabs">
+            {["Em aberto", "Sugestões", "Concluídas"].map((name, i) => (
+              <button
+                key={name}
+                aria-pressed={(closed ? 2 : onlySuggestions ? 1 : 0) === i}
+                disabled={!!draft}
+                onClick={() => {
+                  filter(i === 2);
+                  narrow(i === 1);
+                }}
+              >
+                {name} ·{" "}
+                {
+                  roots.filter((r) =>
+                    i === 2
+                      ? r.done
+                      : !r.done && (i === 0 || r.root.kind === "suggest"),
+                  ).length
+                }
+              </button>
+            ))}
+          </div>
+          {onlySuggestions && (writer || proposals.length > 0) && (
+            <select
+              className="rv-author"
+              ref={writerPicker}
+              disabled={!!draft}
+              aria-label="Filtrar propostas por autor"
+              value={writer}
+              onChange={(event) => {
+                setWriter(event.target.value);
+                highlight("");
+                report("");
+              }}
+            >
+              <option value="">Todos os autores · {proposals.length}</option>
+              {options.map(({ id, name, count }) => {
+                if (!count && id !== writer) return null;
+                const namesakes = options.filter(
+                  (o) => o.name === name && o.id !== self,
+                );
+                const label =
+                  id === self
+                    ? "Você"
+                    : namesakes.length > 1
+                      ? name +
+                        " (" +
+                        (namesakes.findIndex((o) => o.id === id) + 1) +
+                        ")"
+                      : name;
+                return (
+                  <option key={id} value={id}>
+                    {label} · {count}
+                  </option>
+                );
+              })}
+            </select>
+          )}
+          {decisionState && <small role="status">Salvando decisão…</small>}
+          {!decisionState && writer && !term && !visible.length && (
+            <small role="status">
+              {acknowledged
+                ? "Todas as propostas deste autor foram revisadas."
+                : "Nenhuma outra proposta deste autor nesta sessão."}
+            </small>
+          )}
+          {(roots.length > 1 || query) && (
+            <input
+              className="rv-search"
+              type="search"
+              placeholder="Buscar nas conversas"
+              aria-label="Buscar nas conversas"
+              disabled={!!draft}
+              value={query}
+              onChange={(e) => search(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  search("");
+                }
+              }}
+            />
+          )}
+          {term && !visible.length && (
+            <small role="status">Nenhum resultado nesta aba.</small>
+          )}
+        </>
       )}
       {error &&
         !(
@@ -939,7 +1241,7 @@ export function PageReview({
           </button>
         </div>
       )}
-      {!closed && !draft && !writer && (
+      {!local && !closed && !draft && !writer && (
         <div className="rv-actions">
           <button
             onMouseDown={(e) => e.preventDefault()}
@@ -1002,125 +1304,133 @@ export function PageReview({
               : "Nenhuma sugestão pendente."}
           </small>
         )}
-      {visible.map(({ root, children, last, done }) => (
-        <article
-          key={root.id}
-          data-review-id={root.id}
-          data-active={root.id === activeThread || undefined}
-          onFocus={() => highlight(root.id)}
-        >
-          <div className="rv-by">
-            <span aria-hidden="true">
-              {author(root).slice(0, 1).toUpperCase()}
-            </span>
-            <strong>{author(root)}</strong>
-            <time dateTime={new Date(root.time).toISOString()}>
-              {new Date(root.time).toLocaleString("pt-BR", {
-                day: "2-digit",
-                month: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </time>
-          </div>
-          {!done && outdated.has(root.id) && (
-            <small className="rv-outdated" role="status">
-              O trecho mudou. Esta proposta não se aplica mais.
-            </small>
-          )}
-          {root.quote && (
-            <button
-              className="rv-quote"
-              disabled={!done && outdated.has(root.id)}
-              title="Localizar trecho"
-              onClick={() => {
-                highlight(root.id);
-                const r = locate(editor, root);
-                if (r) {
-                  editor
-                    .chain()
-                    .focus()
-                    .setTextSelection(r)
-                    .scrollIntoView()
-                    .run();
-                  report("");
-                } else report("Trecho alterado ou removido.");
-              }}
-            >
-              {root.quote}
-            </button>
-          )}
-          {root.kind === "suggest" ? (
-            <ins>{root.text || "Excluir trecho"}</ins>
-          ) : (
-            <p>{root.text}</p>
-          )}
-          {children
-            .filter((c) => c.kind === "reply")
-            .map((c) => (
-              <div className="rv-reply" key={c.id}>
-                <strong>{author(c)}</strong>{" "}
-                <time dateTime={new Date(c.time).toISOString()}>
-                  {new Date(c.time).toLocaleString("pt-BR", {
-                    day: "2-digit",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </time>
-                <p>{c.text}</p>
-              </div>
-            ))}
-          {done && last && (
-            <small>
-              {
+      {(local ? (focused ? [focused] : []) : visible).map(
+        ({ root, children, last, done }) => (
+          <article
+            key={root.id}
+            data-review-id={root.id}
+            data-kind={root.kind}
+            data-active={root.id === activeThread || undefined}
+            onFocus={() => highlight(root.id)}
+          >
+            <div className="rv-by">
+              <span aria-hidden="true">
+                {author(root).slice(0, 1).toUpperCase()}
+              </span>
+              <strong>{author(root)}</strong>
+              <time dateTime={new Date(root.time).toISOString()}>
+                {new Date(root.time).toLocaleString("pt-BR", {
+                  day: "2-digit",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
+            </div>
+            {!done && outdated.has(root.id) && (
+              <small className="rv-outdated" role="status">
+                O trecho mudou. Esta proposta não se aplica mais.
+              </small>
+            )}
+            {root.quote && (
+              <button
+                className="rv-quote"
+                disabled={!done && outdated.has(root.id)}
+                title="Localizar trecho"
+                onClick={() => {
+                  highlight(root.id);
+                  const r = locate(editor, root);
+                  if (r) {
+                    editor
+                      .chain()
+                      .focus()
+                      .setTextSelection(r)
+                      .scrollIntoView()
+                      .run();
+                    report("");
+                  } else report("Trecho alterado ou removido.");
+                }}
+              >
+                {root.kind === "suggest" ? <del>{root.quote}</del> : root.quote}
+              </button>
+            )}
+            {root.kind === "suggest" ? (
+              root.text && <ins>{root.text}</ins>
+            ) : (
+              <p>{root.text}</p>
+            )}
+            {children
+              .filter((c) => c.kind === "reply")
+              .map((c) => (
+                <div className="rv-reply" key={c.id}>
+                  <div className="rv-by">
+                    <span aria-hidden="true">
+                      {author(c).slice(0, 1).toUpperCase()}
+                    </span>
+                    <strong>{author(c)}</strong>
+                    <time dateTime={new Date(c.time).toISOString()}>
+                      {new Date(c.time).toLocaleString("pt-BR", {
+                        day: "2-digit",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </time>
+                  </div>
+                  <p>{c.text}</p>
+                </div>
+              ))}
+            {done && last && (
+              <small>
                 {
-                  resolve: "Resolvido",
-                  accept: "Aceita",
-                  reject: "Rejeitada",
-                }[last.kind as "resolve" | "accept" | "reject"]
-              }{" "}
-              · {author(last)}
-            </small>
-          )}
-          {!done && draft?.thread === root.id && form()}
-          {!draft && (
-            <footer>
-              {!done && (
-                <button onClick={() => begin("reply", root.id)}>
-                  Responder
-                </button>
-              )}
-              {root.kind === "comment" ? (
-                <button
-                  onClick={() => post(done ? "reopen" : "resolve", root.id)}
-                >
-                  <Check size={15} />
-                  {done ? "Reabrir" : "Resolver"}
-                </button>
-              ) : (
-                !done &&
-                !reading && (
-                  <>
-                    <button
-                      disabled={decisionState}
-                      onClick={() => void decide(root, "reject")}
-                    >
-                      Rejeitar
-                    </button>
-                    <button
-                      disabled={decisionState || outdated.has(root.id)}
-                      onClick={() => void decide(root, "accept")}
-                    >
-                      Aceitar
-                    </button>
-                  </>
-                )
-              )}
-            </footer>
-          )}
-        </article>
-      ))}
+                  {
+                    resolve: "Resolvido",
+                    accept: "Aceita",
+                    reject: "Rejeitada",
+                  }[last.kind as "resolve" | "accept" | "reject"]
+                }{" "}
+                · {author(last)}
+              </small>
+            )}
+            {!done && draft?.thread === root.id && form()}
+            {!draft && (
+              <footer>
+                {!done && (
+                  <button onClick={() => begin("reply", root.id)}>
+                    Responder
+                  </button>
+                )}
+                {root.kind === "comment" ? (
+                  <button
+                    onClick={() => post(done ? "reopen" : "resolve", root.id)}
+                  >
+                    <Check size={15} />
+                    {done ? "Reabrir" : "Resolver"}
+                  </button>
+                ) : (
+                  !done &&
+                  !reading && (
+                    <>
+                      <button
+                        disabled={decisionState}
+                        onClick={() => void decide(root, "reject")}
+                      >
+                        Rejeitar
+                      </button>
+                      <button
+                        disabled={decisionState || outdated.has(root.id)}
+                        onClick={() => void decide(root, "accept")}
+                      >
+                        Aceitar
+                      </button>
+                    </>
+                  )
+                )}
+              </footer>
+            )}
+          </article>
+        ),
+      )}
     </aside>
   );
   return (
@@ -1130,81 +1440,112 @@ export function PageReview({
         if (e.key === "Escape" && open) {
           e.preventDefault();
           e.stopPropagation();
+          if (composing && !draft.text.trim()) set(undefined);
           close();
         }
       }}
     >
+      {body &&
+        !locked &&
+        pins.length > 0 &&
+        createPortal(
+          <div className="rv-pins">
+            {pins.map(({ top, ids }) => (
+              <button
+                type="button"
+                key={ids[0]}
+                style={{ top }}
+                title={
+                  ids.length === 1
+                    ? "Abrir comentário"
+                    : "Alternar comentários nesta linha"
+                }
+                aria-label={
+                  ids.length === 1
+                    ? "Abrir comentário"
+                    : "Alternar entre " + ids.length + " comentários"
+                }
+                aria-expanded={open && ids.includes(activeThread)}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  showThread(ids[(ids.indexOf(activeThread) + 1) % ids.length])
+                }
+              >
+                <MessageSquareText size={15} />
+                {ids.length > 1 && <small>{ids.length}</small>}
+              </button>
+            ))}
+          </div>,
+          body,
+        )}
       {inline &&
         createPortal(
           <>
-            <input
+            <span
+              className="rv-writing"
+              contentEditable="plaintext-only"
+              tabIndex={0}
+              role="textbox"
+              aria-multiline="true"
               aria-label="Texto sugerido"
-              type="text"
-              defaultValue={inline.initial}
-              maxLength={2000}
-              placeholder={
-                inline.anchor.quote ? "Excluir trecho" : "Inserir texto"
-              }
-              style={{
-                width:
-                  Math.max(5, Math.min(28, inline.initial.length + 2)) + "ch",
-              }}
-              onInput={(e) =>
-                (e.currentTarget.style.width =
-                  Math.max(5, Math.min(28, e.currentTarget.value.length + 2)) +
-                  "ch")
-              }
+              onBlur={() => finishProposal()}
               onKeyDown={(e) => {
                 e.stopPropagation();
                 if (e.nativeEvent.isComposing) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  inline.host.querySelector("button")?.click();
-                }
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  startInline(undefined);
-                  editor.commands.focus();
-                }
-              }}
-            />
-            <button
-              type="button"
-              aria-label="Enviar sugestão"
-              title="Enviar sugestão · Enter"
-              onClick={() => {
-                const text = inline.host.querySelector("input")?.value ?? "";
-                if (!locate(editor, inline.anchor)) {
-                  report("O trecho mudou.");
-                  toggle(true);
+                  const selection = window.getSelection();
+                  if (!selection?.rangeCount) return;
+                  const range = selection.getRangeAt(0);
+                  if (!e.currentTarget.contains(range.commonAncestorContainer))
+                    return;
+                  range.deleteContents();
+                  const newline = document.createTextNode("\n\u200b");
+                  range.insertNode(newline);
+                  selection.collapse(newline, 2);
                   return;
                 }
                 if (
-                  text !== inline.anchor.quote &&
-                  ((!expanded && !text) ||
-                    !post("suggest", undefined, text, inline.anchor))
+                  expanded &&
+                  !e.currentTarget.textContent &&
+                  (e.key === "Backspace" || e.key === "Delete")
                 ) {
-                  report("Confira a proposta e o limite da revisão.");
-                  toggle(true);
+                  e.preventDefault();
+                  const range = locate(editor, inline.anchor);
+                  if (!range) return;
+                  if (inline.pristine) {
+                    startInline({ ...inline, pristine: false });
+                    return;
+                  }
+                  const backward = e.key === "Backspace";
+                  const pos = editor.state.doc.resolve(
+                    backward ? range.from : range.to,
+                  );
+                  const neighbor = backward ? pos.nodeBefore : pos.nodeAfter;
+                  if (!neighbor?.isText) return;
+                  const length =
+                    Array.from(neighbor.text ?? "").at(backward ? -1 : 0)
+                      ?.length ?? 0;
+                  const anchor = capture(editor, true, undefined, {
+                    from: range.from - (backward ? length : 0),
+                    to: range.to + (backward ? 0 : length),
+                  });
+                  if (anchor) {
+                    flushSync(() => startInline({ ...inline, anchor }));
+                    inline.host
+                      .querySelector<HTMLSpanElement>(".rv-writing")
+                      ?.focus();
+                  }
                   return;
                 }
-                startInline(undefined);
-                editor.commands.focus();
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  currentInline.current = undefined;
+                  startInline(undefined);
+                  editor.view.focus();
+                }
               }}
-            >
-              ✓
-            </button>
-            <button
-              type="button"
-              aria-label="Cancelar sugestão"
-              title="Cancelar · Esc"
-              onClick={() => {
-                startInline(undefined);
-                editor.commands.focus();
-              }}
-            >
-              ×
-            </button>
+            />
           </>,
           inline.host,
         )}
@@ -1216,7 +1557,10 @@ export function PageReview({
         title="Comentários e sugestões · Ctrl/⌘ + Alt + M"
         aria-expanded={open}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => toggle(!open)}
+        onClick={() => {
+          contextual(false);
+          toggle(local || !open);
+        }}
       >
         <MessageSquareText size={17} />
         {roots.filter((r) => !r.done).length || null}
@@ -1225,7 +1569,7 @@ export function PageReview({
         <button
           className="rv-incoming"
           type="button"
-          disabled={!!draft || !!inline}
+          disabled={!!draft}
           onClick={openProposals}
           title="Revisar sugestões de outras pessoas"
           aria-label={
@@ -1239,8 +1583,9 @@ export function PageReview({
       )}
       <PageEditMode
         value={textMode}
-        disabled={!!draft || !!inline}
+        disabled={!!draft}
         change={(value) => {
+          finishProposal();
           // Restore editability first. A deferred focus can close a newly reopened menu.
           flushSync(() => {
             changeMode(value);
@@ -1254,7 +1599,7 @@ export function PageReview({
       />
       {open &&
         !locked &&
-        (dock
+        (dock && !local
           ? createPortal(
               <div className="review-host rv-dock">{review}</div>,
               dock,

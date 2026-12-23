@@ -7,7 +7,7 @@
   min-width: 0;
 }
 
-.collab-saved-views > select {
+.collab-saved-views > .cl-choice {
   max-width: min(12rem, 100%);
   text-overflow: ellipsis;
 }

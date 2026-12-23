@@ -5,6 +5,9 @@ import { randomUUID, randomBytes, createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import pg from "pg";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as Y from "yjs";
 
 test("backlinks track current Yjs content and preserve board locations across reads", () => {
@@ -100,8 +103,11 @@ test("collaboration protects archived conversations and persists shared document
   const fluxerGuild = "1123456789012345678";
   const fluxerSubject = "2123456789012345678";
   const requests: {commandId: string; instruction: string}[] = [];
+  const blobsDirectory = await mkdtemp(join(tmpdir(), "orgmap-collaboration-files-"));
+  t.after(() => rm(blobsDirectory, { recursive: true, force: true }));
   const app = await buildApp(
     [createOrgMapIntegration({
+      blobsDirectory,
       collaborationAgents: gateway.directory,
       fluxer: {
         get routes() { return fluxerRoutes; },
@@ -3297,6 +3303,40 @@ test("collaboration protects archived conversations and persists shared document
     assert.equal((await call("GET", route + "?revision=invalid", owner)).statusCode, 400);
     const missing = pageRoute + "/records/" + record.collectionId + "." + randomUUID();
     assert.equal((await call("GET", missing, owner)).statusCode, 404);
+    assert.equal((await call("GET", missing + "?preview=cover", owner)).statusCode, 404);
+    const styling = new Y.Doc();
+    const cover = "data:image/jpeg;base64,/9j/2Q==";
+    const styles = styling.getMap("pageStyle");
+    styles.set("cover", cover);
+    styles.set("position", "35");
+    styles.set("icon", "📘");
+    styles.set("font", "serif");
+    styles.set("width", "wide");
+    assert.deepEqual(data(await call("POST", route + "/updates", owner, { update: encode(styling) })), { ok: true });
+    styling.destroy();
+    const image = await call("GET", route + "?preview=cover", peer);
+    assert.equal(image.headers["cache-control"], "no-store");
+    assert.deepEqual(data(image), { cover, position: "35", icon: "📘" });
+    assert.deepEqual(data(await call("GET", pageRoute + "/page-cover", owner)), {});
+    assert.equal((await call("GET", route + "?preview=cover", unrelated)).statusCode, 404);
+    const studioHistory = data(await call("GET", route + "/versions", peer));
+    assert.ok(Number(studioHistory.edits) >= 2);
+    assert.ok(studioHistory.versions.length > 0);
+    const old = data(await call("GET", route + "/versions/" + studioHistory.versions[0].version, peer));
+    assert.match(old.text, /pauta/);
+    assert.equal((await call("POST", route + "/lock", peer, { locked: true })).statusCode, 403);
+    assert.deepEqual(data(await call("POST", route + "/lock", owner, { locked: true })), { locked: true });
+    assert.equal(data(await call("GET", route, peer)).locked, true);
+    assert.equal((await call("POST", route + "/updates", peer, { update: paragraph("Bloqueada") })).statusCode, 403);
+    assert.equal(data(await call("GET", pageRoute, owner)).locked, undefined);
+    assert.deepEqual(data(await call("POST", route + "/lock", owner, { locked: false })), { locked: false });
+    assert.equal(data(await call("GET", route, peer)).locked, undefined);
+    const copiedRecord = data(await call("POST", route + "/copy", peer, {}));
+    const copyRoute = namespace + "/rooms/" + copiedRecord.id;
+    assert.deepEqual(data(await call("GET", copyRoute + "/page-cover", peer)), { cover, position: "35", icon: "📘" });
+    assert.deepEqual(data(await call("GET", copyRoute + "/page-cover?part=icon", peer)), { icon: "📘" });
+    assert.equal((await call("GET", copyRoute + "/page-cover?part=icon", unrelated)).statusCode, 404);
+
     assert.equal((await call("POST", missing + "/updates", owner, { update: first })).statusCode, 404);
 
     const trashAndRestore = async (
@@ -3471,6 +3511,134 @@ test("collaboration protects archived conversations and persists shared document
     assert.equal((await call("GET", route, owner)).statusCode, 403);
     assert.equal((await call("POST", route + "/updates", owner, { update: first }, key)).statusCode, 403);
     data(await call("POST", namespace + "/settings", owner, { plugin: "pages", active: true }));
+    const independent = addCollection(parent);
+    const channel = randomUUID();
+    const definitions = (parent.getMap("collections").get(independent.collectionId) as Y.Map<Y.Map<unknown>>).get("fields")!;
+    definitions.set(channel, new Y.Map<unknown>(Object.entries({ label: "Canal", rank: 1, spec: {kind:"select",options:["Blog"]} })));
+    data(await call("POST", pageRoute + "/updates", owner, { update: encode(parent) }), 201);
+    const sourceRecord = pageRoute + "/records/" + independent.path;
+    const legacyDoc = new Y.Doc();
+    Y.applyUpdate(legacyDoc, Buffer.from(first, "base64"));
+    const child = addCollection(legacyDoc);
+    legacyDoc.getMap("pageStyle").set("cover", cover);
+    data(await call("POST", sourceRecord + "/updates", owner, { update: encode(legacyDoc) }));
+    data(await call("POST", sourceRecord + "/updates", owner, { update: second }));
+    data(await call("POST", sourceRecord + "." + child.path + "/updates", peer, { update: first }));
+    assert.equal((await call("POST", sourceRecord + "/materialize", unrelated, {})).statusCode, 404);
+    const [promoted, concurrent] = await Promise.all([
+      call("POST", sourceRecord + "/materialize", owner, {}),
+      call("POST", sourceRecord + "/materialize", peer, {}),
+    ]);
+    const pageId = data(promoted).id;
+    assert.notEqual(pageId, room);
+    assert.equal(data(concurrent).id, pageId);
+    const native = namespace + "/rooms/" + pageId;
+    const propertyLayout = new Y.Doc();
+    const layout = JSON.stringify({ order: ["period", "status"], hidden: ["period"] });
+    propertyLayout.getMap("pageStyle").set("itemProperties", layout);
+    data(await call("POST", native + "/updates", peer, { update: encode(propertyLayout) }), 201);
+    const pageWithLayout = new Y.Doc();
+    for (const update of data(await call("GET", native, owner)).updates)
+      Y.applyUpdate(pageWithLayout, Buffer.from(update, "base64"));
+    assert.equal(pageWithLayout.getMap("pageStyle").get("itemProperties"), layout);
+    propertyLayout.getMap("pageStyle").set("itemProperties", '{"order":["status","status"],"hidden":[]}');
+    assert.equal((await call("POST", native + "/updates", peer, { update: encode(propertyLayout) })).statusCode, 400);
+    propertyLayout.destroy();
+    pageWithLayout.destroy();
+    assert.deepEqual(data(await call("GET", native + "/base-item-origin", peer)), {
+      roomId: room, collectionId: independent.collectionId, path: independent.path,
+    });
+    assert.equal((await call("GET", native + "/base-item-origin", unrelated)).statusCode, 404);
+    const fields = sourceRecord + "/fields";
+    const sourceRow = (await call("GET", fields + "?pageId=" + pageId, peer)).json().data;
+    assert.equal(sourceRow.rowId, independent.rowId);
+    assert.equal(sourceRow.source.rows[0].status, "todo");
+    assert.equal((await call("GET", fields + "?pageId=" + copiedRecord.id, peer)).statusCode, 404);
+    assert.equal((await call("POST", fields, unrelated, { pageId, field: "status", expected: "todo", value: "done" })).statusCode, 404);
+    assert.equal((await call("POST", fields, peer, { pageId, field: "name", expected: "Oficina", value: "Não alterar o título" })).statusCode, 400);
+    assert.deepEqual(data(await call("POST", fields, peer, { pageId, field: "status", expected: "todo", value: "doing" })), { ok: true });
+    assert.equal((await call("POST", fields, peer, { pageId, field: "status", expected: "todo", value: "done" })).statusCode, 409);
+    assert.equal(data(await call("GET", fields + "?pageId=" + pageId, peer)).source.rows[0].status, "doing");
+    const property = sourceRecord + "/property";
+    const before = sourceRow.source.fields[0];
+    const change = {before, spec:{kind:"select",options:["Blog","Podcast"]},apply:{index:1,expected:""}};
+    assert.equal((await call("POST",property,unrelated,{pageId,edit:change})).statusCode,404);
+    assert.equal((await call("POST",property,owner,{pageId:copiedRecord.id,edit:change})).statusCode,404);
+    const edited = data(await call("POST",property,peer,{pageId,edit:change})).source;
+    assert.equal(edited.rows[0].cells[channel],"1");
+    assert.match(data(await call("POST",property,peer,{pageId,edit:change})).error,/mudou/);
+    const edit = {before:edited.fields[0],spec:{kind:"number"}};
+    assert.match(data(await call("POST",property,owner,{pageId,edit})).error,/incompatíveis/);
+    const saved = data(await call("GET",fields+"?pageId="+pageId,owner)).source;
+    assert.equal(saved.rows[0].cells[channel],"1");
+    assert.deepEqual(saved.fields[0].spec.options,["Blog","Podcast"]);
+    const relation = {kind:"relation",collectionId:"v1:"+personalId+":"+privateRecord.collectionId,multiple:true};
+    const schema = data(await call("POST",property,owner,{pageId,edit:{create:{label:"Referência",spec:relation}}})).source;
+    const linkedField=schema.fields.find((f:{label:string})=>f.label==="Referência");
+    const linkEdit={before:linkedField,link:{name:"Vínculo de teste",expected:""}};
+    assert.equal((await call("POST",property,peer,{pageId,edit:linkEdit})).statusCode,404);
+    const linkedResult=data(await call("POST",property,owner,{pageId,edit:linkEdit})).source;
+    const targetId=linkedResult.rows[0].cells[linkedField.id];
+    const verification=new Y.Doc();
+    for(const update of data(await call("GET",privatePage,owner)).updates)Y.applyUpdate(verification,Buffer.from(update,"base64"));
+    const destinationRows=(verification.getMap("collections").get(privateRecord.collectionId) as Y.Map<Y.Map<Y.Map<unknown>>>).get("rows")!;
+    assert.equal(destinationRows.size,2);
+    assert.equal(destinationRows.get(targetId)?.get("name"),"Vínculo de teste");
+    verification.destroy();
+    const reverse=sourceRecord+"/reverse-link";
+    const unlink={field:linkedField.id,roomId:personalId,path:privateRecord.collectionId+"."+targetId,expected:targetId,add:false};
+    assert.equal((await call("POST",reverse,owner,unlink)).statusCode,409);
+    data(await call("POST",property,owner,{pageId,edit:{before:linkedField,presentation:{reciprocal:"Pautas"}}}));
+    assert.equal((await call("POST",reverse,peer,unlink)).statusCode,404);
+    assert.equal((await call("POST",reverse,owner,{...unlink,expected:""})).statusCode,409);
+    assert.deepEqual(data(await call("POST",reverse,owner,unlink)),{value:""});
+    assert.deepEqual(data(await call("POST",reverse,owner,{...unlink,expected:"",add:true})),{value:targetId});
+    assert.equal(data(await call("GET",fields+"?pageId="+pageId,owner)).source.rows[0].cells[linkedField.id],targetId);
+    const statusChoice = sourceRecord + "/status-choice";
+    const proposal = { pageId, label: "Aguardando aprovação", phase: "doing", expected: "doing" };
+    assert.equal((await call("POST", statusChoice, unrelated, proposal)).statusCode, 404);
+    assert.equal((await call("POST", statusChoice, owner, { ...proposal, pageId: copiedRecord.id })).statusCode, 404);
+    const choice = data(await call("POST", statusChoice, peer, proposal));
+    assert.equal(choice.label, "Aguardando aprovação");
+    assert.equal(choice.phase, "doing");
+    assert.equal((await call("POST", statusChoice, owner, { ...proposal, label: "Outra opção" })).statusCode, 409);
+    assert.deepEqual(data(await call("POST", statusChoice, owner, { ...proposal, label: "aguardando aprovação" })), choice);
+    const configured = data(await call("GET", fields + "?pageId=" + pageId, owner)).source;
+    assert.deepEqual(configured.statusOptions, [choice]);
+    assert.equal(configured.rows[0].status, "doing");
+    assert.equal(configured.rows[0].stage, choice.id);
+    const automation = namespace + "/automations";
+    const automationRow = randomUUID();
+    independent.rows.set(automationRow, new Y.Map<unknown>(Object.entries({ name: "Registro da regra", status: "todo", rank: 1 })));
+    data(await call("POST", pageRoute + "/updates", owner, { update: encode(parent) }), 201);
+    data(await call("POST", pageRoute + "/records/" + independent.collectionId + "." + automationRow + "/status-choice", owner, {
+      choice: choice.id, expected: "todo",
+    }));
+    const source = { scope: "database", pageId: room, databaseId: independent.collectionId, recordId: automationRow };
+    const properties = data(await call("GET", automation + "/properties?" + new URLSearchParams(source), owner)).properties;
+    assert.ok(properties.find((property: { id: string }) => property.id === "recordStage").options
+      .some((option: { value: string; label: string }) => option.value === choice.id && option.label === choice.label));
+    const preview = data(await call("POST", automation + "/preview", owner, {
+      ...source, event: "record.updated", payloadFields: ["recordStatus", "recordStage"],
+    }));
+    assert.deepEqual(preview.payload.data, { recordStatus: "doing", recordStage: choice.id });
+    assert.equal(data(await call("POST", statusChoice, owner, { pageId, choice: "doing", expected: choice.id })).id, "doing");
+    assert.deepEqual(data(await call("GET", native + "/page-cover", peer)), { cover });
+    assert.ok(data(await call("GET", native + "/versions", peer)).versions.length > 0);
+    assert.ok(data(await call("GET", native + "/records/" + child.path, peer)).updates.length > 0);
+    assert.equal((await call("GET", sourceRecord, owner)).statusCode, 404);
+    assert.equal((await call("POST", sourceRecord + "/updates", owner, { update: first })).statusCode, 404);
+    data(await call("POST", native + "/rename", owner, { title: "Pauta independente" }));
+    data(await call("POST", native + "/context", owner, { parentId: null, circleId: null }));
+    assert.equal(data(await call("POST", sourceRecord + "/materialize", peer, {})).id, pageId);
+    const nativeParent = new Y.Doc();
+    Y.applyUpdate(nativeParent, Buffer.from(data(await call("GET", pageRoute, owner)).updates[0], "base64"));
+    const linkedRow = nativeParent.getMap("collections").get(independent.collectionId) as Y.Map<Y.Map<Y.Map<unknown>>>;
+    assert.equal(linkedRow.get("rows")?.get(independent.rowId)?.get("pageId"), pageId);
+    assert.equal(linkedRow.get("rows")?.get(independent.rowId)?.get("status"), "doing");
+    nativeParent.destroy();
+    legacyDoc.destroy();
+
     const revokedKey = { "idempotency-key": randomUUID() };
     data(await call("POST", route + "/updates", peer, { update: second }, revokedKey));
     data(await call("PATCH", root + "/members/" + membership, owner, { status: "SUSPENDED" }, { "if-match": '\"1\"' }));
@@ -3681,6 +3849,283 @@ test("collaboration protects archived conversations and persists shared document
     assert.equal((await call("POST", command, owner, nestedPayload, nestedKey)).statusCode, 404);
   });
 
+  await t.test("record properties keep stable numbers and move attachment access with protected records", async () => {
+    const { collectionStore, writeCollection, childMap } = await import("../../packages/content/collection-data.js");
+    const tenant = data(await call("POST", "/organizations", owner, { name: "Propriedades de teste" }), 201);
+    const org = "/organizations/" + tenant.organization.id;
+    const namespace = org + "/collaboration";
+    const platform = org + "/platform";
+    data(await call("POST", org + "/members", owner, { accountId: member.id }), 201);
+    data(await call("POST", namespace + "/settings", owner, { plugin: "pages", active: true }));
+    const { id: roomId } = data(await call("POST", namespace + "/rooms", owner, {
+      kind: "page", title: "Base fictícia",
+    }), 201);
+    const room = namespace + "/rooms/" + roomId;
+    const collectionId = randomUUID(), first = randomUUID(), second = randomUUID(), third = randomUUID();
+    const fileField = randomUUID();
+    const doc = new Y.Doc();
+    t.after(() => doc.destroy());
+    const block = new Y.XmlElement("knowledgeCollection");
+    block.setAttribute("id", collectionId);
+    doc.getXmlFragment("default").push([block]);
+    const entries = [first, second].map((id, rank) => ({
+      id, rank, name: "Item " + rank, status: "todo" as const, cells: {},
+    }));
+    writeCollection(doc, collectionId, {
+      title: "Base fictícia",
+      fields: [{ id: fileField, rank: 0, label: "Arquivos", spec: { kind: "files" } }],
+      rows: entries,
+    });
+    const write = async (actor: Actor) => data(await call("POST", room + "/updates", actor, {
+      update: Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64"),
+    }), 201);
+    const props = room + "/record-properties/" + collectionId;
+    const properties = async () =>
+      new Map<string, { sequence: string; assetId: string; createdAt: string; createdBy: string; editedBy: string }>(
+        data(await call("GET", props, member)).records.map((row: { recordId: string }) => [row.recordId, row]),
+      );
+    await write(owner);
+    const initial = await properties();
+    assert.equal(initial.get(first)?.sequence, "1");
+    assert.equal(initial.get(second)?.sequence, "2");
+    assert.ok(initial.get(first)?.createdAt);
+
+    const items = childMap(collectionStore(doc).get(collectionId), "rows")!;
+    items.get(first)!.set("name", "Alterado pela segunda pessoa");
+    items.delete(second);
+    items.set(third, new Y.Map<unknown>([["name", "Novo item"], ["status", "todo"], ["rank", 5]]));
+    await write(member);
+    const updated = await properties();
+    assert.equal(updated.get(first)?.createdBy, initial.get(first)?.createdBy);
+    assert.notEqual(updated.get(first)?.editedBy, initial.get(first)?.editedBy);
+    assert.equal(updated.get(first)?.sequence, "1");
+    assert.equal(updated.get(third)?.sequence, "3");
+    assert.equal(updated.has(second), false);
+
+    const attachment = platform + "/resources/collection-record/" + updated.get(first)!.assetId;
+    const content = Buffer.from("Arquivo fictício de teste.").toString("base64");
+    const fileResponse = await call("POST", attachment + "/uploads", owner, {
+      name: "roteiro.txt", mime: "text/plain", base64: content,
+    });
+    const file = data(fileResponse, 201);
+    const download = platform + "/files/" + file.id + "/download";
+    assert.equal((await call("GET", download, member)).statusCode, 404);
+    items.get(first)!.set(fileField, file.id);
+    await write(owner);
+    assert.equal(data(await call("GET", download, member)).base64, content);
+    items.get(first)!.delete(fileField);
+    await write(owner);
+    assert.equal((await call("GET", download, member)).statusCode, 404);
+    items.get(first)!.set(fileField, file.id);
+    await write(owner);
+    const { revision } = data(await call("GET", room, owner));
+    const moved = data(await call("POST", room + "/protect-record", owner, {
+      collectionId, rowId: first, confirmedAudience: "personal", expectedRevision: revision,
+    }));
+    assert.equal(data(await call("GET", download, owner)).base64, content);
+    assert.ok([403, 404].includes((await call("GET", download, member)).statusCode));
+    const privateProps = namespace + "/rooms/" + moved.id + "/record-properties/" + collectionId;
+    assert.equal(data(await call("GET", privateProps, owner)).records[0].sequence, "1");
+    assert.equal((await call("GET", privateProps, member)).statusCode, 404);
+  });
+
+  await t.test("database buttons execute only their saved active automation for a live record", async () => {
+    const { writeCollection, childMap, collectionStore } = await import("../../packages/content/collection-data.js");
+    const tenant = data(await call("POST", "/organizations", owner, { name: "Botões de teste" }), 201);
+    const org = "/organizations/" + tenant.organization.id;
+    const namespace = org + "/collaboration";
+    data(await call("POST", org + "/members", owner, { accountId: member.id }), 201);
+    data(await call("POST", namespace + "/settings", owner, { plugin: "pages", active: true }));
+    const { id: roomId } = data(await call("POST", namespace + "/rooms", owner, {
+      kind: "page", title: "Base dos botões",
+    }), 201);
+    const collectionId = randomUUID(), rowId = randomUUID(), fieldId = randomUUID();
+    const room = namespace + "/rooms/" + roomId;
+    const doc = new Y.Doc();
+    t.after(() => doc.destroy());
+    const block = new Y.XmlElement("knowledgeCollection");
+    block.setAttribute("id", collectionId);
+    doc.getXmlFragment("default").push([block]);
+    const rows = [{ id: rowId, name: "Pauta", rank: 0, status: "todo" as const, cells: {} }];
+    const write = () => call("POST", room + "/updates", owner, {
+      update: Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64"),
+    });
+    writeCollection(doc, collectionId, { title: "Pautas", fields: [], rows });
+    data(await write(), 201);
+    const create = async (name: string) => {
+      const response = await call("POST", namespace + "/automations", owner, {
+        action: "create", name, rule: {
+          scope: "database", event: "button.clicked", action: "history", roomId, targetId: collectionId,
+        },
+      });
+      assert.ok(response.statusCode === 200 || response.statusCode === 201, response.body);
+      return response.json().data.rule;
+    };
+    const rule = await create("Registrar revisão");
+    const other = await create("Outra automação");
+    childMap(collectionStore(doc).get(collectionId), "fields")!.set(fieldId, new Y.Map<unknown>([
+      ["label", "Registrar"], ["rank", 0], ["spec", { kind: "button", action: "automation", automationId: rule.groupId }],
+    ]));
+    data(await write(), 201);
+    const choices = room + "/collections/" + collectionId + "/button-automations";
+    assert.equal(data(await call("GET", choices, member)).items.length, 2);
+    const run = choices + "/run", key = randomUUID();
+    const payload = { rowId, fieldId, automationId: rule.groupId };
+    assert.equal((await call("POST", run, member, { ...payload, automationId: other.groupId })).statusCode, 404);
+    assert.equal((await call("POST", run, member, { ...payload, rowId: randomUUID() })).statusCode, 404);
+    for (const _ of [0, 1]) {
+      const result = data(await call("POST", run, member, payload, { "idempotency-key": key }));
+      assert.deepEqual(result.statuses, ["recorded"]);
+    }
+    const history = data(await call("GET", namespace + "/automations", owner)).runs;
+    assert.equal(history.length, 1);
+    assert.equal(history[0].event, "button.clicked");
+    assert.equal(history[0].groupId, rule.groupId);
+    const destinationId = randomUUID();
+    const destinationRoom = data(
+      await call("POST", namespace + "/rooms", owner, {
+        kind: "page",
+        title: "Arquivo de revisões",
+      }),
+      201,
+    ).id;
+    const archive = new Y.Doc();
+    const destBlock = new Y.XmlElement("knowledgeCollection");
+    destBlock.setAttribute("id", destinationId);
+    archive.getXmlFragment("default").push([destBlock]);
+    writeCollection(archive, destinationId, {
+      title: "Revisões",
+      fields: [],
+      rows: [],
+    });
+    data(
+      await call(
+        "POST",
+        namespace + "/rooms/" + destinationRoom + "/updates",
+        owner,
+        {
+          update: Buffer.from(Y.encodeStateAsUpdate(archive)).toString(
+            "base64",
+          ),
+        },
+      ),
+      201,
+    );
+    t.after(() => archive.destroy());
+    const sequenceId = randomUUID(),
+      failedId = randomUUID();
+    const expected = {
+      kind: "button",
+      action: "sequence",
+      caption: "Revisar",
+      icon: "check",
+      steps: [
+        {
+          action: "variable",
+          name: "$titulo",
+          expression: '[name] + " · revisão"',
+        },
+        { action: "set", fieldId: "status", expression: '"Concluído"' },
+        { action: "create", collectionId, expression: "[$titulo]" },
+        {
+          action: "create",
+          collectionId: "v1:" + destinationRoom + ":" + destinationId,
+          expression: "[$titulo]",
+        },
+        { action: "notify", memberId: tenant.membership.id },
+        { action: "automation", automationId: rule.groupId },
+        { action: "open" },
+      ],
+    };
+    const invalid = {
+      ...expected,
+      steps: [
+        ...expected.steps.slice(0, -1),
+        { action: "set", fieldId: "period", expression: '"inválido"' },
+      ],
+    };
+    const buttons = childMap(collectionStore(doc).get(collectionId), "fields")!;
+    for (const [key, spec] of [
+      [sequenceId, expected],
+      [failedId, invalid],
+    ] as const)
+      buttons.set(
+        key,
+        new Y.Map<unknown>(Object.entries({ label: "Revisar", rank: 1, spec })),
+      );
+    data(await write(), 201);
+    const route = choices + "/sequence",
+      seqKey = randomUUID(),
+      sequence = { rowId, fieldId: sequenceId, expected };
+    assert.equal(
+      (
+        await call("POST", route, member, {
+          ...sequence,
+          expected: { ...expected, steps: [{ action: "open" }] },
+        })
+      ).statusCode,
+      404,
+    );
+    assert.equal(
+      (
+        await call("POST", route, member, {
+          ...sequence,
+          fieldId: failedId,
+          expected: invalid,
+        })
+      ).statusCode,
+      422,
+    );
+    assert.equal(
+      data(await call("GET", namespace + "/automations", owner)).runs.length,
+      1,
+    );
+    for (const _ of [0, 1])
+      assert.deepEqual(
+        data(
+          await call("POST", route, member, sequence, {
+            "idempotency-key": seqKey,
+          }),
+        ).statuses,
+        ["recorded"],
+      );
+    const restored = new Y.Doc();
+    try {
+      for (const update of data(await call("GET", room, member)).updates)
+        Y.applyUpdate(restored, Buffer.from(update, "base64"));
+      const items = childMap(
+        collectionStore(restored).get(collectionId),
+        "rows",
+      )!;
+      assert.equal(items.size, 2);
+      assert.equal(items.get(rowId)?.get("status"), "done");
+      assert.ok(
+        [...items.values()].some(
+          (item) => item.get("name") === "Pauta · revisão",
+        ),
+      );
+      for (const update of data(
+        await call("GET", namespace + "/rooms/" + destinationRoom, member),
+      ).updates)
+        Y.applyUpdate(archive, Buffer.from(update, "base64"));
+      const archived = childMap(
+        collectionStore(archive).get(destinationId),
+        "rows",
+      )!;
+      assert.equal(archived.size, 1);
+      assert.equal([...archived.values()][0].get("name"), "Pauta · revisão");
+    } finally {
+      restored.destroy();
+    }
+    assert.equal(
+      data(await call("GET", namespace + "/automations", owner)).runs.length,
+      2,
+    );
+    data(await call("POST", namespace + "/automations", owner, { action: "pause", ruleId: rule.id }));
+    assert.equal((await call("POST", run, member, payload, { "idempotency-key": key })).statusCode, 404);
+    assert.equal((await call("POST",route,member,sequence,{"idempotency-key":seqKey})).statusCode,404);
+  });
+
   await t.test("relation directory projects only visible live collections and rechecks access before revision reuse", async () => {
     const { writeCollection, childMap, collectionStore } = await import("../../packages/content/collection-data.js");
     const tenant = data(await call("POST", "/organizations", owner, { name: "Diretório de relações" }), 201);
@@ -3737,6 +4182,15 @@ test("collaboration protects archived conversations and persists shared document
         cells: { [numberId]: "12", [relationId]: rowId },
       }],
     } }] }]);
+    const lookupFields = data(await call("GET", route + "&lookup=fields", member));
+    const readLookup = (result: typeof lookupFields) => result.pages[0].collections[0].data;
+    assert.deepEqual(readLookup(lookupFields).fields, source.fields);
+    assert.equal(readLookup(lookupFields).rows[0].cells[textId], undefined);
+    const lookup = data(await call("GET", route + "&lookup=" + textId, member));
+    assert.notEqual(lookup.revision, lookupFields.revision);
+    assert.deepEqual(lookup.pages.map((page: { id: string }) => page.id), [shared]);
+    assert.equal(readLookup(lookup).rows[0].cells[textId], "Texto que não deve ser transmitido");
+    assert.equal((await call("GET", route + "&lookup=invalid", member)).statusCode, 400);
     const personalResult = data(await call("GET", route, owner));
     assert.deepEqual(personalResult.pages.map((page: { id: string }) => page.id).sort(), [shared, personal].sort());
     assert.notEqual(personalResult.revision, result.revision);
@@ -3750,6 +4204,8 @@ test("collaboration protects archived conversations and persists shared document
     const removed = data(await call("GET", route + "&revision=" + changed.revision, member));
     assert.notEqual(removed.revision, changed.revision);
     assert.deepEqual(removed.pages, []);
+    const removedLookup = data(await call("GET", route + "&lookup=" + textId + "&revision=" + lookup.revision, member));
+    assert.deepEqual(removedLookup.pages, []);
     assert.equal((await call("GET", route, unrelated)).statusCode, 404);
     for (const query of ["", "invalid", shared + "," + shared, Array(25).fill(shared).join(",")])
       assert.equal((await call("GET", namespace + "/relation-directory?pageIds=" + query, owner)).statusCode, 400);

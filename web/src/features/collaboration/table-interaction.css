@@ -1,0 +1,189 @@
+.co-shell
+  .collab-page
+  .ct-grid
+  .collab-collection-table
+  :is(th, td)[data-grid-key] {
+  position: relative;
+  left: auto;
+  min-width: 0;
+  z-index: auto;
+}
+.co-shell
+  .collab-page
+  .ct-grid
+  .collab-collection-table
+  :is(td, th)[data-fixed] {
+  position: sticky;
+  left: var(--ct-left);
+  background-color: var(--surface);
+  z-index: 2;
+}
+.co-shell
+  .collab-page
+  .ct-grid
+  .collab-collection-table
+  :is(td, th)[data-freeze-edge] {
+  box-shadow: 2px 0 3px -2px
+    color-mix(in srgb, var(--mare-ink) 30%, transparent);
+}
+.co-shell .collab-page .ct-grid .collab-collection-table th[data-grid-key] {
+  padding-inline-end: 29px;
+}
+.co-shell .collab-page .ct-grid .ct-column-menu {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-height: 24px;
+  height: 24px;
+  width: 22px;
+  padding: 0;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .ct-grid
+    th:not(:hover, :focus-within)
+    .ct-column-menu[aria-expanded="false"] {
+    opacity: 0;
+  }
+}
+.ct-grid [data-grid-key="name"]:not([data-wrap]) .ct-edit-name > span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ct-grid [data-wrap] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ct-grid [data-wrap] .ct-wrap-value {
+  display: block;
+  font-weight: 400;
+}
+.co-shell
+  .collab-page
+  .ct-grid
+  .collab-collection-table
+  td[data-grid-selected] {
+  background-color: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  outline: none;
+}
+.ct-grid td[data-grid-selected]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: solid var(--accent);
+  border-width: var(--ct-top, 0) var(--ct-right, 0) var(--ct-bottom, 0)
+    var(--ct-left-edge, 0);
+  pointer-events: none;
+}
+.ct-grid [data-grid-top] {
+  --ct-top: 2px;
+}
+.ct-grid [data-grid-bottom] {
+  --ct-bottom: 2px;
+}
+.ct-grid [data-grid-left] {
+  --ct-left-edge: 2px;
+}
+.ct-grid [data-grid-right] {
+  --ct-right: 2px;
+}
+.ct-grid .ct-fill {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  height: 9px;
+  width: 9px;
+  background: var(--accent);
+  border: 1px solid var(--surface);
+  cursor: crosshair;
+  z-index: 1;
+}
+.ct-grid .ct-range-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  margin-block: 4px;
+}
+.co-shell .collab-page .ct-grid .ct-range-tools button {
+  display: inline-flex;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 7px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.ct-grid .ct-context.library-popover {
+  width: min(264px, 100vw - 16px);
+  max-height: min(75dvh, 480px);
+  overflow: auto;
+}
+.ct-grid .ct-context.library-popover:has(.cv-property-create) {
+  width: min(340px, 100vw - 16px);
+}
+.ct-grid .ct-context hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+.ct-grid .ct-context small {
+  display: block;
+  padding: 6px 8px;
+  color: var(--muted);
+}
+.ct-grid .ct-context small[role="alert"] {
+  color: var(--danger);
+}
+.ct-grid .ct-context > input {
+  width: 100%;
+  padding: 7px 8px;
+  box-sizing: border-box;
+}
+.co-shell .collab-page .ct-grid .ct-context > button.library-popover-option {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  gap: 8px;
+  padding: 6px 8px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ct-grid .collab-collection-table:has([data-grid-key]) {
+  scroll-padding-inline-start: var(--ct-frozen-width, 0px);
+}
+.ct-grid .ct-pages > .cl-choice:first-child {
+  margin-inline-end: auto;
+}
+.co-shell .collab-page .collab-collection .ct-pages .library-popover-option {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+}
+.co-shell .collab-page .ct-grid .ct-summary .cl-choice > button {
+  background: transparent;
+  border: none;
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 28px;
+  padding: 2px 4px;
+}
+.co-shell .collab-page .ct-grid .ct-summary .cl-choice > button:hover {
+  background: var(--surface-muted);
+  color: var(--mare-ink);
+}
+.co-shell
+  .collab-page
+  .ct-grid:has(.ct-pages)
+  .collab-collection-table
+  thead
+  th[data-fixed] {
+  z-index: 4;
+}

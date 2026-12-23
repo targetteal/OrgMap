@@ -201,7 +201,7 @@
   font-size: 13px;
   font-weight: 650;
 }
-.co-shell .collab-collection .ci-record-panel > header button {
+.co-shell .collab-collection .ci-record-panel > header :is(header > button, .ci-browse > button, .ci-header-actions > button) {
   width: 32px;
   min-height: 34px;
   padding: 0;
@@ -213,7 +213,7 @@
   color: var(--muted);
   border-radius: 6px;
 }
-.co-shell .collab-collection .ci-record-panel > header button:hover:not(:disabled) {
+.co-shell .collab-collection .ci-record-panel > header :is(header > button, .ci-browse > button, .ci-header-actions > button):hover:not(:disabled) {
   background: var(--selected);
   color: var(--accent);
 }
@@ -233,7 +233,7 @@
   padding: 4px 4px 4px 10px;
   gap: 2px;
 }
-.co-shell .ci-host[data-layout="narrow"] .ci-record-panel > header button {
+.co-shell .ci-host[data-layout="narrow"] .ci-record-panel > header :is(header > button, .ci-browse > button, .ci-header-actions > button) {
   width: 44px;
   min-height: 44px;
 }
@@ -264,7 +264,7 @@
   flex: 1;
 }
 
-.co-shell .ci-record-panel > .ci-content > .ci-title {
+.co-shell .ci-record-panel > .ci-content :is(.ci-title) {
   margin: 24px 0 12px;
   width: 100%;
   font-size: clamp(25px, 4vw, 34px);
@@ -403,7 +403,7 @@ details[open] > .ci-disclosure > svg {
 .ci-record-panel[data-full] > .ci-content {
   padding-block: clamp(12px, 3vw, 44px);
 }
-.co-shell .ci-record-panel[data-full] > .ci-content > .ci-title {
+.co-shell .ci-record-panel[data-full] > .ci-content :is(.ci-title) {
   font-size: clamp(26px, 4vw, 40px);
   line-height: 1.18;
 }
@@ -432,4 +432,64 @@ details[open] > .ci-disclosure > svg {
 }
 .ci-protect footer > button {
   min-height: 40px;
+}
+
+.ci-record-sheet .ci-cover-area { position: relative; }
+.ci-record-sheet .ci-cover-area > .ps-cover {
+  height: clamp(125px, 24cqw, 248px);
+  margin: 16px 0 0;
+  border-radius: 9px;
+}
+.ci-record-sheet .ci-cover-area > .ps-cover[data-edge] {
+  margin-inline: calc(-1 * var(--ci-content-padding, clamp(18px, 6cqw, 52px)));
+  border-radius: 0;
+}
+.ci-record-sheet .ci-cover-area > .ps-icon {
+  position: relative;
+  display: inline-block;
+  margin: 10px 0 0;
+}
+.ci-record-panel[data-full]:has(> .ci-content > .ci-record-sheet[data-sheet-width="wide"]) > .ci-content { width: min(100%, 1120px); }
+.ci-record-panel[data-full]:has(> .ci-content > .ci-record-sheet[data-sheet-width="full"]) > .ci-content { width: 100%; }
+
+.ci-header-actions { display: flex; flex: none; }
+.ci-header-actions:empty { display: none; }
+
+/* Keep property menus independent of the record's inline control styles. */
+.co-shell .ci-record-panel .ci-fields .ci-line {
+  grid-template-columns: minmax(114px, 36%) minmax(0,1fr);
+  min-height: 38px;
+  padding-block: 2px;
+  & > .prop-anchor, & > .prop-anchor > .prop-label { min-width: 0; }
+  & > .prop-anchor > .prop-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    justify-content: start;
+    color: var(--muted);
+    text-align: start;
+    padding: 5px 0;
+    line-height: 1.35;
+    font-size: 13px;
+    font-weight: 450;
+    & .prop-name { overflow-wrap: normal; word-break: normal; white-space: normal; hyphens: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  }
+  & :is(.prop-label,.cv-record-action,.cg-dates,.collab-relation-trigger,.status-chip,.cv-choice > button):not([popover] *) {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    min-height: 30px;
+    &:hover, &:focus-visible, &[aria-expanded=true] { background: var(--hover); }
+  }
+  & .cv-choice > button:not([popover] *), & .collab-relation-trigger:not([popover] *) { padding-inline: 5px; text-align: start; justify-content: start; }
+  &[data-kind=button] {
+    grid-template-columns: minmax(0,1fr) 32px;
+    & > .prop-anchor { grid-column: 2; grid-row: 1; }
+    & > .prop-anchor > .prop-label { justify-content: center; width: 32px; }
+    & .cv-record-action:not([popover] *) { background: var(--selected); width: 100%; white-space: normal; text-wrap: balance; padding: 6px; }
+  }
+}
+.co-shell .ci-record-panel .ci-fields .ci-line:not([data-kind=button]) {
+  & .cv-record-action:not([popover] *) { justify-content: start; padding-inline: 5px; }
+  & > input:not([type=checkbox]):not(:hover,:focus) { padding-inline: 5px; background: transparent; border-color: transparent; }
 }

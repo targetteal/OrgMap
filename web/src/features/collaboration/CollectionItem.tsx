@@ -1,5 +1,6 @@
+import { PropertyMenu } from "./PropertyEditor";
 import type { TiptapEditorHTMLElement } from "@tiptap/core";
-import { lazy, Suspense, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -38,6 +39,8 @@ export function CollectionItem({
   record,
   viewLabel,
   controls,
+  move,
+  archive,
   data,
   back,
   close,
@@ -52,6 +55,8 @@ export function CollectionItem({
   record?: { path?: string } | null;
   viewLabel?: string;
   controls?: ReactNode;
+  move?: ReactNode;
+  archive?: () => void;
   data: CollectionData;
   back?: () => void;
   close: () => void;
@@ -62,9 +67,88 @@ export function CollectionItem({
   save: (key: "period" | "location", value?: string) => void;
   readOnly?: boolean;
 }) {
+  const [actionHost, setActionHost] = useState<HTMLDivElement | null>(null);
   const writing = useRef<TiptapEditorHTMLElement | null>(null);
   const owner = ownerField(data.fields);
   const otherFields = data.fields.filter((f) => f !== owner);
+  const heading = <>
+    <textarea
+      className="ci-title"
+      rows={1}
+      aria-label="Nome do item"
+      value={item.name}
+      readOnly={readOnly}
+      placeholder="Item sem nome"
+      maxLength={collectionLimits.value}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          e.currentTarget
+            .closest(".ci-record-panel")
+            ?.querySelector("select")
+            ?.focus();
+        }
+      }}
+      onChange={(e) => rename(e.target.value.replace(/[\r\n]+/g, " "))}
+    />
+    <div className="ci-fields">
+      {status && <div className="ci-line">
+        <span>
+          <CircleDashed size={15} />
+          Status
+        </span>
+        <div data-stage={item.status}>{status}</div>
+      </div>}
+      {owner && (
+        <div className="ci-line">
+          <PropertyMenu field={owner}/>
+          {field(owner)}
+        </div>
+      )}
+      <details className="ci-more" open={readOnly || !record ? true : undefined}>
+        <summary className="ci-disclosure">
+          <ChevronRight size={16} aria-hidden />
+          Mais propriedades <span>{otherFields.length + (readOnly ? 0 : 2)}</span>
+        </summary>
+        {otherFields.map((f) => (
+          <div className="ci-line" key={f.id} data-kind={f.spec?.kind}>
+            <PropertyMenu field={f} iconOnly={f.spec?.kind==="button"}/>
+            {field(f)}
+          </div>
+        ))}
+        {!readOnly && <><details>
+          <summary className="ci-line">
+            <span>
+              <CalendarDays size={15} />
+              Período
+            </span>
+            <span>
+              {item.period ? periodLabel(item.period) : "Adicionar datas"}
+            </span>
+          </summary>
+          <PeriodEditor
+            row={item}
+            save={(value) => save("period", value)}
+          />
+        </details>
+        <details>
+          <summary className="ci-line">
+            <span>
+              <MapPin size={15} />
+              Localização
+            </span>
+            <span>{item.location || "Adicionar local"}</span>
+          </summary>
+          <PlaceInput
+            key={item.location ?? ""}
+            row={item}
+            save={(value) => save("location", value)}
+          />
+        </details></>}
+      </details>
+    </div>
+    <IncomingRelations rowId={item.id} />
+  </>;
   return (
     <>
       <header>
@@ -82,6 +166,7 @@ export function CollectionItem({
         <Database size={15} aria-hidden />
         <strong>{data.title || "Base de dados sem título"}{viewLabel && <span className="cv-origin"> / {viewLabel}</span>}</strong>
         {controls}
+        {record?.path && <div className="ci-header-actions" ref={setActionHost} />}
         <button type="button" aria-label="Fechar item" title="Fechar item" onClick={close}>
           <X size={16} />
         </button>
@@ -115,107 +200,20 @@ export function CollectionItem({
               document.activeElement === summary &&
               host.isConnected &&
               !root.querySelector(
-                ":scope > .ci-fields > .ci-more[open], :scope > .cr-links[open]",
+                ".ci-more[open], .cr-links[open]",
               )
             )
               host.editor?.view.focus();
           });
         }}
       >
-        <textarea
-          className="ci-title"
-          rows={1}
-          aria-label="Nome do item"
-          value={item.name}
-          readOnly={readOnly}
-          placeholder="Item sem nome"
-          maxLength={collectionLimits.value}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              e.currentTarget
-                .closest(".ci-record-panel")
-                ?.querySelector("select")
-                ?.focus();
-            }
-          }}
-          onChange={(e) => rename(e.target.value.replace(/[\r\n]+/g, " "))}
-        />
-        <div className="ci-fields">
-          {status && <div className="ci-line">
-            <span>
-              <CircleDashed size={15} />
-              Status
-            </span>
-            <div data-stage={item.status}>{status}</div>
-          </div>}
-          {owner && (
-            <div className="ci-line">
-              <span>
-                <UserRound size={15} aria-hidden />
-                {owner.label}
-              </span>
-              {field(owner)}
-            </div>
-          )}
-          <details className="ci-more" open={readOnly || !record ? true : undefined}>
-            <summary className="ci-disclosure">
-              <ChevronRight size={16} aria-hidden />
-              Mais propriedades <span>{otherFields.length + (readOnly ? 0 : 2)}</span>
-            </summary>
-            {otherFields.map((f) => (
-              <div className="ci-line" key={f.id}>
-                <span>{f.label || "Sem nome"}</span>
-                {field(f)}
-              </div>
-            ))}
-            {!readOnly && <><details>
-              <summary className="ci-line">
-                <span>
-                  <CalendarDays size={15} />
-                  Período
-                </span>
-                <span>
-                  {item.period ? periodLabel(item.period) : "Adicionar datas"}
-                </span>
-              </summary>
-              <PeriodEditor
-                row={item}
-                save={(value) => save("period", value)}
-              />
-            </details>
-            <details>
-              <summary className="ci-line">
-                <span>
-                  <MapPin size={15} />
-                  Localização
-                </span>
-                <span>{item.location || "Adicionar local"}</span>
-              </summary>
-              <PlaceInput
-                key={item.location ?? ""}
-                row={item}
-                save={(value) => save("location", value)}
-              />
-            </details></>}
-          </details>
-        </div>
-        <IncomingRelations rowId={item.id} />
-        {record && (
-          <Suspense
-            fallback={
-              <p className="ci-record-status" role="status">
-                Abrindo registro…
-              </p>
-            }
-          >
-            <RecordBody path={record.path} />
+        {record ? (
+          <Suspense fallback={<>{heading}<p className="ci-record-status" role="status">Abrindo registro…</p></>}>
+            <RecordBody path={record.path} heading={heading} readOnly={readOnly} actionHost={actionHost} move={move} archive={archive} title={item.name || "Item sem nome"} />
           </Suspense>
-        )}
+        ) : heading}
       </div>
-      <footer>
-        {remove}
-      </footer>
+      {!record?.path && (move || remove) && <footer>{move}{remove}</footer>}
     </>
   );
 }

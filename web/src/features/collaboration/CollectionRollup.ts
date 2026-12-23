@@ -57,11 +57,12 @@ function group(data: CollectionData, relationId: string) {
   if (!rows) {
     rows = new Map();
     for (const row of data.rows) {
-      const id = row.cells[relationId];
-      if (!id) continue;
-      const list = rows.get(id) ?? [];
-      list.push(row);
-      rows.set(id, list);
+      for(const id of row.cells[relationId]?.split(",")??[]){
+        if (!id) continue;
+        const list = rows.get(id) ?? [];
+        list.push(row);
+        rows.set(id, list);
+      }
     }
     byField.set(relationId, rows);
   }

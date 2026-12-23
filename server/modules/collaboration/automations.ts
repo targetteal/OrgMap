@@ -1,4 +1,15 @@
-import type { FastifyInstance } from "fastify";
+import {isDeepStrictEqual} from "node:util";
+import type {Computed} from "../../../packages/contracts/property-expression.js";
+import {applyButtonStep} from "./button-steps.js";
+import {mergeSnapshot} from "./documents.js";
+import {trackRecordProperties} from "./record-properties.js";
+import {roomNotice} from "./room-notifications.js";
+import * as Y from "yjs";
+import { childMap, collectionStore } from "../../../packages/content/collection-data.js";
+import { parseRelationAddress, validSpec } from "../../../packages/contracts/collection-property.js";
+import { activeRecord } from "./record-pages.js";
+import { visibleRoomAudience } from "./room-search.js";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { body, camel, fail, id, uuid } from "../../src/core.js";
 import type { Ctx, ModuleRuntime, TenantOptions } from "../../src/runtime.js";
 import { automationRuleEvents, type AutomationRuleEvent } from "../../../packages/contracts/base-automation.js";
@@ -13,6 +24,7 @@ import {
   automationEvents,
   hasAutomationDatabase,
   type AutomationEvent,
+  type AutomationButtonEvent,
 } from "./automation-events.js";
 
 export interface AutomationDeliveryPort {
@@ -89,7 +101,8 @@ function parseRule(value: unknown): RuleInput {
     !automationRuleEvents.includes(event) ||
     !["any", "self", "others"].includes(condition) ||
     !["history", "webhook"].includes(action) ||
-    (scope === "database" && event === "page.updated")
+    (scope === "database" && event === "page.updated") ||
+    (scope !== "database" && event === "button.clicked")
   )
     return fail(400, "INVALID_REQUEST");
   const nullableId = (value: unknown) =>
@@ -148,12 +161,20 @@ export type EmitAutomation = (
   change: AutomationChange,
 ) => Promise<void>;
 
+type RunRule = { id: string; owner_id: string; destination_id: string | null; action: string };
+
+function buttonCollection(params: unknown) {
+  const { roomId, collectionId } = params as { roomId: string; collectionId: string };
+  return { roomId: id(roomId).toLowerCase(), collectionId: id(collectionId).toLowerCase() };
+}
+
 export function registerAutomations(
   app: FastifyInstance,
   core: ModuleRuntime,
   base: string,
   scope: (mode: "read" | "write", owner: boolean) => TenantOptions,
   delivery?: AutomationDeliveryPort,
+  wake?:(request:FastifyRequest, full?: boolean, destination?:string)=>void,
 ) {
   const path = base + "/automations";
   app.get(path, (request, reply) => {
@@ -364,6 +385,312 @@ export function registerAutomations(
     });
   });
 
+  async function recordRun(ctx: Ctx, target: string, event: AutomationEvent | AutomationPropertyEvent | AutomationButtonEvent,
+    rule: RunRule, occurredAt: string, propertyId?: string) {
+      const runId = uuid();
+      const payload = {
+        event: event.event,
+        runId,
+        ruleId: rule.id,
+        occurredAt,
+        pageId: target,
+        ...(propertyId ? { propertyId } : {}),
+        ...("databaseId" in event
+          ? { databaseId: event.databaseId, recordId: event.recordId }
+          : {}),
+      };
+      const deliveryId = rule.destination_id
+        ? ((await delivery?.enqueue(ctx, {
+            ownerId: rule.owner_id,
+            connectionId: rule.destination_id,
+            eventId: "base.automation:" + runId,
+            payload,
+          })) ?? null)
+        : null;
+      const status = deliveryId
+        ? "pending"
+        : rule.action === "history"
+          ? "recorded"
+          : "unavailable";
+      await ctx.c.query(
+        `INSERT INTO collaboration_automation_runs
+           (organization_id,id,rule_id,event,occurred_at,status,delivery_id) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+        [
+          ctx.org.id,
+          runId,
+          rule.id,
+          event.event,
+          occurredAt,
+          status,
+          deliveryId,
+        ],
+      );
+      return status;
+    }
+
+  const buttonPath = base + "/rooms/:roomId/collections/:collectionId/button-automations";
+  async function buttonPage(ctx: Ctx, roomId: string, lock: boolean|"write" = false) {
+    await requirePages(ctx);
+    const { rows: [page] } = await ctx.c.query<{ snapshot: Buffer | null }>(
+      `SELECT r.snapshot FROM collaboration_rooms r WHERE r.organization_id=$1 AND r.id=$2
+         AND r.kind='page' AND r.personal_owner_id IS NULL AND NOT r.archived
+         AND ${visibleRoomAudience}` + (lock==="write"?" AND NOT r.page_locked FOR UPDATE":lock ? " AND NOT r.page_locked FOR SHARE" : ""),
+      [ctx.org.id, roomId],
+    );
+    if (!page?.snapshot) return fail(404, "RESOURCE_NOT_FOUND");
+    return page.snapshot;
+  }
+
+  app.get(buttonPath, (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    const { roomId, collectionId } = buttonCollection(request.params);
+    return core.tenant(request, scope("read", false), async ctx => {
+      const snapshot = await buttonPage(ctx, roomId);
+      if (!hasAutomationDatabase(snapshot, collectionId)) return fail(404, "RESOURCE_NOT_FOUND");
+      const { rows: items } = await ctx.c.query<{ id: string; label: string }>(
+        `SELECT coalesce(a.group_id,a.id) AS id, coalesce(nullif(max(a.name),''),'Automação sem nome') AS label
+         FROM collaboration_automation_rules a
+         JOIN members m ON m.organization_id=a.organization_id AND m.id=a.owner_id
+         WHERE a.organization_id=$1 AND a.room_id=$2 AND a.target_id=$3 AND a.scope='database'
+           AND a.event='button.clicked' AND a.state='active'
+           AND m.status='ACTIVE' AND m.member_type='MEMBER' AND m.org_role='OWNER'
+         GROUP BY coalesce(a.group_id,a.id) ORDER BY label,id`,
+        [ctx.org.id, roomId, collectionId],
+      );
+      return { items };
+    });
+  });
+
+  async function buttonRules(
+    ctx: Ctx,
+    roomId: string,
+    collectionId: string,
+    automationId: string,
+  ) {
+    const { rows: rules } = await ctx.c.query<
+      RunRule & {
+        scope: "database";
+        target_id: string;
+        property_trigger: null;
+        property_conditions: RuleInput["propertyConditions"];
+      }
+    >(
+      `SELECT a.id,a.owner_id,a.scope,a.target_id,a.action,a.destination_id,a.property_trigger,a.property_conditions
+         FROM collaboration_automation_rules a
+         JOIN members m ON m.organization_id=a.organization_id AND m.id=a.owner_id
+         WHERE a.organization_id=$1 AND a.room_id=$2 AND a.target_id=$3 AND a.scope='database'
+           AND coalesce(a.group_id,a.id)=$4 AND a.event='button.clicked' AND a.state='active'
+           AND m.status='ACTIVE' AND m.member_type='MEMBER' AND m.org_role='OWNER'
+           AND CASE a.condition WHEN 'self' THEN a.owner_id=$5 WHEN 'others' THEN a.owner_id<>$5 ELSE true END
+         ORDER BY a.id`,
+      [ctx.org.id, roomId, collectionId, automationId, ctx.member.id],
+    );
+    if (!rules.length) return fail(404, "RESOURCE_NOT_FOUND");
+    return rules;
+  }
+  app.post(buttonPath + "/sequence", { bodyLimit: 65536 }, async (request) => {
+    const { roomId, collectionId } = buttonCollection(request.params);
+    const input = body(request, ["rowId", "fieldId", "expected"]);
+    const rowId = id(input.rowId).toLowerCase(),
+      fieldId = id(input.fieldId).toLowerCase();
+    const expected = input.expected;
+    if (
+      !validSpec(expected) ||
+      expected.kind !== "button" ||
+      expected.action !== "sequence"
+    )
+      return fail(400, "INVALID_REQUEST");
+    const changed = new Set<string>();
+    async function execute(ctx: Ctx, replay = false) {
+      const pages = new Map<
+        string,
+        { doc: Y.Doc; snapshot: Buffer; vector: Uint8Array }
+      >();
+      async function page(key: string) {
+        const cached = pages.get(key);
+        if (cached) return cached;
+        const snapshot = await buttonPage(ctx, key, "write");
+        const doc = new Y.Doc();
+        Y.applyUpdate(doc, snapshot);
+        const current = { doc, snapshot, vector: Y.encodeStateVector(doc) };
+        pages.set(key, current);
+        return current;
+      }
+      try {
+        const root = await page(roomId);
+        if (!activeRecord(root.doc, collectionId, rowId))
+          return fail(404, "RESOURCE_NOT_FOUND");
+        const store = collectionStore(root.doc);
+        const source = store.get(
+          [...store.keys()].find((key) => key.toLowerCase() === collectionId)!,
+        );
+        const fields = childMap(source, "fields");
+        const matches = [...(fields?.keys() ?? [])].filter(
+          (key) => key.toLowerCase() === fieldId,
+        );
+        const saved =
+          matches.length === 1 && fields?.get(matches[0])?.get("spec");
+        if (
+          !source ||
+          !validSpec(saved) ||
+          saved.kind !== "button" ||
+          saved.action !== "sequence" ||
+          !isDeepStrictEqual(saved, expected)
+        )
+          return fail(404, "RESOURCE_NOT_FOUND");
+        const now = new Date(),
+          variables = new Map<string, Computed>(),
+          statuses: string[] = [];
+        for (const step of saved.steps) {
+          if (step.action === "open") continue;
+          if (step.action === "notify") {
+            const recipient = await ctx.c.query(
+              "SELECT id FROM members WHERE organization_id=$1 AND id=$2 AND status='ACTIVE' AND member_type='MEMBER'",
+              [ctx.org.id, step.memberId],
+            );
+            if (!recipient.rowCount) return fail(404, "RESOURCE_NOT_FOUND");
+            if (!replay)
+              await core.publishNotification(ctx, {
+                ...roomNotice(roomId, "page", ctx.member.id),
+                eventId: uuid(),
+                followers: false,
+                recipients: [{ memberId: step.memberId, nominal: true }],
+                includeActor: true,
+              });
+          } else if (step.action === "automation") {
+            const rules = await buttonRules(
+              ctx,
+              roomId,
+              collectionId,
+              step.automationId,
+            );
+            if (replay) continue;
+            const event: AutomationButtonEvent = {
+              event: "button.clicked",
+              databaseId: collectionId,
+              recordId: rowId,
+              nested: false,
+            };
+            const snapshot = Buffer.from(Y.encodeStateAsUpdate(root.doc));
+            const state = automationPropertyState(
+              ctx,
+              roomId,
+              { before: snapshot, after: snapshot },
+              rules,
+            );
+            for (const rule of rules) {
+              if (
+                rule.property_conditions.length &&
+                !(await state?.matchConditions(rule, event))
+              )
+                continue;
+              statuses.push(
+                await recordRun(ctx, roomId, event, rule, now.toISOString()),
+              );
+            }
+          } else if (step.action === "create") {
+            const address = parseRelationAddress(step.collectionId) ?? {
+              roomId,
+              collectionId: step.collectionId,
+            };
+            const destination = await page(address.roomId);
+            const target = collectionStore(destination.doc).get(
+              address.collectionId,
+            );
+            if (
+              !target ||
+              !hasAutomationDatabase(
+                destination.snapshot,
+                address.collectionId.toLowerCase(),
+              )
+            )
+              return fail(404, "RESOURCE_NOT_FOUND");
+            if (!replay) {
+              applyButtonStep(source, rowId, step, variables, now, target);
+              changed.add(address.roomId);
+            }
+          } else if (!replay) {
+            applyButtonStep(source, rowId, step, variables, now);
+            if (step.action === "set") changed.add(roomId);
+          }
+        }
+        if (!replay)
+          for (const key of changed) {
+            const { snapshot, doc, vector } = pages.get(key)!;
+            const next = mergeSnapshot(
+              "page",
+              snapshot,
+              Buffer.from(Y.encodeStateAsUpdate(doc, vector)).toString(
+                "base64",
+              ),
+              ctx.member.id,
+            );
+            await ctx.c.query(
+              "UPDATE collaboration_rooms SET snapshot=$3 WHERE organization_id=$1 AND id=$2",
+              [ctx.org.id, key, next],
+            );
+            await trackRecordProperties(
+              ctx,
+              { roomId: key, path: "" },
+              snapshot,
+              next,
+            );
+            await emit(ctx, key, { before: snapshot, after: next });
+          }
+        return { statuses };
+      } finally {
+        for (const item of pages.values()) item.doc.destroy();
+      }
+    }
+    const guard = scope("write", false);
+    guard.beforeReplay = async (ctx) => {
+      await execute(ctx, true);
+    };
+    const output = await core.tenant(request, guard, (ctx) => execute(ctx));
+    for (const destination of changed) wake?.(request, false, destination);
+    return output;
+  });
+
+  app.post(buttonPath + "/run", { bodyLimit: 1024 }, (request) => {
+    const { roomId, collectionId } = buttonCollection(request.params);
+    const input = body(request, ["rowId", "fieldId", "automationId"]);
+    const rowId = id(input.rowId).toLowerCase();
+    const fieldId = id(input.fieldId).toLowerCase();
+    const automationId = id(input.automationId).toLowerCase();
+    async function target(ctx: Ctx) {
+      const snapshot = await buttonPage(ctx, roomId, true);
+      const doc = new Y.Doc();
+      try {
+        Y.applyUpdate(doc, snapshot);
+        if (!activeRecord(doc, collectionId, rowId)) return fail(404, "RESOURCE_NOT_FOUND");
+        const key = [...collectionStore(doc).keys()].find(id => id.toLowerCase() === collectionId)!;
+        const fields = childMap(collectionStore(doc).get(key), "fields");
+        const matching = [...(fields?.keys() ?? [])].filter(id => id.toLowerCase() === fieldId);
+        const spec = matching.length === 1 && fields?.get(matching[0])?.get("spec");
+        if (!validSpec(spec) || spec.kind !== "button" || spec.action !== "automation" ||
+            spec.automationId.toLowerCase() !== automationId) return fail(404, "RESOURCE_NOT_FOUND");
+      } finally {
+        doc.destroy();
+      }
+      const rules=await buttonRules(ctx,roomId,collectionId,automationId);
+      return { snapshot, rules };
+    }
+    const guard = scope("write", false);
+    guard.beforeReplay = async ctx => { await target(ctx); };
+    return core.tenant(request, guard, async ctx => {
+      const { snapshot, rules } = await target(ctx);
+      const event: AutomationButtonEvent = { event: "button.clicked", databaseId: collectionId, recordId: rowId, nested: false };
+      const state = automationPropertyState(ctx, roomId, { before: snapshot, after: snapshot }, rules);
+      const occurredAt = new Date().toISOString();
+      const statuses = [];
+      for (const rule of rules) {
+        if (rule.property_conditions.length && !await state?.matchConditions(rule, event)) continue;
+        statuses.push(await recordRun(ctx, roomId, event, rule, occurredAt));
+      }
+      return { statuses };
+    });
+  });
+
   const emit: EmitAutomation = async (ctx, pageId, change) => {
     if (
       ctx.member.member_type !== "MEMBER" ||
@@ -410,47 +737,6 @@ export function registerAutomations(
       byPage.set(target, grouped);
     }
     const occurredAt = new Date().toISOString();
-    async function recordRun(target: string, event: AutomationEvent | AutomationPropertyEvent,
-      rule: typeof rules[number], propertyId?: string) {
-      const runId = uuid();
-      const payload = {
-        event: event.event,
-        runId,
-        ruleId: rule.id,
-        occurredAt,
-        pageId: target,
-        ...(propertyId ? { propertyId } : {}),
-        ...("databaseId" in event
-          ? { databaseId: event.databaseId, recordId: event.recordId }
-          : {}),
-      };
-      const deliveryId = rule.destination_id
-        ? ((await delivery?.enqueue(ctx, {
-            ownerId: rule.owner_id,
-            connectionId: rule.destination_id,
-            eventId: "base.automation:" + runId,
-            payload,
-          })) ?? null)
-        : null;
-      const status = deliveryId
-        ? "pending"
-        : rule.action === "history"
-          ? "recorded"
-          : "unavailable";
-      await ctx.c.query(
-        `INSERT INTO collaboration_automation_runs
-           (organization_id,id,rule_id,event,occurred_at,status,delivery_id) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-        [
-          ctx.org.id,
-          runId,
-          rule.id,
-          event.event,
-          occurredAt,
-          status,
-          deliveryId,
-        ],
-      );
-    }
     for (const [target, targetRules] of byPage) {
       const isSource = target === pageId;
       const events: AutomationEvent[] = !isSource ? [] : "title" in change
@@ -464,14 +750,14 @@ export function registerAutomations(
             (rule.scope === "database" && (!("databaseId" in event) || event.nested || event.databaseId !== rule.target_id)))
             continue;
           if (rule.property_conditions.length && !await propertyState?.matchConditions(rule, event)) continue;
-          await recordRun(target, event, rule);
+          await recordRun(ctx, target, event, rule, occurredAt);
         }
       }
       if (propertyState) {
         for (const rule of targetRules) {
           if (!rule.property_trigger) continue;
           for (const event of await propertyState.matchChanges(rule, events))
-            await recordRun(target, event, rule, rule.property_trigger.propertyId);
+            await recordRun(ctx, target, event, rule, occurredAt, rule.property_trigger.propertyId);
         }
       }
     }

@@ -1,0 +1,109 @@
+.bt-template {
+  min-width: 0;
+  overflow: auto;
+  container-type: inline-size;
+}
+.bt-template > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.bt-template > header span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.co-shell .bt-template button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 7px;
+  min-height: 32px;
+}
+.co-shell .bt-template .bt-copy {
+  background: var(--mare-ink);
+  color: var(--surface);
+}
+.co-shell .bt-template .bt-copy:hover {
+  opacity: 0.88;
+}
+.bt-template article {
+  max-width: 680px;
+  margin: auto;
+  padding: clamp(20px, 5cqw, 50px) 6% 12vh;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.bt-template h1 {
+  font-size: clamp(26px, 5cqw, 38px);
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  margin: 0.6em 0;
+}
+.co-shell .bt-template article :is(p, h2) {
+  margin: 0.75em 0;
+  white-space: pre-wrap;
+}
+.bt-template :is(.bt-help, figcaption) {
+  font-size: 13px;
+  color: var(--muted);
+}
+.bt-template img {
+  display: block;
+  width: 100%;
+}
+.bt-cover {
+  margin-top: 24px;
+  height: 150px;
+  object-fit: cover;
+}
+.bt-template :is(blockquote, pre, .bt-notice) {
+  margin: 12px 0;
+  padding: 12px 16px;
+  white-space: pre-wrap;
+  border-radius: 8px;
+  background: var(--mare-neutral);
+}
+.bt-template .bt-notice {
+  font-size: 14px;
+}
+.bt-notice button {
+  text-decoration: underline;
+}
+.bt-grid {
+  overflow: auto;
+}
+.bt-grid table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+.bt-grid :is(th, td) {
+  min-width: 110px;
+  padding: 7px;
+  border-bottom: 1px solid var(--border);
+  white-space: pre-wrap;
+}
+.bt-grid th {
+  font-weight: 500;
+  color: var(--muted);
+}
+@container (max-width:460px) {
+  .bt-template > header span {
+    flex-basis: 100%;
+  }
+}

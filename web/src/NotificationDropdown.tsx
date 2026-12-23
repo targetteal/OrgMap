@@ -15,6 +15,7 @@ function eventIcon(item: Notification) {
     case "ChannelMessagePosted": return Hash;
     case "DirectMessagePosted": return MessageCircle;
     case "BoardUpdated": return PanelsTopLeft;
+    case "KnowledgePageInvitation":
     case "KnowledgePageUpdated": return FileText;
     case "ProposalDecided":
     case "InvitationAccepted": return CircleCheck;

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { automationRuleEvents, type AutomationRuleEvent } from "../../../packages/contracts/base-automation.js";
 import {
   maxAutomationPayloadFields,
   type AutomationSource,
@@ -8,7 +9,7 @@ import { body, fail, id, uuid } from "../../src/core.js";
 import type { Ctx, ModuleRuntime, TenantOptions } from "../../src/runtime.js";
 import { automationPayloadData, createAutomationProjection } from "./automation-projection.js";
 
-const events = ["page.updated", "record.created", "record.updated", "record.deleted", "property.changed"];
+
 
 function parseSource(input: Record<string, unknown>): AutomationSource {
   const { scope, pageId, databaseId, recordId } = input;
@@ -64,7 +65,8 @@ export function registerAutomationDataRoutes(
       const source = parseSource(input);
       const { event, payloadFields, propertyId } = input;
       if (
-        !events.includes(event) ||
+        !automationRuleEvents.includes(event as AutomationRuleEvent) ||
+        (source.scope !== "database" && event === "button.clicked") ||
         (source.scope === "database" && event === "page.updated") ||
         (source.scope === "organization" && event === "property.changed") ||
         (propertyId != null && (event !== "property.changed" || typeof propertyId !== "string" ||

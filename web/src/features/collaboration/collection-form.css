@@ -120,3 +120,331 @@
   border-radius: 7px;
   padding: 8px 10px;
 }
+
+.co-shell .collab-collection .collab-collection-form {
+  padding: 24px clamp(12px, 4vw, 28px);
+  border: 1px solid var(--mare-line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.co-shell .collab-collection .collab-collection-form > h4 {
+  margin: 0 0 23px;
+  font-size: 21px;
+  letter-spacing: -0.025em;
+}
+.co-shell .collab-collection .collab-collection-form > form {
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 660px;
+  gap: 20px;
+}
+.cv-form-section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px solid var(--mare-line);
+}
+.cv-form-section legend {
+  padding: 0 8px 0 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+.cv-form-section label {
+  gap: 6px;
+}
+.cv-form-status {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+}
+.cv-form-wide {
+  grid-column: 1 / -1;
+}
+.cv-form-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+@container (max-width: 420px) {
+  .cv-form-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cv-form-head,
+.cfd-tools,
+.cfd-heading,
+.cfd-body li > div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.cv-form-head,
+.cfd-heading {
+  justify-content: space-between;
+}
+.cv-form-head {
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.cv-form-head h4 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.cv-form-intro,
+.cv-form-section small,
+.collab-collection-form-actions p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cv-form-intro {
+  max-width: 65ch;
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0 0 20px;
+}
+.cv-required {
+  color: var(--accent);
+}
+.cv-form-section [data-form-field] {
+  min-width: 0;
+  align-content: start;
+}
+.cv-form-section [data-form-field] > span:first-child,
+.cv-form-status,
+.cv-form-period > div {
+  color: var(--mare-ink);
+  font-size: 14px;
+}
+.cv-form-period {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+.cv-form-period > div {
+  grid-column: 1/-1;
+}
+.cv-form-period small {
+  display: block;
+}
+.cv-form-section small,
+.cfd small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.co-shell
+  .collab-collection
+  .collab-collection-form
+  :is(.cv-form-head, .cfd-tools, .cfd-body)
+  button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-start;
+  padding: 5px 7px;
+  min-height: 30px;
+  min-width: 0;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.co-shell
+  .collab-collection
+  .collab-collection-form
+  :is(.cv-form-head, .cfd-tools, .cfd-body)
+  button:is(:hover, [aria-pressed="true"]) {
+  background: var(--selected);
+  color: var(--mare-primary-ink);
+}
+.cfd {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  max-width: 48rem;
+}
+.cfd-tools {
+  flex-wrap: wrap;
+}
+.co-shell
+  .collab-collection
+  .collab-collection-form
+  .cfd-tools
+  > button:first-child {
+  margin-right: auto;
+}
+.co-shell
+  .collab-collection
+  .collab-collection-form
+  .cfd-tools
+  > button:last-child {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.cfd [role="alert"] {
+  color: var(--mare-error);
+  margin: 0;
+  font-size: 13px;
+}
+.cfd-intro,
+.cfd-settings {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  align-content: start;
+}
+.cfd-intro {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.cfd-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 18px;
+  padding-block: 16px;
+  border-block: 1px solid var(--border);
+}
+.cfd-body ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  min-width: 0;
+  overflow: auto;
+  max-height: 440px;
+}
+.cfd-body li {
+  margin: 0;
+  padding: 1px 0;
+}
+.cfd-body li > small {
+  display: block;
+  font-weight: 600;
+  margin: 10px 0 3px 3px;
+  overflow-wrap: anywhere;
+}
+.cfd-body li:first-child > small {
+  margin-top: 0;
+}
+.cfd-body li[data-target="true"] {
+  background: var(--selected);
+}
+.cfd-body li button svg {
+  flex: none;
+}
+.cfd-grip {
+  cursor: grab;
+}
+.cfd-pick {
+  flex: 1;
+  text-align: start;
+}
+.cfd-pick span {
+  overflow-wrap: anywhere;
+}
+.cfd-heading strong {
+  flex: 1;
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.co-shell
+  .collab-collection
+  .cfd
+  :is(.cfd-settings, .cfd-intro)
+  :is(input:not([type="checkbox"]), textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font: inherit;
+  color: var(--mare-ink);
+  border-radius: 7px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.co-shell .collab-collection .cfd label.cfd-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.co-shell .collab-collection .cfd input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.cfd-rule {
+  display: grid;
+  gap: 6px;
+}
+.cfd-rule .cl-choice > button {
+  width: 100%;
+}
+@container (max-width:540px) {
+  .cfd-body,
+  .cfd-intro,
+  .cv-form-period {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cfd-body ol {
+    max-height: 220px;
+  }
+}
+
+.co-shell .collab-page .collab-collection .collab-collection-form {
+  padding: clamp(14px, 3cqw, 26px);
+  & > :is(.cv-form-head, .cv-form-intro, form) {
+    max-width: 680px;
+    margin-inline: auto;
+    width: 100%;
+  }
+  & .cv-form-head { margin-bottom: 24px; }
+  & .cv-form-head h4 { margin: 0; font-size: 20px; line-height: 1.3; }
+  & .cv-form-head button { background: transparent; border: 0; }
+  & .cv-form-head button:hover { background: var(--hover); }
+  & > form { gap: 26px; }
+  & .cv-form-section {
+    padding-top: 14px;
+    gap: 16px 20px;
+    align-items: start;
+    & legend { font-size: 14px; padding-inline-end: 12px; color: var(--mare-ink); }
+    & [data-form-field]:not(.cv-form-period), & .cv-form-period > label {
+      display: grid;
+      grid-template-columns: minmax(0,1fr);
+      gap: 7px;
+      justify-items: stretch;
+      text-align: start;
+      font-size: 13px;
+      color: var(--muted);
+      min-width: 0;
+    }
+    & [data-form-field] > span:first-child { font-size: 13px; font-weight: 500; color: var(--muted); }
+    & [data-form-field] > span:first-child, & .cv-required { display: inline; }
+    & .cv-required { white-space: nowrap; color: var(--mare-error); }
+    & :is(.status-picker,.cv-choice) > button {
+      width: 100%;
+      justify-content: flex-start;
+      min-height: 40px;
+      padding-inline: 10px;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--mare-ink);
+      border-radius: 7px;
+    }
+    & .status-picker > button svg { margin-inline-start: auto; }
+    & .status-picker > button i { background: var(--cv-color, var(--muted)); }
+    & .status-picker > button[data-phase=doing] i { background: var(--mare-warning); }
+    & .status-picker > button[data-phase=done] i { background: var(--mare-success); }
+    & :is(.status-picker,.cv-choice) > button:hover { background: var(--hover); }
+    & input:not([type=checkbox],[popover] *) { min-height: 40px; font-size: 14px; text-align: left; }
+  }
+}

@@ -16,3 +16,13 @@ export function validPeriod(value: unknown): value is string {
       (dates.length === 2 && civilDate(dates[1]) && dates[0] <= dates[1]))
   );
 }
+
+// Date properties can carry local wall-clock time. Calendar lanes keep civil dates.
+export function validDateProperty(value:unknown):value is string {
+  if(typeof value!=="string" || value.length>33)return false;
+  const [start,end,...extra]=value.split("/");
+  function valid(part:string){
+    return civilDate(part.slice(0,10)) && (part.length===10 || /^T(?:[01]\d|2[0-3]):[0-5]\d$/.test(part.slice(10)));
+  }
+  return !extra.length && valid(start) && (end===undefined || (valid(end)&&start.length===end.length&&start<=end));
+}

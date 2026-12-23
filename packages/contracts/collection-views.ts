@@ -1,5 +1,12 @@
+export const collectionChartFormats = ["horizontal", "vertical", "donut", "line", "number"] as const;
+export type CollectionChartFormat = typeof collectionChartFormats[number];
+
+import {readQuery} from "./collection-query.js";
 export type ViewConfig = {
+  queryConfig?:string;
+  chartFormat?: CollectionChartFormat;
   cover?: string;
+  itemOpening?: "side" | "page";
   layout:
     | "table"
     | "board"
@@ -10,7 +17,7 @@ export type ViewConfig = {
     | "chart"
     | "map"
     | "form";
-  status: "" | "todo" | "doing" | "done";
+  status: string;
   sort: "rank" | "asc" | "desc" | "start";
 };
 
@@ -45,16 +52,17 @@ export function validView(value: unknown): value is SavedView {
     typeof value !== "object" ||
     Object.getPrototypeOf(value) !== Object.prototype ||
     Reflect.ownKeys(value).length !==
-      keys.length + Number(Object.hasOwn(value, "cover")) ||
+      keys.length + Number(Object.hasOwn(value, "queryConfig")) + Number(Object.hasOwn(value, "cover")) + Number(Object.hasOwn(value, "chartFormat")) + Number(Object.hasOwn(value, "itemOpening")) ||
     !keys.every((key) => Object.hasOwn(value, key))
   )
     return false;
 
-  const { collectionId, name, layout, status, sort, cover } = value as Record<
+  const { collectionId, name, layout, status, sort, cover, chartFormat, itemOpening } = value as Record<
     string,
     unknown
   >;
   return (
+    (!("queryConfig" in value)||!!readQuery(value.queryConfig)) &&
     typeof collectionId === "string" &&
     uuid.test(collectionId) &&
     typeof name === "string" &&
@@ -65,9 +73,12 @@ export function validView(value: unknown): value is SavedView {
     (!Object.hasOwn(value, "cover") ||
       (layout === "gallery" &&
         typeof cover === "string" &&
-        (cover === "none" || cover === "period" || uuid.test(cover)))) &&
+        (cover === "page" || cover === "none" || cover === "period" || uuid.test(cover)))) &&
+    (!Object.hasOwn(value, "chartFormat") ||
+      (layout === "chart" && collectionChartFormats.includes(chartFormat as CollectionChartFormat))) &&
+    (!Object.hasOwn(value, "itemOpening") || itemOpening === "side" || itemOpening === "page") &&
     typeof status === "string" &&
-    statuses.includes(status) &&
+    (statuses.includes(status) || uuid.test(status)) &&
     typeof sort === "string" &&
     sorts.includes(sort)
   );

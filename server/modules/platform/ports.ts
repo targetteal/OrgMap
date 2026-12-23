@@ -25,7 +25,10 @@ export interface ResourceAccessPort {
     resourceId: string,
     action: ResourceAction,
   ): Promise<boolean>;
+  /** Live domain links further restrict which uploads can be listed or downloaded. */
+  linkedFileIds?(ctx: Ctx, resourceId: string): Promise<string[]>;
   /** Recheck a recipient's current domain eligibility before delivering or listing a notification. */
+  reminderCurrent?(ctx: Ctx, resourceId: string, source: unknown): Promise<boolean>;
   notificationEligible?(ctx: Ctx, resourceId: string): Promise<boolean>;
   /** Current read-authorized display data. Never a historical notification snapshot. */
   lookup?(ctx: Ctx, resourceId: string): Promise<{id:string;title:string;destination?:string} | null>;

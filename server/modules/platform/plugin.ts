@@ -262,14 +262,25 @@ export function createPlatform(options: {
       "/resources/:resourceType/:resourceId/files",
       [],
       (r: FastifyRequest) =>
-        core.tenant(r, access(r, "read"), async (ctx) => ({
-          items: (
-            await ctx.c.query(
-              "SELECT id,name,mime,size,state,created_at FROM platform_files WHERE organization_id=$1 AND resource_type=$2 AND resource_id=$3 AND state='READY' ORDER BY created_at,id LIMIT 100",
-              [ctx.org.id, ref(r).type, ref(r).id],
-            )
-          ).rows.map(camel),
-        })),
+        core.tenant(r, access(r, "read"), async (ctx) => {
+          const { ids: requested } = r.query as { ids?: unknown };
+          if (requested !== undefined && (typeof requested !== "string" || requested.length > 600))
+            return fail(400, "INVALID_REQUEST");
+          const resource = ref(r);
+          const requestedIds = typeof requested === "string" ? requested.split(",").map(id) : null;
+          const linked = await registry.get(resource.type)?.linkedFileIds?.(ctx, resource.id);
+          const ids = linked ? (requestedIds ? linked.filter(file => requestedIds.includes(file)) : linked) : requestedIds;
+          return {
+            items: (
+              await ctx.c.query(
+                `SELECT id,name,mime,size,state,created_at FROM platform_files
+                 WHERE organization_id=$1 AND resource_type=$2 AND resource_id=$3 AND state='READY'
+                   AND ($4::uuid[] IS NULL OR id=ANY($4::uuid[])) ORDER BY created_at,id LIMIT 100`,
+                [ctx.org.id, resource.type, resource.id, ids],
+              )
+            ).rows.map(camel),
+          };
+        }),
     );
     route(
       "POST",
@@ -329,6 +340,8 @@ export function createPlatform(options: {
             { type: file.resource_type, id: file.resource_id },
             "read",
           );
+          const linked = await registry.get(file.resource_type)?.linkedFileIds?.(ctx, file.resource_id);
+          if (linked && !linked.includes(file.id)) fail(404, "RESOURCE_NOT_FOUND");
           return {
             name: file.name,
             mime: file.mime,

@@ -1,3 +1,4 @@
+import {loadPageImage} from "./PageImageFile";
 import {addColumns} from "./PageColumns";
 import { initialLink } from "../../../../packages/contracts/linked-view";
 import { startSubpage } from "./Subpage";
@@ -8,6 +9,7 @@ import { Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import {
   AtSign,
+  Image,
   Info,
   ListTree,
   ChevronRight,
@@ -92,6 +94,14 @@ const blockCommands: Command[] = [
     detail: "Criar uma página dentro desta e inserir o vínculo",
     Icon: FileText,
     run: startSubpage,
+  },
+  {
+    id: "image",
+    label: "Imagem",
+    aliases: ["image", "foto", "png", "jpeg", "webp"],
+    detail: "Escolher uma imagem deste dispositivo",
+    Icon: Image,
+    run: (editor,range)=>loadPageImage(editor,range),
   },
   {
     id: "heading4",
@@ -255,7 +265,7 @@ const sections = [
 
 function sectionFor(id: string) {
   if (id === "text" || id.startsWith("heading")) return sections[0];
-  if (["subpage", "htmlEmbed", "aiBlock"].includes(id)) return sections[1];
+  if (["subpage", "image", "htmlEmbed", "aiBlock"].includes(id)) return sections[1];
   if (["bullet", "numbered", "tasks"].includes(id)) return sections[2];
   if (id.startsWith("view-") || id === "linked") return sections[4];
   if (id === "mention" || id === "reference") return sections[5];

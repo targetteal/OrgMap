@@ -1,0 +1,409 @@
+/* Base menus share a rhythm even when mounted in a table header, card or item. */
+.co-shell :is(.library-popover, .cv-property-panel, .collab-relation-panel, .ba-panel) {
+  --db-row: 34px;
+  --db-gutter: 9px;
+  --db-control: 36px;
+}
+@media (pointer: coarse) {
+  .co-shell :is(.library-popover, .cv-property-panel, .collab-relation-panel, .ba-panel) {
+    --db-row: 42px;
+    --db-control: 42px;
+  }
+}
+
+.co-shell .library-popover:is(
+  .db-actions, .db-new, .db-people, .db-related, .db-date, .db-confirm,
+  .cv-layout-options, .cv-record-files, .ct-context, .status-popover,
+  .cl-choices, .prop-choices, .pp-property-menu
+), .co-shell .collab-relation-panel {
+  padding: 8px;
+  border-radius: 12px;
+  box-shadow: 0 12px 34px var(--mare-shadow);
+  scrollbar-width: thin;
+  text-align: start;
+  white-space: normal;
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.4;
+  color: var(--mare-ink);
+  & .library-popover-heading {
+    padding: 6px var(--db-gutter) 9px;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  & > hr {
+    border: 0;
+    border-block-start: 1px solid var(--border);
+    margin: 6px 2px;
+  }
+  & button.library-popover-option, & .pp-type-options button, & .collab-relation-options li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px var(--db-gutter);
+    min-height: var(--db-row);
+    width: 100%;
+    height: auto;
+    border: none;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 450;
+    line-height: 1.4;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border-radius: 7px;
+    color: var(--mare-ink);
+  }
+  & :is(button.library-popover-option, .pp-type-options button, .collab-relation-options li):is(:hover, :focus-visible, [data-active]):not(:disabled) {
+    background: var(--hover);
+  }
+  & :is(button.library-popover-option, .pp-type-options button)[aria-pressed=true] {
+    background: var(--selected);
+    color: var(--accent);
+  }
+  & button[aria-pressed=true] > svg { color: var(--accent); }
+  & > button[data-destructive] { color: var(--mare-error); }
+  & > :is(small,p):not([role=alert]) {
+    display: block;
+    margin: 0;
+    padding: 7px var(--db-gutter);
+    font-size: 12px;
+    color: var(--muted);
+  }
+}
+
+/* One focus boundary for the icon and its input. */
+.co-shell :is(.library-popover, .collab-relation-panel)
+  :is(.db-search, .cl-choice-search, .prop-search, .collab-relation-search) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  min-height: var(--db-control);
+  margin: 2px 2px 7px;
+  flex: none;
+  top: 0;
+  & svg { flex: none; }
+  &:focus-within { border-color: var(--accent); }
+  & > input:not([type=checkbox]) {
+    width: 100%;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 4px 0;
+    min-height: 30px;
+    height: auto;
+    font-size: 13px;
+    text-align: start;
+    color: var(--mare-ink);
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    outline: none;
+    box-shadow: none;
+  }
+}
+.co-shell .library-popover:is(.db-people,.db-related,.status-popover) {
+  width: min(286px, 100vw - 16px);
+}
+.co-shell .library-popover.status-popover {
+  & .status-option-group + .status-option-group { padding-top: 2px; }
+  & .status-option-row {
+    gap: 3px;
+    border-radius: 7px;
+    &:is(:hover,:focus-within) { background: var(--hover); }
+  }
+  & .status-option-row button.library-popover-option {
+    padding: 5px 7px;
+    flex: 1;
+    min-width: 0;
+    justify-content: space-between;
+    background: transparent;
+  }
+  & .status-option-row .status-chip {
+    flex: 0 1 auto;
+    font-size: 12px;
+    min-height: 23px;
+    padding: 3px 8px;
+    border-radius: 12px;
+  }
+  & .status-option-row > button:last-child:not(:only-child) {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    min-height: 28px;
+    padding: 0;
+    color: var(--muted);
+    border-radius: 6px;
+    &:hover { background: var(--selected); }
+  }
+  & .status-phases { gap: 3px; padding: 0 2px 6px; }
+  & .status-phases button {
+    min-height: 30px;
+    border-radius: 6px;
+    padding: 5px 7px;
+    font-size: 12px;
+    &:hover { background: var(--hover); }
+  }
+  & .prop-colors { gap: 6px; padding: 0 6px 8px; margin-bottom: 6px; border-bottom: 1px solid var(--border); }
+  & .prop-colors button[aria-pressed=true] { outline: 1px solid currentColor; outline-offset: 2px; }
+}
+.co-shell .library-popover.cv-layout-options {
+  width: min(300px, 100vw - 16px);
+  & > .library-popover-heading { grid-column: 1 / -1; }
+  & > button {
+    min-height: var(--db-row);
+    border-radius: 7px;
+    gap: 9px;
+    font-size: 13px;
+    font-weight: 450;
+    padding: 7px 9px;
+    color: var(--mare-ink);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  & > button svg { color: var(--muted); }
+  & > button[aria-pressed=true] { color: var(--accent); background: var(--selected); font-weight: 600; }
+}
+
+.co-shell .library-popover.prop-menu:is(.db-date,.db-confirm) {
+  padding: 12px;
+  width: min(312px, 100vw - 16px);
+  & > label:has(input:not([type=checkbox])) {
+    display: grid;
+    gap: 6px;
+    padding: 2px 3px 9px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  & > label input:not([type=checkbox]) {
+    margin: 0;
+    min-height: var(--db-control);
+    font-weight: 450;
+    text-align: start;
+    font-size: 13px;
+    box-sizing: border-box;
+  }
+  & > label:has(input[type=checkbox]) {
+    padding: 6px 5px;
+    min-height: var(--db-row);
+    cursor: pointer;
+    &:hover { background: var(--hover); }
+  }
+  & input[type=checkbox] { margin-inline-start: auto; order: 1; accent-color: var(--accent); height: 15px; }
+  & > .library-popover-heading {
+    color: var(--mare-ink);
+    font-size: 14px;
+    padding: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & ol { margin: 8px 0; padding-inline-start: 24px; line-height: 1.8; }
+  & .cdr { margin-top: 6px; padding-block: 6px; border-bottom: 0; }
+  & .db-footer {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+    margin-top: 8px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+    & button { width: auto; min-height: var(--db-row); color: var(--muted); padding: 6px 11px; }
+    & button.db-apply {
+      color: var(--accent);
+      background: var(--selected);
+      font-weight: 600;
+    }
+  }
+}
+.co-shell .library-popover.cv-record-files {
+  & > strong { display: block; margin: 0; font-size: 14px; padding: 6px 8px; }
+  & .cv-record-file button, & .cv-record-upload {
+    padding: 7px 8px;
+    font-size: 13px;
+    border-radius: 7px;
+    min-height: var(--db-row);
+    &:hover { background: var(--hover); }
+  }
+  & .cv-record-upload { color: var(--accent); font-weight: 550; }
+}
+
+/* Creating and editing a field stay legible in each of the entry points. */
+.co-shell .cv-property-panel[popover], .co-shell .ba-panel:popover-open {
+  border-radius: 12px;
+  box-shadow: 0 12px 34px var(--mare-shadow);
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  text-align: start;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.co-shell .cv-property-panel[popover] {
+  & > header {
+    padding: 10px 12px 10px 16px;
+    font-size: 14px;
+  }
+  & > header button {
+    width: 28px;
+    min-height: 28px;
+    color: var(--muted);
+    border-radius: 7px;
+    &:hover { background: var(--hover); }
+  }
+  & .cv-properties { padding: 12px 10px; gap: 9px; }
+  & .cv-property-entry { min-height: 42px; padding: 6px 9px; }
+  & .cv-property-entry strong { font-weight: 550; }
+  & .cv-property-footer button, & .cv-property-back {
+    width: 100%;
+    gap: 9px;
+    padding: 7px 9px;
+    border-radius: 7px;
+    min-height: var(--db-row);
+    &:hover { background: var(--hover); }
+  }
+}
+.co-shell :is(.cv-property-panel, .library-popover) .cv-property-create {
+  border-top: 0;
+  min-width: 0;
+  & .cv-column-types { gap: 12px; }
+  & .cv-column-types > div > small {
+    display: block;
+    font-weight: 600;
+    font-size: 12px;
+    padding: 4px var(--db-gutter);
+    color: var(--muted);
+  }
+  & .cv-column-types > div > button {
+    display: grid;
+    grid-template-columns: 16px minmax(0,1fr) auto;
+    min-height: var(--db-row);
+    padding: 7px var(--db-gutter);
+    gap: 10px;
+    font-size: 13px;
+    text-align: start;
+    font-weight: 450;
+    border-radius: 7px;
+    &:hover { background: var(--hover); }
+  }
+  & .cv-column-config { gap: 12px; }
+  & .cv-column-back, & .cv-create-column, & .cv-relation-targets button {
+    font-size: 13px;
+    min-height: var(--db-row);
+    padding: 6px 9px;
+    gap: 8px;
+    border-radius: 7px;
+    &:hover { background: var(--hover); }
+  }
+  & .cv-create-column, & .cv-relation-targets button[aria-pressed=true] {
+    background: var(--selected);
+    color: var(--accent);
+    font-weight: 600;
+  }
+}
+.co-shell :is(.cv-property-panel,.ct-context) .cv-property-create > label,
+.co-shell .cv-property-panel .cv-property-name,
+.co-shell .cv-property-create .cv-column-config > label,
+.co-shell .library-popover.pp-property-menu .pp-setting {
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.co-shell :is(.cv-property-panel,.ct-context,.pp-property-menu,.bio-create .cv-column-config)
+  :is(input:not([type=checkbox],[type=file]),textarea):not(.library-filter-search *, .cv-column-search *, .cl-choice-search *) {
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--mare-ink);
+  font-size: 13px;
+  font-weight: 450;
+  min-height: var(--db-control);
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+  &:focus { outline: none; box-shadow: none; border-color: var(--accent); }
+}
+.co-shell :is(.cv-property-panel,.ct-context,.prop-settings) .cv-property-create > .cv-column-search {
+  display: flex;
+  padding: 0 8px;
+  min-height: var(--db-control);
+  &:focus-within { border-color: var(--accent); }
+  & input {
+    flex: 1;
+    min-width: 0;
+    min-height: 30px;
+    margin: 0;
+    font-size: 13px;
+    outline: none;
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+  }
+}
+.co-shell .library-popover.pp-property-menu {
+  width: min(280px, 100vw - 16px);
+  padding: 10px;
+  & .pp-setting { padding: 3px 4px; margin-bottom: 10px; }
+  & .pp-setting > small { font-size: 12px; font-weight: 400; }
+  & .pp-setting > .cl-choice > button {
+    width: 100%;
+    min-height: var(--db-row);
+    color: var(--mare-ink);
+    font-weight: 450;
+  }
+  & .pp-type-options { padding-block: 6px; border-block: 1px solid var(--border); }
+  & .pp-type-options button { justify-content: flex-start; }
+  & button.pp-remove, & .pp-add button[type=submit] {
+    min-height: var(--db-row);
+    padding: 7px 9px;
+    font-size: 13px;
+    border-radius: 7px;
+  }
+}
+.co-shell .ba-panel:popover-open {
+  & h2 { font-size: 15px; }
+  & .ba-picker-menu { padding: 8px; border-radius: 10px; gap: 6px; }
+  & .ba-picker-menu .ba-picker-option {
+    min-height: var(--db-row);
+    padding: 7px 9px;
+    font-weight: 450;
+    gap: 9px;
+  }
+  & .ba-picker-search input { min-height: var(--db-control); font-size: 13px; }
+  & .ba-picker-search input:focus { border-color: var(--accent); outline: none; box-shadow: none; }
+  & .ba-picker-search svg { top: 50%; transform: translateY(-50%); }
+}
+
+.co-shell .library-popover.db-date > button.db-reminder {
+  font-size: 12px;
+  color: var(--muted);
+  min-height: var(--db-row);
+  padding: 6px 5px;
+}
+.co-shell .cv-column-panel[popover] .cv-property-create:has(.cv-column-types) {
+  display: flex;
+  flex-direction: column;
+  max-height: min(464px, 64dvh);
+  & > label { flex: none; }
+  & .cv-column-types {
+    min-height: 132px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 2px;
+  }
+}
+.co-shell .library-popover.prop-menu.db-date > label:has(input:not([type=checkbox])) {
+  grid-template-columns: minmax(0, 1fr);
+  & input:not([type=checkbox]) { min-width: 0; width: 100%; max-width: none; }
+  & input:focus-visible { outline: 1px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+}

@@ -20,14 +20,15 @@ type State = "idle" | "loading" | "ready" | "error";
 const Directory = createContext<{
   collections?: CollectionIndex;
   state: State;
-  inspect?: () => () => void;
+  inspect?: (lookup:string) => () => void;
 }>({ state: "idle" });
 export function useLibraryCollections(
   local: CollectionIndex,
   discover: boolean,
+  lookup = "",
 ) {
   const { collections, inspect } = useContext(Directory);
-  useEffect(() => (discover ? inspect?.() : undefined), [inspect, discover]);
+  useEffect(() => (discover ? inspect?.(lookup) : undefined), [inspect, discover, lookup]);
   return collections ?? local;
 }
 export const useDirectoryStatus = () => useContext(Directory).state;
@@ -41,10 +42,12 @@ export function RelationLibrary({
 }) {
   const scope = useContext(RecordContext);
   const local = usePageCollections(doc);
-  const [readers, count] = useState(0);
-  const inspect = useCallback(() => {
-    count((n) => n + 1);
-    return () => count((n) => n - 1);
+  const [requests,setRequests]=useState(new Map<symbol,string>());
+  const readers=requests.size;
+  const inspect = useCallback((lookup:string) => {
+    const key=Symbol();
+    setRequests(prev=>new Map(prev).set(key,lookup));
+    return ()=>setRequests(prev=>{const next=new Map(prev);next.delete(key);return next});
   }, []);
   const scopeId = scope && !scope.path ? scope.roomId : "";
   const context = scope?.context;
@@ -69,6 +72,15 @@ export function RelationLibrary({
       }
     return ids;
   }, [local]);
+  const lookup = useMemo(() => {
+    const fields = new Set<string>();
+    for (const data of local.values())
+      for (const { spec } of data.fields)
+        if (spec?.kind === "lookup" && uuid.test(spec.fieldId))
+          fields.add(spec.fieldId);
+    for(const request of requests.values())for(const id of request.split(","))if(uuid.test(id))fields.add(id);
+    return [...fields].sort().join(",") || (readers ? "fields" : undefined);
+  }, [local, requests]);
   const selected = JSON.stringify(
     (scopeId ? (scope?.relationRooms ?? scope?.rooms ?? []) : [])
       .filter(
@@ -90,6 +102,7 @@ export function RelationLibrary({
         context?.bootstrap?.membership?.id,
         scopeId,
         context?.bootstrap.authorizationRevision,
+        lookup,
         selected,
       ].join("/")
     : "";
@@ -128,7 +141,7 @@ export function RelationLibrary({
       const timeout = window.setTimeout(() => request.abort(), 8000);
       try {
         const next = await readDirectory([...titles.keys()], cache, (path) =>
-          client.get(path, request.signal),
+          client.get(path, request.signal), lookup,
         );
         if (stopped || flight !== request) return;
         if (request.signal.aborted) throw Error("Expired");
@@ -162,7 +175,7 @@ export function RelationLibrary({
       window.removeEventListener("offline", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [key, api, titles]);
+  }, [key, api, titles, lookup]);
   const current = result?.key === key ? result : undefined;
   const collections = useMemo(
     () =>

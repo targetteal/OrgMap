@@ -64,6 +64,7 @@ export type NotificationPublisher = (ctx: Ctx, input: import("../../packages/con
 export type TenantOptions = {
   /** Trusted module owns durable multi-transaction create replay (never an HTTP option). */
   moduleManagedCreateIdempotency?: true;
+  afterWrite?: (ctx: Ctx) => Promise<void>;
   beforeReplay?: (ctx: Ctx, result: any) => Promise<void>;
   credentialStepUp?: true;
   mode: "read" | "write" | "authorization_write";
@@ -593,6 +594,7 @@ export function createRuntime() {
         }
       }
       result = await fn(ctx);
+      if (options.mode !== "read") await options.afterWrite?.(ctx);
       if (isCreate)
         await c.query("INSERT INTO command_results VALUES($1,$2,$3,$4,$5,$6)", [
           orgId,

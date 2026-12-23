@@ -1,0 +1,90 @@
+.co-shell .cl-choice {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.co-shell .cl-choice > button {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  min-width: 0;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--surface-muted);
+  min-height: 30px;
+}
+.co-shell .cl-choice > button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.co-shell .cl-choice > button svg {
+  flex: none;
+}
+.co-shell .cl-choice > button:is(:hover, [aria-expanded="true"]) {
+  background: var(--selected);
+  color: var(--accent);
+}
+.co-shell .cl-choices .library-popover-option {
+  justify-content: space-between;
+  white-space: normal;
+}
+.co-shell .cl-choices .library-popover-option svg {
+  flex: none;
+}
+.co-shell .cl-choice .cl-choices .cl-choice-search {
+  position: sticky;
+  top: -5px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.co-shell .cl-choice .cl-choices .cl-choice-search input {
+  min-width: 0;
+  flex: 1;
+  color: var(--mare-ink);
+  font: inherit;
+  background: transparent;
+  padding: 3px 0;
+  border: 0;
+  outline: none;
+}
+.co-shell .cl-choice .cl-choices .cl-choice-search:focus-within {
+  border-color: var(--accent);
+}
+.co-shell .cl-choice .cl-choices {
+  max-block-size: min(416px, 80dvh);
+}
+.co-shell .cl-choice .cl-choices button.library-popover-option {
+  width: 100%;
+  display: flex;
+  text-align: left;
+  gap: 6px;
+  align-items: center;
+  min-height: 32px;
+  padding: 6px 8px;
+  overflow-wrap: anywhere;
+}
+.co-shell .ba-panel :is(.ba-line,.ba-predicate-controls,.ba-compare-value) > .cl-choice {
+  flex:1 1 0;
+  min-width:0;
+}
+.co-shell .ba-panel .cl-choice > button,
+.co-shell .response-choice .cl-choice > button {
+  width:100%;
+  min-height:34px;
+  padding:5px 8px;
+  color:var(--mare-ink);
+  background:var(--surface-muted);
+  justify-content:space-between;
+}
+.response-choice,.response-choice > .cl-choice {width:100%;min-width:0}
+.co-shell .cl-choice .cl-choices button.library-popover-option:disabled{opacity:.48;cursor:default}

@@ -58,6 +58,28 @@ function fixture(input = data()) {
   };
 }
 
+test("colar um status personalizado mantém a fase e o desfazer restaura a opção anterior", () => {
+  const f = fixture({ ...data(), statusOptions: [{ id: randomUUID(), label: "Aguardando aprovação", phase: "doing" }] });
+  try {
+    const [item] = f.input.rows;
+    const [option] = f.input.statusOptions!;
+    const plan = planPaste(f.input, f.input.rows, item.id, 1, option.label, "todo");
+    const undo = applyPaste(f.collection, plan);
+    assert.equal(f.snapshot().rows[0].status, "doing");
+    assert.equal(f.snapshot().rows[0].stage, option.id);
+    const configured = f.snapshot();
+    const change = planPaste(configured, configured.rows, item.id, 1, "Concluído", "todo");
+    assert.equal(change.preview[0].before, option.label);
+    const restore = applyPaste(f.collection, change);
+    assert.equal(f.snapshot().rows[0].stage, undefined);
+    assert.equal(undo(), false);
+    assert.equal(restore(), true);
+    assert.equal(f.snapshot().rows[0].stage, option.id);
+  } finally {
+    f.doc.destroy();
+  }
+});
+
 test("planeja TSV em ordem visível sem mutar origem e aplica/desfaz em transações únicas", () => {
   const f = fixture();
   try {
@@ -254,7 +276,7 @@ test("revisa, aplica e desfaz uma colagem no limite de itens em transações ún
 
 test("recusa destino revisado que foi renomeado e saiu da posição 21", (t) => {
   const initial = data();
-  initial.rows = Array.from({ length: collectionLimits.rows }, (_, index) =>
+  initial.rows = Array.from({ length: 200 }, (_, index) =>
     row(`Item ${String(index + 1).padStart(3, "0")}`, index),
   );
   const f = fixture(initial);
@@ -469,7 +491,7 @@ test("parser aceita aspas, tabs internos, CRLF e informa erro sem truncar valore
       '"sem fechar',
       '"fechado"x',
       "a\tb\nc",
-      "x".repeat(101),
+      "x".repeat(collectionLimits.value + 1),
     ])
       assert.throws(() =>
         planPaste(f.input, f.input.rows, f.input.rows[0].id, 3, text, "todo"),

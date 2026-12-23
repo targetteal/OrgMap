@@ -1,3 +1,21 @@
+export const siteTreeAttestation = "986_collaboration_site_tree_reviewed_baseline.sql";
+const siteTreeMigration = "985_collaboration_site_tree.sql";
+const siteTreeDigest = "8856e08820624f06bb011040207e386a3eb4fa59bceee9aebb80a02f654a0898";
+export const sitePolicyAttestation = "984_collaboration_site_policy_reviewed_baseline.sql";
+const sitePolicyMigration = "983_collaboration_site_policy.sql";
+const sitePolicyDigest = "bfcf2a889cbab4128592feb0d5d23a33609fe8030810c5e225c20797a11af389";
+export const baseSitesAttestation = "982_collaboration_base_sites_reviewed_baseline.sql";
+const baseSitesMigration = "981_collaboration_base_sites.sql";
+const baseSitesDigest = "182ab3fd04bebd82c1009e663f214d21667f282f4a8d5d282c90b50263892289";
+export const recordStudioAttestation = "980_collaboration_record_page_studio_reviewed_baseline.sql";
+const recordStudioMigration = "979_collaboration_record_page_studio.sql";
+const recordStudioDigest = "09d6bcb2fd4a24ed0f2c4026cfadae8c743e299d76b2db668e0270df8bac6552";
+export const buttonAutomationsAttestation = "978_collaboration_button_automations_reviewed_baseline.sql";
+const buttonAutomationsMigration = "977_collaboration_button_automations.sql";
+const buttonAutomationsDigest = "bbfa9320665694bb45e64a6e32ee0807ae58ef101af1be73da9364e260c14ed3";
+export const recordPropertiesAttestation = "976_collaboration_record_properties_reviewed_baseline.sql";
+const recordPropertiesMigration = "975_collaboration_record_properties.sql";
+const recordPropertiesDigest = "441cd0b6100db1a877ce9c3c7713c487c724b6106a30c455a4e0c68c7644fc60";
 export const positionSuccessorAttestation = "960_position_successor_teardown_reviewed_baseline.sql";
 const positionSuccessorMigration = "959_position_successor_teardown.sql";
 const positionSuccessorDigest = "26c0498b28d786bce18a76ec83bbdd6314f7b8b0faa5017e54ddc2747ea292af";
@@ -89,6 +107,12 @@ export type MigrationPlan = {
   deliberationCardWriterReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   goalContractingReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   mapStyleReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  baseSitesReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  sitePolicyReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  siteTreeReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  recordStudioReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  buttonAutomationsReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
+  recordPropertiesReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   deliberationCardResultsReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   deliberationReview?: { schemaFingerprint: string; sourceSnapshotSha256: string };
   fluxerMarco2Review?: { schemaFingerprint: string; sourceSnapshotSha256: string };
@@ -171,6 +195,18 @@ export async function loadMigrationPlan(selection: MigrationSelection, directory
     throw Error("MIGRATION_MAP_STYLE_REQUIRES_974");
   if (selected.includes(deliberationCardResultsMigration) && !selected.includes(deliberationCardResultsAttestation))
     throw Error("MIGRATION_DELIBERATION_CARD_RESULTS_REQUIRES_970");
+  if (selected.includes(recordPropertiesMigration) && !selected.includes(recordPropertiesAttestation))
+    throw Error("MIGRATION_RECORD_PROPERTIES_REQUIRES_976");
+  if (selected.includes(buttonAutomationsMigration) && !selected.includes(buttonAutomationsAttestation))
+    throw Error("MIGRATION_BUTTON_AUTOMATIONS_REQUIRES_978");
+  if (selected.includes(recordStudioMigration) && !selected.includes(recordStudioAttestation))
+    throw Error("MIGRATION_RECORD_STUDIO_REQUIRES_980");
+  if (selected.includes(baseSitesMigration) && !selected.includes(baseSitesAttestation))
+    throw Error("MIGRATION_BASE_SITES_REQUIRES_982");
+  if (selected.includes(sitePolicyMigration) && !selected.includes(sitePolicyAttestation))
+    throw Error("MIGRATION_SITE_POLICY_REQUIRES_984");
+  if (selected.includes(siteTreeMigration) && !selected.includes(siteTreeAttestation))
+    throw Error("MIGRATION_SITE_TREE_REQUIRES_986");
   let ordered = selected;
   if (selected.includes(receiptAttestation)) {
     for (const name of selected) {
@@ -424,12 +460,84 @@ export async function loadMigrationPlan(selection: MigrationSelection, directory
       !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("MAP_STYLE_REVIEW_SOURCE_MISMATCH");
     mapStyleReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
   }
-  return { sources, historical, deferred, selected: ordered.map(name => sources.get(name)!), review, mareReview, workReview, tenantCommandReview, invitationLifecycleReview, notificationContextReview, ownershipReview, collaborationReview, fluxerProvisioningReview, fluxerMarco2Review, formalOrganizationReview, formalJourneysReview, positionSuccessorReview, deliberationReview, deliberationJourneysReview, deliberationCardsReview, deliberationCardWriterReview, deliberationCardResultsReview, goalContractingReview, mapStyleReview };
+  let recordPropertiesReview: MigrationPlan["recordPropertiesReview"];
+  if (sources.has(recordPropertiesAttestation)) {
+    const source = await readFile(new URL("reviewed/collaboration-record-properties-976.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== recordPropertiesDigest) throw Error("RECORD_PROPERTIES_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!mapStyleReview || reviewed.scope !== recordPropertiesMigration ||
+      reviewed.sourceSha256 !== sources.get(recordPropertiesMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== mapStyleReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== mapStyleReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("RECORD_PROPERTIES_REVIEW_SOURCE_MISMATCH");
+    recordPropertiesReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let buttonAutomationsReview: MigrationPlan["buttonAutomationsReview"];
+  if (sources.has(buttonAutomationsAttestation)) {
+    const source = await readFile(new URL("reviewed/collaboration-button-automations-978.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== buttonAutomationsDigest) throw Error("BUTTON_AUTOMATIONS_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!recordPropertiesReview || reviewed.scope !== buttonAutomationsMigration ||
+      reviewed.sourceSha256 !== sources.get(buttonAutomationsMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== recordPropertiesReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== recordPropertiesReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("BUTTON_AUTOMATIONS_REVIEW_SOURCE_MISMATCH");
+    buttonAutomationsReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let recordStudioReview: MigrationPlan["recordStudioReview"];
+  if (sources.has(recordStudioAttestation)) {
+    const source = await readFile(new URL("reviewed/collaboration-record-page-studio-980.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== recordStudioDigest) throw Error("RECORD_STUDIO_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!buttonAutomationsReview || reviewed.scope !== recordStudioMigration ||
+      reviewed.sourceSha256 !== sources.get(recordStudioMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== buttonAutomationsReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== buttonAutomationsReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("RECORD_STUDIO_REVIEW_SOURCE_MISMATCH");
+    recordStudioReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let baseSitesReview: MigrationPlan["baseSitesReview"];
+  if (sources.has(baseSitesAttestation)) {
+    const source = await readFile(new URL("reviewed/collaboration-base-sites-982.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== baseSitesDigest) throw Error("BASE_SITES_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!recordStudioReview || reviewed.scope !== baseSitesMigration ||
+      reviewed.sourceSha256 !== sources.get(baseSitesMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== recordStudioReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== recordStudioReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("BASE_SITES_REVIEW_SOURCE_MISMATCH");
+    baseSitesReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let sitePolicyReview: MigrationPlan["sitePolicyReview"];
+  if (sources.has(sitePolicyAttestation)) {
+    const source = await readFile(new URL("reviewed/collaboration-site-policy-984.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== sitePolicyDigest) throw Error("SITE_POLICY_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!baseSitesReview || reviewed.scope !== sitePolicyMigration ||
+      reviewed.sourceSha256 !== sources.get(sitePolicyMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== baseSitesReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== baseSitesReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("SITE_POLICY_REVIEW_SOURCE_MISMATCH");
+    sitePolicyReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  let siteTreeReview: MigrationPlan["siteTreeReview"];
+  if (sources.has(siteTreeAttestation)) {
+    const source = await readFile(new URL("reviewed/collaboration-site-tree-986.json", migrationsDirectory), "utf8");
+    if (sha256(source) !== siteTreeDigest) throw Error("SITE_TREE_REVIEW_DIGEST_MISMATCH");
+    const reviewed = JSON.parse(source) as {scope:string;sourceSha256:string;previousReviewedFingerprint:string;previousReviewedSnapshotSha256:string;measuredFingerprint:string};
+    if (!sitePolicyReview || reviewed.scope !== siteTreeMigration ||
+      reviewed.sourceSha256 !== sources.get(siteTreeMigration)?.checksum ||
+      reviewed.previousReviewedFingerprint !== sitePolicyReview.schemaFingerprint ||
+      reviewed.previousReviewedSnapshotSha256 !== sitePolicyReview.sourceSnapshotSha256 ||
+      !/^[a-f0-9]{64}$/.test(reviewed.measuredFingerprint)) throw Error("SITE_TREE_REVIEW_SOURCE_MISMATCH");
+    siteTreeReview = { schemaFingerprint: reviewed.measuredFingerprint, sourceSnapshotSha256: sha256(source) };
+  }
+  return { siteTreeReview, sitePolicyReview, baseSitesReview, recordStudioReview, buttonAutomationsReview, recordPropertiesReview, sources, historical, deferred, selected: ordered.map(name => sources.get(name)!), review, mareReview, workReview, tenantCommandReview, invitationLifecycleReview, notificationContextReview, ownershipReview, collaborationReview, fluxerProvisioningReview, fluxerMarco2Review, formalOrganizationReview, formalJourneysReview, positionSuccessorReview, deliberationReview, deliberationJourneysReview, deliberationCardsReview, deliberationCardWriterReview, deliberationCardResultsReview, goalContractingReview, mapStyleReview };
 }
 
 /** Replay may select an older prefix; authority follows the latest applied pin. */
 function appliedReview(plan: MigrationPlan, applied: ReadonlyMap<string, string | null>) {
-  return applied.has(mapStyleAttestation) ? plan.mapStyleReview : applied.has(goalContractingAttestation) ? plan.goalContractingReview : applied.has(deliberationCardResultsAttestation) ? plan.deliberationCardResultsReview : applied.has(deliberationCardWriterAttestation) ? plan.deliberationCardWriterReview : applied.has(deliberationCardsAttestation) ? plan.deliberationCardsReview : applied.has(deliberationJourneysAttestation) ? plan.deliberationJourneysReview : applied.has(deliberationAttestation) ? plan.deliberationReview : applied.has(positionSuccessorAttestation) ? plan.positionSuccessorReview : applied.has(formalJourneysAttestation) ? plan.formalJourneysReview : applied.has(formalOrganizationAttestation) ? plan.formalOrganizationReview : applied.has(fluxerMarco2Attestation) ? plan.fluxerMarco2Review : applied.has(fluxerProvisioningAttestation) ? plan.fluxerProvisioningReview : applied.has(collaborationAttestation) ? plan.collaborationReview : applied.has(ownershipAttestation) ? plan.ownershipReview : applied.has(notificationContextAttestation) ? plan.notificationContextReview : applied.has(invitationLifecycleAttestation) ? plan.invitationLifecycleReview : applied.has(tenantCommandAttestation) ? plan.tenantCommandReview : applied.has(workAttestation) ? plan.workReview : applied.has(mareAttestation) ? plan.mareReview : plan.review;
+  return applied.has(siteTreeAttestation) ? plan.siteTreeReview : applied.has(sitePolicyAttestation) ? plan.sitePolicyReview : applied.has(baseSitesAttestation) ? plan.baseSitesReview : applied.has(recordStudioAttestation) ? plan.recordStudioReview : applied.has(buttonAutomationsAttestation) ? plan.buttonAutomationsReview : applied.has(recordPropertiesAttestation) ? plan.recordPropertiesReview : applied.has(mapStyleAttestation) ? plan.mapStyleReview : applied.has(goalContractingAttestation) ? plan.goalContractingReview : applied.has(deliberationCardResultsAttestation) ? plan.deliberationCardResultsReview : applied.has(deliberationCardWriterAttestation) ? plan.deliberationCardWriterReview : applied.has(deliberationCardsAttestation) ? plan.deliberationCardsReview : applied.has(deliberationJourneysAttestation) ? plan.deliberationJourneysReview : applied.has(deliberationAttestation) ? plan.deliberationReview : applied.has(positionSuccessorAttestation) ? plan.positionSuccessorReview : applied.has(formalJourneysAttestation) ? plan.formalJourneysReview : applied.has(formalOrganizationAttestation) ? plan.formalOrganizationReview : applied.has(fluxerMarco2Attestation) ? plan.fluxerMarco2Review : applied.has(fluxerProvisioningAttestation) ? plan.fluxerProvisioningReview : applied.has(collaborationAttestation) ? plan.collaborationReview : applied.has(ownershipAttestation) ? plan.ownershipReview : applied.has(notificationContextAttestation) ? plan.notificationContextReview : applied.has(invitationLifecycleAttestation) ? plan.invitationLifecycleReview : applied.has(tenantCommandAttestation) ? plan.tenantCommandReview : applied.has(workAttestation) ? plan.workReview : applied.has(mareAttestation) ? plan.mareReview : plan.review;
 }
 
 /** Only the recorded 930 attestation can be superseded. It remains absent from
@@ -492,6 +600,18 @@ export async function classifyMigrationUpgrade(
   if (applied.has(goalContractingAttestation) && (!plan.goalContractingReview || [deliberationCardResultsAttestation, goalContractingMigration, goalContractingAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_GOAL_CONTRACTING_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && applied.has(mapStyleMigration) && !applied.has(mapStyleAttestation)) throw Error("MIGRATION_MAP_STYLE_LEDGER_INCOMPLETE");
   if (applied.has(mapStyleAttestation) && (!plan.mapStyleReview || [goalContractingAttestation, mapStyleMigration, mapStyleAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_MAP_STYLE_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(recordStudioMigration) && !applied.has(recordStudioAttestation)) throw Error("MIGRATION_RECORD_STUDIO_LEDGER_INCOMPLETE");
+  if (applied.has(recordStudioAttestation) && (!plan.recordStudioReview || [buttonAutomationsAttestation, recordStudioMigration, recordStudioAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_RECORD_STUDIO_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(baseSitesMigration) && !applied.has(baseSitesAttestation)) throw Error("MIGRATION_BASE_SITES_LEDGER_INCOMPLETE");
+  if (applied.has(baseSitesAttestation) && (!plan.baseSitesReview || [recordStudioAttestation, baseSitesMigration, baseSitesAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_BASE_SITES_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(sitePolicyMigration) && !applied.has(sitePolicyAttestation)) throw Error("MIGRATION_SITE_POLICY_LEDGER_INCOMPLETE");
+  if (applied.has(sitePolicyAttestation) && (!plan.sitePolicyReview || [baseSitesAttestation, sitePolicyMigration, sitePolicyAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_SITE_POLICY_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(siteTreeMigration) && !applied.has(siteTreeAttestation)) throw Error("MIGRATION_SITE_TREE_LEDGER_INCOMPLETE");
+  if (applied.has(siteTreeAttestation) && (!plan.siteTreeReview || [sitePolicyAttestation, siteTreeMigration, siteTreeAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_SITE_TREE_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(buttonAutomationsMigration) && !applied.has(buttonAutomationsAttestation)) throw Error("MIGRATION_BUTTON_AUTOMATIONS_LEDGER_INCOMPLETE");
+  if (applied.has(buttonAutomationsAttestation) && (!plan.buttonAutomationsReview || [recordPropertiesAttestation, buttonAutomationsMigration, buttonAutomationsAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_BUTTON_AUTOMATIONS_LEDGER_INCOMPLETE");
+  if (applied.has(integratedAttestation) && applied.has(recordPropertiesMigration) && !applied.has(recordPropertiesAttestation)) throw Error("MIGRATION_RECORD_PROPERTIES_LEDGER_INCOMPLETE");
+  if (applied.has(recordPropertiesAttestation) && (!plan.recordPropertiesReview || [mapStyleAttestation, recordPropertiesMigration, recordPropertiesAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_RECORD_PROPERTIES_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && applied.has(deliberationCardResultsMigration) && !applied.has(deliberationCardResultsAttestation)) throw Error("MIGRATION_DELIBERATION_CARD_RESULTS_LEDGER_INCOMPLETE");
   if (applied.has(deliberationCardResultsAttestation) && (!plan.deliberationCardResultsReview || [deliberationCardWriterAttestation, deliberationCardResultsMigration, deliberationCardResultsAttestation].some(name => applied.get(name) !== plan.sources.get(name)?.checksum))) throw Error("MIGRATION_DELIBERATION_CARD_RESULTS_LEDGER_INCOMPLETE");
   if (applied.has(integratedAttestation) && [...applied.keys()].some(name => /^943_/.test(name)) && !applied.has(invitationLifecycleAttestation)) throw Error("MIGRATION_INVITATION_LIFECYCLE_LEDGER_INCOMPLETE");
@@ -507,7 +627,7 @@ export async function classifyMigrationUpgrade(
   if (applied.has(integratedAttestation) && plan.selected.some(item => item.name === integratedAttestation)) {
     const actual = (await c.query("SELECT orgmap_deletion_schema_fingerprint_internal() AS fingerprint")).rows[0]?.fingerprint;
     const review = appliedReview(plan, applied);
-    const checkpoint = applied.has(mapStyleAttestation) ? 974 : applied.has(goalContractingAttestation) ? 972 : applied.has(deliberationCardResultsAttestation) ? 970 : applied.has(deliberationCardWriterAttestation) ? 968 : applied.has(deliberationCardsAttestation) ? 966 : applied.has(deliberationJourneysAttestation) ? 964 : applied.has(deliberationAttestation) ? 962 : applied.has(positionSuccessorAttestation) ? 960 : applied.has(formalJourneysAttestation) ? 958 : applied.has(formalOrganizationAttestation) ? 956 : applied.has(fluxerMarco2Attestation) ? 954 : applied.has(fluxerProvisioningAttestation) ? 952 : applied.has(collaborationAttestation) ? 950 : applied.has(ownershipAttestation) ? 948 : applied.has(notificationContextAttestation) ? 946 : applied.has(invitationLifecycleAttestation) ? 944 : applied.has(tenantCommandAttestation) ? 942 : applied.has(workAttestation) ? 940 : applied.has(mareAttestation) ? 938 : 934;
+    const checkpoint = applied.has(siteTreeAttestation) ? 986 : applied.has(sitePolicyAttestation) ? 984 : applied.has(baseSitesAttestation) ? 982 : applied.has(recordStudioAttestation) ? 980 : applied.has(buttonAutomationsAttestation) ? 978 : applied.has(recordPropertiesAttestation) ? 976 : applied.has(mapStyleAttestation) ? 974 : applied.has(goalContractingAttestation) ? 972 : applied.has(deliberationCardResultsAttestation) ? 970 : applied.has(deliberationCardWriterAttestation) ? 968 : applied.has(deliberationCardsAttestation) ? 966 : applied.has(deliberationJourneysAttestation) ? 964 : applied.has(deliberationAttestation) ? 962 : applied.has(positionSuccessorAttestation) ? 960 : applied.has(formalJourneysAttestation) ? 958 : applied.has(formalOrganizationAttestation) ? 956 : applied.has(fluxerMarco2Attestation) ? 954 : applied.has(fluxerProvisioningAttestation) ? 952 : applied.has(collaborationAttestation) ? 950 : applied.has(ownershipAttestation) ? 948 : applied.has(notificationContextAttestation) ? 946 : applied.has(invitationLifecycleAttestation) ? 944 : applied.has(tenantCommandAttestation) ? 942 : applied.has(workAttestation) ? 940 : applied.has(mareAttestation) ? 938 : 934;
     if ([...plan.sources.values()].some(item => Number(item.name.slice(0,3)) <= checkpoint && item.name !== receiptAttestation && applied.get(item.name) !== item.checksum)) throw Error("MIGRATION_REVIEWED_LEDGER_INCOMPLETE");
     if (!review || actual !== review.schemaFingerprint) throw Error("MIGRATION_REVIEWED_SCHEMA_MISMATCH");
     const baseline = (await c.query("SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton")).rows[0];

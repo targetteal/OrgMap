@@ -1,9 +1,12 @@
+import { LayoutChoice } from "./LayoutChoice";
+import { useColumnLayout, useTableInteraction } from "./TableInteraction";
+import { PropertyMenu } from "./PropertyEditor";
+import { automaticProperties } from "../../../../packages/contracts/collection-property";
 import { useTablePages } from "./TablePages";
 import { usePreferences } from "./TablePreferences";
 import { useColumnWidths } from "./TableWidths";
 import { validCalculation } from "../../../../packages/contracts/table-preferences";
 import {
-  useEffect,
   useImperativeHandle,
   useRef,
   useState,
@@ -11,17 +14,11 @@ import {
   type ReactNode,
   type Ref,
   type KeyboardEvent,
-  type ClipboardEvent,
 } from "react";
 import {
   CalendarDays,
   CircleDashed,
   Type,
-  Hash,
-  SquareCheck,
-  Link2,
-  FunctionSquare,
-  Sigma,
   ArrowUpRight,
   Plus,
   Undo2,
@@ -46,25 +43,12 @@ import {
   summarize,
   type Calculation,
 } from "./TableModel";
-import {
-  planPaste,
-  applyPaste,
-  type PastePlan,
-  type PasteUndo,
-} from "./TablePaste";
+import { type PastePlan } from "./TablePaste";
 import { useRelations } from "./CollectionRelations";
+
 import type { Reschedule } from "./CollectionTimeline";
 import "./collection-table.css";
 
-const icons = {
-  text: Type,
-  number: Hash,
-  checkbox: SquareCheck,
-  relation: Link2,
-  duration: CalendarDays,
-  formula: FunctionSquare,
-  rollup: Sigma,
-};
 const name = (row: Row) => row.name || "Item sem nome";
 function CalculationCell({
   rows,
@@ -78,35 +62,42 @@ function CalculationCell({
   select: (value: Calculation | "") => void;
 }) {
   const kind = field.spec?.kind;
-  if (kind === "duration" || kind === "formula" || kind === "rollup")
+  if (
+    kind === "duration" ||
+    kind === "formula" ||
+    kind === "rollup" ||
+    kind === "lookup" ||
+    kind === "files" ||
+    kind === "sequence" ||
+    kind === "button" ||
+    automaticProperties.some((property) => property === kind)
+  )
     return null;
   const op = validCalculation(choice, kind) ? choice : "";
   return (
-    <label className="ct-summary">
-      <span>{op ? calculations[op] : "Calcular"}</span>
+    <div className="ct-summary">
+      <LayoutChoice
+        label={"Calcular " + field.label}
+        selected={op}
+        options={[
+          ["", op ? "Sem cálculo" : "Calcular"],
+          ...Object.entries(calculations)
+            .filter(
+              ([key]) =>
+                field.spec?.kind === "number" ||
+                ["count", "empty", "unique"].includes(key),
+            )
+            .map(([key, label]): [string, string] => [key, label]),
+        ]}
+        onChange={(v) => select(v as Calculation | "")}
+      />
       {op && <output>{summarize(rows, field, op)}</output>}
-      <select
-        aria-label={"Calcular " + field.label}
-        value={op}
-        onChange={(e) => select(e.target.value as Calculation | "")}
-      >
-        <option value="">Sem cálculo</option>
-        {Object.entries(calculations)
-          .filter(
-            ([key]) =>
-              field.spec?.kind === "number" ||
-              ["count", "empty", "unique"].includes(key),
-          )
-          .map(([key, label]) => (
-            <option value={key} key={key}>
-              {label}
-            </option>
-          ))}
-      </select>
-    </label>
+    </div>
   );
 }
-export type CollectionTableActions = { append: (trigger: HTMLElement | null) => void };
+export type CollectionTableActions = {
+  append: (trigger: HTMLElement | null) => void;
+};
 
 export function CollectionTable({
   actions,
@@ -125,6 +116,9 @@ export function CollectionTable({
   removeControl,
   edit,
   add,
+  addColumn,
+  columnButton,
+  columnOpen,
   reschedule,
 }: {
   actions?: Ref<CollectionTableActions>;
@@ -143,6 +137,9 @@ export function CollectionTable({
   removeControl: (row: Row) => ReactNode;
   edit: (id: string) => void;
   add: () => void;
+  addColumn?: () => void;
+  columnButton?: Ref<HTMLButtonElement>;
+  columnOpen?: boolean;
   reschedule: Reschedule;
 }) {
   const { collections } = useRelations();
@@ -151,27 +148,37 @@ export function CollectionTable({
     collectionLimits.rows;
   const [message, report] = useState(""),
     [review, setReview] = useState<PastePlan>(),
-    [undo, remember] = useState<PasteUndo>(),
     [append, setAppend] = useState<string>();
-  useEffect(() => () => undo?.dispose(), [undo]);
   const table = useRef<HTMLTableElement>(null);
   const pages = useTablePages(rows, pageScope, table, pendingFocus);
   const source = useRef<HTMLElement | null>(null);
-  useImperativeHandle(actions, () => ({
-    append(trigger) {
-      source.current = trigger;
-      setAppend("");
-    },
-  }), []);
+  useImperativeHandle(
+    actions,
+    () => ({
+      append(trigger) {
+        source.current = trigger;
+        setAppend("");
+      },
+    }),
+    [],
+  );
   const prefs = usePreferences(collectionId, view);
-  const { widths, separator, total } = useColumnWidths(
+  const layout = useColumnLayout(collectionId, view, data);
+  const { widths, separator, total, available } = useColumnWidths(
     table,
-    data.fields,
+    layout.fields,
     prefs.settings.widths,
     view,
     (column, value) => prefs.change({ kind: "width", column, value }),
+    layout.hidden,
   );
-  const { handle, edge } = useTableOrder(collection, data, rows, report);
+  const { handle, edge } = useTableOrder(
+    collection,
+    data,
+    rows,
+    report,
+    layout.fields,
+  );
   function close() {
     setReview(undefined);
     setAppend(undefined);
@@ -181,49 +188,29 @@ export function CollectionTable({
       else table.current?.focus();
     });
   }
-  function paste(e: ClipboardEvent<HTMLTableElement>) {
-    const text = e.clipboardData.getData("text/plain");
-    if (!/[\t\n\r]/.test(text)) return;
-    const target = e.target as HTMLElement;
-    const td = target.closest("td"),
-      id = td?.closest("tr")?.dataset.collectionRow;
-    if (
-      !td ||
-      !id ||
-      td.cellIndex >= data.fields.length + 3 ||
-      target.closest(".cg-period")
-    )
-      return;
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      const plan = planPaste(
-        data,
-        rows,
-        id,
-        td.cellIndex,
-        text,
-        status,
-        collections,
-      );
-      if (!plan.preview.length && !plan.created) {
-        report("Os valores já estão na tabela.");
-        return;
-      }
+  const grid = useTableInteraction({
+    table,
+    collection,
+    data,
+    rows,
+    manual,
+    status,
+    enabled: !!addColumn,
+    pageScope,
+    pages,
+    layout,
+    widths,
+    available,
+    report,
+    review: (plan, target) => {
       source.current = target;
       setReview(plan);
-    } catch (e) {
-      report(
-        e instanceof Error ? e.message : "Não foi possível preparar a colagem.",
-      );
-    }
-  }
+    },
+  });
   function confirm() {
     if (!review) return;
     try {
-      const restore = applyPaste(collection, review, rows, collections);
-      remember(() => restore);
-      report("Colagem aplicada.");
+      grid.apply(review);
     } catch (e) {
       report(
         e instanceof Error ? e.message : "Confira os dados e cole novamente.",
@@ -232,6 +219,7 @@ export function CollectionTable({
     close();
   }
   function navigate(e: KeyboardEvent<HTMLTableElement>) {
+    if (grid.navigate(e)) return;
     if (
       e.nativeEvent.isComposing ||
       e.altKey ||
@@ -288,6 +276,7 @@ export function CollectionTable({
       cell.cellIndex === 0 &&
       input.value.trim() &&
       manual &&
+      addColumn &&
       !full
     )
       add();
@@ -318,7 +307,7 @@ export function CollectionTable({
           <span role="status">
             Há posições repetidas. Confira a ordem das linhas e colunas.
           </span>
-          {manual && rows.length === data.rows.length ? (
+          {addColumn && manual && rows.length === data.rows.length ? (
             <button
               type="button"
               onClick={() =>
@@ -337,9 +326,16 @@ export function CollectionTable({
         </div>
       )}
       {pages.controls}
+      {grid.toolbar}
+      {grid.popup}
       <div
         className="collab-collection-table"
-        style={{ "--ct-name-width": widths.name + "px" } as CSSProperties}
+        style={
+          {
+            "--ct-name-width": widths.name + "px",
+            "--ct-frozen-width": grid.frozenWidth + "px",
+          } as CSSProperties
+        }
       >
         <table
           style={{ width: total }}
@@ -356,62 +352,91 @@ export function CollectionTable({
             pages.active.current = undefined;
           }}
           onKeyDown={navigate}
-          onPasteCapture={paste}
+          {...grid.handlers}
         >
           <colgroup>
-            {Object.entries(widths).map(([column, width]) => (
-              <col key={column} style={{ width }} />
+            {layout.columns.map((column) => (
+              <col key={column} style={{ width: widths[column] }} />
             ))}
             <col style={{ width: 42 }} />
           </colgroup>
           <thead>
             <tr>
-              <th scope="col">
+              <th {...grid.columnProps("name")} scope="col">
                 <span>
                   <Type size={15} />
                   Nome
                 </span>
+                {grid.menuButton("name")}
                 {separator("name", "Nome")}
               </th>
-              <th scope="col">
-                <span>
-                  <CircleDashed size={14} />
-                  Status
-                </span>
-                {separator("status", "Status")}
-              </th>
-              <th scope="col">
-                <span>
-                  <CalendarDays size={14} />
-                  Período
-                </span>
-                {separator("period", "Período")}
-              </th>
-              {data.fields.map((field) => {
-                const Icon = icons[field.spec?.kind ?? "text"];
+              {layout.columns.includes("status") && (
+                <th {...grid.columnProps("status")} scope="col">
+                  <span>
+                    <CircleDashed size={14} />
+                    Status
+                  </span>
+                  {grid.menuButton("status")}
+                  {separator("status", "Status")}
+                </th>
+              )}
+              {layout.columns.includes("period") && (
+                <th {...grid.columnProps("period")} scope="col">
+                  <span>
+                    <CalendarDays size={14} />
+                    Período
+                  </span>
+                  {grid.menuButton("period")}
+                  {separator("period", "Período")}
+                </th>
+              )}
+              {layout.fields.map((field) => {
                 return (
                   <th
+                    {...grid.columnProps(field.id)}
                     scope="col"
                     key={field.id}
                     data-table-field={field.id}
                     data-edge={edge(field.id)}
                   >
                     <span>
-                      {handle("fields", field.id, field.label)}
-                      <Icon size={14} />
-                      <span className="ct-field-label" title={field.label}>
-                        {field.label || "Sem nome"}
-                      </span>
+                      {addColumn && handle("fields", field.id, field.label)}
+                      <PropertyMenu field={field} />
                     </span>
+                    {grid.menuButton(field.id)}
                     {separator(field.id, field.label || "Sem nome")}
                   </th>
                 );
               })}
-              <th scope="col" aria-label="Ações" />
+              <th
+                scope="col"
+                aria-label="Ações"
+                className={addColumn ? "ct-column-actions" : undefined}
+              >
+                {addColumn && (
+                  <button
+                    type="button"
+                    className="ct-add-column"
+                    ref={columnButton}
+                    aria-label="Adicionar coluna"
+                    title={
+                      data.fields.length >= collectionLimits.fields
+                        ? "Limite de colunas atingido"
+                        : "Adicionar coluna"
+                    }
+                    aria-haspopup="dialog"
+                    aria-expanded={columnOpen}
+                    disabled={data.fields.length >= collectionLimits.fields}
+                    onClick={addColumn}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </th>
             </tr>
           </thead>
           <tbody>
-            {pages.pageRows.map((row) => (
+            {pages.pageRows.map((row, index) => (
               <tr
                 key={row.id}
                 data-collection-row={row.id}
@@ -419,9 +444,9 @@ export function CollectionTable({
                 data-stage={row.status}
                 data-edge={edge(row.id)}
               >
-                <td>
+                <td {...grid.cellProps(row, "name", pages.start + index)}>
                   <div className="ct-name">
-                    {manual && handle("rows", row.id, name(row))}
+                    {manual && !!addColumn && handle("rows", row.id, name(row))}
                     <span className="ct-edit-name" title="Editar nome">
                       <span aria-hidden="true">{name(row)}</span>
                       {content(row)}
@@ -436,20 +461,38 @@ export function CollectionTable({
                       <ArrowUpRight size={16} aria-hidden />
                     </button>
                   </div>
+                  {grid.fillHandle(pages.start + index, "name")}
                 </td>
-                <td>
-                  <span className="cg-status">{statusControl(row)}</span>
-                </td>
-                <td>
-                  <InlinePeriod row={row} save={reschedule} />
-                </td>
-                {data.fields.map((field) => (
+                {layout.columns.includes("status") && (
+                  <td {...grid.cellProps(row, "status", pages.start + index)}>
+                    <span className="cg-status">{statusControl(row)}</span>
+                    {grid.fillHandle(pages.start + index, "status")}
+                  </td>
+                )}
+                {layout.columns.includes("period") && (
+                  <td {...grid.cellProps(row, "period", pages.start + index)}>
+                    <InlinePeriod row={row} save={reschedule} />
+                    {grid.fillHandle(pages.start + index, "period")}
+                  </td>
+                )}
+                {layout.fields.map((field) => (
                   <td
+                    {...grid.cellProps(row, field.id, pages.start + index)}
                     key={field.id}
                     data-table-field={field.id}
                     data-edge={edge(field.id)}
                   >
-                    {content(row, field)}
+                    {!field.spec &&
+                    layout.layout.wrap.includes(field.id) &&
+                    row.cells[field.id] ? (
+                      <span className="ct-edit-name ct-wrap-value">
+                        <span aria-hidden="true">{row.cells[field.id]}</span>
+                        {content(row, field)}
+                      </span>
+                    ) : (
+                      content(row, field)
+                    )}
+                    {grid.fillHandle(pages.start + index, field.id)}
                   </td>
                 ))}
                 <td>{removeControl(row)}</td>
@@ -458,12 +501,12 @@ export function CollectionTable({
           </tbody>
           <tfoot>
             <tr>
-              <td>
+              <td {...grid.columnProps("name")}>
                 <div className="ct-new">
                   <button
                     type="button"
                     className="ct-add"
-                    disabled={full}
+                    disabled={full || !addColumn}
                     onClick={add}
                   >
                     <Plus size={15} />
@@ -471,16 +514,20 @@ export function CollectionTable({
                   </button>
                 </div>
               </td>
-              <td>
-                {rows.length} {rows.length === 1 ? "item" : "itens"}
-              </td>
-              <td>
-                {prefs.status === "saving" && (
-                  <span role="status">Salvando ajustes…</span>
-                )}
-              </td>
-              {data.fields.map((field) => (
-                <td key={field.id}>
+              {layout.columns.includes("status") && (
+                <td {...grid.columnProps("status")}>
+                  {rows.length} {rows.length === 1 ? "item" : "itens"}
+                </td>
+              )}
+              {layout.columns.includes("period") && (
+                <td {...grid.columnProps("period")}>
+                  {prefs.status === "saving" && (
+                    <span role="status">Salvando ajustes…</span>
+                  )}
+                </td>
+              )}
+              {layout.fields.map((field) => (
+                <td {...grid.columnProps(field.id)} key={field.id}>
                   <CalculationCell
                     rows={rows}
                     field={field}
@@ -500,23 +547,13 @@ export function CollectionTable({
           </tfoot>
         </table>
       </div>
-      {(message || undo) && (
+      {(message || grid.history) && (
         <div className="ct-feedback">
           <span role="status">{message}</span>
-          {undo && (
-            <button
-              type="button"
-              onClick={() => {
-                report(
-                  undo(collections)
-                    ? "Colagem desfeita."
-                    : "Um dos itens mudou. A colagem foi mantida.",
-                );
-                remember(undefined);
-              }}
-            >
+          {grid.history && (
+            <button type="button" onClick={grid.historyAction}>
               <Undo2 size={14} />
-              Desfazer colagem
+              {grid.undone ? "Refazer" : "Desfazer"} {grid.history.label}
             </button>
           )}
           <button
@@ -524,7 +561,7 @@ export function CollectionTable({
             aria-label="Dispensar aviso"
             onClick={() => {
               report("");
-              remember(undefined);
+              grid.clearHistory();
             }}
           >
             <X size={14} />

@@ -194,8 +194,13 @@ export async function recordSearch(ctx: Ctx, input: Record<string, unknown>) {
           read(candidate.room_id, ids.slice(0, depth).join("/")),
           ids[depth],
           ids[depth + 1],
+          false,
+          true,
         );
-        if (!record) break;
+        if (!record || record.pageId) {
+          record = false;
+          break;
+        }
       }
       if (record) {
         const excerpt = searchPage(

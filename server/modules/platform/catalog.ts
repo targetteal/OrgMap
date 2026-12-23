@@ -132,6 +132,8 @@ export const notificationEvents = [
     label: "Ata publicada",
     description: "Quando uma ata de reunião fica disponível",
   },
+  { event: "KnowledgeDateReminder", module:"knowledge", label:"Lembrete da base", description:"Datas que você pediu para lembrar no aplicativo" },
+  { event: "KnowledgePageInvitation", module: "knowledge", label: "Convite para uma página", description: "Quando alguém compartilha uma página da Base com você" },
   { event: "KnowledgePageUpdated", module: "knowledge", label: "Página atualizada", description: "Atividade em itens que você acompanha" },
   { event: "BoardUpdated", module: "boards", label: "Quadro atualizado", description: "Atividade em itens que você acompanha" },
   { event: "ChannelMessagePosted", module: "channels", label: "Nova mensagem no canal", description: "Atividade em itens que você acompanha" },

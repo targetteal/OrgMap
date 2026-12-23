@@ -1,3 +1,4 @@
+import { relocateRecordProperties } from "./record-properties.js";
 import { createHash } from "node:crypto";
 import * as Y from "yjs";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -116,7 +117,9 @@ export function registerProtectedRows(
         [source,destination,collection+"/"+record,next.row.name.trim() || "Registro reservado",
           next.shared,serialized("shared"),next.private,serialized("private")],
       );
-      return moved.rows[0]?.ok ? { id: destination } : fail(422,"DOMAIN_INVARIANT");
+      if (!moved.rows[0]?.ok) return fail(422,"DOMAIN_INVARIANT");
+      await relocateRecordProperties(ctx, source, destination, collection, record);
+      return { id: destination };
     });
     changed(request);
     return result;

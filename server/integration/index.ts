@@ -38,6 +38,8 @@ import { createWorkModule, createWorkResourceAdapters, createWorkGuestAccessAdap
 import { createWorkApplicationPorts } from '../modules/work/application.js';
 import { fluxerConsumer, fluxerDeliveryResource } from "./fluxer-delivery.js";
 import { roomSearchAdapters } from '../modules/collaboration/room-search.js';
+import { reminderCurrent } from '../modules/collaboration/date-reminders.js';
+import { personalReminders } from '../modules/platform/personal-reminders.js';
 import { lookupRoom } from '../modules/collaboration/room-notifications.js';
 import { createCollaborationModule, drawingFileAdapters } from '../modules/collaboration/index.js';
 import { withExternalBots, type BotRegistry } from './external-agents.js';
@@ -369,6 +371,7 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     'collaboration-room': {
       authorize: async (ctx,id,action) => (action==='read'||action==='follow') && !!await lookupRoom(ctx,id),
       lookup: lookupRoom,
+      reminderCurrent,
     } satisfies ResourceAccessPort,
     deliberation: createDeliberationResourceAdapter(),
     member: memberResourceAdapter(),
@@ -563,7 +566,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
       createCollaborationModule(withExternalBots(
         agentDirectory(options.collaborationAgents ?? (() => [])),
         options.externalBots ?? (() => []),
-      ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin, options.fluxerOidc?.publicOrigin,port=>{catalog=port}),
+      ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin, options.fluxerOidc?.publicOrigin,port=>{catalog=port},personalReminders(environment.registry)),
       createGoalsModule({formalUnit:formal.unit,formalPositions:formal.positions,formalProfile:readProfile, resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
       createDeliberationModule(environment.deliberation),
       createMeetings(environment.meetings),

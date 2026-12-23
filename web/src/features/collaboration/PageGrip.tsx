@@ -1,44 +1,88 @@
-import {
-  transformBlocks,
-  transformOptions,
-  transformRestriction,
-} from "./PageTransform";
+import { BlockPrompt } from "./BlockPrompt";
+import { blockAnchor } from "./PageHeadingJump";
+import * as Y from "yjs";
+import { PageBlockActions, type BlockContext } from "./PageBlockActions";
+import { transformBlocks } from "./PageTransform";
 import type { Editor } from "@tiptap/core";
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpToLine,
-  ArrowDownToLine,
-  GripVertical,
-  Copy,
-} from "lucide-react";
+import { GripVertical, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { blockDrop, blockGap, scrollStep } from "./PageDrop";
-import {
-  canDuplicate,
-  duplicatePageBlocks,
-  selectedBlocks,
-  movePageBlock,
-} from "./PageMove";
+import { duplicatePageBlocks, selectedBlocks, movePageBlock } from "./PageMove";
 import "./PageGrip.css";
 
 type Point = { x: number; y: number };
 type Target = {
+  panel?: string;
   hit: number;
   index: number;
   count: number;
   doc: Editor["state"]["doc"];
 };
 
-export function PageGrip({ editor }: { editor: Editor }) {
+export function PageGrip({ editor, ...context }: BlockContext) {
   const applying = useRef(false);
   const grip = useRef<HTMLButtonElement>(null);
   const marker = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const [menu, show] = useState<Target>();
-  const options = menu ? transformOptions(menu) : [];
-  const restriction =
-    menu && !options.length ? transformRestriction(menu) : undefined;
+  const [prompt, ask] = useState<{
+    source: string;
+    image: boolean;
+    instruction?: string;
+  }>();
+  const [slides, present] = useState<React.ReactNode[]>([]);
+  const [slide, selectSlide] = useState(0);
+  const screen = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    if (slides.length) screen.current?.showModal();
+  }, [slides]);
+  function startSlides(index: number) {
+    const items: React.ReactNode[] = [];
+    for (const node of editor.state.doc.content.content.slice(index)) {
+      if (node.type.name === "pageImage") {
+        const { crop, cropPng, src, alt, caption } = node.attrs;
+        const visible = crop ? cropPng : src;
+        if (visible)
+          items.push(
+            <figure>
+              <img
+                style={{
+                  maxWidth: "100%",
+                  maxHeight: "65vh",
+                  objectFit: "contain",
+                }}
+                src={visible}
+                alt={alt ?? ""}
+              />
+              {caption && <figcaption>{caption}</figcaption>}
+            </figure>,
+          );
+        else items.push("Recorte indisponível.");
+      } else {
+        const text = node.textBetween(0, node.content.size, "\n");
+        if (text.trim()) items.push(text);
+      }
+    }
+    selectSlide(0);
+    present(items);
+  }
+  function execute(target: Target, act: () => void) {
+    show(undefined);
+    if (
+      editor.isDestroyed ||
+      !editor.isEditable ||
+      editor.state.doc !== target.doc
+    ) {
+      report("A página mudou. Escolha o bloco novamente.");
+      return;
+    }
+    applying.current = true;
+    try {
+      act();
+    } finally {
+      applying.current = false;
+    }
+  }
   const [notice, report] = useState("");
   const [announcement, announce] = useState("");
   function transform(target: Target, kind: string) {
@@ -116,34 +160,38 @@ export function PageGrip({ editor }: { editor: Editor }) {
       button = grip.current!;
     const page = box.closest<HTMLElement>(".collab-page")!;
     const scroll = page.closest<HTMLElement>(".ci-record-panel, .co-scroll")!;
-    const origin = page.getBoundingClientRect(),
-      rect = button.getBoundingClientRect(),
-      view = scroll.getBoundingClientRect();
-    const nodes = editor.view.dom.children;
-    const top = nodes[menu.index]?.getBoundingClientRect().top ?? rect.top;
-    const bottom =
-      nodes[menu.index + menu.count - 1]?.getBoundingClientRect().bottom ??
-      rect.bottom;
-    const preferred =
-      bottom + box.offsetHeight + 12 <= view.bottom
-        ? bottom + 6
-        : top - box.offsetHeight - 12 >= view.top
-          ? top - box.offsetHeight - 6
-          : rect.top;
-    box.style.left =
-      Math.min(view.right - box.offsetWidth - 8, rect.right + 4) -
-      origin.left +
-      "px";
-    box.style.top =
-      Math.max(
-        view.top + 6,
-        Math.min(view.bottom - box.offsetHeight - 6, preferred),
-      ) -
-      origin.top +
-      "px";
-    box
-      .querySelector<HTMLElement>("select,button:enabled")
-      ?.focus({ preventScroll: true });
+    function position() {
+      const origin = page.getBoundingClientRect();
+      const rect = button.getBoundingClientRect();
+      const view = scroll.getBoundingClientRect();
+      const toolbar = scroll
+        .querySelector(".pd-format")
+        ?.getBoundingClientRect();
+      const top = Math.max(0, view.top, toolbar?.bottom ?? 0) + 6;
+      const bottom = Math.min(window.innerHeight, view.bottom) - 6;
+      box.style.maxHeight = Math.max(0, bottom - top) + "px";
+      box.style.maxWidth = Math.max(0, view.width - 12) + "px";
+      box.style.left =
+        Math.max(
+          view.left + 6,
+          Math.min(view.right - box.offsetWidth - 6, rect.right + 4),
+        ) -
+        origin.left +
+        "px";
+      box.style.top =
+        Math.max(top, Math.min(bottom - box.offsetHeight, rect.top)) -
+        origin.top +
+        "px";
+    }
+    position();
+    const observer =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(position)
+        : undefined;
+    observer?.observe(box);
+    observer?.observe(scroll);
+    window.addEventListener("resize", position);
+    box.querySelector("input")?.focus({ preventScroll: true });
     function dismiss(e: Event) {
       if (!box.contains(e.target as Node) && e.target !== button)
         show(undefined);
@@ -151,6 +199,8 @@ export function PageGrip({ editor }: { editor: Editor }) {
     document.addEventListener("pointerdown", dismiss, true);
     document.addEventListener("focusin", dismiss, true);
     return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", position);
       document.removeEventListener("pointerdown", dismiss, true);
       document.removeEventListener("focusin", dismiss, true);
     };
@@ -333,11 +383,27 @@ export function PageGrip({ editor }: { editor: Editor }) {
       button.dataset.moving = "true";
       if (!frame) frame = requestAnimationFrame(paint);
     }
+    function openTarget(item: Target) {
+      const block = item.doc.child(item.index);
+      if (item.count === 1 && block.type.name === "pageImage") {
+        const pos = item.doc.resolve(0).posAtIndex(item.index);
+        editor.view
+          .nodeDOM(pos)
+          ?.dispatchEvent(
+            new window.CustomEvent("page-image-command", {
+              bubbles: true,
+              detail: { action: "menu" },
+            }),
+          );
+        return;
+      }
+      show(item);
+    }
     function finish(e: PointerEvent) {
       if (!drag || drag.id !== e.pointerId || !target) return;
       if (!drag.active) {
         drag = undefined;
-        show(target);
+        openTarget(target);
         return;
       }
       const result = drop({ x: e.clientX, y: e.clientY });
@@ -346,6 +412,8 @@ export function PageGrip({ editor }: { editor: Editor }) {
       if (result) move(source, result.destination);
     }
     function key(e: KeyboardEvent) {
+      if (e.key === "Escape" && popup.current?.querySelector("[data-submenu]"))
+        return;
       if (e.key === "Escape" && (drag || popup.current)) {
         e.preventDefault();
         e.stopPropagation();
@@ -355,7 +423,7 @@ export function PageGrip({ editor }: { editor: Editor }) {
       } else if (
         e.altKey &&
         e.shiftKey &&
-        e.key.toLowerCase() === "m" &&
+        (e.code === "KeyM" || e.key.toLowerCase() === "m") &&
         e.target === dom &&
         ready()
       ) {
@@ -373,7 +441,7 @@ export function PageGrip({ editor }: { editor: Editor }) {
             ? editor.state.doc.resolve(pos).index(0)
             : selectedBlocks(editor.state).index,
         );
-        if (target) show(target);
+        if (target) openTarget(target);
       }
     }
     function changed() {
@@ -418,8 +486,100 @@ export function PageGrip({ editor }: { editor: Editor }) {
       editor.off("update", changed);
     };
   }, [editor]);
+  useLayoutEffect(() => {
+    const dom = editor.view.dom;
+    function command(event: Event) {
+      if (!editor.isEditable || editor.isDestroyed) return;
+      const { action, pos } = (event as CustomEvent).detail;
+      const { doc } = editor.state;
+      const image = doc.nodeAt(pos);
+      if (!image || image.type.name !== "pageImage") return;
+      event.stopPropagation();
+      const index = doc.resolve(pos).index(0);
+      const target = { doc, hit: index, index, count: 1 };
+      if (action === "comment" || action === "suggest") {
+        if (context.review) context.review(action, pos);
+        else report("Revisão indisponível para esta página.");
+        return;
+      }
+      if (action === "ai") {
+        ask({
+          image: true,
+          source: [image.attrs.alt, image.attrs.caption]
+            .filter(Boolean)
+            .join("\n"),
+        });
+        return;
+      }
+      if (action === "present") {
+        startSlides(index);
+        return;
+      }
+      if (action === "delete") {
+        execute(target, () => {
+          editor.view.dispatch(
+            editor.state.tr.delete(pos, pos + image.nodeSize),
+          );
+          editor.view.focus();
+        });
+        return;
+      }
+      if (action === "duplicate" && doc.resolve(pos).depth > 0) {
+        execute(target, () =>
+          editor.view.dispatch(
+            editor.state.tr.insert(
+              pos + image.nodeSize,
+              image.type.create({
+                ...image.attrs,
+                imageId: crypto.randomUUID(),
+              }),
+            ),
+          ),
+        );
+        return;
+      }
+      if (doc.resolve(pos).depth > 0) {
+        report("Esta ação requer uma imagem fora de colunas ou listas.");
+        return;
+      }
+      if (action === "duplicate") duplicate(target);
+      if (action === "move") {
+        if (doc.childCount < 2) return report("A imagem já é o único bloco.");
+        const rect = (
+          editor.view.nodeDOM(pos) as HTMLElement
+        ).getBoundingClientRect();
+        const origin = grip
+          .current!.closest(".collab-page")!
+          .getBoundingClientRect();
+        grip.current!.hidden = false;
+        grip.current!.style.left = rect.left - origin.left - 28 + "px";
+        grip.current!.style.top = rect.top - origin.top + "px";
+        show({ ...target, panel: "Mover para" });
+      }
+      if (action === "copy-link") {
+        const source = context.doc.getXmlFragment("default").get(index);
+        if (
+          !context.roomId ||
+          !(source instanceof Y.XmlElement) ||
+          !navigator.clipboard
+        )
+          return report("Link indisponível para esta imagem.");
+        const link = new URL(
+          "/knowledge/" + context.roomId + "#block-" + blockAnchor(source),
+          location.origin,
+        );
+        void navigator.clipboard.writeText(link.href).then(
+          () => report("Link copiado."),
+          () => report("Não foi possível copiar o link."),
+        );
+      }
+    }
+    dom.addEventListener("page-image-block", command);
+    return () => dom.removeEventListener("page-image-block", command);
+  });
   return (
     <>
+      {prompt && <BlockPrompt {...prompt} close={() => ask(undefined)} />}
       <button
         type="button"
         ref={grip}
@@ -439,70 +599,74 @@ export function PageGrip({ editor }: { editor: Editor }) {
           className="pg-popup"
           ref={popup}
           role="group"
-          aria-label="Posição do bloco"
+          aria-label="Ações do bloco"
+          onMouseDownCapture={(event) => {
+            // Safari moves focus outside the menu before a button's click.
+            if (event.button !== 0 || !(event.target instanceof Element))
+              return;
+            const button = event.target.closest("button");
+            if (!button) return;
+            event.preventDefault();
+            button.focus({ preventScroll: true });
+          }}
         >
-          {menu.count > 1 && (
-            <div className="pg-range">{menu.count} blocos selecionados</div>
-          )}
-          {restriction && (
-            <div className="pg-range pg-restriction">{restriction}</div>
-          )}
-          {options.length > 0 && (
-            <label className="pg-convert">
-              Transformar em
-              <select
-                aria-label="Transformar em"
-                value=""
-                onChange={(e) => transform(menu, e.target.value)}
-              >
-                <option disabled value="">
-                  Escolha o tipo
-                </option>
-                {options.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {canDuplicate(menu.doc, menu.index, menu.count) ? (
-            <button type="button" onClick={() => duplicate(menu)}>
-              <Copy size={16} />
-              {menu.count === 1 ? "Duplicar bloco" : "Duplicar seleção"}
-            </button>
-          ) : (
-            <div className="pg-range">
-              Para duplicar uma base, abra as opções da vista.
-            </div>
-          )}
-          {(
-            [
-              [0, "Mover para o início", ArrowUpToLine],
-              [menu.index - 1, "Subir um bloco", ArrowUp],
-              [menu.index + 1, "Descer um bloco", ArrowDown],
-              [
-                menu.doc.childCount - menu.count,
-                "Mover para o fim",
-                ArrowDownToLine,
-              ],
-            ] as const
-          ).map(([to, label, Icon]) => (
-            <button
-              type="button"
-              key={label}
-              disabled={
-                to < 0 ||
-                to === menu.index ||
-                to + menu.count > menu.doc.childCount
-              }
-              onClick={() => move(menu, to)}
-            >
-              <Icon size={16} />
-              {label}
-            </button>
-          ))}
+          <PageBlockActions
+            {...context}
+            editor={editor}
+            target={menu}
+            initialPanel={menu.panel}
+            ask={(source, instruction) =>
+              ask({ source, image: false, instruction })
+            }
+            transform={(kind) => transform(menu, kind)}
+            duplicate={() => duplicate(menu)}
+            move={(to) => move(menu, to)}
+            execute={(act) => execute(menu, act)}
+            notify={report}
+            present={() => startSlides(menu.index)}
+          />
         </div>
+      )}
+      {slides.length > 0 && (
+        <dialog
+          className="pg-screen"
+          aria-label="Apresentação"
+          ref={screen}
+          onClose={() => {
+            present([]);
+            editor.view.focus();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight")
+              selectSlide((i) => Math.min(i + 1, slides.length - 1));
+            if (e.key === "ArrowLeft") selectSlide((i) => Math.max(i - 1, 0));
+          }}
+        >
+          <div key={slide}>{slides[slide]}</div>
+          <nav>
+            <button
+              aria-label="Anterior"
+              disabled={!slide}
+              onClick={() => selectSlide(slide - 1)}
+            >
+              <ChevronLeft />
+            </button>
+            {slide + 1} / {slides.length}
+            <button
+              aria-label="Próximo"
+              disabled={slide === slides.length - 1}
+              onClick={() => selectSlide(slide + 1)}
+            >
+              <ChevronRight />
+            </button>
+            <button
+              aria-label="Encerrar apresentação"
+              onClick={() => screen.current?.close()}
+            >
+              <X />
+            </button>
+          </nav>
+        </dialog>
       )}
       <div className="pg-feedback" role="status">
         {notice ? (

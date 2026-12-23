@@ -79,9 +79,9 @@
   white-space: nowrap;
   overflow: visible;
   cursor: grab;
-  background: color-mix(in srgb, var(--cv-color) 6%, var(--surface));
+  background: color-mix(in srgb, var(--cv-color) 25%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--cv-color) 31%, var(--surface));
-  border-left: 3px solid var(--cv-color);
+
   box-shadow: 0 1px 2px #102f3810;
   touch-action: pan-y;
   user-select: none;
@@ -102,25 +102,12 @@
   .ct-slot[data-drag="true"]
   button.cv-event {
   border-color: var(--cv-color);
-  background: color-mix(in srgb, var(--cv-color) 11%, var(--surface));
+  background: color-mix(in srgb, var(--cv-color) 35%, var(--surface));
 }
 .ct-slot .cv-event span {
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
-}
-.ct-slot .cv-event span[data-outside="true"] {
-  position: absolute;
-  max-width: min(216px, 36cqw);
-  color: var(--mare-ink);
-  pointer-events: auto;
-  cursor: inherit;
-}
-.ct-slot[data-side="right"] span[data-outside="true"] {
-  left: calc(100% + 8px);
-}
-.ct-slot[data-side="left"] span[data-outside="true"] {
-  right: calc(100% + 8px);
 }
 .ct-slot [data-edge] {
   position: absolute;
@@ -210,13 +197,11 @@
   .ct-feedback:has([role="status"]:empty) {
     display: none;
   }
-  .ct-slot .cv-event span[data-outside="true"] {
-    max-width: 158px;
-  }
+
 }
-.cv-timeline .ct-slot .cv-event span:not([data-outside="true"]) {
+.cv-timeline .ct-slot .cv-event span {
   position: sticky;
-  left: 8px;
+  left: calc(var(--ct-rail) + 8px);
   min-width: 0;
   line-height: 1.5;
 }
@@ -325,5 +310,93 @@
     button[aria-pressed="true"]:is(:hover, :active, :focus) {
     background: var(--accent);
     color: var(--accent-foreground);
+  }
+}
+
+/* The name rail shares the event grid, so rows stay paired during pan and drag. */
+.co-shell .collab-page .collab-collection .cv-schedule {
+  border: 0;
+  padding: 0;
+  & .cv-month {
+    gap: 4px;
+    margin: 0 0 12px;
+    padding: 0;
+    & strong { font-size: 17px; color: var(--mare-ink); font-weight: 650; }
+    & button { border: 0; font-size: 13px; min-height: 32px; }
+  }
+  & .cv-timeline {
+    --ct-rail: clamp(122px, 29cqw, 206px);
+    border: 0;
+    border-radius: 0;
+    scroll-margin-inline-start: var(--ct-rail);
+  }
+  & :is(.ct-axis, .ct-track-name) {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    display: grid;
+    align-content: center;
+    justify-content: stretch;
+    gap: 3px;
+    background: var(--surface);
+    border: 0;
+    border-radius: 0;
+    border-inline-end: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 5px 10px;
+    text-align: start;
+    font-weight: 550;
+    font-size: 13px;
+    min-width: 0;
+    & > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    & small { color: var(--muted); font-size: 11px; font-weight: 450; }
+  }
+  & .ct-axis { font-size: 12px; color: var(--muted); }
+  & .ct-track-name:hover { background: var(--mare-neutral); }
+  & .ct-slot button.cv-event {
+    scroll-margin-inline-start: calc(var(--ct-rail) + 4px);
+    box-shadow: none;
+    height: 27px;
+    min-height: 27px;
+    padding-inline: 7px;
+    border: 0;
+  }
+}
+.co-shell .collab-page .collab-collection .cv-schedule {
+  & .ct-overview {
+    position: sticky;
+    left: 0;
+    display: flex;
+    padding: 6px 5px;
+    border-bottom: 1px solid var(--border);
+    & button {
+      flex: 1;
+      min-width: 0;
+      padding: 0;
+      display: grid;
+      align-items: end;
+      justify-items: center;
+      grid-template-rows: 21px 16px;
+      grid-template-columns: minmax(0, 1fr);
+      border: 0;
+      border-radius: 0;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      &[data-visible=true] { background: var(--selected); color: var(--accent); }
+      &:hover, &:focus-visible { background: var(--hover); }
+      & i { background: var(--accent); width: min(60%, 12px); border-radius: 2px; }
+      & i[data-empty=true] { background: var(--border); }
+      & span { line-height: 14px; white-space: nowrap; overflow-wrap: normal; width: 16px; text-align: center; }
+    }
+  }
+  & .ct-track-name small { font-variant-numeric: tabular-nums; }
+  & .ct-slot button.cv-event {
+    background: color-mix(in srgb, var(--cv-color) 45%, var(--surface));
+    color: var(--mare-ink);
+    height: 23px;
+    min-height: 23px;
+    &:hover, &:focus-visible { background: color-mix(in srgb, var(--cv-color) 58%, var(--surface)); }
   }
 }

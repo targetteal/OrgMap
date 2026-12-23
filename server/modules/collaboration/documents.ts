@@ -1,6 +1,9 @@
-import { readPagePng } from "../../../packages/contracts/page-image.js";
+import { PageBlockColor, validBlockColor } from "../../../packages/content/page-block-color.js";
+import {validItemLayout,validFormLayout} from "../../../packages/contracts/collection-layout.js";
+import { validPresentation } from "../../../packages/content/collection-data.js";
+import { pageImageAttrs, validPageImageAttrs } from "../../../packages/contracts/page-image.js";
 import { pageHeadingAnchor } from "../../../packages/content/page-preview.js";
-import {reviewRoot,reviewLimit,readReview} from "../../../packages/contracts/page-review.js";
+import {imageReviewId,imageReviewAnchor,reviewRoot,reviewLimit,readReview} from "../../../packages/contracts/page-review.js";
 import {styleRoot,validStyle,htmlLimit} from "../../../packages/contracts/page-studio.js";
 import {readShares} from "../../../packages/contracts/page-columns.js";
 import {readLinkedView} from "../../../packages/contracts/linked-view.js";
@@ -17,6 +20,7 @@ import {
   collectionLimits,
   collectionNode,
   collectionRoot,
+  parseStatusOptions,
 } from "../../../packages/content/collection-data.js";
 import { getSchema, Node } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
@@ -44,6 +48,7 @@ function invalid(): never {
 // Mirrors the editor's StarterKit and roomReference extension. Presentation
 // behavior stays in Page.tsx and room references carry only identifiers.
 const pageSchema = getSchema([
+  PageBlockColor,
   StarterKit.configure({ undoRedo: false, trailingNode: false }),
   Node.create({name:"htmlEmbed",group:"block",atom:true,addAttributes:()=>({code:{default:""},prompt:{default:null}})}),
   Node.create({name:"pageCallout",group:"block",content:"block+",addAttributes:()=>({tone:{default:"info"}})}),
@@ -75,7 +80,7 @@ const pageSchema = getSchema([
     name: "pageImage",
     group: "block",
     atom: true,
-    addAttributes: () => ({ src: { default: "" }, alt: { default: "" } }),
+    addAttributes: () => pageImageAttrs,
   }),
   Node.create({
     name: "roomReference",
@@ -115,33 +120,51 @@ function validateCollections(doc: Y.Doc) {
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) invalid();
   }
   for (const [id, collection] of root) {
-    if (!isId(id) || !(collection instanceof Y.Map) || collection._start || collection.size !== 3) invalid();
+    if (!isId(id) || !(collection instanceof Y.Map) || collection._start || collection.size !== 3 + Number(collection.has("statusOptions"))+Number(collection.has("formLayout"))+Number(collection.has("itemLayout"))) invalid();
+    if(collection.has("itemLayout")&&!validItemLayout(collection.get("itemLayout"))||collection.has("formLayout")&&!validFormLayout(collection.get("formLayout")))invalid();
     const fields = collection.get("fields");
     const rows = collection.get("rows");
+    const options = collection.get("statusOptions");
+    const custom = options instanceof Y.Map && !options._start ? parseStatusOptions(options.toJSON()) : null;
+    if (collection.has("statusOptions") && !custom) invalid();
+    const stages = new Map(custom?.map(option => [option.id, option.phase]));
     text(collection.get("title"), collectionLimits.title);
+    for (const option of custom ?? []) text(option.label, 40);
     if (!(fields instanceof Y.Map) || fields._start || fields.size > collectionLimits.fields ||
         !(rows instanceof Y.Map) || rows._start || rows.size > collectionLimits.rows) invalid();
     for (const [fieldId, field] of fields) {
-      if (!isId(fieldId) || !(field instanceof Y.Map) || field._start || field.size !== 2+Number(field.has("spec"))) invalid();
+      if (!isId(fieldId) || !(field instanceof Y.Map) || field._start || field.size !== 2+Number(field.has("spec"))+Number(field.has("presentation"))) invalid();
+      if (field.has("presentation") && !validPresentation(field.get("presentation"))) invalid();
       if (field.has("spec") && !validSpec(field.get("spec"))) invalid();
       text(field.get("label"), collectionLimits.label);
       rank(field.get("rank"));
     }
     for (const [rowId, row] of rows) {
       if (!isId(rowId) || !(row instanceof Y.Map) || row._start ||
-          row.size < 3 || row.size > fields.size + 3 + Number(row.has("pageId")) + Number(row.has("period")) + Number(row.has("location")) + Number(row.has("trashed"))) invalid();
+          row.size < 3 || row.size > fields.size + 3 + Number(row.has("stage")) + Number(row.has("pageId")) + Number(row.has("period")) + Number(row.has("location")) + Number(row.has("trashed"))) invalid();
       text(row.get("name"), collectionLimits.value);
       rank(row.get("rank"));
       const status = row.get("status");
       if (status !== "todo" && status !== "doing" && status !== "done") invalid();
       for (const [key, value] of row) {
         if (key === "name" || key === "rank" || key === "status") continue;
+        if (key === "stage") {
+          if (!isId(value) || stages.get(value) !== status) invalid();
+          continue;
+        }
         if (key === "pageId") { if (!isId(value)) invalid(); continue; }
         if (key === "trashed") { if (value !== true) invalid(); continue; }
         if (key === "location") { if (!validLocation(value)) invalid(); continue; }
         if (key === "period") { if (!validPeriod(value)) invalid(); continue; }
         if (!fields.has(key) || !validPropertyCell(fields.get(key).get("spec") as PropertySpec | undefined, value)) invalid();
-        text(value, collectionLimits.value);
+        if (fields.get(key).get("spec")?.kind === "status" && isId(value) &&
+            (!(options instanceof Y.Map) || !options.has(value))) invalid();
+        const definition=fields.get(key);
+        const kind=definition.get("spec")?.kind;
+        const prefs=definition.get("presentation");
+        if(kind==="person" && prefs?.single && value.includes(",")) invalid();
+        if((kind==="select"||kind==="multiSelect") && value && value.split(",").some((i:string)=>prefs?.hidden?.includes(Number(i)))) invalid();
+        text(value, ["person","files","relation"].includes(kind)?500:collectionLimits.value);
       }
     }
     ids.add(id);
@@ -223,12 +246,13 @@ function validatePage(doc: Y.Doc) {
       )
         invalid();
       const attrs = node.getAttributes();
-      if (node.nodeName === "pageImage" &&
-          (node.length || !readPagePng(attrs.src) || typeof attrs.alt !== "string" ||
-            attrs.alt.length > 240 || attrs.alt.includes("\0"))) invalid();
+      if (node.nodeName === "pageImage" && (node.length || !validPageImageAttrs(attrs))) invalid();
       if(node.nodeName==="htmlEmbed" && (node.length || typeof (attrs.code ?? "")!=="string" || String(attrs.code??"").length>htmlLimit || (attrs.prompt!=null && (typeof attrs.prompt!=="string"||attrs.prompt.length>1500)))) invalid()
       if(node.nodeName==="pageColumns" && !readShares(attrs.widths,node.length))invalid();
       if(node.nodeName==="pageCallout" && attrs.tone!==undefined && !["info","idea","warning"].includes(attrs.tone as string))invalid()
+      for (const value of [attrs.ink, attrs.paper]) {
+        if (value != null && !validBlockColor(value)) invalid();
+      }
       const expected = pageSchema.nodes[node.nodeName].spec.attrs ?? {};
       if (
         Object.entries(attrs).some(
@@ -456,6 +480,18 @@ function checkReviewTargets(current: Buffer, targets: {start:string;end:string;q
       prior, fragment, Y.decodeRelativePosition(Buffer.from(raw, "base64")), mapping,
     );
     for (const target of targets) {
+      const imageId=imageReviewId(target);
+      if(imageId){
+        let matches=0;
+        doc.descendants(n=>{
+          if(n.type.name==="pageImage" && n.attrs.imageId===imageId){
+            if(imageReviewAnchor(imageId,n.attrs.caption).quote!==target.quote)fail(409,"VERSION_CONFLICT");
+            matches++;
+          }
+        });
+        if(matches!==1)fail(409,"VERSION_CONFLICT");
+        continue;
+      }
       const from = resolve(target.start);
       const to = resolve(target.end);
       if (from === null || to === null || to - from !== target.quote.length ||

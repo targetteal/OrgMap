@@ -1,7 +1,7 @@
 import type { AutomationProperty, AutomationPropertyKind } from "./base-automation-data.js";
 
 export const automationRuleEvents = [
-  "page.updated", "record.created", "record.updated", "record.deleted", "property.changed",
+  "page.updated", "record.created", "record.updated", "record.deleted", "property.changed", "button.clicked",
 ] as const;
 export type AutomationRuleEvent = typeof automationRuleEvents[number];
 export type AutomationPropertyComparisonValue = string | number | boolean | null;

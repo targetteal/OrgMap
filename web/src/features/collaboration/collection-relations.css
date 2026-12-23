@@ -103,3 +103,9 @@
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
+.cr-reverse{display:flex;gap:6px;align-items:center;flex-wrap:wrap;grid-column:1/-1;margin-block:4px}
+.cr-reverse>span,.cr-reverse>button{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.cr-reverse>span{color:var(--muted);min-width:124px}
+.cr-reverse>button{background:var(--mare-neutral);padding:4px 7px;border:0;border-radius:5px;color:inherit;cursor:pointer}
+.cr-reverse>button:hover{background:var(--selected)}
+.cr-reverse input{width:100%;box-sizing:border-box;padding:7px;border-radius:6px;border:1px solid var(--border);color:inherit;background:var(--surface)}

@@ -1,0 +1,406 @@
+.co-shell .prop-anchor {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.co-shell button.prop-label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  color: var(--muted);
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 6px;
+  margin-inline-start: -4px;
+}
+.co-shell .prop-label svg {
+  flex: none;
+}
+.co-shell .prop-label:hover,
+.co-shell .prop-label[aria-expanded="true"],
+.co-shell .prop-menu button:hover {
+  background: var(--selected);
+  color: var(--mare-ink);
+}
+.co-shell .prop-menu {
+  text-align: left;
+  white-space: normal;
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.4;
+  padding: 7px;
+  max-width: calc(100vw - 16px);
+  width: min(292px, 100vw - 16px);
+  left: clamp(8px, var(--library-popover-left), 100vw - 300px);
+}
+.co-shell .prop-menu :is(button, label) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  font: inherit;
+  text-align: left;
+  min-height: 32px;
+  padding: 5px 7px;
+  width: 100%;
+  border-radius: 6px;
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.co-shell .prop-menu label[hidden] {
+  display: none;
+}
+.co-shell .prop-menu :is(button, label) svg {
+  flex: none;
+}
+.co-shell .prop-menu button small {
+  margin-left: auto;
+}
+.co-shell .prop-menu small {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px;
+  white-space: normal;
+}
+.co-shell .prop-menu small[role="alert"] {
+  display: block;
+  color: var(--danger, #b34239);
+}
+.co-shell .prop-menu hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 5px 0;
+}
+.co-shell .prop-menu input:not([type="checkbox"]),
+.co-shell .prop-menu select {
+  background: var(--surface);
+  color: var(--mare-ink);
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  min-width: 0;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.co-shell .prop-menu .cv-column-config label {
+  display: grid;
+}
+.co-shell .prop-menu .prop-option,
+.prop-colors,
+.prop-formats {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.co-shell .prop-menu .prop-option button {
+  width: auto;
+  justify-content: space-between;
+}
+.co-shell
+  .prop-menu
+  .prop-option
+  button:first-child:not(:only-child):has(.cv-choice-tag) {
+  flex: 1;
+}
+.prop-icons {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+.co-shell .prop-menu :is(.prop-colors, .prop-formats, .prop-icons) button {
+  justify-content: center;
+}
+.co-shell .prop-formats button[aria-pressed="true"] {
+  background: var(--selected);
+}
+.co-shell :is(.status-popover, .prop-menu) .prop-colors button {
+  margin: 5px 2px;
+  border-radius: 50%;
+  width: 27px;
+  height: 27px;
+  min-height: 0;
+}
+.co-shell [data-color="default"] {
+  background: var(--selected);
+}
+.co-shell [data-color="blue"] {
+  --tint: #4186ce;
+}
+.co-shell [data-color="green"] {
+  --tint: #389466;
+}
+.co-shell [data-color="red"] {
+  --tint: #d25f52;
+}
+.co-shell [data-color="purple"] {
+  --tint: #9959bf;
+}
+.co-shell [data-color="amber"] {
+  --tint: #d89a31;
+}
+.co-shell
+  :is(.status-chip, .cv-choice-tag, .prop-colors button)[data-color]:not(
+    [data-color="default"]
+  ) {
+  background: color-mix(in srgb, var(--tint) 19%, var(--surface));
+  color: color-mix(in srgb, var(--tint) 45%, var(--mare-ink));
+}
+.co-shell .prop-menu label input[type="checkbox"] {
+  flex: 0 0 15px;
+  width: 15px;
+  min-width: 15px;
+  margin: 0;
+}
+.co-shell .prop-label .prop-name {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.co-shell th .prop-label .prop-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.co-shell .prop-actions {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0;
+}
+.co-shell .prop-actions button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.co-shell
+  .prop-actions
+  button:is(:hover, [aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--selected);
+}
+.co-shell .prop-actions small:empty {
+  display: none;
+}
+.co-shell .prop-actions small {
+  color: var(--muted);
+  padding: 3px 7px;
+}
+.co-shell .status-option-row {
+  display: flex;
+  align-items: center;
+}
+.co-shell .status-option-row > button:last-child:not(:only-child) {
+  flex: none;
+  width: 28px;
+  justify-content: center;
+}
+.co-shell .status-phases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 6px 0;
+}
+.co-shell .status-phases button {
+  padding: 4px;
+  font-size: 12px;
+}
+.co-shell .status-phases button[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--accent);
+}
+.cb-edit-fields .cb-property {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+
+/* Choice controls use the same menu in cards, cells and page properties. */
+.co-shell .prop-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 7px 6px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+.co-shell .prop-search > svg {flex: none}
+.co-shell .prop-search:focus-within {border-color: var(--accent);color: var(--accent)}
+.co-shell :is(.prop-choices,.prop-inline-options) .prop-search > input:not([type=checkbox]) {
+  margin: 0;
+  padding: 3px 0;
+  width: 100%;
+  min-height: 28px;
+  min-width: 0;
+  text-align: start;
+  font-size: 13px;
+  color: var(--mare-ink);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+.co-shell .prop-menu.prop-choices .prop-option {
+  gap: 0;
+  border-radius: 6px;
+  padding: 0 2px;
+}
+.co-shell .prop-menu.prop-choices .prop-option:is(:hover,:focus-within) {background: var(--hover)}
+.co-shell .prop-menu.prop-choices .prop-option > button,
+.co-shell .prop-menu.prop-choices > button[data-popover-option] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  min-height: 32px;
+  font-size: 13px;
+  padding: 4px 6px;
+}
+.co-shell .prop-menu.prop-choices .prop-option > button[data-popover-option] {
+  flex: 1;
+  min-width: 0;
+}
+.co-shell .prop-menu.prop-choices .prop-option > button[aria-pressed=true] svg {color: var(--accent)}
+.co-shell .prop-menu.prop-choices .prop-option > button[aria-label] {
+  min-height: 26px;
+  color: var(--muted);
+  flex: none;
+}
+.co-shell .prop-menu.prop-choices .prop-option > button[aria-label]:hover,
+.co-shell .prop-menu.prop-choices > button[data-popover-option]:hover {background: var(--selected)}
+.co-shell .prop-menu.prop-choices .cv-choice-tag {line-height: 18px;font-size: 12px}
+
+/* Keep the property menu independent of the surrounding table and card controls. */
+.co-shell .library-popover.prop-menu.prop-settings {
+  padding: 10px;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+  text-align: start;
+  & button {
+    border: 0;
+    box-shadow: none;
+    font-size: 13px;
+    line-height: 1.4;
+    font-weight: 450;
+    background: transparent;
+  }
+  & button:is(:hover, [aria-expanded=true], [aria-pressed=true]) {
+    background: var(--selected);
+    color: var(--accent);
+  }
+  & > button {
+    padding: 7px 9px;
+    gap: 10px;
+    min-height: 34px;
+  }
+  & > button svg { color: var(--muted); }
+  & > button.prop-delete, & > button.prop-delete svg { color: var(--danger, #ad433b); }
+  & > button.prop-delete:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+  & hr { margin: 8px 2px; }
+  & .prop-identity {
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin: 2px 2px 6px;
+  }
+  & .prop-identity:focus-within { border-color: var(--accent); }
+  & .prop-identity > input:not([type=checkbox]) {
+    margin: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 550;
+    min-height: 30px;
+    padding: 4px;
+    flex: 1;
+    text-align: start;
+  }
+  & .prop-identity > button {
+    justify-content: center;
+    padding: 5px;
+    color: var(--muted);
+    min-height: 28px;
+  }
+}
+.co-shell .library-popover.prop-menu.prop-settings,
+.co-shell :is(.library-popover,.cv-property-panel) .cv-property-create {
+  & .button-steps {
+    border-top: 1px solid var(--border);
+    margin: 4px 2px 0;
+    padding: 12px 5px 5px;
+    gap: 6px;
+  }
+  & .button-steps > small:not([role]) {
+    padding: 0 2px;
+    font-weight: 600;
+    text-align: start;
+  }
+  & .button-steps > small:not(:first-child,[role]) { margin-top: 8px; }
+  & .button-steps :is(.step-picker > button, input:not([type=checkbox])) {
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 9px;
+    margin: 0;
+    min-height: 34px;
+    text-align: start;
+    font-size: 13px;
+  }
+  & .button-icons {
+    display: grid;
+    grid-template-columns: repeat(8,minmax(0,1fr));
+    gap: 3px;
+  }
+  & .button-icons button {
+    color: var(--muted);
+    justify-content: center;
+    padding: 4px;
+    min-height: 30px;
+  }
+  & .button-icons button[aria-pressed=true] { color: var(--accent); background: var(--selected); }
+  & .button-steps + label {
+    padding: 8px 9px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  & .button-steps + label input[type=checkbox] {
+    order: 1;
+    margin: 0 0 0 auto;
+    appearance: none;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 16px;
+    min-height: 16px;
+    padding: 2px;
+    background: color-mix(in srgb, var(--muted) 45%, var(--surface));
+    border: 0;
+    border-radius: 12px;
+  }
+  & .button-steps + label input::before {
+    content: "";
+    display: block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: white;
+  }
+  & .button-steps + label input:checked { background: var(--accent); }
+  & .button-steps + label input:checked::before { transform: translateX(12px); }
+}
+.co-shell .library-popover.prop-menu.prop-settings .prop-prefix {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  margin: 8px;
+  & label { grid-column: 1/-1; font-size: 12px; font-weight: 600; color: var(--muted); }
+  & input:not([type=checkbox]) { width: 100%; min-width: 0; margin: 0; min-height: 34px; }
+  & button { color: var(--accent); font-weight: 550; min-height: 34px; padding: 5px 8px; }
+}

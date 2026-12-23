@@ -1,0 +1,59 @@
+.cdr,
+.cdr-choices {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  white-space: normal;
+}
+.cdr {
+  padding-block: 4px;
+  border-block: 1px solid var(--border);
+}
+.co-shell :is(.prop-menu, .cg-period) .cdr button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: start;
+  justify-content: start;
+  background: transparent;
+  color: var(--mare-ink);
+  width: 100%;
+  white-space: normal;
+  min-height: 30px;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 13px;
+}
+.co-shell .cdr button > span {
+  flex: 1;
+  min-width: 0;
+}
+.co-shell .cdr svg {
+  flex: none;
+}
+.co-shell
+  :is(.cg-period, .prop-menu)
+  .cdr
+  button:is([aria-pressed="true"], :hover) {
+  color: var(--accent);
+  background: var(--selected);
+}
+.co-shell .cdr small,
+.co-shell .cdr-hint {
+  display: block;
+  padding: 3px 6px;
+  line-height: 1.45;
+  white-space: normal;
+  color: var(--muted);
+  font-size: 12px;
+}
+.co-shell .cdr small[role="alert"] {
+  color: var(--mare-error);
+}
+.cdr-announce {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

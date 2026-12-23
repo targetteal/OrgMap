@@ -28,7 +28,7 @@
   border-bottom: 1px solid var(--border);
 }
 
-.collab-page .collab-collection :is(input, button, select) {
+.collab-page .collab-collection :is(input, button, select):not(:where(.collab-collection [popover] *)) {
   min-height: 1.95rem;
   min-width: 0;
   border: 1px solid var(--border);
@@ -40,11 +40,11 @@
   font-size: 0.8rem;
 }
 
-.collab-page .collab-collection button:hover:not(:disabled) {
+.collab-page .collab-collection button:hover:not(:disabled):not(:where(.collab-collection [popover] *)) {
   background: var(--hover);
 }
 
-.collab-page .collab-collection button[aria-pressed="true"] {
+.collab-page .collab-collection button[aria-pressed="true"]:not(:where(.collab-collection [popover] *)) {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--selected);
@@ -97,8 +97,7 @@
   font-size: 0.8125rem;
 }
 
-.collab-collection-table,
-.collab-collection-board {
+.collab-collection-table {
   overflow-x: auto;
   border-top: 1px solid var(--border);
 }
@@ -125,47 +124,6 @@
 .collab-collection-table th {
   background: var(--surface-muted);
   white-space: nowrap;
-}
-
-.collab-collection-board {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(10rem, 1fr);
-  align-items: start;
-  gap: 0.4rem;
-  padding: 0.5rem;
-  background: var(--surface-muted);
-}
-
-.collab-collection-board > section {
-  min-width: 0;
-  display: grid;
-  gap: 0.35rem;
-  align-content: start;
-}
-
-.collab-collection-board h4 {
-  margin: 0.25rem 0.2rem;
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.collab-collection-board h4 span {
-  color: var(--muted);
-  margin-inline-start: 0.25rem;
-}
-
-.collab-collection-board article {
-  padding: 0.35rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  display: grid;
-  gap: 0.35rem;
-}
-
-.collab-collection-board article label {
-  display: grid;
 }
 
 .collab-collection-card-tools select {
