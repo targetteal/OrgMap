@@ -974,6 +974,7 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
         "/organogram/scenarios",
         {
           label: "Arranjo alternativo",
+          previousScenarioId: planned.id,
           plannedFor: "2027-03-05",
           circleId: rootCircleId,
           reason: "Comparar outra organização do trabalho.",
@@ -984,6 +985,10 @@ test("formal plugins preserve tenant scope, interoperable goal types and aggrega
     );
     const alternativePath = "/organogram/scenarios/" + alternative.id;
     const alternateBefore = ok(await call("GET", alternativePath));
+    assert.equal(alternateBefore.previous.id, planned.id);
+    assert.equal(alternateBefore.data.previousScenarioId, undefined);
+    assert.notEqual(alternateBefore.proposal.id, model.proposal.id);
+    assert.equal((await call("POST", alternativePath + "/apply", {})).statusCode, 409);
     await consent("/proposals/" + model.proposal.id);
     const applied = ok(await call("POST", scenarioPath + "/apply", {}));
     assert.ok(applied.appliedAt);

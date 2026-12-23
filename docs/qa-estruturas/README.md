@@ -8,9 +8,9 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 71 |
+| Verificada | 73 |
 | Parcial | 46 |
-| Não testada integralmente e sem percurso por organização | 5 |
+| Não testada integralmente e sem percurso por organização | 3 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 438 capturas organizadas por modelo e 98 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 471 capturas organizadas por modelo e 107 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -72,11 +72,17 @@ Na Mosaico, Atlas e Nexo houve troca de ocupante de um papel. No Horizonte mudou
 - **Comitê.** Usamos um círculo com dois vínculos de cooperação. Na Semente, usamos o círculo Formação que já existia. Criamos os vínculos via API e consultamos pela interface. Uma conta desse coletivo não pôde aprovar a decisão de outra equipe. O decisor indicado aprovou. Restauramos os termos iniciais e verificamos identificadores, vínculos e subordinação. O teste cobre o resultado revisado de J15. A criação de tipos arbitrários com propriedades próprias do aceite anterior continua fora dessa implementação.
 - **Vendas.** A preparação criou Vendas dentro de Comercial. Conferimos o nível e a unidade superior no editor, criamos duas posições vagas e tentamos fazer a chefia se reportar à posição subordinada. A tela desabilitou o salvamento até a correção, sem apagar o título em edição. A ficha da posição subordinada confirmou o novo título depois de reabrir. O teste de vigência futura de ocupação é separado, em J14.
 
+## Sexta rodada · reorganização e objeções
+
+- **J29.** Em Mosaico, Horizonte e Atlas, a equipe Sucesso do cliente partiu de Comercial. Os dois cenários previam destinos diferentes, Experiência e Operações. As propostas foram criadas e aprovadas por API. Conferimos as alternativas no navegador, aplicamos a primeira pela interface e repetimos pela API. A data de aplicação foi a mesma e a revisão não avançou novamente. O servidor recusou aplicar a segunda alternativa sobre o mapa alterado.
+- **J30.** A tela agora compara o vínculo inicial, o proposto e o vigente quando o cenário está desatualizado. Usamos “Preparar nova versão” para partir do mapa atual. Registramos pela API uma objeção sobre a cobertura dos chamados em aberto. Na interface, mudamos o destino para Comercial e voltamos pelo novo rascunho até a decisão anterior. O texto da objeção permaneceu visível na aba Decisão da proposta original. A nova proposta exigiu outra decisão. A tentativa de aplicar sem aprovação foi recusada. O vínculo com o cenário anterior só é exibido quando a conta ainda pode consultar a respectiva proposta.
+- **Limite de modelo.** Em Horizonte e Atlas a criação inicial foi recusada com Governança desligada. Ativamos o módulo para os ensaios e restauramos os valores originais em seguida. Por isso, os quatro casos de J29 e J30 nessas organizações permanecem parciais. O teste de aprovação usa a conta habilitada no círculo de origem. Não demonstra uma aprovação hierárquica sem círculo. A data planejada não executa a mudança automaticamente.
+
 ## Condições para liberar
 
 - **Autoridade obrigatória.** Limites financeiros continuam restritos a propostas vinculadas. Transferências ficam protegidas quando a regra é ativada. Ainda é preciso testar os demais caminhos de escrita e a combinação de políticas entre origem e destino. A política de transferência é permanente até sua retirada, não admite teto financeiro nem vigência temporária e não substitui permissões de acesso.
 - **Privacidade e continuidade.** Concluir as variantes pendentes de J12 e J14. Conferir revogação de anexos, abas abertas e acessos após desligamento definitivo. Preservar histórico sem reabrir material restrito.
-- **Mudança estrutural.** Completar J29–J31. Comparar cenários, exigir nova base quando uma alternativa entrar em vigor e demonstrar que aplicação repetida não duplica efeitos. Não prometer agendamento nesta versão.
+- **Mudança estrutural.** Resolver a dependência de Governança em J29 e J30 sem dispensar a autoridade exigida. Implementar e testar a execução programada, a reprogramação e o tratamento de concorrência em J31.
 - **Cobertura.** Resolver as pendências da matriz para o escopo de lançamento. As adiadas J17, J20, J21, J27, J28, J32 e J33 precisam de decisão explícita de escopo antes de qualquer alegação de cobertura total.
 - **Homologação.** Medir espaço livre, cópia e restauração do banco e arquivos em ambiente separado, aplicar as migrações sobre uma cópia da versão anterior e executar testes por conta e organização. Confirmar compatibilidade com a versão anterior antes da reversão. Conferir tempo de consulta, bloqueios de banco, falhas de autorização, conflitos e erros de servidor sob carga.
 - **Reversão.** Diante de vazamento, efeito duplicado, decisão incorreta ou falha de migração, interromper novas alterações pelos mecanismos operacionais disponíveis, preservar evidências e suspender a expansão. Voltar o aplicativo à versão anterior apenas após ensaio de compatibilidade, mantendo tabelas aditivas e dados. Reconciliar eventos posteriores ao backup antes de considerar restauração. Revalidar os acessos e as cinco entradas. Não há chave global de desligamento demonstrada.

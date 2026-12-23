@@ -1002,3 +1002,18 @@
 .formal-capacity-band > button:hover { outline: 1px solid var(--mare-map-stroke); outline-offset: -1px; }
 .formal-capacity-band > button[aria-current="true"] { outline: 2px solid var(--mare-primary-ink); outline-offset: -2px; z-index: 2; }
 :is(.formal-workspace, .goals-root) .formal-detail-list > button.formal-detail-row + button.formal-detail-row { border-top: 1px solid var(--mare-line); }
+.scenario-comparison {
+  background: var(--mare-subtle);
+  border-radius: 12px;
+  padding: 0 16px;
+}
+.scenario-comparison > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  padding: 16px 0;
+}
+.scenario-comparison > div + div { border-top: 1px solid var(--mare-line); }
+.scenario-comparison > div > div { display: grid; align-content: start; gap: 4px; overflow-wrap: anywhere; }
+.scenario-comparison small { color: var(--mare-primary-ink); font-weight: 600; }
+.scenario-comparison span { font-size: 13px; }

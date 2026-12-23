@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { FeatureContext } from "../../feature-contract";
 import {
   Block,
@@ -34,6 +34,7 @@ type Scenario = {
   id: string;
   label: string;
   stale: boolean;
+  previous?: { id: string; label: string };
   proposal: Proposal;
   data: {
     plannedFor: string;
@@ -119,6 +120,67 @@ function ScenarioMap({
     </div>
   );
 }
+function ScenarioComparison({ scenario, model }: { scenario: Scenario; model: Frame }) {
+  const { before, after, changes, appliedAt } = scenario.data;
+  const frames = [
+    { title: "Na elaboração", frame: before },
+    { title: appliedAt ? "Após aplicar" : "Com a proposta", frame: after },
+    ...(scenario.stale && !appliedAt ? [{ title: "No mapa hoje", frame: model }] : []),
+  ];
+  function describe(frame: Frame, id: string, kind: "unit" | "position") {
+    const team = (key: string | null) => !key ? "Topo da estrutura" :
+      frame.units.find(row => row.id === key)?.name ?? "Unidade indisponível";
+    if (kind === "unit") {
+      const row = frame.units.find(u => u.id === id);
+      return row ? <><strong>{row.name}</strong><span>{row.parentId ? "Vinculada a " : ""}{team(row.parentId)}</span></> : "Unidade removida";
+    }
+    const row = frame.positions.find(p => p.id === id);
+    if (!row) return "Posição removida";
+    const manager = frame.positions.find(p => p.id === row.reportsTo);
+    return <><strong>{row.label}</strong><span>{team(row.unitId)}</span>
+      <span>{manager ? "Reporta para " + manager.label : "Sem reporte formal"}</span></>;
+  }
+  const entries = [
+    ...changes.units.map(id => ({ kind: "unit" as const, id })),
+    ...changes.positions.map(id => ({ kind: "position" as const, id })),
+  ];
+  return <section className="scenario-comparison" aria-label="Efeito da mudança">
+    {entries.map(({ id, kind }) => <div key={kind + id}>
+      {frames.map(({ title, frame }) => <div key={title}>
+        <small>{title}</small>{describe(frame, id, kind)}
+      </div>)}
+    </div>)}
+  </section>;
+}
+
+type Change = {
+  id: number;
+  kind: "position" | "unit";
+  target?: string;
+  name?: string;
+  parent?: string;
+  unit?: string;
+};
+
+function copyChanges({ before, after, changes }: Scenario["data"]): Change[] {
+  const rows: Change[] = [];
+  for (const id of changes.units) {
+    const old = before.units.find(u => u.id === id);
+    const next = after.units.find(u => u.id === id);
+    if (old && next) rows.push({ id: rows.length + 1, kind: "unit", target: id,
+      name: old.name !== next.name ? next.name : undefined,
+      parent: old.parentId !== next.parentId ? next.parentId ?? "" : undefined });
+  }
+  for (const id of changes.positions) {
+    const old = before.positions.find(p => p.id === id);
+    const next = after.positions.find(p => p.id === id);
+    if (old && next) rows.push({ id: rows.length + 1, kind: "position", target: id,
+      name: old.label !== next.label ? next.label : undefined,
+      parent: old.reportsTo !== next.reportsTo ? next.reportsTo ?? "" : undefined,
+      unit: old.unitId !== next.unitId ? next.unitId : undefined });
+  }
+  return rows;
+}
 export function OrganogramScenarios({
   context: c,
   model,
@@ -131,9 +193,19 @@ export function OrganogramScenarios({
   refresh: () => void;
 }) {
   const [current, select] = useState("");
-  const [draft, setDraft] = useState<
-    { id: number; kind: "unit" | "position" }[]
-  >([{ id: 1, kind: "position" }]);
+  const editor = useRef<HTMLDetailsElement>(null);
+  const [dirty, setDirty] = useState(false);
+  const [origin, setOrigin] = useState<Scenario>();
+  const [draft, setDraft] = useState<Change[]>([{ id: 1, kind: "position" }]);
+  function reset() {
+    setOrigin(undefined);
+    setDraft([{ id: 1, kind: "position" }]);
+    setDirty(false);
+    if (editor.current) {
+      editor.current.querySelector("form")?.reset();
+      editor.current.open = false;
+    }
+  }
   const governance = c.bootstrap.modules.governance === true;
   const list = useResource<{ items: ScenarioList[] }>(
     c,
@@ -168,9 +240,12 @@ export function OrganogramScenarios({
         <>
           {model.capabilities.manage &&
             (units.length > 0 || seats.length > 0) && (
-              <details>
-                <summary>Planejar uma mudança</summary>
+              <details ref={editor}>
+                <summary>{origin ? "Preparar nova versão" : "Planejar uma mudança"}</summary>
+                {origin && <p>Partimos de “{origin.label}”. Confira os destinos no mapa atual e escolha uma nova data. A discussão anterior ficará na proposta de origem. Esta versão exige nova decisão.</p>}
                 <Form
+                  key={origin?.id ?? "new"}
+                  onChange={() => setDirty(true)}
                   label="Criar cenário e proposta"
                   busy={busy}
                   onSubmit={async (form) => {
@@ -179,6 +254,7 @@ export function OrganogramScenarios({
                       return value === preserve ? undefined : value || null;
                     };
                     const data = {
+                      previousScenarioId: origin?.id,
                       label: str(form, "label"),
                       plannedFor: str(form, "plannedFor"),
                       circleId: str(form, "circle"),
@@ -204,13 +280,13 @@ export function OrganogramScenarios({
                       data,
                       { version: Number(model.revision) },
                     );
-                    if (result) select(result.id);
+                    if (result) { reset(); select(result.id); }
                   }}
                 >
                   <div className="formal-toolbar">
                     <label>
                       Nome do cenário
-                      <input name="label" maxLength={180} required />
+                      <input name="label" defaultValue={origin ? (origin.label.slice(0, 155) + " · nova versão") : ""} maxLength={180} required />
                     </label>
                     <label>
                       Data prevista
@@ -223,11 +299,12 @@ export function OrganogramScenarios({
                       options={[["", "Selecione"], ...circles]}
                     />
                   </div>
+                  <p>A data serve para o planejamento. Depois da aprovação, quem administra o organograma precisa aplicar a mudança.</p>
                   <label>
                     Motivo da proposta
                     <textarea name="reason" required maxLength={1000} />
                   </label>
-                  {draft.map(({ id, kind }, index) => (
+                  {draft.map(({ id, kind, ...defaults }, index) => (
                     <div className="formal-card formal-stack" key={id}>
                       <strong>Mudança {index + 1}</strong>
                       <Select
@@ -242,7 +319,7 @@ export function OrganogramScenarios({
                             draft.map((row) =>
                               row.id === id
                                 ? {
-                                    ...row,
+                                    id,
                                     kind:
                                       value === "unit" ? "unit" : "position",
                                   }
@@ -256,7 +333,7 @@ export function OrganogramScenarios({
                           label={
                             kind === "unit" ? "Unidade atual" : "Posição atual"
                           }
-                          name={"target" + id}
+                          name={"target" + id} initial={defaults.target}
                           required
                           options={[
                             ["", "Selecione"],
@@ -266,7 +343,7 @@ export function OrganogramScenarios({
                         <label>
                           Novo nome ou título
                           <input
-                            name={"name" + id}
+                            name={"name" + id} defaultValue={defaults.name}
                             maxLength={180}
                             placeholder="Preservar atual"
                           />
@@ -274,7 +351,7 @@ export function OrganogramScenarios({
                         {kind === "position" && (
                           <Select
                             label="Unidade de destino"
-                            name={"unit" + id}
+                            name={"unit" + id} initial={defaults.unit}
                             options={[[preserve, "Preservar atual"], ...units]}
                           />
                         )}
@@ -282,7 +359,7 @@ export function OrganogramScenarios({
                           label={
                             kind === "unit" ? "Unidade superior" : "Reporte"
                           }
-                          name={"parent" + id}
+                          name={"parent" + id} initial={defaults.parent}
                           options={[
                             [preserve, "Preservar atual"],
                             [
@@ -324,6 +401,7 @@ export function OrganogramScenarios({
                     </button>
                   )}
                 </Form>
+                {(origin || dirty) && <button disabled={busy} type="button" onClick={reset}>Descartar rascunho</button>}
               </details>
             )}
           <Select
@@ -363,6 +441,22 @@ export function OrganogramScenarios({
                   revisão atual.
                 </p>
               )}
+              <ScenarioComparison scenario={scenario} model={model} />
+              <div className="formal-row">
+                {scenario.previous && <button type="button" onClick={() => select(scenario.previous!.id)}>
+                  Ver cenário de origem · {scenario.previous.label}
+                </button>}
+                {model.capabilities.manage && !scenario.data.appliedAt && !origin && !dirty &&
+                  <button type="button" disabled={busy} onClick={() => {
+                    setDraft(copyChanges(scenario.data));
+                    setOrigin(scenario);
+                    if (editor.current) editor.current.open = true;
+                    requestAnimationFrame(() => {
+                      editor.current?.scrollIntoView({ block: "center" });
+                      editor.current?.querySelector<HTMLInputElement>('input[name="label"]')?.focus();
+                    });
+                  }}>Preparar nova versão</button>}
+              </div>
               <details open>
                 <summary>Mapa proposto</summary>
                 <ScenarioMap

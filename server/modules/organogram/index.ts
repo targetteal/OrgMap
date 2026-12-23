@@ -1317,8 +1317,19 @@ export function createOrganogram(options: Options): OrgMapModule {
       core.tenant(r, false, async (ctx) => {
         regular(ctx);
         const row = await scenario(ctx, r, entityId(r));
+        const { previousScenarioId, ...data } = row.data;
+        let previous;
+        if (previousScenarioId) {
+          const [source] = await values(ctx,
+            "SELECT label,data->>'proposalId' AS proposal_id FROM organogram_captures WHERE organization_id=$1 AND id=$2 AND data->>'kind'='SCENARIO'",
+            [previousScenarioId]);
+          if (source && await options.governance.state(ctx, r, source.proposalId))
+            previous = { id: previousScenarioId, label: source.label };
+        }
         return {
           ...row,
+          data,
+          previous,
           stale: row.data.baseRevision !== (await revision(ctx)),
         };
       }),
@@ -1340,6 +1351,8 @@ export function createOrganogram(options: Options): OrgMapModule {
             ({ profileId: _, profileTitle: __, ...seat }) => seat,
           ),
         };
+        if (plan.previousScenarioId)
+          await scenario(ctx, r, plan.previousScenarioId);
         const computed = projectScenario(before, plan),
           lines = scenarioSummary(before, computed.after, computed.changes);
         const proposal = await options.governance.create(ctx, r, {
@@ -1354,6 +1367,7 @@ export function createOrganogram(options: Options): OrgMapModule {
         const data: StoredScenario = {
           kind: "SCENARIO",
           proposalId: proposal.id,
+          previousScenarioId: plan.previousScenarioId,
           plannedFor: plan.plannedFor,
           baseRevision: before.revision,
           before,

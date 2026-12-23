@@ -17,6 +17,7 @@ export const scenarioInput = z
   .strictObject({
     label: z.string().trim().min(1).max(180),
     plannedFor: z.iso.date(),
+    previousScenarioId: z.uuid().optional(),
     circleId: z.uuid(),
     reason: z.string().trim().min(1).max(1000),
     units: z.array(unitChange).max(30).default([]),
@@ -58,6 +59,7 @@ export type ScenarioState = {
 export type StoredScenario = {
   kind: "SCENARIO";
   proposalId: string;
+  previousScenarioId?: string;
   plannedFor: string;
   baseRevision: string;
   before: StructureFrame;
