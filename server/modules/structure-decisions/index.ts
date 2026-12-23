@@ -5,6 +5,7 @@ import type { Ctx, ModuleRuntime, OrgMapModule } from "../../src/runtime.js";
 import { structuralRefs, type StructuralRef, type Actor } from "./ports.js";
 
 type Options = {
+  lockStructure: (ctx: Ctx) => Promise<void>;
   can: (ctx: Ctx, action: string) => Promise<boolean>;
   transfer: (
     ctx: Ctx,
@@ -39,6 +40,8 @@ const rule = z.strictObject({
   kind: z.enum(["LINK", "AUTHORITY"]),
   subject: title,
   maxCents: cents,
+  relation: z.enum(["COOPERATION", "DEPENDENCY", "REPRESENTATION"]).optional(),
+  enforceTransfer: z.boolean().default(false),
   scopeId: scope,
   refId: ref,
   description,
@@ -58,6 +61,7 @@ const command = z.strictObject({
   action: z.enum(["AGREE", "OBJECT", "COMMENT", "REVISE", "CANCEL", "APPLY"]),
   note: z.string().trim().max(2000).default(""),
   description: description.optional(),
+  expectedSourceId: ref.nullable().optional(),
 });
 type Basis = z.output<typeof participant>;
 type Participant = Basis & {
@@ -78,6 +82,8 @@ type Event = {
   action: string;
   note: string;
   round: number;
+  sourceId?: string | null;
+  sourceName?: string;
   participants?: Participant[];
   description?: string;
 };
@@ -88,6 +94,7 @@ type Decision = Omit<z.output<typeof proposal>, "participants"> & {
   version: number;
   round: number;
   sourceId: string | null;
+  sourceName?: string;
   ruleSubject?: string;
   status: "OPEN" | "BLOCKED" | "APPROVED" | "CANCELLED" | "READY" | "CHANGED";
   participants: Participant[];
@@ -178,7 +185,13 @@ function history(ctx: Ctx, d: Decision, action: string, note: string) {
     action,
     note,
     ...(action === "CREATE" || action === "REVISE"
-      ? { participants: d.participants, description: d.description }
+      ? {
+          participants: d.participants,
+          description: d.description,
+          ...(d.destinationId
+            ? { sourceId: d.sourceId, sourceName: d.sourceName }
+            : {}),
+        }
       : {}),
   });
 }
@@ -231,6 +244,22 @@ async function save(
   );
   return { id: item.id, version: item.version };
 }
+// All callers hold the organization map lock through commit. The policy
+// survives vacancy and module changes, even if the directory omits a reference.
+async function transferPolicy(ctx: Ctx, unitId: string) {
+  const result = await ctx.c.query<{ document: Rule }>(
+    `SELECT document FROM structure_decisions WHERE organization_id=$1
+     AND kind='AUTHORITY' AND document->>'scopeId'=$2
+     AND document->>'enforceTransfer'='true'
+     AND document->>'retired' IS DISTINCT FROM 'true'`,
+    [ctx.org.id, unitId],
+  );
+  if (result.rows.length > 1) return fail(409, "TRANSFER_POLICY_CONFLICT");
+  return result.rows[0]?.document;
+}
+export async function assertDirectTransferAllowed(ctx: Ctx, unitId: string) {
+  if (await transferPolicy(ctx, unitId)) fail(409, "TRANSFER_REVIEW_REQUIRED");
+}
 export function createStructureDecisions(options: Options): OrgMapModule {
   return async (app, core) => {
     const base = "/api/v1/organizations/:organizationId/structure-decisions";
@@ -238,12 +267,20 @@ export function createStructureDecisions(options: Options): OrgMapModule {
       ctx.member.member_type === "MEMBER" && ctx.member.status === "ACTIVE";
     const write = {
       mode: "write" as const,
-      authorize: async (ctx: Ctx) => regular(ctx),
+      authorize: async (ctx: Ctx) => {
+        if (!regular(ctx)) return false;
+        await options.lockStructure(ctx);
+        return true;
+      },
     };
     const manage = {
       mode: "write" as const,
-      authorize: async (ctx: Ctx) =>
-        regular(ctx) && options.can(ctx, "settings.manage"),
+      authorize: async (ctx: Ctx) => {
+        if (!regular(ctx) || !(await options.can(ctx, "settings.manage")))
+          return false;
+        await options.lockStructure(ctx);
+        return true;
+      },
     };
     app.get(base, (r) =>
       core.tenant(r, false, async (ctx) => {
@@ -297,6 +334,45 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         (values.startsOn && values.endsOn && values.startsOn > values.endsOn)
       )
         fail(422, "INVALID_REQUEST");
+      if (values.kind !== "LINK" && values.relation)
+        return fail(422, "INVALID_REQUEST");
+      if (values.kind === "LINK" && !retired) {
+        values.relation ??= previous?.relation ?? "COOPERATION";
+        const group = (key: string) =>
+          ["UNIT", "CIRCLE"].includes(refs.get(key)!.kind);
+        if (
+          values.relation === "REPRESENTATION" &&
+          (!group(values.scopeId!) || group(values.refId))
+        )
+          return fail(422, "REPRESENTATION_TARGET");
+        if (
+          values.relation === "DEPENDENCY" &&
+          (!group(values.scopeId!) || !group(values.refId))
+        )
+          return fail(422, "DEPENDENCY_TARGET");
+      }
+      if (values.enforceTransfer && !retired) {
+        if (
+          values.kind !== "AUTHORITY" ||
+          !values.scopeId ||
+          refs.get(values.scopeId)?.kind !== "UNIT" ||
+          values.maxCents != null ||
+          values.startsOn ||
+          values.endsOn
+        )
+          return fail(422, "INVALID_REQUEST");
+        const existing = await transferPolicy(ctx, values.scopeId);
+        if (existing && existing.id !== previous?.id)
+          return fail(409, "TRANSFER_POLICY_CONFLICT");
+      }
+      // Releasing a mandatory policy requires an explicit revision, even
+      // from clients that predate this option.
+      if (
+        previous?.enforceTransfer &&
+        !retired &&
+        (!values.enforceTransfer || values.scopeId !== previous.scopeId)
+      )
+        return fail(409, "TRANSFER_POLICY_RETIRE_FIRST");
       const next = (previous?.version ?? 0) + 1;
       const row = {
         ...values,
@@ -357,6 +433,16 @@ export function createStructureDecisions(options: Options): OrgMapModule {
       if (!d.destinationId) return;
       if (!d.scopeId || !(await options.can(ctx, "organogram.manage")))
         return fail(403, "ACTION_DENIED");
+      const policy = await transferPolicy(ctx, d.scopeId);
+      if (
+        policy &&
+        (d.basis?.id !== policy.id ||
+          d.basis.version !== policy.version ||
+          !d.participants.some(
+            (p) => p.refId === policy.refId && p.mode === "APPROVE",
+          ))
+      )
+        return fail(409, "TRANSFER_REVIEW_REQUIRED");
       await options.transfer(ctx, r, core, {
         unitId: d.scopeId,
         sourceId: d.sourceId,
@@ -377,6 +463,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
       if (
         !current ||
         current.kind !== "AUTHORITY" ||
+        (current.enforceTransfer && !d.destinationId) ||
         current.retired ||
         current.version !== d.basis.version ||
         (current.startsOn && current.startsOn > date) ||
@@ -411,6 +498,10 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           responses: [],
           events: [],
         };
+        if (d.destinationId)
+          d.sourceName = d.sourceId
+            ? refs.get(d.sourceId)?.name
+            : "Topo da estrutura";
         await checkBasis(ctx, d);
         await checkTransfer(ctx, r, d);
         history(ctx, d, "CREATE", "");
@@ -419,7 +510,10 @@ export function createStructureDecisions(options: Options): OrgMapModule {
     );
     app.post(base + "/decisions/:id/actions", (r) =>
       core.tenant(r, write, async (ctx) => {
-        const { version, action, note, description } = parse(command, r);
+        const { version, action, note, description, expectedSourceId } = parse(
+          command,
+          r,
+        );
         const d = await load(ctx, r, version);
         if (d.kind !== "DECISION") return fail(404, "RESOURCE_NOT_FOUND");
         if (d.status === "CANCELLED" || d.status === "APPROVED")
@@ -434,6 +528,19 @@ export function createStructureDecisions(options: Options): OrgMapModule {
             if (!note) fail(422, "INVALID_REQUEST");
             if (d.scopeId && !refs.has(d.scopeId))
               fail(404, "RESOURCE_NOT_FOUND");
+            if (d.destinationId && d.scopeId) {
+              const current = refs.get(d.scopeId)?.parentId ?? null;
+              if (
+                (expectedSourceId === undefined
+                  ? d.sourceId
+                  : expectedSourceId) !== current
+              )
+                return fail(409, "VERSION_CONFLICT");
+              d.sourceId = current;
+              d.sourceName = current
+                ? refs.get(current)?.name
+                : "Topo da estrutura";
+            }
             await checkTransfer(ctx, r, d);
             d.participants = resolve(d.participants, refs);
             d.description = description ?? d.description;

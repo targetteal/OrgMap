@@ -8,19 +8,19 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 10 |
-| Parcial | 87 |
-| Não testada integralmente e sem percurso por organização | 25 |
+| Verificada | 35 |
+| Parcial | 67 |
+| Não testada integralmente e sem percurso por organização | 20 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01 e J06 cobriram os critérios revisados nos cinco casos. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J09 e J24 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J13 e J14 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
-1. **Estrutura.** A referência usa o identificador da unidade, posição, círculo ou papel existente. Um vínculo de cooperação admite reciprocidade e ciclos. Nenhum vínculo por si confere permissão ou cria chefia. Não há cadastro paralelo de acordos por pessoa.
-2. **Autoridade.** A organização descreve o assunto, onde vale, quem decide, o período e o limite opcional em reais. A decisão registra a versão e os ocupantes. Aprovar e consentir exigem resposta explícita. Consultar permite parecer. Informar permite acompanhar. Troca de ocupante exige revisar. Para efetivar uma transferência também é necessária a permissão de gestão do organograma.
+1. **Estrutura.** A referência usa o identificador da unidade, posição, círculo ou papel existente. A cooperação admite reciprocidade e ciclos. Dependência relaciona duas equipes. Representação liga uma equipe ao papel ou à posição que fala por ela. Nenhum vínculo por si confere permissão ou cria chefia. Não há cadastro paralelo de acordos por pessoa.
+2. **Autoridade.** A organização descreve o assunto, onde vale, quem decide, o período e o limite opcional em reais. A decisão registra a versão e os ocupantes. Aprovar e consentir exigem resposta explícita. Consultar permite parecer. Informar permite acompanhar. Troca de ocupante exige revisar. Para efetivar uma transferência também é necessária a permissão de gestão do organograma. É possível exigir aprovação para mover uma unidade. Essa escolha é explícita e vale até a retirada da regra.
 3. **Experiência.** A administração escolhe e antevê a entrada. A pessoa acessa a ficha pelo mapa, consulta o responsável, envia a proposta e acompanha a rodada. Uma transferência começa arrastando a unidade. A revisão de metas aceita participantes da estrutura e remove repetições.
 4. **Persistência.** Migrações aditivas 987 e 988, política de isolamento por organização, versões e registro de eventos. Negociação usa o módulo de metas. O acordo preserva os termos negociados. Alterar uma métrica continua sendo operação independente.
 5. **Validação.** Cinco organizações fictícias criadas na interface. Contas e dados estruturais preparados por API, convites em ambiente local, seis contas com sessões separadas. A configuração do zero sem assistência permanece uma hipótese a testar. Capturas anteriores usam o frontend da base e posteriores usam a branch, com bases de teste recriadas. Alguns pares mostram o ponto inicial e a ação que passou a existir.
@@ -42,11 +42,22 @@ Ensaios adicionais em cada organização verificaram a entrada com e sem organog
 
 Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `tests/server/goals.integration.test.ts`, `tests/server/administration.test.ts`, `tests/browser/hybrid-goal-contracting.ts` e `web/tests/organization-entry.test.ts`. O procedimento de testes do projeto está em [testing.md](../testing.md). Os ensaios locais das cinco organizações dependem de dados descartáveis. A matriz explicita os percursos a repetir.
 
+## Segunda rodada · verificações complementares
+
+A galeria reúne 304 capturas organizadas por modelo e 62 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+
+- **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
+- **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
+- **Proteção de transferências.** Abra a ficha da unidade, entre em Responsabilidades, defina uma autoridade e marque “Exigir aprovação para mover esta unidade”. A regra impede alterar a unidade superior diretamente. Ao arrastar, o responsável obrigatório aparece na proposta. É possível adicionar participantes. Trocar a autoridade invalida a proposta anterior. O servidor verifica a regra ao aplicar um cenário que muda a unidade superior. O caminho de cenário com decisão de governança já aprovada ainda precisa de um ensaio completo. A proteção não se propaga a outras unidades.
+- **Mudança concorrente.** Uma segunda equipe foi movida enquanto havia uma transferência aprovada. O servidor recusou a aplicação desatualizada. A autora comparou as origens, confirmou a atual e solicitou nova rodada. O teste conferiu que as respostas foram zeradas e que o vínculo independente e as duas origens permaneceram registrados.
+- **Suspensão.** A mesma sessão perdeu leitura e voto após suspensão. A tela indicou “Decisão em espera”. O teste cancelou a pendência e reativou a conta fictícia. Nas três estruturas formais, a troca de posição com vigência futura preservou outras atribuições. Na Nexo, a ocupação passou a incluir também o círculo da função. O teste inicial esperava apenas o papel, foi corrigido e repetido. A recuperação de uma conta definitivamente encerrada está fora desse ensaio.
+- **Vínculos.** Exercitamos reciprocidade, destino incompatível, filtragem de funções elegíveis, vigência inválida e correção. Renomear o assunto manteve a referência e a versão anterior. A validação usa três tipos específicos. Não foi implementado um editor genérico de relações.
+
 ## Condições para liberar
 
-- **Autoridade obrigatória.** Hoje o limite restringe apenas decisões que referenciam a regra. Um editor autorizado ainda pode editar o organograma diretamente. Definir quais operações exigem decisão e aplicar essa exigência no servidor em todos os caminhos correspondentes. Testar regras empatadas, escopos incompatíveis, destino vago, saída do responsável e revalidação de pendências. Nenhuma pessoa deve herdar poder por proximidade no mapa.
+- **Autoridade obrigatória.** Limites financeiros continuam restritos a propostas vinculadas. Transferências ficam protegidas quando a regra é ativada. Ainda é preciso testar os demais caminhos de escrita e a combinação de políticas entre origem e destino. A política de transferência é permanente até sua retirada, não admite teto financeiro nem vigência temporária e não substitui permissões de acesso.
 - **Privacidade e continuidade.** Completar J10, J12, J14, J22, J26 e J34 com contas distintas e revogação durante a sessão. Conferir busca, totais, anexos, cópias compartilhadas e acessos após desligamento. Preservar histórico sem reabrir material restrito.
-- **Mudança estrutural.** Completar J13 e J29–J31. Alterar a base depois da aprovação, exigir nova revisão, comparar alternativas e demonstrar que aplicação repetida não duplica efeitos. Não prometer agendamento nesta versão.
+- **Mudança estrutural.** Completar J29–J31. Comparar cenários, exigir nova base quando uma alternativa entrar em vigor e demonstrar que aplicação repetida não duplica efeitos. Não prometer agendamento nesta versão.
 - **Cobertura.** Resolver as pendências da matriz para o escopo de lançamento. As adiadas J17, J20, J21, J27, J28, J32 e J33 precisam de decisão explícita de escopo antes de qualquer alegação de cobertura total.
 - **Homologação.** Medir espaço livre, cópia e restauração do banco e arquivos em ambiente separado, aplicar as migrações sobre uma cópia da versão anterior e executar testes por conta e organização. Confirmar compatibilidade com a versão anterior antes da reversão. Conferir tempo de consulta, bloqueios de banco, falhas de autorização, conflitos e erros de servidor sob carga.
 - **Reversão.** Diante de vazamento, efeito duplicado, decisão incorreta ou falha de migração, interromper novas alterações pelos mecanismos operacionais disponíveis, preservar evidências e suspender a expansão. Voltar o aplicativo à versão anterior apenas após ensaio de compatibilidade, mantendo tabelas aditivas e dados. Reconciliar eventos posteriores ao backup antes de considerar restauração. Revalidar os acessos e as cinco entradas. Não há chave global de desligamento demonstrada.

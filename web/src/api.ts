@@ -226,6 +226,11 @@ const messages: Record<string, string> = {
   MODULE_CONFIGURATION_UNAVAILABLE:
     "A configuração deste módulo ainda não está disponível. Tente novamente após a integração da organização.",
   HIERARCHY_CYCLE: "O vínculo criaria um ciclo de reporte. Escolha outra unidade ou posição.",
+  REPRESENTATION_TARGET: "Escolha uma unidade ou um círculo e indique o papel ou a posição que o representa.",
+  DEPENDENCY_TARGET: "Escolha duas equipes diferentes, cada uma representada por uma unidade ou um círculo.",
+  TRANSFER_REVIEW_REQUIRED: "Esta unidade exige aprovação para mudar de lugar. Arraste-a no organograma e envie a proposta para quem decide.",
+  TRANSFER_POLICY_CONFLICT: "Esta unidade já tem uma regra de transferência. Edite a autoridade existente.",
+  TRANSFER_POLICY_RETIRE_FIRST: "Retire a regra atual antes de mudar a unidade protegida.",
   INVALID_HIERARCHY_LEVEL: "A unidade superior precisa estar em um nível acima.",
   IMPORT_PREVIEW_STALE: "O organograma mudou desde a prévia. Abra o lote e atualize a prévia.",
   IMPORT_UNRESOLVED_CONFLICTS: "Resolva os conflitos do lote antes de publicar.",

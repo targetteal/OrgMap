@@ -142,6 +142,7 @@ export type FormalUnitReader = (
   id: string,
 ) => Promise<{ id: string; name: string } | null>;
 type Options = {
+  assertDirectTransferAllowed: (ctx: Ctx, unitId: string) => Promise<void>;
   can: Grant;
   readProfile: (
     ctx: Ctx,
@@ -217,7 +218,7 @@ async function changeOccupation(
     );
   return { before, after: memberId, effectiveAt: at };
 }
-async function lockMap(ctx: Ctx) {
+export async function lockMap(ctx: Ctx) {
   await ctx.c.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))", [
     "organogram-map",
     ctx.org.id,
@@ -1011,6 +1012,8 @@ export function createOrganogram(options: Options): OrgMapModule {
               "SELECT id,name,level_id,parent_id,abbreviation,staff FROM organogram_units WHERE organization_id=$1",
             )) as Unit[];
             const before = units.find((unit) => unit.id === rid);
+            if (before && before.parentId !== data.parentId)
+              await options.assertDirectTransferAllowed(ctx,rid);
             if (!isCreate && !before) fail(404, "RESOURCE_NOT_FOUND");
             const levels = await values(
               ctx,
@@ -1376,6 +1379,11 @@ export function createOrganogram(options: Options): OrgMapModule {
           fail(409, "ORGANOGRAM_SCENARIO_UNAPPROVED");
         if (data.baseRevision !== (await revision(ctx)))
           fail(409, "ORGANOGRAM_SCENARIO_STALE");
+        for (const unit of data.after.units) {
+          if (data.changes.units.includes(unit.id) &&
+              data.before.units.find(x=>x.id===unit.id)?.parentId !== unit.parentId)
+            await options.assertDirectTransferAllowed(ctx,unit.id);
+        }
         // Stage names and heads before the final write so valid swaps do not violate uniqueness mid-command.
         for (const unitId of data.changes.units)
           await ctx.c.query(

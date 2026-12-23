@@ -353,3 +353,16 @@
 .sd dialog::backdrop {
   backdrop-filter: none;
 }
+
+.sd label.sd-protect {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.sd .sd-protect input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+}

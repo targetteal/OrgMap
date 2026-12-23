@@ -57,7 +57,33 @@ type Ref = Person & {
 };
 type Basis = { refId: string; mode: keyof typeof modes };
 type Part = Basis & { people: Person[]; name: string };
+const relations = {
+  COOPERATION: {
+    name: "Cooperação",
+    question: "Como colaboram?",
+    target: "Trabalha com",
+    verb: "coopera com",
+    help: "Duas partes trabalham juntas. Podem cooperar entre si e com outras equipes.",
+  },
+  DEPENDENCY: {
+    name: "Dependência",
+    question: "O que uma equipe precisa da outra?",
+    target: "Depende de",
+    verb: "depende de",
+    help: "Escolha a equipe que precisa de uma entrega e depois quem fornece. A dependência pode ser mútua.",
+  },
+  REPRESENTATION: {
+    name: "Representação",
+    question: "Em que assunto?",
+    target: "Representada por",
+    verb: "é representada por",
+    help: "Escolha uma equipe e o papel ou a posição que fala em nome dela. O vínculo acompanha o ocupante e não concede poder de aprovação.",
+  },
+};
+const groupRef = (r: Ref) => r.kind === "UNIT" || r.kind === "CIRCLE";
 type Rule = {
+  relation?: keyof typeof relations;
+  enforceTransfer?: boolean;
   maxCents?: number | null;
   id: string;
   version: number;
@@ -87,6 +113,7 @@ type Decision = {
   description: string;
   scopeId: string | null;
   sourceId: string | null;
+  sourceName?: string;
   destinationId: string | null;
   authorId: string;
   status: keyof typeof status;
@@ -95,6 +122,8 @@ type Decision = {
   events: {
     action: string;
     actorId: string;
+    actorName?: string;
+    sourceName?: string;
     at: string;
     note: string;
     round: number;
@@ -189,8 +218,18 @@ export function InContext({
           <span>
             {x.subject}
             <small>
-              {label(d.refs.find((a) => a.id === x.refId))} ·{" "}
-              {names(d.refs.find((a) => a.id === x.refId))}
+              {x.kind === "LINK" ? (
+                <>
+                  {label(d.refs.find((a) => a.id === x.scopeId))}{" "}
+                  {relations[x.relation || "COOPERATION"].verb}{" "}
+                  {label(d.refs.find((a) => a.id === x.refId))}
+                </>
+              ) : (
+                <>
+                  {label(d.refs.find((a) => a.id === x.refId))} ·{" "}
+                  {names(d.refs.find((a) => a.id === x.refId))}
+                </>
+              )}
             </small>
           </span>
           <ChevronRight />
@@ -658,10 +697,17 @@ function Directory({
         ? rows.map((x) => (
             <section className="sd-block" key={x.id}>
               <small>
-                {x.kind === "LINK" ? "Colaboração" : "Autoridade"} ·{" "}
-                {x.scopeId ? label(ref(x.scopeId)) : "Toda a organização"}
+                {x.kind === "LINK"
+                  ? relations[x.relation || "COOPERATION"].name
+                  : "Autoridade"}{" "}
+                · {x.scopeId ? label(ref(x.scopeId)) : "Toda a organização"}
               </small>
               <h3>{x.subject}</h3>
+              {x.enforceTransfer && (
+                <p className="sd-tip">
+                  Aprovação obrigatória para mover esta unidade.
+                </p>
+              )}
               {x.maxCents != null && (
                 <div className="sd-tip">
                   Até {money(x.maxCents)}
@@ -703,11 +749,15 @@ function Directory({
                         change({
                           scope: x.scopeId || undefined,
                           view: "propose",
+                          move: x.enforceTransfer,
                           seed: x,
                         })
                       }
                     >
-                      Usar em uma proposta <ChevronRight />
+                      {x.enforceTransfer
+                        ? "Propor transferência"
+                        : "Usar em uma proposta"}{" "}
+                      <ChevronRight />
                     </button>
                   )}
                 {d.canManage && (
@@ -811,7 +861,19 @@ function EditRule({
     [id, I] = useState(rule?.refId || ""),
     [del, D] = useState(false),
     [subject, T] = useState(rule?.subject || "");
+  const [relation, setRelation] = useState<keyof typeof relations>(
+    rule?.relation || "COOPERATION",
+  );
+  const spec = relations[relation];
+  const [from, F] = useState(rule?.startsOn || ""),
+    [until, U] = useState(rule?.endsOn || "");
+  const invalidDates = !!from && !!until && from > until;
   const current = d.refs.find((x) => x.id === id);
+  const [protect, setProtect] = useState(!!rule?.enforceTransfer);
+  const isUnit = d.refs.some((x) => x.id === scope && x.kind === "UNIT");
+  const otherPolicy = d.rules.find(
+    (x) => x.enforceTransfer && x.scopeId === scope && x.id !== rule?.id,
+  );
   const duplicate = d.rules.find(
     (x) =>
       x.id !== rule?.id &&
@@ -833,6 +895,8 @@ function EditRule({
         description: fd.get("detail"),
         scopeId: scope || null,
         refId: id,
+        ...(link ? { relation } : {}),
+        enforceTransfer: protect,
         maxCents: fd.get("max") ? cents(String(fd.get("max"))) : null,
         startsOn: fd.get("start") || null,
         endsOn: fd.get("end") || null,
@@ -844,8 +908,34 @@ function EditRule({
   }
   return (
     <form onSubmit={submit}>
+      {link && (
+        <>
+          <label>
+            Tipo de vínculo
+            <select
+              value={relation}
+              onChange={(e) => {
+                const value = e.target.value as keyof typeof relations;
+                setRelation(value);
+                if (value !== "COOPERATION") {
+                  if (!d.refs.some((r) => r.id === scope && groupRef(r))) S("");
+                  if (current && groupRef(current) !== (value === "DEPENDENCY"))
+                    I("");
+                }
+              }}
+            >
+              {Object.entries(relations).map(([k, x]) => (
+                <option key={k} value={k}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <small>{spec.help}</small>
+        </>
+      )}
       <label>
-        {link ? "Como colaboram?" : "O que pode decidir?"}
+        {link ? spec.question : "O que pode decidir?"}
         <input
           required
           maxLength={180}
@@ -859,17 +949,35 @@ function EditRule({
           }
         />
       </label>
+      {rule?.enforceTransfer ? (
+        <div className="sd-note">
+          <small>Unidade protegida</small>
+          <b>{label(d.refs.find((x) => x.id === scope))}</b>
+        </div>
+      ) : (
+        <Picker
+          refs={
+            link && relation !== "COOPERATION"
+              ? d.refs.filter(groupRef)
+              : d.refs
+          }
+          title={link ? "Origem" : "Onde se aplica"}
+          value={scope}
+          onPick={(v) => {
+            S(v);
+            setProtect(false);
+          }}
+          optional={!link}
+          help="A escolha delimita o assunto. Não inclui subequipes automaticamente."
+        />
+      )}
       <Picker
-        refs={d.refs}
-        title={link ? "Origem" : "Onde se aplica"}
-        value={scope}
-        onPick={S}
-        optional={!link}
-        help="A escolha delimita o assunto. Não inclui subequipes automaticamente."
-      />
-      <Picker
-        refs={d.refs}
-        title={link ? "Trabalha com" : "Quem decide"}
+        refs={
+          link && relation !== "COOPERATION"
+            ? d.refs.filter((r) => groupRef(r) === (relation === "DEPENDENCY"))
+            : d.refs
+        }
+        title={link ? spec.target : "Quem decide"}
         value={id}
         onPick={I}
         exclude={link ? [scope] : []}
@@ -877,14 +985,49 @@ function EditRule({
       />
       {current && (
         <div className="sd-tip">
-          <b>{current.name}</b>
+          <b>
+            {link && scope
+              ? label(d.refs.find((r) => r.id === scope)) +
+                " " +
+                spec.verb +
+                " "
+              : ""}
+            {current.name}
+          </b>
           <p>
-            {link ? "Colaboração com" : "Responsável hoje"} · {names(current)}
+            {link ? "Pessoas de referência" : "Responsável hoje"} ·{" "}
+            {names(current)}
           </p>
           {!link &&
+            !protect &&
             "Este registro orienta propostas. Não concede acesso nem cria aprovações obrigatórias."}
         </div>
       )}
+      {!link &&
+        isUnit &&
+        (otherPolicy ? (
+          <p className="sd-note">
+            A transferência desta unidade já é regida por “{otherPolicy.subject}
+            ”.
+          </p>
+        ) : (
+          <div className="sd-tip">
+            <label className="sd-protect">
+              <input
+                type="checkbox"
+                checked={protect}
+                disabled={!!rule?.enforceTransfer}
+                onChange={(e) => setProtect(e.target.checked)}
+              />
+              Exigir aprovação para mover esta unidade
+            </label>
+            <small>
+              {protect
+                ? "A mudança só será aplicada após aprovação de quem decide. Se a função ficar vaga, a unidade permanece onde está. Para liberar a edição direta, retire a regra."
+                : "Ative para impedir a mudança da unidade superior pela ficha ou por cenários. As subunidades mantêm suas próprias regras."}
+            </small>
+          </div>
+        ))}
       {duplicate && (
         <p role="alert">
           Já existe uma autoridade para este assunto. Confira se as atribuições
@@ -899,7 +1042,7 @@ function EditRule({
           defaultValue={rule?.description}
         />
       </label>
-      {!link && (
+      {!link && !protect && (
         <details open={rule?.maxCents != null}>
           <summary>Definir limite de valor</summary>
           <label>
@@ -919,24 +1062,36 @@ function EditRule({
           </small>
         </details>
       )}
-      <details open={!!(rule?.startsOn || rule?.endsOn)}>
-        <summary>Definir período de validade</summary>
-        <div className="sd-bar">
-          <label>
-            Início
-            <input
-              type="date"
-              name="start"
-              defaultValue={rule?.startsOn || ""}
-            />
-          </label>
-          <label>
-            Fim
-            <input type="date" name="end" defaultValue={rule?.endsOn || ""} />
-          </label>
-        </div>
-      </details>
+      {!protect && (
+        <details open={!!(rule?.startsOn || rule?.endsOn)}>
+          <summary>Definir período de validade</summary>
+          <div className="sd-bar">
+            <label>
+              Início
+              <input
+                type="date"
+                name="start"
+                value={from}
+                onChange={(e) => F(e.target.value)}
+              />
+            </label>
+            <label>
+              Fim
+              <input
+                type="date"
+                name="end"
+                aria-invalid={invalidDates}
+                value={until}
+                onChange={(e) => U(e.target.value)}
+              />
+            </label>
+          </div>
+        </details>
+      )}
       <footer>
+        {!protect && invalidDates && (
+          <small role="alert">O fim não pode ser anterior ao início.</small>
+        )}
         {rule && (
           <button
             type="button"
@@ -954,7 +1109,10 @@ function EditRule({
         )}
         <button
           disabled={
-            !id || !subject.trim() || (link && (!scope || scope === id))
+            !id ||
+            !subject.trim() ||
+            (!protect && invalidDates) ||
+            (link && (!scope || scope === id))
           }
           className="sd-main"
         >
@@ -970,8 +1128,12 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
   const by = (id?: string | null) => d.refs.find((r) => r.id === id);
   const parent = by(scope)?.parentId;
   const move = page.move;
-  const initial: Basis[] = page.seed
-    ? [{ refId: page.seed.refId, mode: "APPROVE" }]
+  const policy = move
+    ? d.rules.find((x) => x.enforceTransfer && x.scopeId === scope)
+    : undefined;
+  const seed = policy || page.seed;
+  const initial: Basis[] = seed
+    ? [{ refId: seed.refId, mode: "APPROVE" }]
     : move
       ? [parent, dest]
           .filter((id): id is string => !!id && !!by(id)?.people.length)
@@ -996,11 +1158,11 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
           ? (label(by(scope)) + " → " + label(by(dest))).slice(0, 180)
           : fd.get("title"),
         description: fd.get("description"),
-        ...(page.seed
+        ...(seed
           ? {
               basis: {
-                id: page.seed.id,
-                version: page.seed.version,
+                id: seed.id,
+                version: seed.version,
                 amountCents: fd.get("amount")
                   ? cents(String(fd.get("amount")))
                   : null,
@@ -1032,6 +1194,7 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
             )}
             onPick={(v) => {
               D(v);
+              if (policy) return;
               P([
                 ...parts.filter((x) => x.refId !== dest && x.refId !== v),
                 ...(by(v)?.people.length
@@ -1121,6 +1284,18 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
             acompanham sem votar.
           </HelpTip>
         </div>
+        {policy && (
+          <div className="sd-tip">
+            <strong>Aprovação obrigatória</strong>
+            <p>
+              {policy.subject} · {label(by(policy.refId))}
+            </p>
+            <small>
+              Esta regra acompanha a unidade. Você pode incluir mais pessoas na
+              decisão.
+            </small>
+          </div>
+        )}
         {parts.map((p) => (
           <div className="sd-member" key={p.refId}>
             <span>
@@ -1128,6 +1303,7 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
               <small>{names(by(p.refId))}</small>
             </span>
             <select
+              disabled={policy?.refId === p.refId}
               aria-label={"Participação de " + label(by(p.refId))}
               value={p.mode}
               onChange={(e) =>
@@ -1148,6 +1324,7 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
             </select>
             <button
               type="button"
+              disabled={policy?.refId === p.refId}
               aria-label={"Retirar " + label(by(p.refId))}
               onClick={() => P(parts.filter((x) => x !== p))}
             >
@@ -1179,7 +1356,15 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
       <footer>
         <button
           className="sd-main"
-          disabled={!ids.size || vacant || (move && !dest)}
+          disabled={
+            !ids.size ||
+            vacant ||
+            (move && !dest) ||
+            (!!policy &&
+              !parts.some(
+                (x) => x.refId === policy.refId && x.mode === "APPROVE",
+              ))
+          }
         >
           Enviar proposta
         </button>
@@ -1207,11 +1392,24 @@ function Respond({
   const view = (id: string) =>
     c.members.find((m) => m.id === id)?.displayName || "Participante anterior";
   const fresh = (id: string) => d.refs.find((r) => r.id === id);
+  const currentParent = x.scopeId ? (fresh(x.scopeId)?.parentId ?? null) : null;
+  const parentChanged =
+    !!x.destinationId && x.status === "CHANGED" && currentParent !== x.sourceId;
+  const origin = (id: string | null) =>
+    id ? fresh(id)?.name || "Unidade indisponível" : "Topo da estrutura";
+  const alreadyMoved = !!x.destinationId && currentParent === x.destinationId;
+  const [confirmed, confirmSource] = useState<{ from: string | null } | null>(
+    null,
+  );
   const mine = x.participants.filter((p) =>
     p.people.some((o) => o.id === d.memberId),
   );
+  const missing = x.participants.filter((p) => !fresh(p.refId)?.people.length);
   const open = x.status === "OPEN",
-    locked = x.status === "CHANGED" || x.status === "BLOCKED";
+    locked =
+      !alreadyMoved &&
+      !missing.length &&
+      (x.status === "CHANGED" || x.status === "BLOCKED");
   const done = x.status === "APPROVED" || x.status === "CANCELLED";
   const pending =
     mine.some(required) &&
@@ -1230,7 +1428,12 @@ function Respond({
         version: x.version,
         action: a,
         note,
-        ...(a === "REVISE" ? { description: desc } : {}),
+        ...(a === "REVISE"
+          ? {
+              description: desc,
+              ...(x.destinationId ? { expectedSourceId: currentParent } : {}),
+            }
+          : {}),
       },
       "POST",
       () => {
@@ -1258,7 +1461,47 @@ function Respond({
         <p>{x.description}</p>
         <small>Proposta de {view(x.authorId)}</small>
       </div>
-      {x.status === "CHANGED" && (
+      {parentChanged && (
+        <div className="sd-note">
+          <b>Esta unidade mudou de lugar</b>
+          <small>Na proposta · {x.sourceName || origin(x.sourceId)}</small>
+          <small>Agora · {origin(currentParent)}</small>
+          <small>Destino proposto · {origin(x.destinationId)}</small>
+          {alreadyMoved ? (
+            <p>
+              O destino já é o atual. Cancele esta proposta para encerrar a
+              pendência.
+            </p>
+          ) : (
+            author && (
+              <label className="sd-protect">
+                <input
+                  type="checkbox"
+                  checked={confirmed?.from === currentParent}
+                  onChange={(e) =>
+                    confirmSource(
+                      e.target.checked ? { from: currentParent } : null,
+                    )
+                  }
+                />
+                Usar a origem atual e pedir novas confirmações
+              </label>
+            )
+          )}
+        </div>
+      )}
+      {x.status === "CHANGED" && !alreadyMoved && !!missing.length && (
+        <div role="alert">
+          <strong>Decisão em espera</strong>
+          <p>
+            Sem responsável disponível em{" "}
+            {missing.map((p) => p.name).join(", ")}. Confira a atribuição na
+            estrutura. Quando houver um responsável, reabra a proposta para
+            pedir novas confirmações.
+          </p>
+        </div>
+      )}
+      {x.status === "CHANGED" && !alreadyMoved && !missing.length && (
         <p role="alert">
           A estrutura mudou. Confira quem ocupa cada função agora. A nova rodada
           pedirá todas as confirmações novamente.
@@ -1342,8 +1585,10 @@ function Respond({
               {new Date(ev.at).toLocaleString("pt-BR")} · Rodada {ev.round}
             </small>
             <b>
-              {view(ev.actorId)} · {verbs[ev.action] || ev.action}
+              {ev.actorName || view(ev.actorId)} ·{" "}
+              {verbs[ev.action] || ev.action}
             </b>
+            {ev.sourceName && <small>Origem · {ev.sourceName}</small>}
             <p>{ev.note || ev.description}</p>
             {ev.participants?.map((p) => (
               <small key={p.refId}>
@@ -1391,7 +1636,10 @@ function Respond({
           {author && locked && (
             <button
               className="sd-main"
-              disabled={!note.trim()}
+              disabled={
+                !note.trim() ||
+                (parentChanged && confirmed?.from !== currentParent)
+              }
               onClick={() => action("REVISE")}
             >
               Enviar nova rodada

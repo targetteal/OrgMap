@@ -263,7 +263,69 @@ test("authority, consent, consult, transfer and tenant boundary with independent
       ).rules.length,
       0,
     );
+    for (const [relation, target, invalid] of [
+      ["REPRESENTATION", head, unit.id],
+      ["DEPENDENCY", unit.id, head],
+    ]) {
+      const link = { ...rule, kind: "LINK", relation, refId: target };
+      const bad = await owner.call("POST", api + "/rules", {
+        ...link,
+        refId: invalid,
+      });
+      assert.equal(bad.statusCode, 422);
+      assert.equal(bad.json().error.code, relation + "_TARGET");
+      const row = ok(await owner.call("POST", api + "/rules", link));
+      ok(
+        await owner.call("PATCH", api + "/rules/" + row.id, {
+          ...link,
+          subject: "Assunto revisado",
+          version: 1,
+        }),
+      );
+      const live = (await directory()).rules.find(
+        (x: { id: string }) => x.id === row.id,
+      );
+      assert.equal(live.relation, relation);
+      assert.equal(live.refId, target);
+      ok(await owner.call("DELETE", api + "/rules/" + row.id, { version: 2 }));
+    }
+    const protectedRule = {
+      ...rule,
+      subject: "Transferir Suporte",
+      enforceTransfer: true,
+    };
+    const policy = ok(await owner.call("POST", api + "/rules", protectedRule));
+    assert.equal(
+      (await owner.call("POST", api + "/rules", protectedRule)).statusCode,
+      409,
+    );
+    assert.equal(
+      (
+        await owner.call("PATCH", api + "/rules/" + policy.id, {
+          ...rule,
+          version: 1,
+        })
+      ).statusCode,
+      409,
+    );
+    const revision = ok(await call("GET", "/organogram")).revision;
+    for (const parentId of [dest.id, null]) {
+      const direct = await call(
+        "PATCH",
+        "/organogram/units/" + team.id,
+        {
+          name: "Suporte",
+          levelId: lower.id,
+          parentId,
+        },
+        revision,
+      );
+      assert.equal(direct.statusCode, 409);
+      assert.equal(direct.json().error.code, "TRANSFER_REVIEW_REQUIRED");
+    }
+    assert.equal(ok(await call("GET", "/organogram")).revision, revision);
     const input = {
+      basis: { id: policy.id, version: 1 },
       scopeId: team.id,
       destinationId: dest.id,
       title: "Reorganizar",
@@ -279,6 +341,24 @@ test("authority, consent, consult, transfer and tenant boundary with independent
     assert.equal(
       (await first.person.call("POST", api + "/decisions", input)).statusCode,
       403,
+    );
+    assert.equal(
+      (
+        await owner.call("POST", api + "/decisions", {
+          ...input,
+          basis: undefined,
+        })
+      ).statusCode,
+      409,
+    );
+    assert.equal(
+      (
+        await owner.call("POST", api + "/decisions", {
+          ...input,
+          participants: [{ refId: unit.id, mode: "CONSENT" }],
+        })
+      ).statusCode,
+      409,
     );
     const wrong = {
       ...input,
@@ -349,18 +429,103 @@ test("authority, consent, consult, transfer and tenant boundary with independent
     );
     assert.equal(after.decisions[0].round, 2);
     assert.equal((await action(owner, 8, "APPLY")).statusCode, 409);
-    const capped = {...rule, subject:"Compras regionais", maxCents:250000};
-    const basis = ok(await owner.call("POST",api+"/rules",capped));
-    const ask = (amountCents:number) => owner.call("POST",api+"/decisions",{
-      title:capped.subject, scopeId:capped.scopeId,
-      basis:{id:basis.id,version:1,amountCents},
-      participants:[{refId:unit.id,mode:"APPROVE"}]
-    });
+    const side = ok(
+      await call("POST", "/organogram/units", {
+        name: "Outra equipe",
+        levelId: lower.id,
+        parentId: unit.id,
+      }),
+    );
+    const third = ok(
+      await call("POST", "/organogram/units", {
+        name: "Nova diretoria",
+        levelId: level.id,
+      }),
+    );
+    const pending = ok(
+      await owner.call("POST", api + "/decisions", {
+        title: "Mudança concorrente",
+        scopeId: side.id,
+        destinationId: dest.id,
+        participants: [{ refId: unit.id, mode: "APPROVE" }],
+      }),
+    );
+    const reply = (
+      who: Session,
+      version: number,
+      action: string,
+      extra: object = {},
+    ) =>
+      who.call("POST", api + "/decisions/" + pending.id + "/actions", {
+        version,
+        action,
+        ...extra,
+      });
+    ok(await reply(second.person, 1, "AGREE"));
+    ok(
+      await call(
+        "PATCH",
+        "/organogram/units/" + side.id,
+        { name: "Outra equipe", levelId: lower.id, parentId: third.id },
+        ok(await call("GET", "/organogram")).revision,
+      ),
+    );
+    assert.equal((await reply(owner, 2, "APPLY")).statusCode, 409);
+    for (const extra of [{}, { expectedSourceId: unit.id }])
+      assert.equal(
+        (await reply(owner, 2, "REVISE", { note: "Rever origem", ...extra }))
+          .statusCode,
+        409,
+      );
+    ok(
+      await reply(owner, 2, "REVISE", {
+        note: "Nova origem conferida",
+        expectedSourceId: third.id,
+      }),
+    );
+    const renewed = (await directory()).decisions.find(
+      (x: { id: string }) => x.id === pending.id,
+    );
+    assert.equal(renewed.responses.length, 0);
+    assert.equal(renewed.events[0].sourceId, unit.id);
+    assert.equal(renewed.events.at(-1).sourceId, third.id);
+    assert.equal((await reply(owner, 3, "APPLY")).statusCode, 409);
+    ok(await reply(second.person, 3, "AGREE"));
+    ok(await reply(owner, 4, "APPLY"));
+    assert.equal(
+      (await directory()).refs.find((x: StructuralRef) => x.id === side.id)
+        .parentId,
+      dest.id,
+    );
+    const capped = { ...rule, subject: "Compras regionais", maxCents: 250000 };
+    const basis = ok(await owner.call("POST", api + "/rules", capped));
+    const ask = (amountCents: number) =>
+      owner.call("POST", api + "/decisions", {
+        title: capped.subject,
+        scopeId: capped.scopeId,
+        basis: { id: basis.id, version: 1, amountCents },
+        participants: [{ refId: unit.id, mode: "APPROVE" }],
+      });
     ok(await ask(249900));
-    const atLimit=ok(await ask(250000));
-    assert.equal((await ask(250100)).statusCode,409);
-    ok(await owner.call("PATCH",api+"/rules/"+basis.id,{...capped,version:1,endsOn:"2000-01-01"}));
-    assert.equal((await second.person.call("POST",api+"/decisions/"+atLimit.id+"/actions",{action:"AGREE",version:1})).statusCode,409);
+    const atLimit = ok(await ask(250000));
+    assert.equal((await ask(250100)).statusCode, 409);
+    ok(
+      await owner.call("PATCH", api + "/rules/" + basis.id, {
+        ...capped,
+        version: 1,
+        endsOn: "2000-01-01",
+      }),
+    );
+    assert.equal(
+      (
+        await second.person.call(
+          "POST",
+          api + "/decisions/" + atLimit.id + "/actions",
+          { action: "AGREE", version: 1 },
+        )
+      ).statusCode,
+      409,
+    );
     // A circle-based organization can negotiate without enabling the formal map.
     const root = "/organizations/" + other.organization.id;
     const invoke = async (
