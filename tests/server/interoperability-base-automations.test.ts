@@ -461,7 +461,7 @@ test("webhook content is opt-in, scoped, and projected at dispatch from the shar
     rows: [
       { id: recordId, name: "Visible row", status: "todo", rank: 0, cells: { [fieldId]: "Private custom cell" } },
       { id: protectedId, name: "Row to be protected", status: "todo", rank: 1, cells: {} },
-      { id: linkedId, name: "Linked private row", pageId: privatePage, status: "todo", rank: 2, cells: {} },
+      { id: linkedId, name: "Linked private row", status: "todo", rank: 2, cells: {} },
     ],
   });
   const pageReferenceId = randomUUID();
@@ -496,7 +496,14 @@ test("webhook content is opt-in, scoped, and projected at dispatch from the shar
   };
   await recordDocument(recordId, recordText);
   await recordDocument(protectedId, protectedText);
+  // The legacy body must predate linking. A linked page has its own access checks.
   await recordDocument(linkedId, "Corpo legado de linha vinculada");
+  records.get(linkedId)!.set("pageId", privatePage);
+  await write();
+  await expectStatus(request("GET", room + "/records/" + databaseId + "." + linkedId, owner), 404);
+  await expectStatus(request("POST", room + "/records/" + databaseId + "." + linkedId + "/updates", owner, {
+    update: Buffer.from(Y.encodeStateAsUpdate(doc)).toString("base64"),
+  }), 404);
   const pageRule = {
     scope: "page", event: "page.updated", roomId: pageId, targetId: pageId,
     action: "webhook", destinationId: destination.id,
