@@ -5,11 +5,12 @@ import {
   type StructureFrame,
   type ScenarioState,
   type StoredScenario,
+  type ScheduleEvent,
 } from "./scenarios.js";
 import { decodeWorkbookRows } from "../platform/xlsx.js";
 import { z } from "zod";
 import type { FastifyRequest } from "fastify";
-import { fail, id, uuid, version, camel, event } from "../../src/core.js";
+import { Failure, fail, id, uuid, version, camel, event } from "../../src/core.js";
 import type { ResourceAccessPort } from "../platform/ports.js";
 import type { Ctx, ModuleRuntime, OrgMapModule } from "../../src/runtime.js";
 
@@ -799,7 +800,187 @@ export function organogramImportAdapter(
   };
 }
 
-export function createOrganogram(options: Options): OrgMapModule {
+export function createScenarioService(
+  core: ModuleRuntime,
+  options: Pick<Options, "can" | "governance" | "review" | "assertDirectTransferAllowed">,
+  queue: { schedule(ctx: Ctx, options: {availableAt: Date}): Promise<void> },
+) {
+    async function change(
+      ctx: Ctx,
+      r: FastifyRequest,
+      target: string,
+      kind: string,
+      data: unknown,
+    ) {
+      await ctx.c.query(
+        "INSERT INTO organogram_journal(organization_id,actor_id,kind,data) VALUES($1,$2,$3,$4)",
+        [
+          ctx.org.id,
+          ctx.member.id,
+          kind,
+          JSON.stringify({ target, ...(data as object) }),
+        ],
+      );
+      await core.changed(ctx, r, target, kind);
+    }
+    async function scenario(ctx: Ctx, r: FastifyRequest, id: string) {
+      const [record] = await values(
+        ctx,
+        "SELECT id,label,captured_at,data FROM organogram_captures WHERE organization_id=$1 AND id=$2 AND data->>'kind'='SCENARIO'",
+        [id],
+      );
+      if (!record) return fail(404, "RESOURCE_NOT_FOUND");
+      const data = record.data as StoredScenario;
+      const proposal = data.structural
+        ? await options.review.state(ctx, data.proposalId, id)
+        : await options.governance.state(ctx, r, data.proposalId);
+      if (!proposal) return fail(404, "RESOURCE_NOT_FOUND");
+      return {
+        id: record.id as string,
+        label: record.label as string,
+        capturedAt: record.capturedAt as string,
+        data,
+        proposal,
+      };
+    }
+
+    async function check(ctx: Ctx, row: Awaited<ReturnType<typeof scenario>>) {
+        const { data, proposal } = row;
+        if (
+          proposal.verdict !== "ADOPT" ||
+          (data.structural ? proposal.state !== "READY" : proposal.applyState !== "APPLIED") ||
+          proposal.revision !== 1
+        )
+          fail(409, "ORGANOGRAM_SCENARIO_UNAPPROVED");
+        if (data.baseRevision !== (await revision(ctx)))
+          fail(409, "ORGANOGRAM_SCENARIO_STALE");
+        if (data.structural) {
+          if ((await core.organizationSettings(ctx)).settings.modules.governance === true)
+            return fail(409, "SCENARIO_REVIEW_CHANGED");
+          if (!proposal.mayApply) return fail(403, "ACTION_DENIED");
+        } else for (const unit of data.after.units) {
+          if (data.changes.units.includes(unit.id) &&
+              data.before.units.find(x=>x.id===unit.id)?.parentId !== unit.parentId)
+            await options.assertDirectTransferAllowed(ctx,unit.id);
+        }
+
+    }
+    const pending = (data: StoredScenario) =>
+      data.schedule?.action === "SCHEDULED" || data.schedule?.action === "RESCHEDULED";
+    async function record(ctx: Ctx, request: FastifyRequest, key: string, data: StoredScenario,
+      action: ScheduleEvent["action"], dueAt: string, reason?: string) {
+      const entry: ScheduleEvent = { action, dueAt, memberId: ctx.member.id, at: new Date().toISOString(), reason };
+      const scheduleHistory = [...(data.scheduleHistory ?? []), entry];
+      await ctx.c.query(
+        "UPDATE organogram_captures SET data=data||$3::jsonb WHERE organization_id=$1 AND id=$2",
+        [ctx.org.id, key, { schedule: entry, scheduleHistory }]);
+      // Scheduling is not a map edit. It must not invalidate the approved snapshot.
+      await core.changed(ctx, request, key, "organogram.schedule." + action.toLowerCase());
+      return { id: key, version: scheduleHistory.length, schedule: entry };
+    }
+    async function schedule(ctx: Ctx, r: FastifyRequest, key: string) {
+      const body = input(z.strictObject({ version: z.number().int().nonnegative(), dueAt: z.iso.datetime().nullable() }), r.body);
+      const row = await scenario(ctx, r, key);
+      const data = row.data;
+      if (data.appliedAt || body.version !== (data.scheduleHistory?.length ?? 0))
+        return fail(409, "VERSION_CONFLICT");
+      if (!body.dueAt) {
+        if (!pending(data)) return fail(409, "VERSION_CONFLICT");
+        return record(ctx, r, key, data, "CANCELLED", data.schedule!.dueAt);
+      }
+      await check(ctx, row);
+      const at = new Date(body.dueAt);
+      if (!Number.isFinite(at.valueOf()) || at.valueOf() <= Date.now())
+        return fail(422, "INVALID_SCHEDULE");
+      await queue.schedule(ctx, { availableAt: at });
+      return record(ctx, r, key, data, pending(data) ? "RESCHEDULED" : "SCHEDULED", at.toISOString());
+    }
+    async function apply(ctx: Ctx, r: FastifyRequest, key: string, scheduled?: ScheduleEvent) {
+        const row = await scenario(ctx, r, key);
+        const { id, data, proposal } = row;
+        if (data.appliedAt) return { id, appliedAt: data.appliedAt };
+        if (pending(data) !== !!scheduled || (scheduled && (
+            data.schedule?.memberId !== ctx.member.id || data.schedule?.dueAt !== scheduled.dueAt)))
+          return fail(409, "VERSION_CONFLICT");
+        await check(ctx, row);
+        if (data.structural) await options.review.apply(ctx, r, data.proposalId, id);
+        // Stage names and heads before the final write so valid swaps do not violate uniqueness mid-command.
+        for (const unitId of data.changes.units)
+          await ctx.c.query(
+            "UPDATE organogram_units SET name=$3 WHERE organization_id=$1 AND id=$2",
+            [ctx.org.id, unitId, "#" + uuid()],
+          );
+        await ctx.c.query(
+          "UPDATE organogram_positions SET head=false WHERE organization_id=$1 AND id=ANY($2::uuid[])",
+          [ctx.org.id, data.changes.positions],
+        );
+        for (const unit of data.after.units.filter((u) =>
+          data.changes.units.includes(u.id),
+        ))
+          await ctx.c.query(
+            "UPDATE organogram_units SET name=$3,parent_id=$4 WHERE organization_id=$1 AND id=$2",
+            [ctx.org.id, unit.id, unit.name, unit.parentId],
+          );
+        for (const seat of data.after.positions.filter((p) =>
+          data.changes.positions.includes(p.id),
+        ))
+          await ctx.c.query(
+            "UPDATE organogram_positions SET label=$3,unit_id=$4,reports_to=$5,head=$6 WHERE organization_id=$1 AND id=$2",
+            [
+              ctx.org.id,
+              seat.id,
+              seat.label,
+              seat.unitId,
+              seat.reportsTo,
+              seat.head,
+            ],
+          );
+        const appliedAt = new Date().toISOString();
+        await ctx.c.query(
+          "UPDATE organogram_captures SET data=data||$3::jsonb WHERE organization_id=$1 AND id=$2",
+          [ctx.org.id, id, { appliedAt }],
+        );
+        await change(ctx, r, id, "organogram.scenario.applied", {
+          proposalId: proposal.id,
+          changes: data.changes,
+        });
+        if (scheduled) await record(ctx, r, id, data, "APPLIED", scheduled.dueAt);
+        return { id, appliedAt };
+
+    }
+    async function runDelivery(organizationId: string, memberId: string) {
+      return core.withWorkerContext(organizationId, memberId, async ctx => {
+        await lockMap(ctx);
+        const due = (await ctx.c.query<{id: string; data: StoredScenario}>(`
+          SELECT id,data FROM organogram_captures
+          WHERE organization_id=$1 AND data->>'kind'='SCENARIO' AND data->>'appliedAt' IS NULL
+          AND data #>> '{schedule,memberId}'=$2
+          AND data #>> '{schedule,action}' IN ('SCHEDULED','RESCHEDULED')
+          AND (data #>> '{schedule,dueAt}')::timestamptz <= clock_timestamp()
+          ORDER BY data #>> '{schedule,dueAt}',id LIMIT 11 FOR UPDATE`,
+          [ctx.org.id, ctx.member.id])).rows;
+        for (const row of due.slice(0,10)) {
+          const request = {id:uuid(), headers:{}} as FastifyRequest;
+          await ctx.c.query("SAVEPOINT apply_scenario");
+          try {
+            await core.assertModuleAvailable(ctx, "organogram");
+            if (!await options.can(ctx, "organogram.manage")) fail(403, "ACTION_DENIED");
+            await apply(ctx, request, row.id, row.data.schedule);
+          } catch (error) {
+            if (!(error instanceof Failure) || ![403,404,409,422].includes(error.status)) throw error;
+            await ctx.c.query("ROLLBACK TO SAVEPOINT apply_scenario");
+            await record(ctx, request, row.id, row.data, "BLOCKED", row.data.schedule!.dueAt, error.code);
+          }
+          await ctx.c.query("RELEASE SAVEPOINT apply_scenario");
+        }
+        return due.length > 10;
+      });
+    }
+    return { scenario, change, schedule, apply, runDelivery };
+}
+
+export function createOrganogram(options: Options & { scenarios: ReturnType<typeof createScenarioService> }): OrgMapModule {
+  const { scenario, change, schedule, apply } = options.scenarios;
   return async (app, core) => {
     const root = "/api/v1/organizations/:organizationId/organogram";
     const manage = {
@@ -820,24 +1001,6 @@ export function createOrganogram(options: Options): OrgMapModule {
         fail(428, "PRECONDITION_REQUIRED");
       if (r.headers["if-match"] !== '"' + current + '"')
         fail(409, "VERSION_CONFLICT");
-    }
-    async function change(
-      ctx: Ctx,
-      r: FastifyRequest,
-      target: string,
-      kind: string,
-      data: unknown,
-    ) {
-      await ctx.c.query(
-        "INSERT INTO organogram_journal(organization_id,actor_id,kind,data) VALUES($1,$2,$3,$4)",
-        [
-          ctx.org.id,
-          ctx.member.id,
-          kind,
-          JSON.stringify({ target, ...(data as object) }),
-        ],
-      );
-      await core.changed(ctx, r, target, kind);
     }
     async function organization(ctx: Ctx) {
       const levels = await values(
@@ -1284,26 +1447,6 @@ export function createOrganogram(options: Options): OrgMapModule {
         return { id: rid, label };
       }),
     );
-    async function scenario(ctx: Ctx, r: FastifyRequest, id: string) {
-      const [record] = await values(
-        ctx,
-        "SELECT id,label,captured_at,data FROM organogram_captures WHERE organization_id=$1 AND id=$2 AND data->>'kind'='SCENARIO'",
-        [id],
-      );
-      if (!record) return fail(404, "RESOURCE_NOT_FOUND");
-      const data = record.data as StoredScenario;
-      const proposal = data.structural
-        ? await options.review.state(ctx, data.proposalId, id)
-        : await options.governance.state(ctx, r, data.proposalId);
-      if (!proposal) return fail(404, "RESOURCE_NOT_FOUND");
-      return {
-        id: record.id as string,
-        label: record.label as string,
-        capturedAt: record.capturedAt as string,
-        data,
-        proposal,
-      };
-    }
     app.get(root + "/scenarios", (r) =>
       core.tenant(r, false, async (ctx) => {
         regular(ctx);
@@ -1393,68 +1536,10 @@ export function createOrganogram(options: Options): OrgMapModule {
       }),
     );
     app.post(root + "/scenarios/:itemId/apply", (r) =>
-      core.tenant(r, manage, async (ctx) => {
-        const { id, data, proposal } = await scenario(ctx, r, entityId(r));
-        if (data.appliedAt) return { id, appliedAt: data.appliedAt };
-        if (
-          proposal.verdict !== "ADOPT" ||
-          (data.structural ? proposal.state !== "READY" : proposal.applyState !== "APPLIED") ||
-          proposal.revision !== 1
-        )
-          fail(409, "ORGANOGRAM_SCENARIO_UNAPPROVED");
-        if (data.baseRevision !== (await revision(ctx)))
-          fail(409, "ORGANOGRAM_SCENARIO_STALE");
-        if (data.structural) {
-          if ((await core.organizationSettings(ctx)).settings.modules.governance === true)
-            return fail(409, "SCENARIO_REVIEW_CHANGED");
-          await options.review.apply(ctx, r, data.proposalId, id);
-        } else for (const unit of data.after.units) {
-          if (data.changes.units.includes(unit.id) &&
-              data.before.units.find(x=>x.id===unit.id)?.parentId !== unit.parentId)
-            await options.assertDirectTransferAllowed(ctx,unit.id);
-        }
-        // Stage names and heads before the final write so valid swaps do not violate uniqueness mid-command.
-        for (const unitId of data.changes.units)
-          await ctx.c.query(
-            "UPDATE organogram_units SET name=$3 WHERE organization_id=$1 AND id=$2",
-            [ctx.org.id, unitId, "#" + uuid()],
-          );
-        await ctx.c.query(
-          "UPDATE organogram_positions SET head=false WHERE organization_id=$1 AND id=ANY($2::uuid[])",
-          [ctx.org.id, data.changes.positions],
-        );
-        for (const unit of data.after.units.filter((u) =>
-          data.changes.units.includes(u.id),
-        ))
-          await ctx.c.query(
-            "UPDATE organogram_units SET name=$3,parent_id=$4 WHERE organization_id=$1 AND id=$2",
-            [ctx.org.id, unit.id, unit.name, unit.parentId],
-          );
-        for (const seat of data.after.positions.filter((p) =>
-          data.changes.positions.includes(p.id),
-        ))
-          await ctx.c.query(
-            "UPDATE organogram_positions SET label=$3,unit_id=$4,reports_to=$5,head=$6 WHERE organization_id=$1 AND id=$2",
-            [
-              ctx.org.id,
-              seat.id,
-              seat.label,
-              seat.unitId,
-              seat.reportsTo,
-              seat.head,
-            ],
-          );
-        const appliedAt = new Date().toISOString();
-        await ctx.c.query(
-          "UPDATE organogram_captures SET data=data||$3::jsonb WHERE organization_id=$1 AND id=$2",
-          [ctx.org.id, id, { appliedAt }],
-        );
-        await change(ctx, r, id, "organogram.scenario.applied", {
-          proposalId: proposal.id,
-          changes: data.changes,
-        });
-        return { id, appliedAt };
-      }),
+      core.tenant(r, manage, ctx => apply(ctx, r, entityId(r))),
+    );
+    app.post(root + "/scenarios/:itemId/schedule", (r) =>
+      core.tenant(r, manage, ctx => schedule(ctx, r, entityId(r))),
     );
     app.get(root + "/imports", (r) =>
       core.tenant(

@@ -1028,3 +1028,19 @@
   .scenario-comparison > .scenario-policy { grid-template-columns: 1fr; }
   .scenario-comparison > .scenario-policy button { justify-self: start; }
 }
+.scenario-schedule,
+.scenario-schedule form {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.scenario-schedule p { margin: 4px 0; line-height: 1.5; }
+.scenario-schedule form {
+  padding: 16px;
+  background: var(--mare-subtle);
+  border-radius: 12px;
+}
+.scenario-schedule form label { max-width: 340px; }
+.scenario-schedule form span,
+.scenario-schedule ol { font-size: 13px; }
+.scenario-schedule li { margin-block: 8px; }

@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 77 |
+| Verificada | 80 |
 | Parcial | 42 |
-| Não testada integralmente e sem percurso por organização | 3 |
+| Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J09, J10, J11, J15, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29 e J30 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J09, J10, J11, J15, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 499 capturas organizadas por modelo e 117 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 523 capturas organizadas por modelo e 123 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -87,13 +87,21 @@ No Horizonte e na Atlas, a administração abriu Organograma → Histórico → 
 3. A autora preparou uma nova versão a partir do mapa vigente. A conta revisora apresentou uma objeção. Ao mudar o destino para Experiência, a nova proposta ficou pendente, sem herdar aprovações. A autora consultou a objeção pelo vínculo de origem. As duas organizações mantiveram Governança desligada durante todo o percurso.
 4. No teste de integração, uma regra específica de transferência exigiu aprovação adicional. O servidor recusou omitir essa regra, trocar os participantes, reutilizar a decisão após troca de ocupante ou aplicar a mudança depois de ativar Governança. O teste de repetição confirmou uma única aplicação. Com Governança ligada, continua valendo o fluxo de propostas do círculo. Uma transferência protegida nesse fluxo continua bloqueada pelo servidor.
 
-Os testes representam uma regra geral de cenários e regras adicionais por unidade que muda de lugar. Não cobrem toda combinação de política local, de origem e de destino. A seleção de data ainda serve para planejamento. A execução depende de uma ação explícita da pessoa responsável.
+Os testes representam uma regra geral de cenários e regras adicionais por unidade que muda de lugar. Não cobrem toda combinação de política local, de origem e de destino. A data prevista no formulário não cria um agendamento. O responsável confirma o horário após aprovação.
+
+## Oitava rodada · execução agendada
+
+J31 foi exercitada em Mosaico, Horizonte e Atlas com o serviço local em execução, relógio real e contas distintas. As aprovações usaram a API. Na interface, agendamos para o dia seguinte e remarcamos para segundos depois. O servidor recusou a aplicação antecipada e o cancelamento com versão antiga. Uma transferência concorrente por API levou Projetos de Comercial para Experiência antes da execução prevista para Operações.
+
+O serviço bloqueou a mudança uma vez. A interface mostrou a divergência e permitiu preparar outra versão. Sem nova aprovação, o servidor recusou a aplicação. Depois do novo aceite e da confirmação de horário na interface, o serviço transferiu Projetos para Operações. Conferimos o resultado após recarregar, o histórico das duas versões, a manutenção da parceria com Comercial e a mesma data de aplicação ao repetir o pedido.
+
+O teste de integração adicional executou duas chamadas concorrentes ao serviço no mesmo processo. Também cobriu cancelamento e horário vencido. Não aguardamos um dia inteiro. Ainda é preciso testar recuperação após interrupção e o caso em que o serviço não consegue abrir a sessão da conta suspensa.
 
 ## Condições para liberar
 
 - **Autoridade obrigatória.** Limites financeiros continuam restritos a propostas vinculadas. Transferências ficam protegidas quando a regra é ativada. Ainda é preciso testar os demais caminhos de escrita e a combinação de políticas entre origem e destino. A política de transferência é permanente até sua retirada, não admite teto financeiro nem vigência temporária e não substitui permissões de acesso.
 - **Privacidade e continuidade.** Concluir as variantes pendentes de J12 e J14. Conferir revogação de anexos, abas abertas e acessos após desligamento definitivo. Preservar histórico sem reabrir material restrito.
-- **Mudança estrutural.** Implementar e testar a execução programada, a reprogramação e o tratamento de concorrência em J31.
+- **Mudança estrutural.** Verificar em homologação a continuidade do serviço, a recuperação após indisponibilidade e a suspensão da conta responsável antes do horário marcado.
 - **Cobertura.** Resolver as pendências da matriz para o escopo de lançamento. As adiadas J17, J20, J21, J27, J28, J32 e J33 precisam de decisão explícita de escopo antes de qualquer alegação de cobertura total.
 - **Homologação.** Medir espaço livre, cópia e restauração do banco e arquivos em ambiente separado, aplicar as migrações sobre uma cópia da versão anterior e executar testes por conta e organização. Confirmar compatibilidade com a versão anterior antes da reversão. Conferir tempo de consulta, bloqueios de banco, falhas de autorização, conflitos e erros de servidor sob carga.
 - **Reversão.** Diante de vazamento, efeito duplicado, decisão incorreta ou falha de migração, interromper novas alterações pelos mecanismos operacionais disponíveis, preservar evidências e suspender a expansão. Voltar o aplicativo à versão anterior apenas após ensaio de compatibilidade, mantendo tabelas aditivas e dados. Reconciliar eventos posteriores ao backup antes de considerar restauração. Revalidar os acessos e as cinco entradas. Não há chave global de desligamento demonstrada.

@@ -49,6 +49,8 @@ type Scenario = {
   previous?: { id: string; label: string };
   proposal: Proposal;
   data: {
+    schedule?: ScheduleEvent;
+    scheduleHistory?: ScheduleEvent[];
     plannedFor: string;
     appliedAt?: string;
     before: Frame;
@@ -56,10 +58,108 @@ type Scenario = {
     changes: { units: string[]; positions: string[] };
   };
 };
+type ScheduleEvent = {
+  action: "SCHEDULED" | "RESCHEDULED" | "CANCELLED" | "BLOCKED" | "APPLIED";
+  dueAt: string;
+  at: string;
+  reason?: string;
+};
+const scheduleLabel = {
+  SCHEDULED: "Agendado", RESCHEDULED: "Remarcado", CANCELLED: "Agendamento cancelado",
+  BLOCKED: "Aplicação bloqueada", APPLIED: "Aplicado ao mapa",
+};
+function localStamp(date: Date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+}
+function when(value: string) {
+  return new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+}
+function SchedulePanel({ scenario, manage, governance, save, busy, refresh }: {
+  scenario: Scenario; manage: boolean; governance: boolean;
+  save: ReturnType<typeof useSave>["save"]; busy: boolean; refresh: () => void;
+}) {
+  const { schedule, scheduleHistory = [], appliedAt } = scenario.data;
+  const [editing, edit] = useState(false);
+  const [raw, change] = useState("");
+  const [notice, notify] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const pending = schedule?.action === "SCHEDULED" || schedule?.action === "RESCHEDULED";
+  const {proposal} = scenario;
+  const ready = manage && !appliedAt && !scenario.stale && proposal.revision === 1 &&
+    proposal.verdict === "ADOPT" && (proposal.structural
+      ? !governance && proposal.mayApply && proposal.state === "READY"
+      : proposal.applyState === "APPLIED");
+  const date = new Date(raw);
+  const valid = raw && Number.isFinite(date.valueOf()) && date.valueOf() > now &&
+    localStamp(date).slice(0,raw.length) === raw;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const overdue = pending && Date.parse(schedule.dueAt) <= now;
+  useEffect(() => {
+    if (!editing && !pending) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [editing, pending]);
+  useEffect(() => {
+    if (!overdue) return;
+    const timer = window.setInterval(refresh, 10000);
+    return () => window.clearInterval(timer);
+  }, [overdue, refresh]);
+  async function submit(dueAt: string | null) {
+    const res = await save("/organogram/scenarios/" + scenario.id + "/schedule", {
+      version: scheduleHistory.length, dueAt,
+    });
+    if (res) {
+      edit(false);
+      notify(dueAt ? "" : "Agendamento cancelado. O mapa permanece como está.");
+    }
+  }
+  function start() {
+    setNow(Date.now());
+    notify("");
+    change(pending ? localStamp(new Date(schedule.dueAt)) : scenario.data.plannedFor + "T09:00:00");
+    edit(true);
+  }
+  if (!schedule && !ready) return null;
+  return <section className="scenario-schedule" aria-label="Aplicação no organograma">
+    {notice && <p role="status">{notice}</p>}
+    {schedule && schedule.action !== "CANCELLED" && <div role="status">
+      <strong>{scheduleLabel[schedule.action]} · {when(schedule.action === "APPLIED" ? schedule.at : schedule.dueAt)}</strong>
+      {pending && <p>{overdue ? "O horário chegou. Aguardando confirmação do processamento." :
+        "Na hora marcada, o OrgMap confere o mapa, as permissões e as aprovações. Se algo mudar, a aplicação será interrompida."}</p>}
+      {schedule.action==="BLOCKED" && <p>{schedule.reason==="ORGANOGRAM_SCENARIO_STALE"
+        ? "O mapa mudou antes da execução. Confira a comparação e prepare uma nova versão."
+        : "Não foi possível confirmar a autorização para esta mudança. Confira os responsáveis e as permissões antes de tentar novamente."}</p>}
+    </div>}
+    {ready && editing ? <form onSubmit={e=>{ e.preventDefault(); if(valid) void submit(date.toISOString()); }}>
+      <label>Data e hora da aplicação
+        <input type="datetime-local" step="1" value={raw} onChange={e=>change(e.target.value)} required/>
+      </label>
+      <span>Horário deste dispositivo · {zone}</span>
+      {valid ? <p>O mapa será atualizado em {when(date.toISOString())}, se as condições continuarem válidas.</p>
+        : <p role="alert">Escolha um horário futuro válido.</p>}
+      <div className="formal-row">
+        <button className="primary" disabled={busy || !valid}>{pending ? "Confirmar remarcação" : "Confirmar agendamento"}</button>
+        <button type="button" onClick={()=>edit(false)}>Voltar</button>
+      </div>
+    </form> : <div className="formal-row">
+      {ready && <button type="button" disabled={busy} onClick={start}>{pending ? "Remarcar" : "Agendar aplicação"}</button>}
+      {pending && manage && <button type="button" disabled={busy} onClick={()=>void submit(null)}>Cancelar agendamento</button>}
+      {ready && !pending && <button className="primary" disabled={busy}
+        onClick={()=>void save("/organogram/scenarios/"+scenario.id+"/apply",{})}>Aplicar cenário ao mapa vigente</button>}
+    </div>}
+    {!!scheduleHistory.length && <details>
+      <summary>Histórico do agendamento</summary>
+      <ol>{scheduleHistory.map((entry,i)=><li key={i}>
+        {when(entry.at)} · {scheduleLabel[entry.action]} · Previsão de {when(entry.dueAt)}
+      </li>)}</ol>
+    </details>}
+  </section>;
+}
+
 function ProposalStatus({ row, applied }: { row: Proposal; applied?: string }) {
   if (row.structural && !applied) return <span>{({
     OPEN: "Aguardando aprovação", BLOCKED: "Com objeção", CANCELLED: "Cancelado",
-    CHANGED: "Responsabilidade alterada", READY: "Aprovado · pronto para aplicar",
+    CHANGED: "Responsabilidade alterada", READY: "Aprovações registradas",
   } as Record<string,string>)[row.state] ?? "Em análise"}</span>;
   const label = applied
     ? "Aplicado ao mapa"
@@ -355,7 +455,7 @@ export function OrganogramScenarios({
                       options={[["", "Selecione"], ...circles]}
                     />}
                   </div>
-                  <p>A data serve para o planejamento. Depois da aprovação, quem administra o organograma precisa aplicar a mudança.</p>
+                  <p>Esta data é uma previsão. Após a aprovação, você pode aplicar a mudança ou agendar um horário.</p>
                   <label>
                     Motivo da proposta
                     <textarea name="reason" required maxLength={1000} />
@@ -510,6 +610,8 @@ export function OrganogramScenarios({
                 </p>
               )}
               <ScenarioComparison scenario={scenario} model={model} />
+              <SchedulePanel key={scenario.id} scenario={scenario} manage={model.capabilities.manage}
+                governance={governance} save={save} busy={busy} refresh={refresh} />
               <div className="formal-row">
                 {scenario.previous && <button type="button" onClick={() => select(scenario.previous!.id)}>
                   Ver cenário de origem · {scenario.previous.label}
@@ -540,27 +642,6 @@ export function OrganogramScenarios({
                   changed={{ units: [], positions: [] }}
                 />
               </details>
-              {model.capabilities.manage &&
-                !scenario.data.appliedAt &&
-                !scenario.stale && !(governance && scenario.proposal.structural) &&
-                scenario.proposal.revision === 1 &&
-                scenario.proposal.verdict === "ADOPT" &&
-                (scenario.proposal.structural
-                  ? scenario.proposal.mayApply && scenario.proposal.state === "READY"
-                  : scenario.proposal.applyState === "APPLIED") && (
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      void save(
-                        "/organogram/scenarios/" + scenario.id + "/apply",
-                        {},
-                      )
-                    }
-                  >
-                    Aplicar cenário ao mapa vigente
-                  </button>
-                )}
             </>
           )}
         </>

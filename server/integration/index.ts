@@ -8,7 +8,7 @@ import { createDeliberationWorker } from '../modules/deliberation/worker.js';
 import type {PositionCatalogPort} from "../modules/collaboration/position-catalog.js";
 import {decisionPages} from "../modules/collaboration/decision-pages.js";
 import {assertDirectTransferAllowed,createStructureDecisions,scenarioReviewPort} from "../modules/structure-decisions/index.js";
-import {lockMap,reviewedUnitTransfer,createOrganogram,organogramPorts,organogramImportAdapter,formalUnitSearch} from "../modules/organogram/index.js";
+import {lockMap,reviewedUnitTransfer,createScenarioService,createOrganogram,organogramPorts,organogramImportAdapter,formalUnitSearch} from "../modules/organogram/index.js";
 import {createPositions,positionProfilePort,positionProfileSearch,fromPlainText} from "../modules/positions/index.js";
 import {Governance} from "../modules/governance/service.js";
 import { baseDeliveries } from '../modules/interoperability/base-deliveries.js';
@@ -488,7 +488,34 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
     presentBaseAutomation,
   });
 
-  return { deliberation, deliberationWorker, deliberationCardWorker, fluxer: fluxerConsumer(core,options.fluxer), structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
+    const formalGovernance:{
+      create:Parameters<typeof createOrganogram>[0]["governance"]["create"];
+      state:Parameters<typeof createOrganogram>[0]["governance"]["state"];
+    }={
+        async create(ctx,r,input){
+          await core.assertModuleAvailable(ctx,"governance");
+          const g=new Governance(ctx,r,governance);
+          if(!await g.participates(input.circleId)) throw new Failure(403,"ACTION_DENIED");
+          const proposal=await g.proposal({kind:"DOCUMENT",title:input.title,circleId:input.circleId,
+            newDocument:{title:input.title,richContent:fromPlainText(input.body)}});
+          return {id:proposal.id};
+        },
+        async state(ctx,r,id){
+          if((await core.organizationSettings(ctx)).settings.modules.governance!==true) return null;
+          const g=new Governance(ctx,r,governance);
+          const row=await g.row("gov_proposals",id).catch(error=>{
+            if(error instanceof Failure&&error.status===404)return null;
+            throw error;
+          });
+          if(!row)return null;
+          if(row.author_id!==g.actor&&!await g.participates(row.circle_id)) return null;
+          return {id,state:row.state,revision:row.revision,verdict:row.verdict,applyState:row.apply_state};
+        },
+      };
+  const scenarios = createScenarioService(core, {
+    governance: formalGovernance, review: scenarioReviewPort(core), can: canManage, assertDirectTransferAllowed,
+  }, createPlatformScheduling("organogram-scenarios"));
+  return { formalGovernance, scenarios, deliberation, deliberationWorker, deliberationCardWorker, fluxer: fluxerConsumer(core,options.fluxer), structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
 }
 
 /** Pass as the single composition plugin to buildApp([createOrgMapIntegration(...)], {migrationMaxPrefix:999}). */
@@ -515,33 +542,10 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
     const formal=organogramPorts(core), readProfile=positionProfilePort(core);
     let catalog:PositionCatalogPort;
     const catalogPort:PositionCatalogPort={status:ctx=>catalog.status(ctx),sync:(...args)=>catalog.sync(...args)};
-    const formalGovernance:{
-      create:Parameters<typeof createOrganogram>[0]["governance"]["create"];
-      state:Parameters<typeof createOrganogram>[0]["governance"]["state"];
-    }={
-        async create(ctx,r,input){
-          await core.assertModuleAvailable(ctx,"governance");
-          const g=new Governance(ctx,r,environment.governance);
-          if(!await g.participates(input.circleId)) throw new Failure(403,"ACTION_DENIED");
-          const proposal=await g.proposal({kind:"DOCUMENT",title:input.title,circleId:input.circleId,
-            newDocument:{title:input.title,richContent:fromPlainText(input.body)}});
-          return {id:proposal.id};
-        },
-        async state(ctx,r,id){
-          if((await core.organizationSettings(ctx)).settings.modules.governance!==true) return null;
-          const g=new Governance(ctx,r,environment.governance);
-          const row=await g.row("gov_proposals",id).catch(error=>{
-            if(error instanceof Failure&&error.status===404)return null;
-            throw error;
-          });
-          if(!row)return null;
-          if(row.author_id!==g.actor&&!await g.participates(row.circle_id)) return null;
-          return {id,state:row.state,revision:row.revision,verdict:row.verdict,applyState:row.apply_state};
-        },
-      };
+    const { formalGovernance, scenarios } = environment;
     const plugins = [
       createStructureDecisions({decisionPages,lockStructure:lockMap,can:canManage,transfer:reviewedUnitTransfer}),
-      createOrganogram({review:scenarioReviewPort(core),assertDirectTransferAllowed,can:canManage,readProfile,governance:formalGovernance,readLive:async ctx=>{
+      createOrganogram({scenarios,review:scenarioReviewPort(core),assertDirectTransferAllowed,can:canManage,readProfile,governance:formalGovernance,readLive:async ctx=>{
         if((await core.organizationSettings(ctx)).settings.modules.structure===false) return [];
         return (await ctx.c.query(`SELECT DISTINCT o.member_id AS "memberId", r.id AS "roleId",r.name AS role,c.id AS "circleId",c.name AS circle
           FROM occupancies o JOIN entities r ON r.organization_id=o.organization_id AND r.id=o.role_id AND NOT r.archived
@@ -601,7 +605,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
 /** Standalone worker CLI entry; no browser identity, debug headers or bypass role. */
 export async function createPlatformWorker(options: IntegrationOptions = {}) {
   const environment = createIntegrationEnvironment(createRuntime(), options);
-  return Object.assign(environment.worker,{runDeliberation:environment.deliberationWorker.runDelivery,runGovernanceConsent:environment.governanceConsentWorker.runDelivery,runFluxerChannel:environment.fluxer.runFluxerChannel});
+  return Object.assign(environment.worker,{runScenarios:environment.scenarios.runDelivery,runDeliberation:environment.deliberationWorker.runDelivery,runGovernanceConsent:environment.governanceConsentWorker.runDelivery,runFluxerChannel:environment.fluxer.runFluxerChannel});
 }
 
 /** The discovery credential has no resource access; each worker reacquires current IAM/tenant policy. */
@@ -611,6 +615,9 @@ export function createIntegratedDispatcher(scopes: PendingScopeDispatchPort, opt
   return new PlatformDispatcher(scopes, environment.worker, [{
     name: 'interoperability',
     runDelivery: (organizationId, memberId) => environment.interoperabilityWorker.runDelivery(organizationId, memberId),
+  }, {
+    name: 'organogram-scenarios',
+    runDelivery: environment.scenarios.runDelivery,
   }, {
     name: 'governance-consent',
     runDelivery: (organizationId, memberId) => environment.governanceConsentWorker.runDelivery(organizationId, memberId),

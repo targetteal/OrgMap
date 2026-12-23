@@ -61,7 +61,16 @@ export type ScenarioState = {
   verdict: string | null;
   applyState: string;
 };
+export type ScheduleEvent = {
+  action: "SCHEDULED" | "RESCHEDULED" | "CANCELLED" | "BLOCKED" | "APPLIED";
+  at: string;
+  memberId: string;
+  dueAt: string;
+  reason?: string;
+};
 export type StoredScenario = {
+  schedule?: ScheduleEvent;
+  scheduleHistory?: ScheduleEvent[];
   kind: "SCENARIO";
   proposalId: string;
   previousScenarioId?: string;

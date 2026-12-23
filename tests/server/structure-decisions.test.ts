@@ -8,16 +8,16 @@ import { join } from "node:path";
 import pg from "pg";
 import { buildApp } from "../../server/src/app.js";
 import { pool } from "../../server/src/db.js";
-import { createOrgMapIntegration } from "../../server/integration/index.js";
+import { createOrgMapIntegration, createPlatformWorker } from "../../server/integration/index.js";
 
 const origin = "http://formal-plugins.localhost:5368";
 process.env.ALLOWED_ORIGINS = origin;
 after(() => pool.end());
 
 test("authority, consent, consult, transfer and tenant boundary with independent sessions", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "orgmap-formal-"));
+  const blobs = await mkdtemp(join(tmpdir(), "orgmap-formal-"));
   const app = await buildApp(
-    [createOrgMapIntegration({ blobsDirectory: directory })],
+    [createOrgMapIntegration({ blobsDirectory: blobs })],
     { migrationMaxPrefix: 999 },
   );
   const admin = new pg.Pool({
@@ -680,7 +680,35 @@ test("authority, consent, consult, transfer and tenant boundary with independent
     await toggle({ governance: true });
     assert.equal((await call("POST", reviewed + "/apply", {})).statusCode, 409);
     await toggle({ governance: false });
-    const effective = ok(await call("POST", reviewed + "/apply", {}));
+    const competing = await reviewPlan();
+    const worker = await createPlatformWorker({blobsDirectory: blobs});
+    const run = () => worker.runScenarios(org.organization.id, org.membership.id);
+    const schedule = (path: string, version: number, dueAt: string | null) =>
+      call("POST", path + "/schedule", { version, dueAt });
+    const future = new Date(Date.now() + 3600000).toISOString();
+    assert.equal((await schedule(reviewed, 0, "2000-01-01T00:00:00.000Z")).statusCode, 422);
+    assert.equal(ok(await schedule(reviewed, 0, future)).schedule.action, "SCHEDULED");
+    assert.equal((await schedule(reviewed, 0, null)).statusCode, 409);
+    assert.equal((await call("POST", reviewed + "/apply", {})).statusCode, 409);
+    assert.equal(ok(await schedule(reviewed, 1, null)).schedule.action, "CANCELLED");
+    await run();
+    assert.equal(ok(await call("GET", reviewed)).data.appliedAt, undefined);
+    ok(await schedule(reviewed, 2, future));
+    const due = Date.now() + 1100;
+    assert.equal(ok(await schedule(reviewed, 3, new Date(due).toISOString())).schedule.action, "RESCHEDULED");
+    ok(await schedule(competing, 0, new Date(due + 100).toISOString()));
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, due + 175 - Date.now())));
+    await Promise.all([run(), run()]);
+    const effective = ok(await call("GET", reviewed)).data;
+    assert.ok(effective.appliedAt);
+    assert.deepEqual(effective.scheduleHistory.map((row: {action:string}) => row.action),
+      ["SCHEDULED","CANCELLED","SCHEDULED","RESCHEDULED","APPLIED"]);
+    const stopped = ok(await call("GET", competing)).data;
+    assert.equal(stopped.appliedAt, undefined);
+    assert.equal(stopped.schedule.reason, "ORGANOGRAM_SCENARIO_STALE");
+    assert.equal(stopped.scheduleHistory.length, 2);
+    await run();
+    assert.deepEqual(ok(await call("GET", competing)).data.scheduleHistory, stopped.scheduleHistory);
     assert.equal(ok(await call("POST", reviewed + "/apply", {})).appliedAt, effective.appliedAt);
     assert.equal((await directory()).refs.find((x: StructuralRef) => x.id === team.id).parentId, unit.id);
     const guest = await actor("Visitante de teste");
@@ -715,6 +743,6 @@ test("authority, consent, consult, transfer and tenant boundary with independent
   } finally {
     await app.close();
     await admin.end();
-    await rm(directory, { recursive: true, force: true });
+    await rm(blobs, { recursive: true, force: true });
   }
 });
