@@ -22,6 +22,7 @@ test('member access dialog identifies target, explains suspension, cancels and p
   if(url==='/api/v1/me')return response({account:{id:'account',email:'test@example.test',displayName:'Ravi'},organizations:[{id:org,name:'Org',memberId:'self',orgRole:'OWNER'}],csrfToken:'csrf'});
   if(url==='/api/v1/account/preferences')return response({preferences:{locale:'pt-BR',timeZone:'America/Sao_Paulo',dateFormat:'DD/MM/YYYY',theme:'light'}});
   if(url.endsWith('/bootstrap'))return response({organization:{id:org,name:'Org',version:1},membership:{id:'self',orgRole:'OWNER',memberType:'MEMBER'},capabilities:{'structure.direct':true},modules:{},rootCircleId:null});
+  if(url.endsWith('/structure-decisions'))return response({refs:[],rules:[],decisions:[],today:'2026-06-10',memberId:'self',canManage:true,canTransfer:false});
   if(url.endsWith('/structure'))return response({nodes:[],circles:[],roles:[],memberships:[],occupancies:[],coverage:{complete:true}});
   if(url.includes('/members?'))return response({items:[member],page:{hasMore:false,nextCursor:null}});
   if(url.endsWith('/members/'+target)&&method==='PATCH'){patches++;sentVersion=(init?.headers as Record<string,string>)['If-Match'];return response(null,409,'VERSION_CONFLICT');}

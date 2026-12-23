@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 95 |
-| Parcial | 27 |
+| Verificada | 100 |
+| Parcial | 22 |
 | Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J09, J10, J11, J15, J16, J18, J19, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J07, J09, J10, J11, J15, J16, J18, J19, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -24,7 +24,7 @@ J01, J02, J06, J09, J10, J11, J15, J16, J18, J19, J22, J24, J26 e J34 cobriram o
 3. **Experiência.** A administração escolhe e antevê a entrada. A pessoa acessa a ficha pelo mapa, consulta o responsável, envia a proposta e acompanha a rodada. Uma transferência começa arrastando a unidade. A revisão de metas aceita participantes da estrutura e remove repetições.
 4. **Persistência.** Migrações aditivas 987 a 990, política de isolamento por organização, versões e registro de eventos. Negociação usa o módulo de metas. O acordo preserva os termos negociados. Alterar uma métrica continua sendo operação independente.
 5. **Validação.** Cinco organizações fictícias criadas na interface. Contas e dados estruturais preparados por API, convites em ambiente local, seis contas com sessões separadas. A cooperativa da décima segunda rodada foi configurada pela interface. A autonomia de pessoas sem treinamento ainda depende do piloto humano. Capturas anteriores usam o frontend da base e posteriores usam a branch, com bases de teste recriadas. Alguns pares mostram o ponto inicial e a ação que passou a existir.
-6. **Operação.** Build concluído com aviso de tamanho de pacotes. Passaram 898 + 8 testes web e 27 testes selecionados de integração com PostgreSQL. A primeira execução em Docker sofreu falha de armazenamento. O ensaio foi repetido em PostgreSQL 18.7 local isolado. Uma cópia física com WAL foi iniciada separadamente. Contagem de organizações, quantidade de registros e resumo do conteúdo ordenado de 55 documentos de estrutura e decisões coincidiram. A instância restaurada foi encerrada.
+6. **Operação.** Build concluído com aviso de tamanho de pacotes. Passaram 900 + 8 testes web e 27 testes selecionados de integração com PostgreSQL. A primeira execução em Docker sofreu falha de armazenamento. O ensaio foi repetido em PostgreSQL 18.7 local isolado. Uma cópia física com WAL foi iniciada separadamente. Contagem de organizações, quantidade de registros e resumo do conteúdo ordenado de 55 documentos de estrutura e decisões coincidiram. A instância restaurada foi encerrada.
 
 ## Evidências por arranjo
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 732 capturas organizadas por modelo e 197 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 757 capturas organizadas por modelo e 212 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -137,7 +137,13 @@ Nas cinco organizações, a administração atribuiu a avaliação de carreira a
 
 O servidor compara assunto sem distinção de acento, maiúsculas e espaços repetidos. A vigência inclui o último dia. Duas áreas distintas podem ter regras diferentes. Uma regra da organização inteira cobre todas as áreas. Tetos de valor não eliminam a sobreposição porque ambos começam em zero. Regras antigas conflitantes impedem o andamento de propostas vinculadas enquanto o conflito se aplicar. Isso não protege ações sem regra vinculada.
 
-A J07 continua parcial. A busca por assunto não prova que uma pessoa entenda, pela própria ficha, quem orienta cada aspecto do seu trabalho.
+## Décima quarta rodada · uma pessoa, duas equipes
+
+Na J07, a administração procurou a pessoa antes de adicionar uma participação. A conta da própria pessoa repetiu a busca depois da mudança, encontrou uma ficha e abriu a regra de prioridades. A ficha apresenta quem orienta cada assunto, a função e a área de origem. O detalhe explica o vínculo e permite conferir a regra. A verificação incluiu nomes dos ocupantes, área, função responsável, preservação de todos os vínculos anteriores por ID e leitura em 390 px.
+
+A segunda participação foi preparada pelas APIs locais. Mosaico, Horizonte e Atlas receberam uma posição em Comercial. A Nexo recebeu um papel no Núcleo Leste. Na Semente, a administração usou o modo de preparação, atribuiu o papel em Acolhimento e retomou a operação. Os testes de perfil não medem facilidade de cadastrar essa participação pela interface. As capturas mostram duas etapas da jornada e contas distintas. A visualização não concede novas permissões. As regras locais não passam automaticamente a subunidades.
+
+A suíte web passou com 900 testes da aplicação e 8 do editor, incluindo os casos novos de vigência, múltiplos vínculos e subunidades. O teste de alteração de acesso recebeu uma resposta simulada específica para a consulta de autoridades.
 
 ## Condições para liberar
 

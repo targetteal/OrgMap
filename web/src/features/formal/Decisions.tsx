@@ -1,3 +1,4 @@
+import { memberAuthorities } from "./member-authorities";
 import { errorMessage } from "../../api";
 import { governanceVocabulary } from "../../governance-vocabulary";
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
@@ -189,6 +190,61 @@ const valid = (r: Rule, d: Data) =>
 const label = (r?: Ref) => r?.name || "Referência indisponível";
 export const showDecision = (start: Start) =>
   window.dispatchEvent(new CustomEvent("orgmap-decision", { detail: start }));
+export function MemberAuthorities({ c, memberId, memberName, circleIds }: {
+  c: FeatureContext; memberId: string; memberName: string; circleIds: string[];
+}) {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => setTick(value => value + 1);
+    window.addEventListener("orgmap-decision-change", refresh);
+    return () => window.removeEventListener("orgmap-decision-change", refresh);
+  }, []);
+  const { data, error } = useResource<Data>(c, base, tick);
+  if (error) return <p role="alert">Não foi possível consultar quem decide.</p>;
+  if (!data) return null;
+  const rows = memberAuthorities(memberId, circleIds, data.refs, data.rules, data.today);
+  if (!rows.length) return null;
+  const refs = new Map(data.refs.map(ref => [ref.id, ref]));
+  const seats = data.refs.filter(ref => (ref.kind === "POSITION" || ref.kind === "ROLE") &&
+    ref.people.some(person => person.id === memberId));
+  const entry = (rule: Rule) => {
+    const target = refs.get(rule.refId);
+    const scope = rule.scopeId ? refs.get(rule.scopeId) : null;
+    const parent = scope?.parentId && refs.get(scope.parentId);
+    const basis = scope && seats.filter(ref => ref.id === scope.id || ref.parentId === scope.id);
+    return <details key={rule.id}>
+      <summary>
+        <span>
+          <strong>{rule.subject}</strong>
+          <span>{target ? names(target) : "Referência indisponível"}</span>
+          <small>{label(target)} · {rule.scopeId ? label(scope || undefined) : "Toda a organização"}</small>
+        </span>
+        <ChevronRight size={16} aria-hidden="true"/>
+      </summary>
+      <div>
+        {!!basis?.length && <p>Vínculo de {memberName} · {basis.map(ref => ref.name).join(", ")}</p>}
+        {parent && <p>Onde vale · {parent.name} → {scope?.name}</p>}
+        {rule.description && <p>{rule.description}</p>}
+        {rule.maxCents != null && <p>Até {money(rule.maxCents)} por proposta.</p>}
+        {rule.endsOn && <p>Vale até {rule.endsOn.split("-").reverse().join("/")}.</p>}
+        <button type="button" onClick={() => showDecision({view:"rules", item:rule.id,
+          scope:rule.scopeId || undefined})}>Consultar regra</button>
+      </div>
+    </details>;
+  };
+  return <section className="member-authorities" aria-label="Quem decide por assunto">
+    <h3>Quem decide por assunto
+      <HelpTip topic="quem decide por assunto">Veja as regras em vigor nas equipes e funções desta pessoa e as que valem para toda a organização. A responsabilidade acompanha a função quando muda o ocupante.</HelpTip>
+    </h3>
+    {rows.slice(0, 4).map(entry)}
+    {rows.length > 4 && <details className="member-more-rules">
+      <summary>Outros assuntos ({rows.length - 4})<ChevronRight size={16}/></summary>
+      {rows.slice(4).map(entry)}
+    </details>}
+  </section>;
+}
+
+
 export function InContext({
   c,
   id,
