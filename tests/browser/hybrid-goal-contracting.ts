@@ -130,6 +130,10 @@ try {
   await button(marina.page, "Novo plano").click();
   await marina.page.getByLabel("Nome do plano").fill(planTitle);
   await marina.page.getByLabel("Período", { exact: true }).selectOption(period.id);
+  await marina.page.waitForFunction(() => Boolean(document.querySelector(".roster-structure")) ||
+    document.querySelector(".roster-config")?.textContent?.includes("Ainda não há funções disponíveis"));
+  const direct = marina.page.locator(".roster-direct");
+  if (!(await direct.evaluate((el: HTMLDetailsElement) => el.open))) await direct.locator("summary").click();
   for (const person of [davi, nina, lia]) await marina.page.getByLabel(person.name + " participa").check();
   for (const person of [helena, clara]) await marina.page.getByLabel(person.name + " revisa").check();
   await shot(marina, button(marina.page, "Criar plano"), "Coordenação · período, participantes e revisão coletiva");
@@ -280,6 +284,42 @@ try {
   assert(await davi.page.locator(".goal-contracts").evaluate((node: Element) => node.scrollWidth <= node.clientWidth + 1));
   await shot(davi, mobile, "Celular · acordo, versão e contribuições de Tecnologia");
 
+  // Fixture for the picker only. No synthetic source is ever submitted.
+  if (process.env.ORGMAP_ROSTER_STRESS === "1") {
+    const endpoint = "**/goals/contracts/structure";
+    for (const count of [0, 1, 1000]) {
+      const names = ["L".repeat(180), "A", "🦊 Fox", "علي حسن", "Q3-2026_".repeat(21), "山".repeat(42), "Áétê", "<b>Importado</b>"];
+      await marina.page.route(endpoint, async (r: any) => {
+        const response = await r.fetch(), body = await response.json();
+        body.data.refs = Array.from({ length: count }, (_, i) => ({
+          kind: "ROLE", id: randomUUID(), parentId: null, name: names[i % names.length] + i,
+          people: [{ id: id(davi), name: davi.name }],
+        }));
+        await r.fulfill({ response, json: body });
+      });
+      await marina.go(route);
+      await button(marina.page, "Novo plano").click();
+      if (count) await marina.page.locator(".roster-structure input").nth(1).check();
+      else await marina.page.getByText(/Ainda não há funções disponíveis/).waitFor();
+      for (const width of [1440, 1280, 1000, 768, 390, 320]) {
+        await marina.page.setViewportSize({ width, height: 900 });
+        const overflows = await marina.page.evaluate(() =>
+          [...document.querySelectorAll(".goal-contracts,.roster-layout,.contract-composer,.contract-roster-row,.roster-preview,.roster-config,.roster-structure,.contract-card,.roster-filter,.contract-list")]
+            .filter(node => node.scrollWidth > node.clientWidth + 2).map(node => node.className));
+        assert.deepEqual(overflows, [], count + " references at " + width + "px");
+      }
+      if (count) {
+        const search = marina.page.getByLabel("Buscar na estrutura");
+        await search.fill("abcxyz");
+        await marina.page.getByText(/Nenhuma função encontrada/).waitFor();
+        if (count > 1) {
+          await search.fill("aete");
+          await marina.page.locator(".roster-structure .contract-roster-row").first().waitFor();
+        }
+      }
+      await marina.page.unroute(endpoint);
+    }
+  }
   await writeFile(resolve(output, "evidence.json"), JSON.stringify(evidence, null, 2));
   await writeFile(resolve(output, "index.html"), `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contratação híbrida · OrgMap</title>
   <style>body{margin:auto;max-width:1400px;padding:28px;font:16px system-ui;background:#f1f7f6;color:#183237}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,510px),1fr));gap:14px}figure{margin:0;border:1px solid #cbdcde;background:white;border-radius:12px;overflow:hidden}img{width:100%;height:auto;display:block}figcaption{padding:10px 14px}</style>

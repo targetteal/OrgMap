@@ -24,3 +24,15 @@ test('Guest governance and platform reads remain reachable without structure sha
  assert.equal(canLoadStructureHistory(null,'/structure/history'),false);
  assert.equal(canLoadStructureHistory({...guest,membership:{memberType:'MEMBER'}},'/structure/history'),true);
 });
+
+test('member navigation hides explicitly inactive tools without changing guest grants or direct access rules',()=>{
+ const member={membership:{memberType:'MEMBER'},modules:{meetings:false,governance:false,work:false}} as any;
+ for (const key of ['meetings','governance','projects']) {
+  assert.equal(guestRailPath(member,key,'/test'),null);
+  assert.equal(guestRailPath({...member,modules:{}},key,'/test'),'/test');
+  assert.equal(guestRailPath({...member,modules:{meetings:true,governance:true,work:true}},key,'/test'),'/test');
+  assert.equal(guestRailPath(guest,key,'/test'),null);
+ }
+ assert.equal(guestModuleAvailable(member,'structure'),true);
+ assert.equal(guestRouteAvailable(member,'/meetings'),true);
+});

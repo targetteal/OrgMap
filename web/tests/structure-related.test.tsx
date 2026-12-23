@@ -20,10 +20,11 @@ test('entity links use explicit role IDs and project context rather than names',
  const projects=[{id:'p1',title:'Projeto do papel',contextLinks:[{kind:'ROLE',targetId:roleId}]},{id:'p2',title:'Projeto de outro',contextLinks:[{kind:'ROLE',targetId:otherId}]},{id:'p3',title:'Projeto do círculo',circleId:'circle'}];
  const entity={nodeId:'role-node',entityId:roleId,kind:'ROLE',name:'Mesmo nome',parentNodeId:'circle-node'};
  const circle={nodeId:'circle-node',entityId:'circle',kind:'CIRCLE',name:'Círculo',parentNodeId:null};
- const context={organizationId:'org',bootstrap:{membership:{memberType:'MEMBER'},organization:{}},structure:{nodes:[circle,entity],coverage:{complete:true}},navigate:(path:string)=>destinations.push(path),api:async(path:string)=>path.endsWith('/documents')?{data:{items:docs,page:{nextCursor:null}}}:path.endsWith('/documents/one')?{data:{document:docs[0],versions:[{number:1,content:'Texto publicado da restrição.'}]}}:{data:{projects}}};
+ const context={organizationId:'org',session:{account:{id:'a'}},bootstrap:{membership:{memberType:'MEMBER'},organization:{}},structure:{nodes:[circle,entity],coverage:{complete:true}},navigate:(path:string)=>destinations.push(path),api:async(path:string)=>path.endsWith('/structure-decisions')?{data:{rules:[],refs:[],decisions:[],canManage:false}}:path.endsWith('/documents')?{data:{items:docs,page:{nextCursor:null}}}:path.endsWith('/documents/one')?{data:{document:docs[0],versions:[{number:1,content:'Texto publicado da restrição.'}]}}:{data:{projects}}};
  const root=createRoot(document.querySelector('main')!);
  try {
   await act(async()=>root.render(<StructureRelated context={context} entity={entity}/>));
+  assert.match(document.querySelector('.sd-context')!.textContent!,/Consultar responsabilidades/);
   assert.match(document.querySelector('#entity-restrictions')!.textContent!,/Menção exata/);
   assert.doesNotMatch(document.querySelector('#entity-restrictions')!.textContent!,/Outro papel|Texto legado|Do círculo/);
   assert.match(document.querySelector('#entity-projects')!.textContent!,/Projeto do papel/);

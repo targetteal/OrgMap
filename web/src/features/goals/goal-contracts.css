@@ -88,3 +88,41 @@
   .contract-list > li > button { grid-template-columns: auto minmax(0, 1fr); }
   .contract-list .contract-status { grid-column: 2; justify-self: start; }
 }
+
+/* A roster and its live preview share the same surface. */
+.contract-composer, .roster-config, .roster-preview, .roster-preview > div { display: grid; gap: 14px; min-width: 0; }
+.contract-composer { gap: 20px; }
+.roster-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr); align-items: start; gap: 22px; }
+.roster-config { gap: 9px; }
+.roster-label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.goal-contracts .roster-label button.formal-help-trigger {
+  display: grid; place-items: center; min-width: 26px; min-height: 26px; border: 0;
+  color: var(--mare-muted); background: transparent; padding: 0;
+}
+.goal-contracts .roster-label button.formal-help-trigger:is(:hover,:focus-visible) {
+  background: var(--mare-subtle); color: var(--mare-primary-ink);
+}
+.roster-filter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, .52fr); gap: 8px; }
+.roster-filter > div { position: relative; }
+.roster-filter svg { position: absolute; top: 12px; left: 10px; color: var(--mare-muted); }
+.contract-composer .roster-filter input[type="search"] { padding-inline-start: 32px; }
+.roster-structure { max-height: min(38vh, 340px); scrollbar-gutter: stable; }
+.roster-structure .contract-roster-row { padding: 8px 0; }
+.roster-structure small { font-size: 12px; color: var(--mare-muted); }
+.roster-preview { padding: 18px; background: var(--mare-neutral); border-radius: 12px; }
+.roster-step { display: flex; gap: 10px; align-items: flex-start; line-height: 1.5; }
+.roster-step svg, .roster-preview button svg { flex-shrink: 0; color: var(--mare-primary-ink); }
+.roster-step p { color: var(--mare-muted); }
+.roster-preview .primary { justify-content: center; }
+.roster-preview .contract-link { justify-content: flex-start; white-space: normal; text-align: start; overflow-wrap: anywhere; }
+.roster-direct summary { cursor: pointer; color: var(--mare-primary-ink); font-weight: 650; }
+.roster-direct > p { padding: 8px 0; }
+@media (max-width: 980px) {
+  .roster-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .roster-filter { grid-template-columns: minmax(0, 1fr); }
+  .contract-composer .contract-roster-row { grid-template-columns: auto auto; gap: 4px; }
+  .contract-composer .contract-roster-row > :first-child { grid-column: 1 / -1; }
+  .contract-composer .contract-roster-row label { min-height: 42px; }
+}

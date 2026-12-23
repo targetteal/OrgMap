@@ -124,7 +124,7 @@ export function commandSchema(path: string) {
               body: content,
               audience: { enum: ["MEMBER", "GUEST", "ALL"] },
               destination: {
-                enum: ["HOME", "STRUCTURE", "GOALS", "WORK", "MEETINGS"],
+                enum: ["HOME", "STRUCTURE", "ORGANOGRAM", "POSITIONS", "GOALS", "WORK", "MEETINGS"],
               },
               videoUrl: { anyOf: [string, { type: "null" }] },
               attachmentUrl: { anyOf: [string, { type: "null" }] },

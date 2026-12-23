@@ -11,7 +11,7 @@ const modules = {
   positions,
   goals: {
     name: ["Objetivos", "Goals"], icon: Target, path: "/goals",
-    description: ["Acompanhe OKRs, metas tradicionais, marcos e listas de entregas.", "Track OKRs, traditional goals, milestones and deliverables."],
+    description: ["Acompanhe OKRs, metas, marcos e listas de entregas.", "Track OKRs, goals, milestones and deliverables."],
     impact: ["A área de Objetivos e seus indicadores ficam indisponíveis no módulo. Objetivos também deixam de ser uma opção de destino em fluxos como o de tensões.", "Goals and their metrics become unavailable in the module. Workflows such as tensions can no longer target goals."],
   },
   work: {
@@ -36,13 +36,14 @@ type Props = {
   values: Partial<Record<ModuleKey, boolean>>;
   canManage: boolean;
   busy: boolean;
+  entryModule?: string;
   error: string;
   language: "pt" | "en";
   navigate: (path: string) => void;
   change: (module: ModuleKey, enabled: boolean) => Promise<boolean>;
 };
 
-export function ModuleCards({ values, canManage, busy, language, navigate, change, error }: Props) {
+export function ModuleCards({ values, canManage, busy, language, navigate, change, error, entryModule }: Props) {
   const [confirm, setConfirm] = useState<ModuleKey | null>(null);
   const pt = language === "pt";
   const i = pt ? 0 : 1;
@@ -58,6 +59,7 @@ export function ModuleCards({ values, canManage, busy, language, navigate, chang
       hideClose={busy} onClose={() => { if (!busy) setConfirm(null); }}>
       {error && <p role="alert">{error}</p>}
       <p>{modules[confirm].impact[i]}</p>
+      {confirm === entryModule && <p>{pt ? "Esta é a página inicial da equipe. Até a reativação, os membros entrarão por Papéis e Círculos." : "This is the team’s start page. Until you turn it back on, members will land on Roles and Circles."}</p>}
       <p>{pt ? "A mudança vale para toda a organização e preserva o conteúdo salvo." : "This change affects the entire organization and preserves saved content."}</p>
       <div className="form-actions">
         <Button disabled={busy} onClick={() => setConfirm(null)}>{pt ? "Cancelar" : "Cancel"}</Button>

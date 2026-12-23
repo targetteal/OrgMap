@@ -122,6 +122,7 @@ export function StructureMap({
   detail,
   onDetail,
   onChoose,
+  onMove,
   focusNode,
   focusBranch = false,
   drawReports = false,
@@ -132,6 +133,7 @@ export function StructureMap({
   selected: string | null;
   detail: string;
   onDetail: (detail: string) => void;
+  onMove?: (scope:string,dest:string)=>void;
   onChoose: (id: string, source: HTMLElement) => void;
   focusNode?: string | null;
   focusBranch?: boolean;
@@ -139,6 +141,7 @@ export function StructureMap({
   onAdd?: (id: string, source: HTMLElement) => void;
   empty?: ReactNode;
 }) {
+  const dragging=useRef<string|null>(null);
   const layout = columns(nodes, detail);
   const viewport = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(0);
@@ -273,6 +276,12 @@ export function StructureMap({
               <Fragment key={node.id}>
                 <button
                   className="formal-map-node"
+                  draggable={!!onMove&&!node.draft&&!node.kind}
+                  onDragStart={e=>{dragging.current=node.id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",node.title)}}
+                  onDragOver={e=>{if(onMove&&dragging.current&&dragging.current!==node.id){e.preventDefault();e.currentTarget.dataset.receiving="true"}}}
+                  onDragLeave={e=>{delete e.currentTarget.dataset.receiving}}
+                  onDragEnd={()=>{dragging.current=null;viewport.current?.querySelectorAll("[data-receiving]").forEach(el=>el.removeAttribute("data-receiving"))}}
+                  onDrop={e=>{e.preventDefault();delete e.currentTarget.dataset.receiving;if(dragging.current&&dragging.current!==node.id)onMove?.(dragging.current,node.id);dragging.current=null}}
                   data-root={root}
                   data-detail={detail}
                   data-kind={node.kind}

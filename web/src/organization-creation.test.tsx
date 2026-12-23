@@ -39,6 +39,11 @@ test('creation uses returned identity, preserves the receipt across failures and
    if(url.endsWith('/bootstrap')){if(url.includes(newId)&&failBootstrap){failBootstrap=false;return response(null,503);}return response(bootstrap(url.includes(newId)?newId:oldId));}
    if(url.endsWith('/structure')) return response({nodes:[],circles:[],roles:[],memberships:[],occupancies:[],coverage:{complete:true,depthLimited:false,degradedReasons:[]}});
    if(url.includes('/members?')) return response({items:[],page:{hasMore:false,nextCursor:null}});
+   if(url.endsWith('/administration/settings'))return response({version:0,capabilities:{manage:true},settings:{
+    name:newOrg.name,locale:'pt-BR',timezone:'America/Sao_Paulo',branding:{},modules:{goals:true},
+    vocabulary:{circle:'Círculo',role:'Papel',member:'Membro'},onboarding:{enabled:false,title:'Boas-vindas',body:'',destination:'HOME'},
+    display:{directoryFields:[],hoverFields:[],profileFields:[]},legal:{},oversight:{},notifications:{emailEnabled:true},
+   }});
    if(url.endsWith('/entry')) return response({acknowledged:true,destination:'STRUCTURE'});
    if(url.endsWith('/branding/workspace')) return response({asset:{origin:'NONE',revision:0,readUrl:null},appearance:{color:'#0b7077',showOrganizationName:true}});
    return response({items:[],notifications:[],settings:{}});
@@ -49,17 +54,19 @@ test('creation uses returned identity, preserves the receipt across failures and
    await act(async()=>button('Criar organização')!.click());
    const input=document.querySelector<HTMLInputElement>('input[name="name"]')!;
    await act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value')!.set!.call(input,newOrg.name);input.dispatchEvent(new dom.window.Event('input',{bubbles:true}));});
+   if(prior) await act(async()=>document.querySelector<HTMLInputElement>('input[name="configureEntry"]')!.click());
    const form=document.querySelector('dialog form')!;
    await act(async()=>form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
    assert.equal(input.value,newOrg.name);assert.equal(location.pathname,'/organizations/new');assert.match(rootElement.textContent!,/Falha simulada/);
    await act(async()=>{form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));form.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));postGate();});
    assert.equal(postCount,2);assert.equal(keys[0],keys[1]);assert.match(rootElement.textContent!,/Organização criada/);assert.ok(button('Abrir organização'));
    assert.equal(location.pathname,'/organizations/new');assert.notEqual(sessionStorage.getItem('orgmap.activeOrg'),newId);
+   assert.equal(document.querySelector<HTMLInputElement>('input[name="configureEntry"]')!.checked,prior);
    failBootstrap=true;
    await act(async()=>button('Abrir organização')!.click());
    assert.equal(postCount,2);assert.match(rootElement.textContent!,/Organização criada/);assert.equal(location.pathname,'/organizations/new');
    await act(async()=>button('Abrir organização')!.click());
-   assert.equal(postCount,2);assert.equal(sessionStorage.getItem('orgmap.activeOrg'),newId);assert.equal(location.pathname,'/structure');
+   assert.equal(postCount,2);assert.equal(sessionStorage.getItem('orgmap.activeOrg'),newId);assert.equal(location.pathname+location.hash,prior?'/administration/settings#welcome':'/structure');
   }finally{await act(async()=>root.unmount());}
  }
 });

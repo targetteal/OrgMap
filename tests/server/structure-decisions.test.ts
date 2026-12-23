@@ -1,0 +1,453 @@
+import type { StructuralRef } from "../../server/modules/structure-decisions/ports.js";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import pg from "pg";
+import { buildApp } from "../../server/src/app.js";
+import { pool } from "../../server/src/db.js";
+import { createOrgMapIntegration } from "../../server/integration/index.js";
+
+const origin = "http://formal-plugins.localhost:5368";
+process.env.ALLOWED_ORIGINS = origin;
+after(() => pool.end());
+
+test("authority, consent, consult, transfer and tenant boundary with independent sessions", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "orgmap-formal-"));
+  const app = await buildApp(
+    [createOrgMapIntegration({ blobsDirectory: directory })],
+    { migrationMaxPrefix: 999 },
+  );
+  const admin = new pg.Pool({
+    connectionString: process.env.MIGRATION_DATABASE_URL,
+  });
+  function ok(response: Awaited<ReturnType<typeof app.inject>>, status = 200) {
+    assert.equal(response.statusCode, status, response.body);
+    return response.json().data;
+  }
+  async function actor(name: string) {
+    const email = randomUUID() + "@example.test";
+    const registered = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/register",
+      payload: {
+        email,
+        displayName: name,
+        password: "synthetic-formal-fixture-123",
+      },
+      headers: { origin },
+    });
+    const data = ok(registered, 201);
+    const cookie =
+      "orgmap_session=" +
+      registered.cookies.find((c) => c.name === "orgmap_session")!.value;
+    return {
+      email,
+      async call(
+        method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+        url: string,
+        payload?: any,
+        version?: number,
+        key = randomUUID(),
+      ) {
+        return app.inject({
+          method,
+          url: "/api/v1" + url,
+          payload,
+          headers: {
+            origin,
+            cookie,
+            "x-csrf-token": data.csrfToken,
+            "idempotency-key": key,
+            ...(version !== undefined
+              ? { "if-match": '"' + version + '"' }
+              : {}),
+          },
+        });
+      },
+    };
+  }
+  try {
+    const owner = await actor("Pessoa proprietária");
+    const org = ok(
+      await owner.call("POST", "/organizations", { name: "Vértice fictícia" }),
+      201,
+    );
+    const base = "/organizations/" + org.organization.id;
+    const call = (
+      method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+      path: string,
+      payload?: any,
+      version?: number,
+    ) => owner.call(method, base + path, payload, version);
+    const settings = ok(await call("GET", "/administration/settings"));
+    assert.equal(settings.settings.modules.organogram, false);
+    assert.equal((await call("GET", "/organogram")).statusCode, 403);
+    async function toggle(values: Record<string, boolean>) {
+      const current = ok(await call("GET", "/administration/settings"));
+      return ok(
+        await call(
+          "PUT",
+          "/administration/settings",
+          {
+            settings: {
+              ...current.settings,
+              modules: { ...current.settings.modules, ...values },
+            },
+          },
+          current.version,
+        ),
+      );
+    }
+    await toggle({ positions: true, goals: true, organogram: true });
+    const level = ok(
+      await call("POST", "/organogram/levels", { name: "Diretoria", depth: 0 }),
+    );
+    const unit = ok(
+      await call("POST", "/organogram/units", {
+        name: "Operações",
+        levelId: level.id,
+      }),
+    );
+
+    const other = ok(
+      await owner.call("POST", "/organizations", { name: "Outro contexto" }),
+      201,
+    );
+    const dest = ok(
+      await call("POST", "/organogram/units", {
+        name: "Destino",
+        levelId: level.id,
+      }),
+    );
+    const lower = ok(
+      await call("POST", "/organogram/levels", { name: "Gerência", depth: 1 }),
+    );
+    const team = ok(
+      await call("POST", "/organogram/units", {
+        name: "Suporte",
+        levelId: lower.id,
+        parentId: unit.id,
+      }),
+    );
+    const api = base + "/structure-decisions";
+    type Session = Awaited<ReturnType<typeof actor>>;
+    const directory = async (who = owner) => ok(await who.call("GET", api));
+    async function join(name: string) {
+      const person = await actor(name),
+        memberId = randomUUID();
+      await admin.query(
+        "INSERT INTO members(organization_id,id,account_id,org_role) SELECT $1,$2,id,'MEMBER' FROM accounts WHERE email=$3",
+        [org.organization.id, memberId, person.email],
+      );
+      return { person, memberId };
+    }
+    async function occupy(seat: string, memberId: string | null) {
+      const map = ok(await call("GET", "/organogram"));
+      ok(
+        await call(
+          "POST",
+          "/organogram/positions/" + seat + "/occupancy",
+          { memberId },
+          map.revision,
+        ),
+      );
+    }
+    async function addSeat(
+      label: string,
+      unitId: string,
+      head: boolean,
+      memberId: string,
+    ) {
+      const seat = ok(
+        await call("POST", "/organogram/positions", { unitId, head, label }),
+      );
+      await occupy(seat.id, memberId);
+      return seat.id;
+    }
+    const first = await join("Titular"),
+      second = await join("Sucessão"),
+      adviser = await join("Escuta"),
+      observer = await join("Avisos");
+    const head = await addSeat("Direção", unit.id, true, first.memberId);
+    const otherHead = await addSeat(
+      "Direção comercial",
+      dest.id,
+      true,
+      org.membership.id,
+    );
+    const support = await addSeat(
+      "Representação",
+      team.id,
+      false,
+      adviser.memberId,
+    );
+    const notice = await addSeat(
+      "Facilitação",
+      team.id,
+      false,
+      observer.memberId,
+    );
+    const firstRead = await directory();
+    assert.equal(
+      firstRead.refs.find((x: StructuralRef) => x.id === unit.id).people[0].id,
+      first.memberId,
+    );
+    assert.ok(firstRead.refs.some((x: StructuralRef) => x.kind === "CIRCLE"));
+    const rule = {
+      kind: "AUTHORITY",
+      subject: "Contratos",
+      description: "Até o limite do exercício",
+      scopeId: team.id,
+      refId: unit.id,
+    };
+    const saved = ok(await owner.call("POST", api + "/rules", rule));
+    assert.equal(
+      (await first.person.call("POST", api + "/rules", rule)).statusCode,
+      403,
+    );
+    assert.equal(
+      (
+        await owner.call("POST", api + "/rules", {
+          ...rule,
+          refId: other.rootCircle.id,
+        })
+      ).statusCode,
+      404,
+    );
+    assert.equal(
+      (
+        await owner.call("POST", api + "/rules", {
+          ...rule,
+          startsOn: "2026-03-02",
+          endsOn: "2026-03-01",
+        })
+      ).statusCode,
+      422,
+    );
+    const updated = ok(
+      await owner.call("PATCH", api + "/rules/" + saved.id, {
+        ...rule,
+        version: 1,
+        subject: "Compras",
+      }),
+    );
+    assert.equal(updated.version, 2);
+    assert.equal(
+      (
+        await owner.call("PATCH", api + "/rules/" + saved.id, {
+          ...rule,
+          version: 1,
+        })
+      ).statusCode,
+      409,
+    );
+    const linked = ok(
+      await owner.call("POST", api + "/rules", {
+        ...rule,
+        kind: "LINK",
+        refId: org.rootCircle.id,
+        subject: "Atende",
+      }),
+    );
+    ok(await owner.call("DELETE", api + "/rules/" + linked.id, { version: 1 }));
+    assert.equal((await directory()).rules.length, 1);
+    assert.equal(
+      ok(
+        await owner.call(
+          "GET",
+          "/organizations/" + other.organization.id + "/structure-decisions",
+        ),
+      ).rules.length,
+      0,
+    );
+    const input = {
+      scopeId: team.id,
+      destinationId: dest.id,
+      title: "Reorganizar",
+      description: "Mudar de área",
+      participants: [
+        { mode: "APPROVE", refId: head },
+        { mode: "APPROVE", refId: unit.id },
+        { mode: "CONSENT", refId: otherHead },
+        { mode: "CONSULT", refId: support },
+        { mode: "INFORM", refId: notice },
+      ],
+    };
+    assert.equal(
+      (await first.person.call("POST", api + "/decisions", input)).statusCode,
+      403,
+    );
+    const wrong = {
+      ...input,
+      participants: [
+        { refId: head, mode: "APPROVE", expectedMemberIds: [second.memberId] },
+      ],
+    };
+    assert.equal(
+      (await owner.call("POST", api + "/decisions", wrong)).statusCode,
+      409,
+    );
+    const key = randomUUID();
+    const d = ok(
+      await owner.call("POST", api + "/decisions", input, undefined, key),
+    );
+    assert.deepEqual(
+      ok(await owner.call("POST", api + "/decisions", input, undefined, key)),
+      d,
+    );
+    const action = (
+      who: Session,
+      version: number,
+      command: string,
+      note = "",
+    ) =>
+      who.call("POST", api + "/decisions/" + d.id + "/actions", {
+        version,
+        action: command,
+        note,
+      });
+    assert.equal((await directory(second.person)).decisions.length, 0);
+    assert.equal((await action(second.person, 1, "AGREE")).statusCode, 404);
+    assert.equal((await action(observer.person, 1, "AGREE")).statusCode, 403);
+    assert.equal((await action(adviser.person, 1, "AGREE")).statusCode, 403);
+    ok(await action(adviser.person, 1, "COMMENT", "Preservar atendimentos"));
+    const attempts = await Promise.all([
+      action(first.person, 2, "AGREE"),
+      action(first.person, 2, "AGREE"),
+    ]);
+    assert.deepEqual(attempts.map((x) => x.statusCode).sort(), [200, 409]);
+    ok(await action(owner, 3, "OBJECT", "Em aberto"));
+    assert.equal((await directory()).decisions[0].status, "BLOCKED");
+    await occupy(head, null);
+    assert.equal((await directory()).decisions[0].status, "CHANGED");
+    assert.equal((await action(owner, 4, "REVISE", "Rever")).statusCode, 422);
+    await occupy(head, second.memberId);
+    ok(await action(owner, 4, "REVISE", "Novas condições"));
+    assert.equal((await directory(first.person)).decisions.length, 0);
+    assert.equal(
+      (await directory(second.person)).decisions[0].responses.length,
+      0,
+    );
+    ok(await action(second.person, 5, "AGREE"));
+    ok(await action(owner, 6, "AGREE"));
+    assert.equal((await directory()).decisions[0].status, "READY");
+    assert.equal((await action(second.person, 7, "APPLY")).statusCode, 403);
+    ok(await action(owner, 7, "APPLY"));
+    const after = await directory();
+    assert.equal(after.rules[0].history[0].people[0].id, first.memberId);
+    assert.equal(
+      after.refs.find((x: StructuralRef) => x.id === team.id).parentId,
+      dest.id,
+    );
+    assert.equal(after.decisions[0].status, "APPROVED");
+    assert.equal(
+      after.decisions[0].events[0].participants[0].people[0].id,
+      first.memberId,
+    );
+    assert.equal(after.decisions[0].round, 2);
+    assert.equal((await action(owner, 8, "APPLY")).statusCode, 409);
+    const capped = {...rule, subject:"Compras regionais", maxCents:250000};
+    const basis = ok(await owner.call("POST",api+"/rules",capped));
+    const ask = (amountCents:number) => owner.call("POST",api+"/decisions",{
+      title:capped.subject, scopeId:capped.scopeId,
+      basis:{id:basis.id,version:1,amountCents},
+      participants:[{refId:unit.id,mode:"APPROVE"}]
+    });
+    ok(await ask(249900));
+    const atLimit=ok(await ask(250000));
+    assert.equal((await ask(250100)).statusCode,409);
+    ok(await owner.call("PATCH",api+"/rules/"+basis.id,{...capped,version:1,endsOn:"2000-01-01"}));
+    assert.equal((await second.person.call("POST",api+"/decisions/"+atLimit.id+"/actions",{action:"AGREE",version:1})).statusCode,409);
+    // A circle-based organization can negotiate without enabling the formal map.
+    const root = "/organizations/" + other.organization.id;
+    const invoke = async (
+      method: "GET" | "POST",
+      path: string,
+      body?: unknown,
+    ) => owner.call(method, root + path, body);
+    const nativeRole = ok(
+      await invoke("POST", "/roles", {
+        name: "Curadoria",
+        circleId: other.rootCircle.id,
+        mode: "DIRECT",
+      }),
+      201,
+    ).role;
+    ok(
+      await invoke("POST", "/roles/" + nativeRole.id + "/occupancies", {
+        memberId: other.membership.id,
+        kind: "DIRECT",
+      }),
+      201,
+    );
+    const initial = ok(await invoke("GET", "/structure-decisions"));
+    assert.ok(
+      !initial.refs.some(
+        (r: StructuralRef) => r.kind === "UNIT" || r.kind === "POSITION",
+      ),
+    );
+    assert.deepEqual(
+      initial.refs
+        .find((r: StructuralRef) => r.id === other.rootCircle.id)
+        .people.map((p: { id: string }) => p.id),
+      [other.membership.id],
+    );
+    const circleDecision = ok(
+      await invoke("POST", "/structure-decisions/decisions", {
+        title: "Ocupar o salão",
+        description: "Abertura para a comunidade",
+        scopeId: other.rootCircle.id,
+        participants: [
+          { refId: nativeRole.id, mode: "CONSENT" },
+          { refId: other.rootCircle.id, mode: "APPROVE" },
+        ],
+      }),
+    );
+    ok(
+      await invoke(
+        "POST",
+        "/structure-decisions/decisions/" + circleDecision.id + "/actions",
+        { action: "AGREE", version: 1, note: "" },
+      ),
+    );
+    const closed = ok(await invoke("GET", "/structure-decisions")).decisions[0];
+    assert.equal(closed.status, "APPROVED");
+    assert.equal(closed.responses.length, 1);
+    const guest = await actor("Visitante de teste");
+    const guestId = randomUUID();
+    await admin.query(
+      "INSERT INTO members(organization_id,id,account_id,org_role,member_type) SELECT $1,$2,id,'MEMBER','GUEST' FROM accounts WHERE email=$3",
+      [org.organization.id, guestId, guest.email],
+    );
+    assert.ok([403, 404].includes((await guest.call("GET", api)).statusCode));
+    assert.ok(
+      [403, 404].includes(
+        (await guest.call("POST", api + "/decisions", input)).statusCode,
+      ),
+    );
+    // RLS itself denies sibling-tenant data even when a SQL consumer omits the filter.
+    const db = await pool.connect();
+    try {
+      await db.query("BEGIN");
+      await db.query("SELECT set_config('orgmap.organization_id',$1,true)", [
+        other.organization.id,
+      ]);
+      const isolated = await db.query(
+        "SELECT organization_id FROM structure_decisions",
+      );
+      assert.deepEqual(isolated.rows, [
+        { organization_id: other.organization.id },
+      ]);
+    } finally {
+      await db.query("ROLLBACK");
+      db.release();
+    }
+  } finally {
+    await app.close();
+    await admin.end();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

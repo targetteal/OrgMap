@@ -77,6 +77,7 @@ export const deletionTableInventory = {
     "position_profile_fields",
     "position_profiles",
     "organogram_imports",
+    "structure_decisions",
     "organogram_captures",
     "organogram_journal",
     "organogram_occupancies",

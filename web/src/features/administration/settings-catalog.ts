@@ -24,7 +24,7 @@ export const settingsAreas: SettingsArea[] = [
     description:["Dados, marca e primeira experiência na organização.","Organization details, branding and first sign-in."], Icon:Building2, pages:[
       {path:organization,title:["Dados da organização","Organization details"],aliases:"mudar alterar trocar nome renomear idioma fuso vocabulário contatos informações legais language timezone"},
       {path:organization+"#appearance",title:["Marca","Branding"],aliases:"tema aparência logotipo cor imagens theme logo"},
-      {path:organization+"#welcome",title:["Boas-vindas","Welcome"],aliases:"mensagem onboarding página inicial login vídeo"},
+      {path:organization+"#welcome",title:["Boas-vindas","Welcome"],aliases:"mensagem onboarding página inicial login vídeo começar onde a equipe começa destino organograma entrada"},
     ] },
   { id:"people", title:["Pessoas e diretório","People and directory"],
     description:["Perfis, grupos e informações do diretório.","Profiles, groups and directory details."], Icon:UsersRound, pages:[

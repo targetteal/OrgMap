@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 import pg from "pg";
-import { loadMigrationPlan, receiptAttestation, integratedAttestation, mareAttestation, workAttestation, tenantCommandAttestation, invitationLifecycleAttestation, ownershipAttestation, collaborationAttestation, fluxerProvisioningAttestation, fluxerMarco2Attestation, formalOrganizationAttestation, formalJourneysAttestation, positionSuccessorAttestation, deliberationAttestation, deliberationJourneysAttestation, deliberationCardsAttestation, deliberationCardWriterAttestation, deliberationCardResultsAttestation, goalContractingAttestation, mapStyleAttestation, recordPropertiesAttestation, buttonAutomationsAttestation, recordStudioAttestation, baseSitesAttestation, sitePolicyAttestation, siteTreeAttestation, hasReviewedReceiptReconciliation, classifyMigrationUpgrade, corePublicationFingerprint } from "../../server/src/migration-plan.js";
+import { loadMigrationPlan, receiptAttestation, integratedAttestation, mareAttestation, workAttestation, tenantCommandAttestation, invitationLifecycleAttestation, ownershipAttestation, collaborationAttestation, fluxerProvisioningAttestation, fluxerMarco2Attestation, formalOrganizationAttestation, formalJourneysAttestation, positionSuccessorAttestation, deliberationAttestation, deliberationJourneysAttestation, deliberationCardsAttestation, deliberationCardWriterAttestation, deliberationCardResultsAttestation, goalContractingAttestation, mapStyleAttestation, recordPropertiesAttestation, buttonAutomationsAttestation, recordStudioAttestation, baseSitesAttestation, sitePolicyAttestation, siteTreeAttestation, structureDecisionsAttestation, hasReviewedReceiptReconciliation, classifyMigrationUpgrade, corePublicationFingerprint } from "../../server/src/migration-plan.js";
 import { selectMigrationNames } from "../../server/src/migration-selection.js";
 
 const plan = await loadMigrationPlan({ scope: "all" });
@@ -37,7 +37,7 @@ test("closed migration plan preserves selected sets, frozen SQL and historical s
   assert.deepEqual([...ordered].sort(), selectMigrationNames([...plan.sources.keys()], { scope: "all" }));
   for (const name of plan.deferred) assert.ok(ordered.indexOf(name) > ordered.indexOf(receiptAttestation));
   assert.ok(ordered.indexOf(publication) > ordered.indexOf(plan.deferred.at(-1)!));
-  assert.deepEqual(ordered.slice(-39), [
+  assert.deepEqual(ordered.slice(-41), [
     ownershipAttestation,
     "949_collaboration.sql", collaborationAttestation,
     "951_collaboration_fluxer_provisioning.sql", fluxerProvisioningAttestation,
@@ -58,8 +58,11 @@ test("closed migration plan preserves selected sets, frozen SQL and historical s
     "981_collaboration_base_sites.sql", baseSitesAttestation,
     "983_collaboration_site_policy.sql", sitePolicyAttestation,
     "985_collaboration_site_tree.sql", siteTreeAttestation,
+    "987_structure_decisions.sql", structureDecisionsAttestation,
   ]);
 
+  await assert.rejects(loadMigrationPlan({ maxPrefix: 987 }), /MIGRATION_STRUCTURE_DECISIONS_REQUIRES_988/);
+  assert.equal((await loadMigrationPlan({ maxPrefix: 988 })).selected.at(-1)?.name, structureDecisionsAttestation);
   assert.equal((await loadMigrationPlan({ maxPrefix: 956 })).selected.at(-1)?.name, formalOrganizationAttestation);
   assert.equal((await loadMigrationPlan({ maxPrefix: 958 })).selected.at(-1)?.name, formalJourneysAttestation);
   assert.equal((await loadMigrationPlan({ maxPrefix: 972 })).selected.at(-1)?.name, goalContractingAttestation);
@@ -251,7 +254,7 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
   }
   try {
     const fresh = await fixture();
-    await t.test("fresh default migrator executes historical pins and reaches the reviewed 986 Base sites pin", async () => {
+    await t.test("fresh default migrator executes historical pins and reaches the reviewed 988 structure decisions pin", async () => {
       const result = await migrate(fresh.url); assert.equal(result.code, 0, result.log);
       const applied = await ledger(fresh.pool);
       assert.equal(applied.length, plan.selected.length);
@@ -260,13 +263,13 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
       assert.ok(applied.some(row => row.name === collaborationAttestation));
       assert.ok(applied.some(row => row.name === fluxerProvisioningAttestation));
       for (const pin of [fluxerMarco2Attestation, formalOrganizationAttestation, formalJourneysAttestation, positionSuccessorAttestation, deliberationAttestation,
-        deliberationJourneysAttestation, deliberationCardsAttestation, deliberationCardWriterAttestation, deliberationCardResultsAttestation, goalContractingAttestation, mapStyleAttestation, recordPropertiesAttestation, buttonAutomationsAttestation, recordStudioAttestation, baseSitesAttestation,sitePolicyAttestation,siteTreeAttestation]) {
+        deliberationJourneysAttestation, deliberationCardsAttestation, deliberationCardWriterAttestation, deliberationCardResultsAttestation, goalContractingAttestation, mapStyleAttestation, recordPropertiesAttestation, buttonAutomationsAttestation, recordStudioAttestation, baseSitesAttestation,sitePolicyAttestation,siteTreeAttestation, structureDecisionsAttestation]) {
         assert.ok(applied.some(row => row.name === pin), pin);
       }
       assert.equal((await fresh.pool.query("SELECT count(*)::int AS count FROM schema_migration_reconciliations")).rows[0].count, 0);
-      const c = await fresh.pool.connect(); try { assert.equal(await schema(c), plan.siteTreeReview!.schemaFingerprint); } finally { c.release(); }
+      const c = await fresh.pool.connect(); try { assert.equal(await schema(c), plan.structureDecisionsReview!.schemaFingerprint); } finally { c.release(); }
       assert.deepEqual((await fresh.pool.query("SELECT fingerprint,reviewed_snapshot_sha256 FROM organization_deletion_schema_baseline WHERE singleton")).rows[0], {
-        fingerprint: plan.siteTreeReview!.schemaFingerprint, reviewed_snapshot_sha256: plan.siteTreeReview!.sourceSnapshotSha256,
+        fingerprint: plan.structureDecisionsReview!.schemaFingerprint, reviewed_snapshot_sha256: plan.structureDecisionsReview!.sourceSnapshotSha256,
       });
       assert.equal((await fresh.pool.query("SELECT orgmap_migration_schema_ready() AS ready")).rows[0].ready, true);
       assert.equal(await classifyMigrationUpgrade(fresh.pool, await loadMigrationPlan({scope:"foundation"}),new Map(applied.map(row=>[row.name,row.checksum]))),"NATIVE");
@@ -310,7 +313,7 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
       assert.deepEqual(await ledger(native954.pool), installed);
     });
     const native960 = await fixture();
-    await t.test("native 960 retains formal data and ledger when adding Deliberações and Base through 986", async () => {
+    await t.test("native 960 retains formal data and ledger when adding Deliberações and structure decisions through 988", async () => {
       const initial = await migrate(native960.url, 960);
       assert.equal(initial.code, 0, initial.log);
       const { ids, before, proof } = await sentinels(native960.pool);
@@ -321,12 +324,12 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
       );
       const previous = await ledger(native960.pool);
       assert.equal(previous.at(-1)?.name, positionSuccessorAttestation);
-      const result = await migrate(native960.url, 986);
+      const result = await migrate(native960.url, 988);
       assert.equal(result.code, 0, result.log);
       const applied = await ledger(native960.pool);
       assert.deepEqual(applied.slice(0, previous.length), previous);
-      assert.equal(applied.length - previous.length, 26);
-      assert.equal(applied.at(-1)?.name, siteTreeAttestation);
+      assert.equal(applied.length - previous.length, 28);
+      assert.equal(applied.at(-1)?.name, structureDecisionsAttestation);
       assert.deepEqual(await proof(), before);
       assert.equal((await native960.pool.query("SELECT title FROM position_profiles WHERE organization_id=$1 AND id=$2", [ids.org, position])).rows[0].title, "Retained position");
       assert.equal((await native960.pool.query("SELECT orgmap_migration_schema_ready() AS ready")).rows[0].ready, true);
@@ -355,8 +358,8 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
       assert.equal(upgrade.code, 0, upgrade.log);
       const final = await ledger(native970.pool);
       assert.deepEqual(final.slice(0, applied.length), applied);
-      assert.equal(final.length - applied.length, 12);
-      assert.equal(final.at(-1)?.name, siteTreeAttestation);
+      assert.equal(final.length - applied.length, 14);
+      assert.equal(final.at(-1)?.name, structureDecisionsAttestation);
       assert.deepEqual(await proof(), before);
       assert.equal((await native970.pool.query("SELECT title FROM deliberations WHERE organization_id=$1 AND id=$2", [ids.org, deliberationId])).rows[0].title, "Retained deliberation");
       assert.equal((await native970.pool.query("SELECT orgmap_migration_schema_ready() AS ready")).rows[0].ready, true);
@@ -397,15 +400,15 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
       assert.ok(after.some(row => row.name === fluxerMarco2Attestation));
       assert.deepEqual(await sent.proof(), sent.before);
       const baseline = (await native948.pool.query("SELECT * FROM organization_deletion_schema_baseline")).rows[0];
-      assert.equal(baseline.fingerprint, plan.siteTreeReview!.schemaFingerprint);
-      assert.equal(baseline.reviewed_snapshot_sha256, plan.siteTreeReview!.sourceSnapshotSha256);
+      assert.equal(baseline.fingerprint, plan.structureDecisionsReview!.schemaFingerprint);
+      assert.equal(baseline.reviewed_snapshot_sha256, plan.structureDecisionsReview!.sourceSnapshotSha256);
       assert.equal((await native948.pool.query("SELECT orgmap_migration_schema_ready() AS ready")).rows[0].ready, true);
       const org = sent.ids.org;
       await native948.pool.query("INSERT INTO collaboration_settings(organization_id,enabled) VALUES($1,ARRAY['pages','boards'])", [org]);
       const page = randomUUID(), member = sent.ids.member;
       await native948.pool.query("INSERT INTO collaboration_rooms(organization_id,id,kind,title) VALUES($1,$2,'page','Legacy collaboration page')", [org, page]);
       await native948.pool.query("INSERT INTO collaboration_record_pages(organization_id,room_id,path,snapshot) VALUES($1,$2,$3,$4)", [org, page, `${randomUUID()}/${randomUUID()}`, Buffer.from([0, 0])]);
-      for (const prefix of [948, 950, 952, 954, 956, 958, 960, 962, 964, 966, 968, 970, 972, 974, 976, 978, 980, 982, 984, 986]) {
+      for (const prefix of [948, 950, 952, 954, 956, 958, 960, 962, 964, 966, 968, 970, 972, 974, 976, 978, 980, 982, 984, 986, 988]) {
         const replay = await migrate(native948.url, prefix); assert.equal(replay.code, 0, replay.log);
         assert.deepEqual(await ledger(native948.pool), after);
         assert.deepEqual((await native948.pool.query("SELECT * FROM organization_deletion_schema_baseline")).rows[0], baseline);
@@ -557,7 +560,7 @@ test("normal fresh bootstrap and recognized CORE upgrade preserve history, data 
       assert.deepEqual(await extra(),beforeExtra);
       assert.deepEqual(await retained.proof(),beforeProof);
       assert.deepEqual((await ledger(legacy507.pool)).filter(row=>beforeLedger.some(old=>old.name===row.name)),beforeLedger);
-      const c=await legacy507.pool.connect(); try {assert.equal(await schema(c),plan.siteTreeReview!.schemaFingerprint);} finally {c.release();}
+      const c=await legacy507.pool.connect(); try {assert.equal(await schema(c),plan.structureDecisionsReview!.schemaFingerprint);} finally {c.release();}
       assert.equal((await legacy507.pool.query("SELECT orgmap_migration_schema_ready() AS ready")).rows[0].ready,true);
       const replay=await migrate(legacy507.url);assert.equal(replay.code,0,replay.log);
       assert.deepEqual(await extra(),beforeExtra);

@@ -9,6 +9,7 @@ import type { FeatureContext } from "../../feature-contract";
 import { useLocalization } from "../../localization";
 import { traceRoute } from "../../traceability";
 import { resourcePath, str, useResource } from "../formal/shared";
+import { PlanCreator, RosterNotice } from "./ContractRoster";
 import "./goal-contracts.css";
 
 const path = "/goals/contracts";
@@ -23,6 +24,8 @@ const confirmLabel: Record<ContractRule, string> = {
   ACCEPT: "Aceitar proposta", ACKNOWLEDGE: "Registrar ciência", CAPACITY: "Autorizar capacidade",
 };
 const errorMessages: Record<string, string> = {
+  GOAL_STRUCTURE_CHANGED: "A equipe mudou. Confira a composição atual antes de prosseguir.",
+  GOAL_ROSTER_LIMIT: "Escolha até 20 revisores e 81 participantes no total.",
   GOAL_CONTRACT_PENDING: "Confirme as entregas indispensáveis antes de enviar o plano.",
   GOAL_CONTRACT_PARTICIPANT: "Há uma pessoa indisponível ou fora do plano. Confira quem participa antes de continuar.",
   GOAL_CONTRACT_STATE: "O plano avançou ou esta ação já foi registrada. Confira o estado atual.",
@@ -73,44 +76,6 @@ function TermsReadout({ terms, baseline }: { terms: ContractTerms; baseline?: Co
       </div>
     ))}
   </dl>;
-}
-
-function PlanCreator({ context, busy, periods, onCreate }: {
-  context: FeatureContext;
-  busy: boolean;
-  periods: Period[];
-  onCreate: (body: { title: string; periodId: string; participantIds: string[]; reviewerIds: string[] }) => void;
-}) {
-  const members = context.members.filter((m) => m.status === "ACTIVE" && m.memberType !== "GUEST" && m.id !== context.bootstrap.membership.id);
-  const [reviewers, setReviewers] = useState(0);
-  return <form className="contract-form" onSubmit={(event) => {
-    const data = fieldValues(event);
-    onCreate({
-      title: str(data, "title"), periodId: str(data, "periodId"),
-      participantIds: data.getAll("participant").map(String), reviewerIds: data.getAll("reviewer").map(String),
-    });
-  }} onChange={(event) => setReviewers(new FormData(event.currentTarget).getAll("reviewer").length)}>
-    <div className="contract-fields-row">
-      <label>Nome do plano<input name="title" required maxLength={180} placeholder="Ex.: Metas de Atendimento" /></label>
-      <label>Período<select name="periodId" aria-label="Período" defaultValue="" required>
-        <option value="">Escolher período</option>
-        {periods.map((period) => <option key={period.id} value={period.id}>{period.title}</option>)}
-      </select></label>
-    </div>
-    <fieldset className="contract-roster"><legend>Quem participa</legend>
-      <p>Indique quem pode negociar entregas e quem precisa aprovar o plano inteiro. A coordenação fica com você.</p>
-      <div className="contract-roster-scroll">
-        {members.map((m) => <div key={m.id} className="contract-roster-row">
-          <strong>{m.displayName}</strong>
-          <label><input type="checkbox" name="participant" value={m.id} aria-label={m.displayName + " participa"} /> Participa</label>
-          <label><input type="checkbox" name="reviewer" value={m.id} aria-label={m.displayName + " revisa"} /> Revisa</label>
-        </div>)}
-        {!members.length && <p>Convide outra pessoa da organização para participar da revisão.</p>}
-      </div>
-    </fieldset>
-    <p className="contract-note">Toda pessoa revisora também participa do plano. {reviewers ? `A revisão terá ${reviewers} ${reviewers === 1 ? "pessoa" : "pessoas"}.` : "Escolha pelo menos uma pessoa revisora."}</p>
-    <div className="contract-actions"><button className="primary" disabled={busy || !reviewers}>Criar plano</button></div>
-  </form>;
 }
 
 function AddOffer({ plan, context, goalId, busy, onSave, onClose }: {
@@ -179,7 +144,7 @@ function ItemCard({ item, plan, person, memberId, busy, onSave, onGoal }: {
   const pending = !offer.decision && offer.pendingFor === memberId;
   const author = item.authorId === memberId;
   const party = author || item.recipientId === memberId;
-  const editable = plan.state === "NEGOTIATING" && party && offer.decision?.type !== "WITHDRAWN";
+  const editable = !plan.currentSelections && plan.state === "NEGOTIATING" && party && offer.decision?.type !== "WITHDRAWN";
   const mayRevise = editable && (pending || offer.decision?.type === "CONFIRMED" || (author && offer.decision?.type === "DECLINED"));
   const maySend = action === "REVISE" ? mayRevise
     : action === "WITHDRAW" ? editable && author : editable && pending;
@@ -245,7 +210,8 @@ function OfferHistory({ offer, person }: { offer: ContractOffer; person: (id: st
   </li>;
 }
 
-function PlanDetail({ context, plan, goalId, onSave, busy }: {
+function PlanDetail({ context, plan, goalId, onSave, busy, refresh }: {
+  refresh: () => void;
   context: FeatureContext; plan: ContractPlan; goalId: string | null; onSave: Save; busy: boolean;
 }) {
   const [adding, setAdding] = useState(false);
@@ -255,13 +221,13 @@ function PlanDetail({ context, plan, goalId, onSave, busy }: {
   const coordinator = plan.coordinatorId === memberId;
   const canReview = plan.reviewerIds.includes(memberId);
   const person = (id: string) => context.members.find((m) => m.id === id)?.displayName ?? "Pessoa indisponível";
-  const negotiating = plan.state === "DRAFT" || plan.state === "NEGOTIATING";
+  const negotiating = !plan.currentSelections && (plan.state === "DRAFT" || plan.state === "NEGOTIATING");
   const blockers = plan.items.filter((item) => item.required && !["CONFIRMED", "WITHDRAWN"].includes(item.offers.at(-1)?.decision?.type ?? ""));
   const ready = plan.items.some((item) => item.offers.at(-1)?.decision?.type === "CONFIRMED");
   const latest = plan.reviews.at(-1);
   const active = activeRound(plan);
   const submitted = latest && plan.state === "REVIEW";
-  const reviewAction = submitted && canReview && !latest.decisions.some((decision) => decision.reviewerId === memberId);
+  const reviewAction = !plan.currentSelections && submitted && canReview && !latest.decisions.some((decision) => decision.reviewerId === memberId);
   return <>
     <header className="contract-title">
       <div><p className="contract-note">{plan.periodTitle} · Coordenação de {person(plan.coordinatorId)}</p><h1>{plan.title}</h1></div>
@@ -271,6 +237,7 @@ function PlanDetail({ context, plan, goalId, onSave, busy }: {
       <div><strong>{plan.reviewerIds.map(person).join(", ")}</strong><span>Revisão coletiva</span></div>
       <div><strong>{active ? "Revisão " + active.number : "Aguardando publicação"}</strong><span>Acordo vigente</span></div>
     </div>
+    <RosterNotice plan={plan} coordinator={coordinator} person={person} refresh={refresh} busy={busy} />
     {active && <details className="mare-disclosure quiet contract-card contract-effective" open={plan.state === "ACTIVE" || undefined}>
       <summary>Acordo vigente · revisão {active.number}</summary>
       <p className="contract-note">Firmado em {formatInstant(active.publishedAt!, false)}</p>
@@ -329,6 +296,7 @@ function PlanDetail({ context, plan, goalId, onSave, busy }: {
       <summary>Histórico de revisões coletivas</summary>
       <ol>{plan.reviews.slice().reverse().map((round) => <li key={round.number}>
         <strong>Rodada {round.number}</strong>
+        {round.roster?.selections.map(s => <p key={s.id} className="contract-note">{s.name} · {s.memberIds.map(person).join(", ")}</p>)}
         <ul>{round.decisions.map((entry) => <li key={entry.reviewerId}>
           {person(entry.reviewerId)} · {entry.type === "RETURN" ? "Devolveu" : "Aprovou"}{entry.note && " · " + entry.note}
         </li>)}</ul>
@@ -369,7 +337,8 @@ export function GoalContracts({ context }: { context: FeatureContext }) {
     } catch (failure) {
       const code = failure instanceof RequestError ? failure.code : "";
       setError(errorMessages[code] ?? (failure instanceof Error ? failure.message : "Não foi possível registrar a decisão."));
-      if (code === "VERSION_CONFLICT" || code === "GOAL_CONTRACT_STATE") setTick((n) => n + 1);
+      if (code === "VERSION_CONFLICT" || code === "GOAL_CONTRACT_STATE" || code === "GOAL_STRUCTURE_CHANGED")
+        setTick((n) => n + 1);
       return null;
     } finally { setBusy(false); }
   }
@@ -382,6 +351,10 @@ export function GoalContracts({ context }: { context: FeatureContext }) {
     {status && <p className="contract-feedback" role="status"><Check size={16} aria-hidden="true" /> {status}</p>}
     {guest ? <p>Esta área está disponível para pessoas da organização.</p> : planId ? (
       shownPlan ? <PlanDetail key={planId} context={context} plan={shownPlan} goalId={goalId} busy={busy}
+        refresh={() => void save(path + "/" + planId + "/refresh", {
+          version: shownPlan.version,
+          selections: shownPlan.currentSelections?.map(({ name: _, ...s }) => s),
+        })}
         onSave={async (command) => {
           const result = await save(path + "/" + planId + "/actions", command);
           if (result) setStatus(result.state === "ACTIVE" ? "Acordo publicado. Esta revisão já está vigente." : "Ação registrada.");
@@ -392,7 +365,7 @@ export function GoalContracts({ context }: { context: FeatureContext }) {
         <button className="primary" onClick={() => setCreating(!creating)} aria-expanded={creating}><Plus size={16} aria-hidden="true" /> Novo plano</button>
       </header>
       {creating && <section className="contract-card"><h2>Preparar plano</h2>
-        {available?.length ? <PlanCreator context={context} busy={busy} periods={available} onCreate={async (body) => {
+        {available?.length ? <PlanCreator context={context} tick={tick} busy={busy} periods={available} onCreate={async (body) => {
           const result = await save(path, body);
           if (result) navigate(nextPath(result.id));
         }} /> : available ? <><p>Crie um período em Objetivos para abrir o plano.</p>

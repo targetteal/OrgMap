@@ -1,0 +1,64 @@
+.entry-choice {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1.37fr) minmax(0, 1fr);
+  gap: 24px;
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--mare-line);
+  overflow-wrap: anywhere;
+}
+.entry-choice p { margin: 5px 0 14px; font-size: 13px; }
+.entry-options { margin: 0; }
+.entry-options label, .entry-more > div, .entry-sample div[data-current] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 10px;
+  border-radius: 9px;
+  line-height: 1.45;
+  color: var(--mare-ink);
+}
+.entry-choice svg { flex: none; }
+.entry-choice span { min-width: 0; flex: 1; }
+.entry-choice small { display: block; font-size: 13px; }
+.entry-options label { cursor: pointer; }
+.entry-options label:hover { background: var(--mare-neutral); }
+.entry-options label:has(:checked), .entry-sample div[data-current=true] {
+  background: var(--mare-subtle);
+  color: var(--mare-primary-ink);
+}
+.entry-options input[type=radio] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--mare-primary);
+}
+.entry-more { margin-top: 12px; }
+.entry-more summary { cursor: pointer; color: var(--mare-primary-ink); font-weight: 650; padding: 8px 0; }
+.entry-more > div { padding-inline: 0; }
+.entry-choice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--mare-surface);
+  color: var(--mare-primary-ink);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  border: 1px solid var(--mare-line);
+}
+.entry-choice button:hover { border-color: var(--mare-primary); }
+.entry-sample { position: sticky; top: 16px; padding: 16px; border-radius: 12px; background: var(--mare-neutral); }
+.entry-sample > div { padding: 6px; margin: 12px 0; border-radius: 10px; background: var(--mare-surface); }
+.entry-sample button { margin: 0 6px 6px 0; }
+.entry-sample div[data-current=true] { font-weight: 650; }
+@media (max-width: 1150px) {
+  .entry-choice { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .entry-sample { position: static; }
+}

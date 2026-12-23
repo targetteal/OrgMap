@@ -1578,3 +1578,59 @@ export function createOrganogram(options: Options): OrgMapModule {
     );
   };
 }
+
+/** The decisions module never updates map tables directly. Verify both the
+ * original parent and current level constraints at proposal and execution. */
+export async function reviewedUnitTransfer(
+  ctx: Ctx,
+  request: FastifyRequest,
+  core: ModuleRuntime,
+  change: {
+    unitId: string;
+    sourceId: string | null;
+    destinationId: string;
+    decisionId: string;
+    apply: boolean;
+  },
+) {
+  await core.assertModuleAvailable(ctx, "organogram");
+  await lockMap(ctx);
+  const units = (await values(
+    ctx,
+    `SELECT u.id,u.name,u.level_id,u.parent_id,u.abbreviation,u.staff,l.depth
+     FROM organogram_units u JOIN organogram_levels l ON l.organization_id=u.organization_id AND l.id=u.level_id
+     WHERE u.organization_id=$1`,
+  )) as (Unit & { depth: number })[];
+  const current = units.find((row) => row.id === change.unitId);
+  const destination = units.find((row) => row.id === change.destinationId);
+  if (!current || !destination) return fail(404, "RESOURCE_NOT_FOUND");
+  if (
+    current.parentId !== change.sourceId ||
+    current.parentId === destination.id
+  )
+    fail(409, "VERSION_CONFLICT");
+  if (destination.depth >= current.depth) fail(422, "INVALID_HIERARCHY_LEVEL");
+  chain(units, { ...current, parentId: destination.id }, (row) => row.parentId);
+  if (!change.apply) return;
+  const { depth, ...before } = current;
+  const after = { ...before, parentId: destination.id };
+  await ctx.c.query(
+    "UPDATE organogram_units SET parent_id=$3 WHERE organization_id=$1 AND id=$2",
+    [ctx.org.id, current.id, destination.id],
+  );
+  await ctx.c.query(
+    "INSERT INTO organogram_journal(organization_id,actor_id,kind,data) VALUES($1,$2,$3,$4)",
+    [
+      ctx.org.id,
+      ctx.member.id,
+      "organogram.unit.changed",
+      JSON.stringify({
+        target: current.id,
+        before,
+        after,
+        decisionId: change.decisionId,
+      }),
+    ],
+  );
+  await core.changed(ctx, request, current.id, "organogram.unit.changed");
+}

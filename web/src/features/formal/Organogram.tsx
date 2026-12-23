@@ -2,6 +2,7 @@ import { GuidedForm } from "./GuidedPreview";
 import { PositionDraftPreview, UnitDraftPreview } from "./StructureDraftPreview";
 import { DetailDrawer } from "./DetailDrawer";
 import { DetailList } from "./DetailList";
+import { InContext,showDecision } from "./Decisions";
 import { FieldHelp } from "./FieldHelp";
 import { organogramHelp } from "./organogram-help";
 import {
@@ -2169,6 +2170,7 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                       selected={selected}
                       onDetail={setZoom}
                       onChoose={choose}
+                      onMove={capabilities.manage && mode==="map" ? (scope,dest)=>showDecision({view:"propose",scope,dest,move:true}):undefined}
                     />
                   ) : shape === "layers" ? (
                     <CapacityMap
@@ -2832,6 +2834,7 @@ function Organogram({ context: c }: { context: FeatureContext }) {
                       </div>
                     </div>
                     <section className="formal-detail-section">
+                      <InContext c={c} id={unit.id} unit/>
                       <h3>Posições e ocupantes</h3>
                       {selectedUnitSeats.length ? (
                         <DetailList

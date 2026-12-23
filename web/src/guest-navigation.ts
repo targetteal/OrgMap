@@ -2,9 +2,10 @@ import type {Bootstrap} from './api';
 export function isGuestBootstrap(bootstrap:Bootstrap|null):boolean{return bootstrap?.membership.memberType==='GUEST';}
 export function guestModuleAvailable(bootstrap:Bootstrap|null,module:string):boolean{
  if(module==='goals' && bootstrap?.modules.goals !== true)return false;
- if(!isGuestBootstrap(bootstrap))return true;
+ const key=module==='projects'?'work':module;
+ if(!isGuestBootstrap(bootstrap))return !['work','meetings','governance'].includes(key)||bootstrap?.modules[key]!==false;
  if(module==='members')return true;
- const key=module==='projects'?'work':module;return bootstrap?.modules[key]===true;
+ return bootstrap?.modules[key]===true;
 }
 /** Display policy only; every target API must independently enforce the resource grant. */
 export function guestRouteAvailable(bootstrap:Bootstrap|null,path:string):boolean{

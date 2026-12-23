@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {InContext} from "./features/formal/Decisions";
 import {ChevronRight, CircleDot, FileText, FolderKanban, Maximize, Minimize, X} from 'lucide-react';
 import {collectRoleMentionIds, type RichDocument} from '../../packages/content';
 import type {FeatureContext} from './feature-contract';
@@ -44,6 +45,7 @@ export function StructureRelated({context,entity}:{context:FeatureContext;entity
     context.navigate(entityPath(circle??entity)+'?from='+encodeURIComponent(entityReturnSource(context.path))+'&document='+encodeURIComponent(item.id));
   }
   return <>
+    <InContext c={context} id={entity.entityId}/>
     <section id="entity-restrictions"><h3>Restrições</h3><p className="muted mare-entity-section-note">{entity.kind==='CIRCLE'?'Restrições deste círculo.':'Restrições que mencionam este papel.'}</p>{restrictionError?<p role="alert">Não foi possível carregar as restrições.</p>:restrictions===null?<p role="status" className="mare-entity-pending">Carregando restrições…</p>:linkedRestrictions.length?linkedRestrictions.map(item=><Button className="entity-row" key={item.id} onClick={()=>openRestriction(item)}><FileText size={18}/><span><strong>{item.title}</strong><small>{item.publishedVersion?'Publicada':'Rascunho'}</small></span><ChevronRight size={16}/></Button>):<p className="mare-entity-empty"><FileText size={16} aria-hidden="true"/><span>Nenhuma restrição vinculada.</span></p>}</section>
     <section id="entity-projects"><h3>Projetos</h3>{context.bootstrap.membership.memberType === "GUEST" && <p className="muted">Os vínculos entre projetos e estrutura não estão disponíveis para convidados.</p>}{!context.structure.coverage.complete && <p className="muted">A estrutura compartilhada é parcial; alguns vínculos podem não estar incluídos.</p>}<p className="muted mare-entity-section-note">{entity.kind==='CIRCLE'?'Projetos vinculados ao círculo e aos seus papéis.':'Projetos vinculados a este papel.'}</p>{projectError?<p role="alert">Não foi possível carregar os projetos.</p>:projects===null?<p role="status" className="mare-entity-pending">Carregando projetos…</p>:context.bootstrap.membership.memberType === "GUEST" ? null : linkedProjects.length?linkedProjects.map(item=><Button className="entity-row" key={item.id} onClick={()=>context.navigate('/projects/'+encodeURIComponent(item.id))}><FolderKanban size={18}/><span><strong>{item.title}</strong></span><ChevronRight size={16}/></Button>):<p className="mare-entity-empty"><FolderKanban size={16} aria-hidden="true"/><span>Nenhum projeto vinculado.</span></p>}</section>
   </>;

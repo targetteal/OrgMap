@@ -107,7 +107,7 @@ export function settings(v: unknown) {
     fail(422, "INVALID_ONBOARDING");
   if (
     x.onboarding.destination !== undefined &&
-    !["HOME", "STRUCTURE", "GOALS", "WORK", "MEETINGS"].includes(
+    !["HOME", "STRUCTURE", "ORGANOGRAM", "POSITIONS", "GOALS", "WORK", "MEETINGS"].includes(
       x.onboarding.destination,
     )
   )

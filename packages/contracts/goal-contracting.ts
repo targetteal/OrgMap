@@ -1,3 +1,4 @@
+import type { GoalRoster, ResolvedGoalSelection } from "./goal-roster.js";
 export type ContractOrigin = "DIRECTION" | "TEAM" | "PARTNERSHIP";
 export type ContractRule = "ACCEPT" | "ACKNOWLEDGE" | "CAPACITY";
 export type ContractTerms = { title: string; outcome: string; support: string; dueOn: string };
@@ -24,6 +25,7 @@ export type ContractSnapshot = { itemId: string; offerVersion: number; terms: Co
 export type ContractReview = {
   number: number;
   openedAt: string;
+  roster?: GoalRoster;
   items: ContractSnapshot[];
   decisions: { reviewerId: string; type: "APPROVE" | "RETURN"; note: string; at: string }[];
   publishedAt?: string;
@@ -41,6 +43,9 @@ export type ContractPlan = {
   state: ContractPlanState;
   items: ContractItem[];
   reviews: ContractReview[];
+  roster?: GoalRoster;
+  /** Read-only preview. Only the coordinator can replace a stale review. */
+  currentSelections?: ResolvedGoalSelection[];
 };
 export type ContractPlanSummary = Pick<ContractPlan, "id" | "title" | "periodTitle" | "state"> & { pending: number };
 

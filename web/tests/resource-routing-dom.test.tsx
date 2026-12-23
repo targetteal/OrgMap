@@ -36,6 +36,7 @@ test('search and favorites return to the original role result after opening a re
   if(url.endsWith('/platform/favorites'))return response({items:[{id:'favorite',resourceType:'role',resourceId:roleId,resourceTitle:'Mesmo nome'}]});
   if(url.endsWith('/documents'))return response({items:[restriction],page:{nextCursor:null}});
   if(url.endsWith('/documents/'+documentId))return response({document:restriction,versions:[{number:1,content:'Texto publicado da restrição.'}]});
+  if(url.endsWith('/structure-decisions'))return response({rules:[],refs:[],decisions:[],canManage:false});
   if(url.endsWith('/work/projects'))return response({projects:[]});
   return response({items:[],notifications:[],settings:{}});
  };

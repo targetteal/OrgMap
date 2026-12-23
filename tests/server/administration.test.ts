@@ -2728,6 +2728,14 @@ test(
           A.organization.id +
           "/uploads",
         key = randomUUID();
+      // The probe belongs to Goals, which new organizations start with disabled.
+      const settingsPath = base + "/administration/settings";
+      const current = data(await call("GET", settingsPath, undefined, owner));
+      if (!current.settings.modules.goals) {
+        assert.equal((await call("POST", endpoint, payload, owner)).json().error.code, "MODULE_DISABLED");
+        current.settings.modules.goals = true;
+        data(await call("PUT", settingsPath, { settings: current.settings }, owner, current.version));
+      }
       const uploaded = data(
         await call("POST", endpoint, payload, owner, undefined, {
           "idempotency-key": key,

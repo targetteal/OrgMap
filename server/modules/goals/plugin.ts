@@ -78,13 +78,14 @@ function validated<S extends z.ZodType>(schema:S,data:unknown):z.output<S>{
 }
 export function createGoalsModule(
   options: { resolveLink?: GoalLinkResolver; requireMemberProfileRead?: MemberProfileAuthority;
+    structuralRefs?:import("./contracting.js").GoalStructurePort;
     formalUnit?:FormalUnitReader; formalPositions?:FormalPositionReader;
     formalProfile?:(ctx:Ctx,id:string)=>Promise<{id:string;title:string;archived?:boolean}|null>;
     trace?: import('../../src/traceability.js').TraceabilityPort } = {},
 ): OrgMapModule {
   return async (app, core) => {
     const base = "/api/v1/organizations/:organizationId";
-    registerGoalContracting(app, core, base);
+    registerGoalContracting(app, core, base, options.structuralRefs);
     const owner = (x: Ctx) => x.member.member_type !== "GUEST" && x.member.org_role === "OWNER";
     async function modes(ctx:Ctx){
       return (await core.organizationSettings(ctx)).settings.goalModes??{cascade:true,formalUnit:true,patterns:true};

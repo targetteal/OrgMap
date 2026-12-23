@@ -10,6 +10,8 @@ import { CloseOrganization } from "../../organization-deletion/CloseOrganization
 import { createBrandingTransport } from "./branding-transport";
 import { CollaborationPluginSettings } from "../collaboration/Settings";
 import { DeliberationPluginCard } from "../deliberation/PluginCard";
+import { governanceVocabulary } from "../../governance-vocabulary";
+import { EntryChoice, entryPage } from "./EntryChoice";
 import { ModuleCards } from "./ModuleCards";
 import { organizationSection, settingsHome, type OrganizationSection } from "./settings-navigation";
 import { settingsAreas } from "./settings-catalog";
@@ -310,13 +312,6 @@ const sectionDescriptions: Partial<Record<OrganizationSection, readonly [string,
   notifications: ["Controle os e-mails de atividade enviados por esta organização.", "Control activity emails sent by this organization."],
   privacy: ["Defina o alcance da supervisão sobre conteúdo privado.", "Set the scope of oversight over private content."],
 };
-const welcomeDestinations = [
-  { value: "HOME", label: "Página inicial" },
-  { value: "STRUCTURE", label: "Estrutura" },
-  { value: "GOALS", label: "Objetivos", module: "goals" },
-  { value: "WORK", label: "Projetos", module: "work" },
-  { value: "MEETINGS", label: "Reuniões", module: "meetings" },
-] as const;
 const welcomeAudiences = { MEMBER: "Membros", GUEST: "Convidados", ALL: "Membros e convidados" } as const;
 
 const directorySurfaces = [
@@ -548,7 +543,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
     try {
       await run(async () => {
         const next = { ...settings.settings, modules: { ...settings.settings.modules, [module]: enabled } };
-        await saveSettingsSection("modules", next, otherDrafts);
+        await saveSettingsSection("modules", next, dirtySections.filter(item => item !== "modules"));
         c.notify(enabled ? "Módulo ativado." : "Módulo desativado.");
         saved = true;
       });
@@ -660,8 +655,10 @@ function Administration({ context: c }: { context: FeatureContext }) {
   const collectionIcon = emptyCopy[tab]?.Icon;
   const RowIcon = collectionIcon ?? FileText;
   const currentWelcome = settings?.settings.onboarding;
-  const welcomeDestination = welcomeDestinations.find(item => item.value === currentWelcome?.destination) ?? welcomeDestinations[0];
-  const welcomeUnavailable = "module" in welcomeDestination && settings?.settings.modules[welcomeDestination.module] === false;
+  const vocabulary = governanceVocabulary(c.bootstrap);
+  const structureLabel = vocabulary.circle === "Círculo" && vocabulary.role === "Papel" ? entryPage().label : vocabulary.directory;
+  const welcomeDestination = entryPage(currentWelcome?.destination);
+  const welcomeUnavailable = welcomeDestination.module && !settings?.settings.modules[welcomeDestination.module];
   const welcomeAudience = welcomeAudiences[currentWelcome?.audience as keyof typeof welcomeAudiences] ?? welcomeAudiences.MEMBER;
   const description = tab === "settings" ? sectionDescriptions[section]?.[locale === "pt-BR" ? 0 : 1]
     : tab === "pages" ? (locale === "pt-BR" ? "Crie páginas e controle as versões acessíveis por link público." : "Create pages and manage the versions people can access by public link.")
@@ -731,7 +728,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
               setContentConflict(false);
             })}>Recarregar a configuração</Button>}
             <CollaborationPluginSettings key={c.organizationId + c.bootstrap.membership.id} context={c} busy={busy}>
-              {pluginsBusy => <><ModuleCards values={settings.settings.modules} canManage={cap.manage === true}
+              {pluginsBusy => <><ModuleCards entryModule={entryPage(savedSettings.current?.onboarding?.destination).module} values={settings.settings.modules} canManage={cap.manage === true}
                 busy={busy || contentConflict || pluginsBusy} language={locale === "pt-BR" ? "pt" : "en"}
                 navigate={c.navigate} change={changeModule} error={error} />
                 <DeliberationPluginCard context={c} settingsBusy={busy || contentConflict || pluginsBusy} />
@@ -904,8 +901,16 @@ function Administration({ context: c }: { context: FeatureContext }) {
             </details>
             </fieldset>
             <fieldset className="admin-settings-group" hidden={section !== "welcome"} disabled={busy || section !== "welcome"}>
+            <EntryChoice structureLabel={structureLabel} value={currentWelcome.destination} modules={settings.settings.modules}
+              disabled={!cap.manage || busy || contentConflict} canActivate={!!cap.manage} canImport={owner}
+              navigate={c.navigate} activate={changeModule} dirty={hasSettingsDraft}
+              onChange={destination => setSettings({
+                ...settings,
+                settings: { ...settings.settings, onboarding: { ...currentWelcome, destination } },
+              })} />
             <div className="admin-preview-layout">
             <div className="admin-welcome-options">
+            <h3>Mensagem de boas-vindas</h3>
             <label className="admin-check">
               <input
                 type="checkbox"
@@ -971,32 +976,6 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 )}
               </Field>
             ))}
-            <Field label="Página padrão após o login" name="entry-destination">
-              <select
-                disabled={!cap.manage}
-                value={settings.settings.onboarding.destination ?? "HOME"}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    settings: {
-                      ...settings.settings,
-                      onboarding: {
-                        ...settings.settings.onboarding,
-                        destination: e.target.value,
-                      },
-                    },
-                  })
-                }
-              >
-                {welcomeDestinations.map(item => {
-                  const unavailable = "module" in item && settings.settings.modules[item.module] === false;
-                  return <option key={item.value} value={item.value} disabled={unavailable}>
-                    {item.label}{unavailable ? " (módulo inativo)" : ""}
-                  </option>;
-                })}
-              </select>
-            </Field>
-            {welcomeUnavailable && <p role="status">A página escolhida está indisponível. Ao entrar, a equipe será encaminhada para Estrutura.</p>}
             <Field label="Exibir mensagem para" name="entry-audience">
               <select
                 disabled={!cap.manage}
@@ -1066,7 +1045,7 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 {currentWelcome.enabled && currentWelcome.videoUrl && <p>Vídeo de apresentação</p>}
                 {currentWelcome.enabled && currentWelcome.attachmentUrl && <p>Material de apoio</p>}
                 <small>{currentWelcome.enabled ? "Mensagem para " + welcomeAudience.toLocaleLowerCase(locale) + ". " : ""}
-                  Depois do login, membros vão para {welcomeUnavailable ? "Estrutura" : welcomeDestination.label}.</small>
+                  Depois do login, membros vão para {welcomeUnavailable || welcomeDestination.value === "STRUCTURE" ? structureLabel : welcomeDestination.label}.</small>
               </div>
             </aside>
             </div>

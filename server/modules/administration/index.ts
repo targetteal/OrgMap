@@ -100,7 +100,7 @@ export async function organizationEntry(ctx: Ctx) {
       welcome.audience === (guest ? "GUEST" : "MEMBER"));
   let destination = guest ? "SHARED" : welcome.destination;
   const module = (
-    { GOALS: "goals", WORK: "work", MEETINGS: "meetings" } as Record<
+    { ORGANOGRAM: "organogram", POSITIONS: "positions", GOALS: "goals", WORK: "work", MEETINGS: "meetings" } as Record<
       string,
       string
     >

@@ -92,6 +92,22 @@ test('focused settings keep required fields, policy drafts and versions across s
   await render('#welcome');
   const welcome=container.querySelector('fieldset:not([disabled]) textarea') as HTMLTextAreaElement;
   assert.equal(welcome.required,true);
+  const page=(destination:string)=>container.querySelector<HTMLInputElement>('input[name="entry-destination"][value="'+destination+'"]');
+  assert.equal(page('STRUCTURE')?.checked,true);
+  assert.equal(page('ORGANOGRAM'),null);
+  await act(async()=>page('WORK')!.click());
+  const activate=container.querySelector<HTMLButtonElement>('button[aria-label="Ativar Organograma"]')!;
+  await act(async()=>activate.click());
+  assert.equal(settings.settings.modules.organogram,true);
+  assert.equal(settings.settings.onboarding.destination,'HOME','activation does not silently save an entry draft');
+  assert.equal(page('WORK')?.checked,true,'activation leaves the welcome draft intact');
+  await act(async()=>page('ORGANOGRAM')!.click());
+  assert.match(container.querySelector('.entry-sample [data-current="true"]')!.textContent!, /Organograma/);
+  await act(async()=>mainForm.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));
+  assert.equal(settings.settings.onboarding.destination,'ORGANOGRAM');
+  assert.equal(settings.settings.modules.organogram,true);
+  assert.match(container.querySelector('.entry-sample')!.textContent!, /Importar organograma/);
+  assert.equal(page('STRUCTURE')?.checked,false);
   assert.equal(document.querySelectorAll('main').length,1);
  }finally{await act(async()=>root.unmount());await vite.close();dom.window.close();}
 });

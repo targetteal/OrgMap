@@ -96,6 +96,7 @@ import {
 import { StructureDirectory } from "./StructureDirectory";
 import { StructureExplorer, type ExplorerSnapshot } from "./StructureExplorer";
 import { StructureIcon } from "./StructureIcon";
+import {DecisionsButton} from "./features/formal/Decisions";
 import { StructureRelated, StructureEntityNavigation, StructureDocumentPanel } from "./StructureRelated";
 import { StructureRoleTree } from "./StructureRoleTree";
 import { SourceIcon } from "./SourceIcon";
@@ -478,7 +479,7 @@ export function App() {
   } | null>(null);
   const submission = useRef<{ fingerprint: string; key: string } | null>(null);
   const submitting = useRef(false);
-  const createdOrganizationRef = useRef<{id:string; name:string} | null>(null);
+  const createdOrganizationRef = useRef<{id:string; name:string; configureEntry?:boolean} | null>(null);
   const [createdOrganization, setCreatedOrganization] = useState<{id:string; name:string} | null>(null);
   const owner = !isGuestBootstrap(bootstrap) && bootstrap?.capabilities["structure.direct"] === true;
   const hasGovernanceModel = !!bootstrap?.governanceModel;
@@ -1007,7 +1008,7 @@ export function App() {
     setMenu(false);
   }
   const base = `/organizations/${orgId}`;
-  async function openCreatedOrganization(created: {id:string; name:string}) {
+  async function openCreatedOrganization(created: {id:string; name:string}, configureEntry: boolean) {
     const accountId = session?.account.id;
     const epoch = generation.current;
     const isCurrent = () => !!accountId && installedAccount.current === accountId && generation.current === epoch;
@@ -1028,7 +1029,7 @@ export function App() {
       return false;
     }
     installSession(me.data);
-    if (!changeOrg(created.id)) return false;
+    if (!changeOrg(created.id, configureEntry ? "/administration/settings#welcome" : "/structure")) return false;
     try { sessionStorage.removeItem(`orgmap.createdOrganization:${me.data.account.id}`); } catch { /* Storage is optional. */ }
     createdOrganizationRef.current = null;
     setCreatedOrganization(null);
@@ -1047,6 +1048,8 @@ export function App() {
     setFormError("");
     const values = Object.fromEntries(new FormData(e.currentTarget).entries());
     const str = (key: string) => String(values[key] ?? "");
+    const configureEntry = str("configureEntry") === "on";
+    if (form === "organization") delete values.configureEntry;
     const fingerprint = JSON.stringify({
       form,
       orgId,
@@ -1086,14 +1089,14 @@ export function App() {
                 timeZone: "America/Sao_Paulo",
               },
             });
-            created = {id:r.data.organization.id, name:r.data.organization.name ?? str("name")};
+            created = {id:r.data.organization.id, name:r.data.organization.name ?? str("name"), configureEntry};
             try { if (submissionAccount) sessionStorage.setItem(`orgmap.createdOrganization:${submissionAccount}`, JSON.stringify(created)); } catch { /* Keep the receipt in memory. */ }
             if (!submissionAccount || installedAccount.current !== submissionAccount || generation.current !== submissionEpoch) return;
             createdOrganizationRef.current = created;
             setCreatedOrganization(created);
             setFormDirty(false);
           }
-          await openCreatedOrganization(created);
+          await openCreatedOrganization(created, configureEntry);
           return;
         }
         case "circle":
@@ -1362,6 +1365,7 @@ export function App() {
         {formError && <Notice>{formError}</Notice>}
         {form === "organization" && createdOrganization ? <>
           <p><strong>{createdOrganization.name}</strong> foi criada. Abra a organização para continuar.</p>
+          <label className="organization-entry-choice"><input type="checkbox" name="configureEntry" defaultChecked={createdOrganizationRef.current?.configureEntry === true} />Escolher onde a equipe começa</label>
           <div className="form-actions">
             <Button onClick={() => setForm(null)} disabled={saving}>{session?.organizations.length ? "Voltar à organização anterior" : "Fechar"}</Button>
             <button className="primary" disabled={saving}>{saving ? "Abrindo…" : "Abrir organização"}</button>
@@ -1376,6 +1380,14 @@ export function App() {
               maxLength={200}
               value={form === "edit" ? selected?.name : ""}
             />
+            {form === "organization" && (
+              <label className="organization-entry-choice">
+                <input type="checkbox" name="configureEntry" />
+                <span>Escolher onde a equipe começa
+                  <small>Depois de criar, escolha a primeira tela da equipe. Você pode combinar organograma, papéis e projetos.</small>
+                </span>
+              </label>
+            )}
             {form !== "organization" && (
               <>
               <FeatureRoleMentions context={featureContext}><RichTextEditor key={orgId + ":" + form + ":" + (selected?.entityId ?? "new")}
@@ -1812,6 +1824,7 @@ export function App() {
           )}
           {!!bootstrap && !isGuest && (
             <div className="header-actions">
+              {featureContext && <DecisionsButton key={orgId} context={featureContext}/>}
               {featureContext &&
                 features
                   .filter((f) => f.HeaderActions)

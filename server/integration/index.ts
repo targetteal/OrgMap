@@ -1,3 +1,4 @@
+import { structuralRefs } from '../modules/structure-decisions/ports.js';
 import { createDeliberationUnitPort } from '../modules/structure/deliberation-audience.js';
 import { createDeliberationSourcePort } from '../modules/collaboration/fluxer-events.js';
 import { createFluxerDeliberationCards } from '../modules/collaboration/fluxer-deliberation-cards.js';
@@ -5,7 +6,8 @@ import { createDeliberationCardWorker } from '../modules/deliberation/channel-ca
 import { channelCardParticipant } from '../modules/deliberation/channel-card-result.js';
 import { createDeliberationWorker } from '../modules/deliberation/worker.js';
 import type {PositionCatalogPort} from "../modules/collaboration/position-catalog.js";
-import {createOrganogram,organogramPorts,organogramImportAdapter,formalUnitSearch} from "../modules/organogram/index.js";
+import {createStructureDecisions} from "../modules/structure-decisions/index.js";
+import {reviewedUnitTransfer,createOrganogram,organogramPorts,organogramImportAdapter,formalUnitSearch} from "../modules/organogram/index.js";
 import {createPositions,positionProfilePort,positionProfileSearch,fromPlainText} from "../modules/positions/index.js";
 import {Governance} from "../modules/governance/service.js";
 import { baseDeliveries } from '../modules/interoperability/base-deliveries.js';
@@ -537,6 +539,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
         },
       };
     const plugins = [
+      createStructureDecisions({can:canManage,transfer:reviewedUnitTransfer}),
       createOrganogram({can:canManage,readProfile,governance:formalGovernance,readLive:async ctx=>{
         if((await core.organizationSettings(ctx)).settings.modules.structure===false) return [];
         return (await ctx.c.query(`SELECT DISTINCT o.member_id AS "memberId", r.id AS "roleId",r.name AS role,c.id AS "circleId",c.name AS circle
@@ -567,7 +570,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
         agentDirectory(options.collaborationAgents ?? (() => [])),
         options.externalBots ?? (() => []),
       ), options.fluxer, baseDeliveries(options.deliveries ?? {}, environment.deliveryScheduling, options.baseWebhookTransport), options.fluxerAdmin, options.fluxerOidc?.publicOrigin,port=>{catalog=port},personalReminders(environment.registry)),
-      createGoalsModule({formalUnit:formal.unit,formalPositions:formal.positions,formalProfile:readProfile, resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
+      createGoalsModule({structuralRefs,formalUnit:formal.unit,formalPositions:formal.positions,formalProfile:readProfile, resolveLink: createRegistryGoalLinkResolver(environment.registry), requireMemberProfileRead: environment.workOptions.requireMemberProfileRead, trace: environment.governance.trace }),
       createDeliberationModule(environment.deliberation),
       createMeetings(environment.meetings),
       interop,

@@ -101,7 +101,7 @@ export function applyContractCommand(
           ? [{ itemId: item.id, offerVersion: offer.version, terms: offer.terms }] : [];
       });
       if (!items.length || contractReviewBlockers(plan).length) fail(422, "GOAL_CONTRACT_PENDING");
-      plan.reviews.push({ number: plan.reviews.length + 1, openedAt: now, items, decisions: [] });
+      plan.reviews.push({ number: plan.reviews.length + 1, openedAt: now, items, decisions: [], ...(plan.roster ? { roster: plan.roster } : {}) });
       plan.state = "REVIEW";
       break;
     }
