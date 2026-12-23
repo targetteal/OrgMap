@@ -104,7 +104,7 @@ export function commandSchema(path: string) {
             },
             ["color", "logoUrl"],
           ),
-          vocabulary: closed({ circle: string, role: string, member: string }),
+          vocabulary: closed({ circle: string, role: string, member: string, unit: string, position: string }, ["circle", "role", "member"]),
           modules: closed({
             goals: bool,
             work: bool,

@@ -10,7 +10,7 @@ import { CloseOrganization } from "../../organization-deletion/CloseOrganization
 import { createBrandingTransport } from "./branding-transport";
 import { CollaborationPluginSettings } from "../collaboration/Settings";
 import { DeliberationPluginCard } from "../deliberation/PluginCard";
-import { governanceVocabulary } from "../../governance-vocabulary";
+import { governanceVocabulary, structureTerms } from "../../governance-vocabulary";
 import { EntryChoice, entryPage } from "./EntryChoice";
 import { ModuleCards } from "./ModuleCards";
 import { organizationSection, settingsHome, type OrganizationSection } from "./settings-navigation";
@@ -800,21 +800,19 @@ function Administration({ context: c }: { context: FeatureContext }) {
             </div>
             </section>
             <section className="admin-form-section" aria-labelledby="admin-vocabulary-title">
-            <header><h3 id="admin-vocabulary-title">Vocabulário da organização</h3><p>{ts("vocabularyHint")}</p></header>
+            <header><h3 id="admin-vocabulary-title">Vocabulário da organização</h3><p>Use os nomes que a equipe conhece, no singular. Mudar um nome preserva as pessoas, os vínculos e quem pode decidir.</p></header>
             <div className="admin-form-grid three">
-            {Object.entries(settings.settings.vocabulary).map(([key, val]) => (
+            {(Object.keys(structureTerms) as (keyof typeof structureTerms)[]).map(key => (
               <Field
                 key={key}
-                label={
-                  { circle: "Círculo", role: "Papel", member: "Membro" }[key] ??
-                  key
-                }
+                label={structureTerms[key]}
                 name={key}
               >
                 <input
                   required
                   disabled={!cap.manage}
-                  value={val as string}
+                  maxLength={80}
+                  value={settings.settings.vocabulary[key] ?? structureTerms[key]}
                   onChange={(e) =>
                     setSettings({
                       ...settings,
@@ -830,6 +828,12 @@ function Administration({ context: c }: { context: FeatureContext }) {
                 />
               </Field>
             ))}
+            </div>
+            <div className="admin-vocabulary-sample">
+              <strong>Como aparece ao escolher quem decide</strong>
+              <ul>{Object.entries({unit:"Comercial",position:"Direção comercial",circle:"Qualidade",role:"Revisar pedidos"}).map(([key,example]) =>
+                <li key={key}><span>{settings.settings.vocabulary[key]?.trim() || structureTerms[key as keyof typeof structureTerms]}</span>{example}</li>)}</ul>
+              <small>Exemplos ilustrativos. Para mudar quem ocupa uma função, abra a ficha no mapa.</small>
             </div>
             </section>
             </fieldset>

@@ -1,16 +1,26 @@
 import type { Bootstrap } from "./api";
 
+export const structureTerms = {
+  circle: "Círculo",
+  role: "Papel",
+  member: "Membro",
+  unit: "Unidade",
+  position: "Posição",
+} as const;
+
 /** Display vocabulary never changes entity kinds, function identity or grants. */
 export function governanceVocabulary(bootstrap?: Bootstrap | null) {
   const source = bootstrap?.organization.vocabulary;
-  const value = (key: "circle" | "role" | "member", fallback: string) =>
+  const value = (key: keyof typeof structureTerms) =>
     typeof source?.[key] === "string" && source[key]!.trim()
       ? source[key]!.trim()
-      : fallback;
-  const circle = value("circle", "Círculo"),
-    role = value("role", "Papel"),
-    member = value("member", "Membro");
+      : structureTerms[key];
+  const circle = value("circle"),
+    role = value("role"),
+    member = value("member");
   return {
+    unit: value("unit"),
+    position: value("position"),
     circle,
     role,
     member,

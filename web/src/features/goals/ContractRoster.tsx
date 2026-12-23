@@ -8,7 +8,8 @@ import type { FeatureContext } from "../../feature-contract";
 import { HelpTip } from "../formal/FieldHelp";
 import { useResource } from "../formal/shared";
 
-const labels = { UNIT: "Liderança", POSITION: "Posição", ROLE: "Papel", CIRCLE: "Círculo" };
+import { governanceVocabulary } from "../../governance-vocabulary";
+
 const explain = {
   UNIT: "Acompanha a posição titular da unidade, mesmo quando a liderança muda.",
   POSITION: "Segue a pessoa que ocupa esta posição.",
@@ -27,6 +28,8 @@ export function PlanCreator({ context, busy, periods, onCreate, tick }: {
   tick: number;
   onCreate: (body: Creation) => void;
 }) {
+  const terms = governanceVocabulary(context.bootstrap);
+  const labels = { UNIT: terms.unit === "Unidade" ? "Liderança" : "Liderança · " + terms.unit, POSITION: terms.position, ROLE: terms.role, CIRCLE: terms.circle };
   const coordinator = context.bootstrap.membership.id;
   const remote = useResource<{ refs: GoalSource[] }>(context, "/goals/contracts/structure", tick);
   const [search, setSearch] = useState("");

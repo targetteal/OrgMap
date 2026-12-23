@@ -54,7 +54,7 @@ export type Structure = {
 };
 export type Bootstrap = {
   governanceModel?: {phase:'PREPARATION'|'OPERATING';rules:{membership:'OCCUPANCY'|'LEGACY';structureChanges:'GOVERNANCE'|'LEGACY'}} | null;
-  organization: { id: string; name: string; version: number;vocabulary?:{circle?:string;role?:string;member?:string} };
+  organization: { id: string; name: string; version: number;vocabulary?:{circle?:string;role?:string;member?:string;unit?:string;position?:string} };
   membership: { id: string; orgRole: string; memberType?: "MEMBER" | "GUEST" };
   rootCircleId: string | null;
   capabilities: Record<string, boolean>;

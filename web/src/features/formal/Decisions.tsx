@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { governanceVocabulary } from "../../governance-vocabulary";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -26,6 +27,7 @@ const kinds = {
   ROLE: "Papel",
   CIRCLE: "Círculo",
 };
+const KindNames = createContext(kinds);
 const modes = {
   APPROVE: "Aprovar",
   CONSENT: "Consentir",
@@ -265,6 +267,7 @@ export function InContext({
   );
 }
 export function DecisionsButton({ context: c }: { context: FeatureContext }) {
+  const terms = governanceVocabulary(c.bootstrap);
   const [start, set] = useState<Start | null>(null);
   useEffect(() => {
     function handle(e: Event) {
@@ -286,7 +289,9 @@ export function DecisionsButton({ context: c }: { context: FeatureContext }) {
       </button>
       {start &&
         createPortal(
-          <Sheet c={c} start={start} close={() => set(null)} />,
+          <KindNames.Provider value={{UNIT:terms.unit, POSITION:terms.position, CIRCLE:terms.circle, ROLE:terms.role}}>
+            <Sheet c={c} start={start} close={() => set(null)} />
+          </KindNames.Provider>,
           document.body,
         )}
     </>
@@ -470,6 +475,7 @@ function Picker({
 }) {
   const [open, O] = useState(false),
     [q, Q] = useState("");
+  const kinds = useContext(KindNames);
   const [count, C] = useState(24);
   const selected = refs.find((x) => x.id === value);
   const anchor = useRef<HTMLButtonElement>(null);

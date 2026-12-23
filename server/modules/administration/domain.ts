@@ -75,7 +75,7 @@ export function settings(v: unknown) {
     (b.logoUrl !== null && !/^https:\/\/[^\s]+$/.test(b.logoUrl))
   )
     fail(422, "INVALID_BRANDING");
-  object(x.vocabulary, ["circle", "role", "member"]);
+  object(x.vocabulary, ["circle", "role", "member", "unit", "position"]);
   Object.values(x.vocabulary).forEach((v) => text(v, 80));
   object(x.modules, ["goals", "work", "meetings", "governance", "organogram", "positions"]);
   if (Object.values(x.modules).some((v) => typeof v !== "boolean"))

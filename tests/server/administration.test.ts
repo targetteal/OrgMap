@@ -303,11 +303,15 @@ test("Mare organization palette persists and only the owner may change it, inclu
   assert.equal(original.settings.branding.colorTheme,'mare');
   assert.equal(original.capabilities.manageTheme,true);
   original.settings.branding.colorTheme='cobalto';
+  original.settings.vocabulary.unit='Área';
+  original.settings.vocabulary.position='Posto';
   data(await call('PUT',base+'/settings',{settings:original.settings},owner,0));
   const delegated=data(await call('GET',base+'/settings',undefined,manager));
   assert.equal(delegated.capabilities.manage,true);
   assert.equal(delegated.capabilities.manageTheme,false);
   assert.equal(delegated.settings.branding.colorTheme,'cobalto');
+  assert.equal(delegated.settings.vocabulary.unit,'Área');
+  assert.equal(delegated.settings.vocabulary.position,'Posto');
   delegated.settings.branding.colorTheme='grafite';
   assert.equal((await call('PUT',base+'/settings',{settings:delegated.settings},manager,1)).statusCode,403);
   delete delegated.settings.branding.colorTheme;

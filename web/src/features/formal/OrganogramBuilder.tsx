@@ -1,3 +1,4 @@
+import { governanceVocabulary } from "../../governance-vocabulary";
 import { ArrowDown, ArrowLeft, ArrowUp, Building2, Check, Layers3, Pencil, Plus, Upload, UserRoundPlus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FeatureContext } from "../../feature-contract";
@@ -28,6 +29,9 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
   onFinish: (id: string | null) => void;
   onImport?: () => void;
 }) {
+  const { unit, position } = governanceVocabulary(context.bootstrap);
+  const addUnitText = unit === "Unidade" ? "Nova unidade" : "Adicionar · " + unit;
+  const addPositionText = position === "Posição" ? "Nova posição" : "Adicionar · " + position;
   const { busy: saving, error, save } = useSave(context, refresh);
   const [revisionBeforeSave, setRevisionBeforeSave] = useState<OrganogramData["revision"]>();
   const busy = saving || revisionBeforeSave === model.revision;
@@ -189,7 +193,7 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
       if (!result) return;
       if (!input.id) setPendingUnit({ ...body, id: result.id });
       setSelected(result.id);
-      setNotice("Unidade salva · " + body.name);
+      setNotice((unit === "Unidade" ? "Unidade salva" : unit) + " · " + body.name);
     } else if (input.kind === "position" && input.label.trim() && input.unitId && !reportWarning(input)) {
       const body = { label: input.label.trim(), unitId: input.unitId, reportsTo: input.reportsTo, head: input.head };
       const result = await write<{ id: string }>("/organogram/positions" + (input.id ? "/" + input.id : ""),
@@ -197,7 +201,7 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
       if (!result) return;
       if (!input.id) setPendingPosition({ ...body, id: result.id, profileId: input.profileId, profileTitle: profiles.find(([id]) => id === input.profileId)?.[1] ?? null, memberId: null, memberName: null });
       setSelected(result.id);
-      setNotice("Posição salva · " + body.label);
+      setNotice((position === "Posição" ? "Posição salva" : position) + " · " + body.label);
     } else return;
     setDraft(null);
     focusEditor();
@@ -215,20 +219,20 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
   const reportId = draft?.kind === "position" ? draft.reportsTo : selectedPosition?.reportsTo;
   const nodes: MapNode[] = units
     .filter((u) => draft?.kind !== "unit" || draft.id !== u.id)
-    .map((u) => ({ id: u.id, title: u.name, abbreviation: u.abbreviation, parentId: u.parentId, staff: u.staff, type: levelName(u.levelId) ?? "Unidade" }));
+    .map((u) => ({ id: u.id, title: u.name, abbreviation: u.abbreviation, parentId: u.parentId, staff: u.staff, type: levelName(u.levelId) ?? unit }));
   if (draft?.kind === "unit") nodes.push({
-    id: draft.id ?? draftId, title: draft.name.trim() || "Nova unidade", abbreviation: draft.abbreviation,
-    parentId: draft.parentId, staff: draft.staff, type: levelName(draft.levelId) ?? "Unidade", draft: true,
+    id: draft.id ?? draftId, title: draft.name.trim() || addUnitText, abbreviation: draft.abbreviation,
+    parentId: draft.parentId, staff: draft.staff, type: levelName(draft.levelId) ?? unit, draft: true,
   });
   for (const p of positions) {
     if (draft?.kind === "position" && p.id === draft.id) continue;
     if (p.id !== reportId && p.unitId !== workspaceUnit) continue;
-    nodes.push({ id: p.id, parentId: p.unitId, title: p.label, kind: "position", type: p.head ? "Titular" : "Posição",
+    nodes.push({ id: p.id, parentId: p.unitId, title: p.label, kind: "position", type: p.head ? "Titular" : position,
       subtitle: p.memberName ?? "Vaga", reportsTo: p.reportsTo });
   }
   if (draft?.kind === "position") nodes.push({
-    id: draft.id ?? draftId, parentId: draft.unitId, title: draft.label.trim() || "Nova posição",
-    type: draft.head ? "Titular" : "Posição", kind: "position", draft: true, reportsTo: draft.reportsTo,
+    id: draft.id ?? draftId, parentId: draft.unitId, title: draft.label.trim() || addPositionText,
+    type: draft.head ? "Titular" : position, kind: "position", draft: true, reportsTo: draft.reportsTo,
     subtitle: selectedPosition?.memberName ?? "Vaga",
   });
   const focus = draft && draft.kind !== "level" ? draft.id ?? draftId : selected;
@@ -239,7 +243,9 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
   const linked = currentLevel ? units.filter((unit) => unit.levelId === currentLevel.id) : [];
   const rank = currentLevel ? levels.indexOf(currentLevel) : -1;
   const hasDraftChanges = !!draft && (draft.kind === "position" ? !!draft.label.trim() : !!draft.name.trim());
-  const heading = draft ? panelTitles[draft.kind][draft.id ? 1 : 0]
+  const heading = draft ? draft.kind === "unit" && unit !== "Unidade" ? (draft.id ? "Editar · " + unit : addUnitText)
+    : draft.kind === "position" && position !== "Posição" ? (draft.id ? "Editar · " + position : addPositionText)
+    : panelTitles[draft.kind][draft.id ? 1 : 0]
     : currentLevel?.name ?? selectedPosition?.label ?? selectedUnit?.name ?? "Monte a estrutura";
 
   return (
@@ -285,7 +291,7 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
           <footer className="builder-map-footer">
             <span>{units.length} {units.length === 1 ? "unidade" : "unidades"} · {positions.length} {positions.length === 1 ? "posição" : "posições"}</span>
             {!!units.length && <button onClick={() => addUnit()} disabled={busy || !!draft || !levels.length}>
-              <Plus size={14} aria-hidden="true" /> Unidade no topo
+              <Plus size={14} aria-hidden="true" /> {unit} no topo
             </button>}
           </footer>
         </section>
@@ -300,7 +306,7 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
                   </HelpTip>
                 </div>
               ) : (
-                <small>{currentLevel ? "Nível" : selectedPosition ? "Posição" : selectedUnit ? levelName(selectedUnit.levelId) : "Organograma"}</small>
+                <small>{currentLevel ? "Nível" : selectedPosition ? position : selectedUnit ? levelName(selectedUnit.levelId) : "Organograma"}</small>
               )}
               <h3 id="structure-editor-title">{heading}</h3>
             </div>
@@ -328,7 +334,7 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
                   onChange={(value) => setDraft({ ...draft, depth: Number(value) })} />}
               </>}
               {draft.kind === "unit" && <>
-                <p className="builder-hint">Uma unidade é uma área da organização. Por exemplo, Operações pode ser uma unidade do nível Diretoria.</p>
+                <p className="builder-hint">{unit === "Unidade" ? "Uma unidade é uma área da organização. Por exemplo, Operações pode ser uma unidade do nível Diretoria." : "Aqui, “" + unit + "” é o nome usado para uma unidade do organograma. Escolha o nível e onde ela ficará."}</p>
                 <FieldHelp label="Nome" help={organogramHelp.unitName}>
                   {(attrs) => <input {...attrs} data-autofocus required maxLength={180} value={draft.name} placeholder="Operações"
                     onChange={(event) => setDraft({ ...draft, name: event.target.value })} />}
@@ -336,7 +342,7 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
                 <Select label="Nível" help={organogramHelp.level} value={draft.levelId} required
                   options={[["", "Escolher nível"], ...levels.map((l): [string, string] => [l.id, l.name])]}
                   onChange={(value) => setDraft({ ...draft, levelId: value })} />
-                <Select label="Unidade superior" help={organogramHelp.parentUnit} value={draft.parentId ?? ""}
+                <Select label={unit + " superior"} help={organogramHelp.parentUnit} value={draft.parentId ?? ""}
                   options={[["", "Topo do organograma"], ...units.filter((u) => !descendsFrom(u, draft.id)).map((u): [string, string] => [u.id, u.name])]}
                   onChange={(value) => setDraft({ ...draft, parentId: value || null })} />
                 <p className="builder-hint">Clique em uma unidade do mapa para mudar o vínculo.</p>
@@ -358,11 +364,11 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
                     ? "A ficha de cargo descreve o trabalho e pode ser usada em várias posições."
                     : "Ela aparece no mapa mesmo quando está vaga."}
                 </p>
-                <FieldHelp label="Título da posição" help={organogramHelp.positionTitle}>
+                <FieldHelp label={position === "Posição" ? "Título da posição" : "Título · " + position} help={organogramHelp.positionTitle}>
                   {(attrs) => <input {...attrs} data-autofocus required maxLength={180} value={draft.label} placeholder="Gestão de Operações"
                     onChange={(event) => setDraft({ ...draft, label: event.target.value })} />}
                 </FieldHelp>
-                <Select label="Unidade" help={organogramHelp.positionUnit} value={draft.unitId} required options={units.map((u) => [u.id, u.name])}
+                <Select label={unit} help={organogramHelp.positionUnit} value={draft.unitId} required options={units.map((u) => [u.id, u.name])}
                   onChange={(value) => setDraft({ ...draft, unitId: value })} />
                 <Select label="Reporta para" help={organogramHelp.reportsTo} value={draft.reportsTo ?? ""}
                   options={[["", "Sem reporte formal"], ...positions.filter((p) => p.id !== draft.id).map((p): [string, string] =>
@@ -381,11 +387,11 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
               </>}
               {warning && <p className="builder-warning" role="status">{warning}</p>}
               <button className="primary" disabled={!!warning}>{draft.id ? "Salvar alterações"
-                : draft.kind === "level" ? "Criar nível" : draft.kind === "unit" ? "Criar unidade" : "Criar posição"}</button>
+                : draft.kind === "level" ? "Criar nível" : draft.kind === "unit" ? (unit === "Unidade" ? "Criar unidade" : addUnitText) : (position === "Posição" ? "Criar posição" : addPositionText)}</button>
             </Form>
           </> : currentLevel ? <>
             <p className="builder-hint">{linked.length} {linked.length === 1 ? "unidade usa" : "unidades usam"} este nível.</p>
-            <button className="primary" data-autofocus onClick={() => addUnit(undefined, currentLevel)} disabled={busy}><Plus size={16} aria-hidden="true" /> Adicionar unidade deste nível</button>
+            <button className="primary" data-autofocus onClick={() => addUnit(undefined, currentLevel)} disabled={busy}><Plus size={16} aria-hidden="true" /> Adicionar {unit === "Unidade" ? "unidade" : unit} deste nível</button>
             <div className="builder-secondary">
               <button onClick={() => openDraft({ kind: "level", ...currentLevel })} disabled={busy}><Pencil size={15} aria-hidden="true" /> Renomear</button>
               <button aria-label={"Subir " + currentLevel.name} disabled={busy || rank <= 0}
@@ -409,18 +415,18 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
             <p className="builder-hint">{currentUnit?.name} · {selectedPosition.memberName ?? "Vaga"}</p>
             {selectedPosition.reportsTo && <p>Reporta para {positionsById.get(selectedPosition.reportsTo)?.label}.</p>}
             <button data-autofocus onClick={() => openDraft({ kind: "position", ...selectedPosition })} disabled={busy}>
-              <Pencil size={15} aria-hidden="true" /> Editar posição
+              <Pencil size={15} aria-hidden="true" /> Editar {position === "Posição" ? "posição" : position}
             </button>
           </> : selectedUnit ? <>
             <p className="builder-hint">{positions.filter((p) => p.unitId === selectedUnit.id).length} posições nesta unidade.</p>
             <button className="primary" data-autofocus onClick={() => addPosition(selectedUnit)} disabled={busy}>
-              <UserRoundPlus size={16} aria-hidden="true" /> Adicionar posição
+              <UserRoundPlus size={16} aria-hidden="true" /> Adicionar {position === "Posição" ? "posição" : position}
             </button>
             <button onClick={() => addUnit(selectedUnit)} disabled={busy}>
-              <Building2 size={16} aria-hidden="true" /> Adicionar unidade abaixo
+              <Building2 size={16} aria-hidden="true" /> Adicionar {unit === "Unidade" ? "unidade" : unit} abaixo
             </button>
             <button className="builder-back" onClick={() => openDraft({ kind: "unit", ...selectedUnit })} disabled={busy}>
-              <Pencil size={15} aria-hidden="true" /> Editar unidade
+              <Pencil size={15} aria-hidden="true" /> Editar {unit === "Unidade" ? "unidade" : unit}
             </button>
           </> : <p className="builder-hint">Selecione uma unidade no mapa para adicionar uma unidade abaixo, criar uma posição ou editar seus vínculos.</p>}
         </aside>
@@ -428,8 +434,8 @@ export function OrganogramBuilder({ context, model, profiles, initialSelection, 
       <div className="formal-popover builder-add-menu" role="group" aria-label="Adicionar ao mapa" ref={menu} popover="auto" style={menuStyle}>
         {menuUnit && <>
           <small>Em {menuUnit.name}</small>
-          <button className="formal-menu-choice" onClick={() => addUnit(menuUnit)}><Building2 size={16} aria-hidden="true" /> Unidade abaixo</button>
-          <button className="formal-menu-choice" onClick={() => addPosition(menuUnit)}><UserRoundPlus size={16} aria-hidden="true" /> Posição nesta unidade</button>
+          <button className="formal-menu-choice" onClick={() => addUnit(menuUnit)}><Building2 size={16} aria-hidden="true" /> {unit} abaixo</button>
+          <button className="formal-menu-choice" onClick={() => addPosition(menuUnit)}><UserRoundPlus size={16} aria-hidden="true" /> {unit === "Unidade" && position === "Posição" ? "Posição nesta unidade" : position + " · " + unit}</button>
         </>}
       </div>
     </section>
