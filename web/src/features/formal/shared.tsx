@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { FeatureContext } from "../../feature-contract";
 import { Notice } from "../../ui";
@@ -26,7 +27,7 @@ export function useResource<T>(
         if (!abort.signal.aborted) setState({ target, data });
       },
       (error: Error) => {
-        if (!abort.signal.aborted) setState({ target, error: error.message });
+        if (!abort.signal.aborted) setState({ target, error: errorMessage(error) });
       },
     );
     return () => abort.abort();
@@ -58,9 +59,7 @@ export function useSave(context: FeatureContext, refresh: () => void) {
       refresh();
       return result.data;
     } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Não foi possível salvar.",
-      );
+      setError(errorMessage(error));
       return undefined;
     } finally {
       setBusy(false);

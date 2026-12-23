@@ -236,7 +236,7 @@ const messages: Record<string, string> = {
   TRANSFER_POLICY_CONFLICT: "Esta unidade já tem uma regra de transferência. Edite a autoridade existente.",
   TRANSFER_POLICY_RETIRE_FIRST: "Retire a regra atual antes de mudar a unidade protegida.",
   INVALID_HIERARCHY_LEVEL: "A unidade superior precisa estar em um nível acima.",
-  IMPORT_PREVIEW_STALE: "O organograma mudou desde a prévia. Abra o lote e atualize a prévia.",
+  IMPORT_PREVIEW_STALE: "O organograma mudou desde a prévia. Selecione “Atualizar prévia” e confira o que mudou antes de enviar novamente.",
   IMPORT_UNRESOLVED_CONFLICTS: "Resolva os conflitos do lote antes de publicar.",
   IMPORT_LEVEL_CONFLICT: "A ordem dos níveis do lote conflita com os níveis já cadastrados.",
   GOAL_MODE_DISABLED: "Esta forma de vincular objetivos está desativada nas configurações.",

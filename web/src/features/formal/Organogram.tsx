@@ -1,3 +1,4 @@
+import { memberChoices, memberKeys, resolveMember } from "./import-members";
 import { GuidedForm } from "./GuidedPreview";
 import { PositionDraftPreview, UnitDraftPreview } from "./StructureDraftPreview";
 import { DetailDrawer } from "./DetailDrawer";
@@ -62,6 +63,7 @@ type Draft = {
     conflicts: string[];
     positionsCount: number;
     updates?: number;
+    bindings?: Record<string,string>;
     evidence?: OrganogramEvidence;
     originalRows?: DraftRow[];
     suggestions?: {
@@ -183,7 +185,7 @@ const sourceFields = [
   ["posicao", "Posição", true],
   ["chave", "Chave", true],
   ["reporte", "Reporte", false],
-  ["membro_id", "Pessoa (ID)", false],
+  ["membro_id", "Matrícula ou ID da pessoa", false],
   ["cargo_id", "Ficha de cargo (ID)", false],
 ] as const;
 const viewIcons = {
@@ -208,11 +210,13 @@ function guessColumns(sheet: Sheet): Record<string, string> {
       const index = sheet.headers.findIndex(
         (header) => header.trim().toLowerCase() === key,
       );
-      return [key, index < 0 ? "" : String(index)];
+      const match = key === "membro_id" && index < 0
+        ? sheet.headers.findIndex(header => /^matr[ií]cula$/i.test(header.trim())) : index;
+      return [key, match < 0 ? "" : String(match)];
     }),
   );
 }
-function mappedRows(sheet: Sheet, columns: Record<string, string>): DraftRow[] {
+function mappedRows(sheet: Sheet, columns: Record<string, string>, ids: Set<string>, matches: Map<string,string>): DraftRow[] {
   const taken = Object.values(columns).filter(Boolean);
   if (taken.length !== new Set(taken).size)
     throw Error("Associe cada coluna a um único campo.");
@@ -235,7 +239,7 @@ function mappedRows(sheet: Sheet, columns: Record<string, string>): DraftRow[] {
       position: get("posicao"),
       positionKey: get("chave"),
       ...(columns.reporte ? { reportsTo: get("reporte") } : {}),
-      ...(columns.membro_id ? { memberId: get("membro_id") || null } : {}),
+      ...(columns.membro_id ? { memberId: resolveMember(get("membro_id"),ids,matches) } : {}),
       ...(columns.cargo_id ? { profileId: get("cargo_id") || null } : {}),
     };
   });
@@ -299,7 +303,20 @@ function ImportView({
     [sheet, setSheet] = useState<Sheet | null>(null),
     [columns, setColumns] = useState<Record<string, string>>({}),
     [error, setError] = useState("");
+  const [editingRow,editRow] = useState<number | null>(null);
+  const [matches,setMatches] = useState(new Map<string,string>());
+  const [offset,setOffset] = useState(0);
+  const ids = new Set(members.slice(1).map(([id]) => id));
+  const keys = memberKeys(sheet?.rows ?? [], columns.membro_id, ids);
+  const pending = Array.from(keys.keys()).filter(key => !ids.has(matches.get(key) ?? "")).length;
+  function clearMatches() {
+    setOffset(0);
+    setMatches(new Map());
+  }
   const active = data?.items.find((d) => d.id === selected);
+  const labels = new Map(members);
+  const seats = new Map(positions);
+  const fields = {level:"Nível",unit:"Unidade",parent:"Unidade superior",position:"Posição",positionKey:"Chave",reportsTo:"Reporte"};
   const { save, busy, error: writeError } = useSave(c, refresh);
   return (
     <div className="formal-stack formal-import-workspace">
@@ -319,7 +336,7 @@ function ImportView({
         )}
       </ol>
       <Feedback
-        error={error || writeError || readError || job.error}
+        error={error || (active?.stage !== "DRAFT" ? writeError : "") || readError || job.error}
         busy={busy}
       />
       {jobId && (
@@ -364,6 +381,7 @@ function ImportView({
             onChange={async (event) => {
               const f = event.target.files?.[0];
               if (!f) return;
+              clearMatches();
               if (f.size > 1024 * 1024) {
                 setError("Escolha um CSV de até 1 MB.");
                 return;
@@ -404,6 +422,7 @@ function ImportView({
             className="formal-import"
             value={file}
             onChange={(event) => {
+              clearMatches();
               setSheet(null);
               setFile(event.target.value);
             }}
@@ -447,12 +466,37 @@ function ImportView({
                       index + 1 + " · " + (header || "Sem título"),
                     ]),
                   ]}
-                  onChange={(value) => setColumns({ ...columns, [key]: value })}
+                  onChange={(value) => {
+                    if (key === "membro_id") clearMatches();
+                    setColumns({ ...columns, [key]: value });
+                  }}
                 />
               ))}
             </div>
             <p>{sheet.rows.length} linhas na origem.</p>
+            {columns.membro_id && <p>Uma célula vazia na coluna de pessoa deixa a posição vaga. Escolha “Sem coluna” para manter os ocupantes atuais.</p>}
           </details>
+        )}
+        {keys.size > 0 && (
+          <section className="formal-match" aria-label="Identificar pessoas">
+            <h3>Identificar pessoas</h3>
+            <p>Escolha o cadastro de cada matrícula. Se houver nomes iguais, confira o ID com a pessoa antes de associar. A escolha vale só para este lote.</p>
+            <p role="status">{keys.size - pending} de {keys.size} identificadas</p>
+            {Array.from(keys).slice(offset,offset + 6).map(([key,lines]) =>
+              <div className="formal-match-row" key={key}>
+                <span><strong>{key}</strong><small>{lines.length === 1 ? "Linha " + lines[0] :
+                  "Linhas " + lines.slice(0,4).join(", ") + (lines.length > 4 ? "…" : "")}</small></span>
+                <Select label={"Pessoa para " + key}
+                  value={matches.get(key) || ""}
+                  options={[["","Escolha uma pessoa"], ...members.slice(1)]}
+                  onChange={value => setMatches(new Map(matches).set(key,value))}/>
+              </div>
+            )}
+            {keys.size > 6 && <div className="formal-toolbar">
+              <button disabled={!offset} onClick={() => setOffset(offset - 6)}>Anteriores</button>
+              <button disabled={offset + 6 >= keys.size} onClick={() => setOffset(offset + 6)}>Próximas</button>
+            </div>}
+          </section>
         )}
         <label>
           Extrair evidências de PDF ou apresentação PPTX
@@ -520,7 +564,7 @@ function ImportView({
         )}
         <button
           className="primary"
-          disabled={(!file.trim() && !sheet && !evidence) || busy || reading}
+          disabled={(!file.trim() && !sheet && !evidence) || busy || reading || pending > 0}
           onClick={async () => {
             setError("");
             try {
@@ -531,12 +575,21 @@ function ImportView({
                 evidence?: OrganogramEvidence;
               };
               const source = sheet ?? (file.trim() ? csvTable(file) : null);
+              if (source && !sheet) {
+                const guessed = guessColumns(source);
+                if (guessed.membro_id) {
+                  setSheet(source);
+                  setColumns(guessed);
+                  setError("Confira as pessoas e as posições vagas antes de gerar o rascunho.");
+                  return;
+                }
+              }
               body = source
                 ? {
                     sourceName: filename,
                     rows: mappedRows(
                       source,
-                      sheet ? columns : guessColumns(source),
+                      sheet ? columns : guessColumns(source), ids, matches,
                     ),
                   }
                 : { sourceName: evidence!.name, rows: sampleRows };
@@ -546,6 +599,7 @@ function ImportView({
                 body,
               );
               if (saved) {
+                editRow(null);
                 setSelected(saved.id);
                 setRows(saved.rows);
               }
@@ -572,6 +626,7 @@ function ImportView({
               ]),
             ]}
             onChange={(id) => {
+              editRow(null);
               setSelected(id);
               setRemember(false);
               setRows(data.items.find((d) => d.id === id)?.sourceRows ?? []);
@@ -700,169 +755,54 @@ function ImportView({
                 </button>
               )}
 
-              <div className="formal-responsive-table">
-                <table>
-                  <thead>
-                    <tr>
-                      {[
-                        "Linha",
-                        "Nível",
-                        "Unidade",
-                        "Unidade superior",
-                        "Posição",
-                        "Chave",
-                        "Reporte",
-                        "Pessoa",
-                        "Cargo",
-                        "Vínculo existente",
-                        "",
-                      ].map((title, i) => (
-                        <th key={i}>{title}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row, index) => (
-                      <tr key={index}>
-                        <th>{index + 1}</th>
-                        {(
-                          [
-                            "level",
-                            "unit",
-                            "parent",
-                            "position",
-                            "positionKey",
-                            "reportsTo",
-                          ] as const
-                        ).map((key, i) => (
-                          <td key={key}>
-                            <input
-                              aria-label={
-                                [
-                                  "Nível",
-                                  "Unidade",
-                                  "Unidade superior",
-                                  "Posição",
-                                  "Chave",
-                                  "Reporte",
-                                ][i] +
-                                " da linha " +
-                                (index + 1)
-                              }
-                              value={row[key] ?? ""}
-                              onChange={(event) =>
-                                setRows(
-                                  rows.map((r, n) =>
-                                    n === index
-                                      ? { ...r, [key]: event.target.value }
-                                      : r,
-                                  ),
-                                )
-                              }
-                            />
-                          </td>
-                        ))}
-                        <td>
-                          <Select
-                            label={"Pessoa da linha " + (index + 1)}
-                            options={[["keep", "Preservar atual"], ...members]}
-                            value={
-                              row.memberId === undefined
-                                ? "keep"
-                                : (row.memberId ?? "")
-                            }
-                            onChange={(value) =>
-                              setRows(
-                                rows.map((r, n) =>
-                                  n === index
-                                    ? {
-                                        ...r,
-                                        memberId:
-                                          value === "keep"
-                                            ? undefined
-                                            : value || null,
-                                      }
-                                    : r,
-                                ),
-                              )
-                            }
-                          />
-                        </td>
-                        <td>
-                          <Select
-                            label={"Cargo da linha " + (index + 1)}
-                            options={[["keep", "Preservar atual"], ...profiles]}
-                            value={
-                              row.profileId === undefined
-                                ? "keep"
-                                : (row.profileId ?? "")
-                            }
-                            onChange={(value) =>
-                              setRows(
-                                rows.map((r, n) =>
-                                  n === index
-                                    ? {
-                                        ...r,
-                                        profileId:
-                                          value === "keep"
-                                            ? undefined
-                                            : value || null,
-                                      }
-                                    : r,
-                                ),
-                              )
-                            }
-                          />
-                        </td>
-                        <td>
-                          <Select
-                            label={
-                              "Vincular posição existente na linha " +
-                              (index + 1)
-                            }
-                            value={row.existingPositionId ?? ""}
-                            options={[
-                              ["", "Usar chave da origem"],
-                              ...positions,
-                            ]}
-                            onChange={(value) =>
-                              setRows(
-                                rows.map((entry, n) =>
-                                  n === index
-                                    ? {
-                                        ...entry,
-                                        existingPositionId: value || undefined,
-                                      }
-                                    : entry,
-                                ),
-                              )
-                            }
-                          />
-                          {row.sourcePage !== undefined && (
-                            <small>
-                              {active.plan.evidence?.format === "PPTX"
-                                ? "Slide"
-                                : "Página"}{" "}
-                              {row.sourcePage}
-                            </small>
-                          )}
-                        </td>
-                        <td>
-                          <button
-                            onClick={() =>
-                              setRows(rows.filter((_, n) => n !== index))
-                            }
-                          >
-                            Remover linha {index + 1}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="formal-import-lines">
+                {rows.map((row,index) => {
+                  const matched = row.existingPositionId || active.plan.bindings?.[row.positionKey.toLocaleLowerCase("pt-BR")];
+                  const previous = matched && seats.get(matched);
+                  const person = row.memberId === undefined ? "Preservar ocupante" :
+                    row.memberId ? labels.get(row.memberId) ?? "Pessoa indisponível" : "Vaga";
+                  const open = editingRow === index;
+                  function update(values:Partial<DraftRow>) {
+                    setRows(current => current.map((entry,n) => n === index ? {...entry,...values} : entry));
+                  }
+                  return <div key={index}>
+                    <button className="formal-import-line" type="button" aria-expanded={open}
+                      onClick={() => editRow(open ? null : index)}>
+                      <span>{index+1}</span>
+                      <span><strong>{row.position || "Nova posição"}</strong>
+                        <small>{[row.positionKey,row.unit,row.level].filter(Boolean).join(" · ")}</small>
+                        {row.sourcePage !== undefined && <small>{active.plan.evidence?.format === "PPTX" ? "Slide" : "Página"} {row.sourcePage}</small>}
+                      </span>
+                      <span>{person}</span>
+                      <span>{previous ? "Atualizar" : "Criar"}{previous && <small>{previous}</small>}</span>
+                      <ChevronDown size={16} aria-hidden="true"/>
+                    </button>
+                    {open && <div className="formal-import-edit">
+                      {(Object.keys(fields) as (keyof typeof fields)[]).map(key =>
+                        <label key={key}>{fields[key]}
+                          <input aria-label={fields[key] + " da linha " + (index+1)}
+                            value={row[key] ?? ""} onChange={e => update({[key]:e.target.value})}/>
+                        </label>)}
+                      <Select label={"Pessoa da linha " + (index+1)}
+                        options={[["keep","Preservar atual"], ...members]}
+                        value={row.memberId === undefined ? "keep" : row.memberId ?? ""}
+                        onChange={value => update({memberId:value === "keep" ? undefined : value || null})}/>
+                      <Select label={"Cargo da linha " + (index+1)}
+                        options={[["keep","Preservar atual"], ...profiles]}
+                        value={row.profileId === undefined ? "keep" : row.profileId ?? ""}
+                        onChange={value => update({profileId:value === "keep" ? undefined : value || null})}/>
+                      <Select label={"Vincular posição existente na linha " + (index+1)}
+                        options={[["","Usar chave da origem"], ...positions]}
+                        value={row.existingPositionId ?? ""}
+                        onChange={value => update({existingPositionId:value || undefined})}/>
+                      <button onClick={() => {editRow(null);setRows(rows.filter((_,n) => n !== index));}}>Remover linha {index+1}</button>
+                    </div>}
+                  </div>;
+                })}
               </div>
+              {writeError && <p role="alert">{writeError}</p>}
               <div className="formal-row">
-                <button onClick={() => setRows([...rows, { ...blank }])}>
+                <button onClick={() => {editRow(rows.length);setRows([...rows, { ...blank }]);}}>
                   Adicionar linha
                 </button>
                 <button
@@ -1496,9 +1436,7 @@ function Organogram({ context: c }: { context: FeatureContext }) {
   ];
   const memberOptions: [string, string][] = [
     ["", "Vaga"],
-    ...c.members
-      .filter((m) => m.status === "ACTIVE")
-      .map((m): [string, string] => [m.id, m.displayName]),
+    ...memberChoices(c.members),
   ];
   const profileOptions: [string, string][] = [
     ["", "Sem cargo vinculado"],

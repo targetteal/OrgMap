@@ -1044,3 +1044,46 @@
 .scenario-schedule form span,
 .scenario-schedule ol { font-size: 13px; }
 .scenario-schedule li { margin-block: 8px; }
+
+.formal-match {
+  display: grid;
+  gap: 12px;
+  max-width: 780px;
+  padding-block: 18px;
+  border-block: 1px solid var(--mare-line);
+}
+.formal-match h3, .formal-match p { margin: 0; }
+.formal-match [role="status"] { font-size: 13px; color: var(--mare-muted); }
+.formal-match-row {
+  display: grid;
+  grid-template-columns: minmax(115px,1fr) minmax(0,3fr);
+  align-items: center;
+  gap: 12px;
+}
+.formal-match-row span { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.formal-match-row small { color: var(--mare-muted); }
+.formal-match-row label, .formal-match-row select { min-width: 0; width: 100%; }
+@media(max-width: 720px) { .formal-match-row { grid-template-columns: minmax(0,1fr); } }
+
+.formal-import-lines > div { border-block-start: 1px solid var(--mare-line); }
+.formal-workspace button.formal-import-line {
+  width: 100%; background: transparent; border: 0; border-radius: 6px;
+  color: inherit; padding: 14px 10px; text-align: left; font-weight: 400;
+  display: grid; gap: 14px; grid-template-columns: 28px 1fr 1.15fr 1fr 20px;
+  white-space: normal; height: auto;
+}
+.formal-import-line span { display: grid; gap: 4px; overflow-wrap: anywhere; min-width: 0; }
+.formal-import-line small, .formal-import-line span:first-child { color: var(--mare-muted); }
+.formal-workspace .formal-import-line:is(:hover,[aria-expanded=true]) { background: var(--mare-subtle); }
+.formal-import-line[aria-expanded=true] svg { transform: rotate(180deg); }
+.formal-import-edit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px,100%),1fr));
+  gap: 16px; padding: 12px 10px 20px; align-items: end;
+}
+.formal-import-edit :is(label,select,input) { width: 100%; min-width: 0; }
+@media(max-width: 840px) {
+  .formal-workspace button.formal-import-line { grid-template-columns: 24px minmax(0,1fr) 18px; gap: 8px; }
+  .formal-import-line span:nth-child(n+2) { grid-column: 2; }
+  .formal-import-line svg { grid-column: 3; grid-row: 1; }
+}
