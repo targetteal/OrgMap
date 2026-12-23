@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 80 |
-| Parcial | 42 |
+| Verificada | 85 |
+| Parcial | 37 |
 | Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J09, J10, J11, J15, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J09, J10, J11, J15, J18, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 538 capturas organizadas por modelo e 132 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 578 capturas organizadas por modelo e 147 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -102,6 +102,16 @@ O teste de integração adicional executou duas chamadas concorrentes ao serviç
 Retomamos as objeções registradas em J30 na configuração de origem de Mosaico, Horizonte e Atlas. A API recusou aplicar o cenário contestado. Criamos pela API uma nova proposta ligada a ele, com outro destino e o compromisso de preservar o canal de atendimento. A alternativa também foi recusada até receber a aprovação competente. Verificamos que a revisão do mapa e a unidade superior continuavam intactas após essa aprovação.
 
 A autora aplicou a alternativa pela interface. Conferimos o novo destino por API e no histórico. O servidor continuou recusando a versão contestada e o texto da discordância anterior foi preservado. A fonte na Mosaico é a proposta do círculo. Na Horizonte e na Atlas é a decisão da posição ou papel configurado. Os cenários anteriores também estavam desatualizados, portanto a recusa isolada não prova qual condição prevaleceu. J23 permanece parcial até reproduzir um parecer majoritário sem autoridade para mudar a estrutura.
+
+## Décima rodada · retirada e reativação de Deliberações
+
+Em cada organização, a conta proprietária ativou o plugin e abriu uma votação por API. Outra conta votou. Em Configurações → Módulos e plugins, a tentativa de desativar mostrou a votação aberta e permitiu chegar diretamente a ela. Uma requisição direta de desativação também foi recusada. O servidor negou a análise de impacto para a conta sem permissão administrativa.
+
+A proprietária encerrou a votação pela interface, conferiu o resultado e desativou o plugin. Tanto ela como a pessoa que votou receberam recusa ao consultar o registro. A reativação pela tela recuperou o mesmo identificador, o estado encerrado e o resultado completo. O ensaio restaurou a configuração inicial nas cinco organizações. Cada uma tem oito capturas na galeria.
+
+No banco descartável de integração, um gatilho de teste provocou falha após a gravação da configuração. A transação preservou a versão ativa, o conteúdo e a recusa a outra organização. Um teste concorrente iniciou uma votação como membro enquanto a proprietária solicitava desativação. Apenas uma das duas operações pôde prosseguir. Uma suspensão durante a retirada impediu o acesso depois da reativação. A suíte de Deliberações passou em três repetições consecutivas. Essas verificações cobrem a reversão transacional, sem substituir restauração de uma versão inteira em homologação.
+
+J16 permanece parcial. A escolha de um círculo restringe o voto, mas ainda permite a leitura por outros membros internos. A seleção atual também precisa abranger unidades formais.
 
 ## Condições para liberar
 

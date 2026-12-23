@@ -6,6 +6,8 @@ Ative em **Configurações → Plugins**. A ausência de configuração equivale
 desligado. A API responde com `403 MODULE_DISABLED` nas operações do domínio
 quando o plugin está desligado, e a RLS mantém o conteúdo protegido.
 
+Antes de desativar, encerre as votações abertas ou cancele as que não receberam votos. Uma rodada cujo prazo venceu também precisa ser consolidada. A análise em Configurações mostra até cinco pendências por vez. A configuração e a abertura de rodadas usam um bloqueio transacional por organização. Se uma votação começar após a consulta de impacto, a retirada é recusada com HTTP 409. Desativar preserva os registros e reativar aplica as permissões vigentes.
+
 ## Destino e acesso
 
 Qualquer membro interno ativo pode criar. O rascunho é privado a quem o criou.
@@ -28,6 +30,7 @@ O prefixo é `/api/v1/organizations/:organizationId/deliberations`.
 | Caminho | Comportamento |
 | --- | --- |
 | `GET /plugins`, `POST /settings` | Consulta de ativação e configuração por Owner. |
+| `GET /impact` | Apenas Owner. Total de rodadas abertas, incluindo as vencidas sem consolidação, e até cinco atalhos. |
 | `POST /audience-preview` | Prévia com `targetId` e `includeChildren`. |
 | `GET /` | Busca `q`, `status`, `pending=1`, `format`, `entityId`, `from`, `to`, `page` (30 itens). |
 | `POST /` | Cria rascunho ou abre na mesma transação com `open: true`. |

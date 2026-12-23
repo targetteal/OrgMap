@@ -468,3 +468,25 @@
   .app-shell .settings-frame-content .admin-page-title > input:first-child { flex-basis: 100%; }
   .settings-frame-content .admin-page-title > input[aria-label="Endereço da página"] { flex: 1; width: auto; }
 }
+
+.delib-impact {
+  display: grid;
+  gap: 6px;
+  margin-block: 16px;
+  max-height: 40dvh;
+  overflow: auto;
+}
+.delib-impact button {
+  height: auto;
+  justify-content: space-between;
+  padding: 10px 12px;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.delib-impact small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.delib-impact svg { flex-shrink: 0; }

@@ -368,6 +368,7 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
   assert.equal(patched.deliberation.title, "Novo título");
   assert.equal(patched.deliberation.version, 2);
 
+  assert.deepEqual(data(await call("GET", base + "/impact", undefined, owner)), { count: 0, rounds: [] });
   const opened = data(
     await call(
       "POST",
@@ -378,6 +379,13 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
   );
   assert.equal(opened.rounds[0].state, "OPEN");
   assert.equal(opened.rounds[0].voterCount, 2);
+  assert.equal((await call("GET", base + "/impact", undefined, member)).statusCode, 403);
+  const impact = data(await call("GET", base + "/impact", undefined, owner));
+  assert.equal(impact.count, 1);
+  assert.equal(impact.rounds[0].id, did);
+  assert.equal(impact.rounds[0].title, opened.deliberation.title);
+  assert.equal((await call("POST", base + "/settings", { enabled: false }, owner)).statusCode, 409);
+  assert.equal(data(await call("GET", base + "/plugins", undefined, owner)).enabled, true);
   assert.equal(opened.rounds[0].result, null);
   assert.equal(opened.deliberation.publishedAt !== null, true);
 
@@ -680,6 +688,44 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
   assert.equal((await call("POST",trPath+"/open",{},member)).statusCode,422);
   const archived = data(await call("GET",base+"?status=archived&q=consulta",undefined,member));
   assert.equal(archived.deliberations[0].id,tId);
+
+  // Exercise rollback in the disposable fixture after the settings write itself.
+  const beforeFailure = data(await call("GET", base + "/" + did, undefined, member));
+  await dbAdmin.query(`
+    CREATE FUNCTION qa_reject_plugin_change() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'QA simulated storage failure'; END $$;
+    CREATE TRIGGER qa_reject_plugin_change AFTER UPDATE ON deliberation_settings
+      FOR EACH ROW EXECUTE FUNCTION qa_reject_plugin_change();
+  `);
+  try {
+    assert.equal((await call("POST", base + "/settings", { enabled: false }, owner)).statusCode, 500);
+    assert.equal(data(await call("GET", base + "/plugins", undefined, owner)).enabled, true);
+    assert.deepEqual(data(await call("GET", base + "/" + did, undefined, member)), beforeFailure);
+    assert.equal((await call("GET", base + "/" + did, undefined, outsider)).statusCode, 404);
+  } finally {
+    await dbAdmin.query("DROP TRIGGER qa_reject_plugin_change ON deliberation_settings; DROP FUNCTION qa_reject_plugin_change()");
+  }
+
+  // A successful disable must never leave a concurrently opened round behind.
+  const [openAttempt, disableAttempt] = await Promise.all([
+    call("POST", base, { title: "Plantão", method: "POSITION", options, open: true }, member),
+    call("POST", base + "/settings", { enabled: false }, owner),
+  ]);
+  if (openAttempt.statusCode === 201) {
+    assert.equal(disableAttempt.statusCode, 409);
+    const vote = data(openAttempt);
+    data(await call("POST", base + "/" + vote.deliberation.id + "/rounds/" + vote.rounds[0].id + "/close", {}, owner));
+    data(await call("POST", base + "/settings", { enabled: false }, owner));
+  } else {
+    assert.equal(openAttempt.statusCode, 403, openAttempt.body);
+    assert.equal(disableAttempt.statusCode, 200, disableAttempt.body);
+  }
+  assert.equal(data(await call("GET", base + "/plugins", undefined, owner)).enabled, false);
+  await dbAdmin.query("UPDATE members SET status='SUSPENDED' WHERE organization_id=$1 AND id=$2", [orgA.organization.id, memberMembership]);
+  data(await call("POST", base + "/settings", { enabled: true }, owner));
+  assert.equal(data(await call("GET", base + "/impact", undefined, owner)).count, 0);
+  assert.ok([403, 404].includes((await call("GET", base + "/" + did, undefined, member)).statusCode));
+  assert.deepEqual(data(await call("GET", base + "/" + did, undefined, owner)).rounds[0].result, beforeFailure.rounds[0].result);
 
   await app.close();
   await dbAdmin.end();

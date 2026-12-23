@@ -369,10 +369,29 @@ export function createDeliberationModule({
       }),
     );
 
+    async function openRounds(ctx: Ctx) {
+      const { rows } = await ctx.c.query(
+        `SELECT d.id, d.title, r.closes_at AS "closesAt", count(*) OVER ()::int AS total
+           FROM deliberation_rounds r
+           JOIN deliberations d ON d.organization_id=r.organization_id AND d.id=r.deliberation_id
+          WHERE r.organization_id=$1 AND r.state='OPEN'
+          ORDER BY r.closes_at NULLS LAST, d.id LIMIT 5`,
+        [ctx.org.id],
+      );
+      return { count: rows[0]?.total ?? 0, rounds: rows.map(({ id, title, closesAt }) => ({ id, title, closesAt })) };
+    }
+
+    app.get(base + "/impact", (request) =>
+      core.tenant(request, scope("read", true), openRounds),
+    );
+
     app.post(base + "/settings", (request) =>
       core.tenant(request, scope("write", true), async (ctx) => {
         const input = parseBody(request, ["enabled"]);
         if (typeof input.enabled !== "boolean") fail(400, "INVALID_REQUEST");
+        // Serialize with both ways to open a round. The preview may be stale.
+        await ctx.c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", ["deliberation-settings:" + ctx.org.id]);
+        if (!input.enabled && (await openRounds(ctx)).count) fail(409, "DOMAIN_INVARIANT");
         const { rows } = await ctx.c.query(
           `INSERT INTO deliberation_settings(organization_id,enabled) VALUES($1,$2)
            ON CONFLICT (organization_id) DO UPDATE SET enabled=EXCLUDED.enabled
@@ -683,6 +702,9 @@ export function createDeliberationModule({
     );
 
     async function openRound(ctx: Ctx, did: string, rid: string, deadline?: string | null) {
+      // A row lock would also require the owner's UPDATE policy for ordinary authors.
+      await ctx.c.query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))", ["deliberation-settings:" + ctx.org.id]);
+      await requireEnabled(ctx);
       await lockRound(ctx, rid);
       const round = await loadRound(ctx, did, rid);
       const closesAt = deadline === undefined ? iso(round.closes_at) : deadline;

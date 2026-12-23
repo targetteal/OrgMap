@@ -1,5 +1,10 @@
 // pt-BR, en-US, es-ES, fr-FR, de-DE, it-IT, ja-JP, nl-NL
 export const journeyMessages = [
+  "Conclua as votações primeiro|Finish voting first|Finaliza las votaciones primero|Terminez les votes d’abord|Zuerst Abstimmungen abschließen|Chiudi prima le votazioni|先に投票を終了してください|Sluit eerst de stemmingen",
+  "Votações pendentes|Pending votes|Votaciones pendientes|Votes en attente|Ausstehende Abstimmungen|Votazioni in sospeso|未完了の投票|Openstaande stemmingen",
+  "Abra cada votação para conferir a participação e encerrar. Até lá, o plugin continua ativo.|Open each vote to review participation and close it. The plugin stays active until then.|Abre cada votación para revisar la participación y cerrarla. El plugin sigue activo hasta entonces.|Ouvrez chaque vote pour vérifier la participation et le clôturer. Le plugin reste actif jusque-là.|Öffne jede Abstimmung, prüfe die Beteiligung und schließe sie ab. Bis dahin bleibt das Plugin aktiv.|Apri ogni votazione per verificare la partecipazione e chiuderla. Il plugin rimane attivo fino ad allora.|各投票を開き、参加状況を確認して終了してください。それまではプラグインは有効です。|Open elke stemming om de deelname te controleren en de stemming te sluiten. Tot dan blijft de plugin actief.",
+  "Verificar novamente|Check again|Volver a comprobar|Vérifier à nouveau|Erneut prüfen|Verifica di nuovo|再確認|Opnieuw controleren",
+  "Não foi possível desativar. Confira as votações e tente novamente.|Could not disable. Check votes and try again.|No se pudo desactivar. Revisa las votaciones y vuelve a intentarlo.|Désactivation impossible. Vérifiez les votes et réessayez.|Deaktivierung fehlgeschlagen. Prüfe die Abstimmungen und versuche es erneut.|Disattivazione non riuscita. Controlla le votazioni e riprova.|無効にできませんでした。投票を確認して再試行してください。|Uitschakelen mislukt. Controleer de stemmingen en probeer opnieuw.",
   "Consultar o grupo|Consult the group|Consultar al grupo|Consulter le groupe|Die Gruppe befragen|Consultare il gruppo|グループに相談|De groep raadplegen",
   "Decidir|Decide|Decidir|Décider|Entscheiden|Decidere|決定する|Beslissen",
   "Priorizar|Prioritize|Priorizar|Prioriser|Priorisieren|Dare priorità|優先順位を付ける|Prioriteren",
