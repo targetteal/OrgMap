@@ -912,10 +912,11 @@ function EditRule({
   const duplicate = d.rules.find(
     (x) =>
       x.id !== rule?.id &&
-      valid(x, d) &&
+      (protect || scenario || ((!until || !x.startsOn || x.startsOn <= until) &&
+        (!from || !x.endsOn || x.endsOn >= from))) &&
       !link &&
       x.kind === "AUTHORITY" &&
-      fold(x.subject) === fold(subject.trim()) &&
+      fold(x.subject.trim()).replace(/\s+/g, " ") === fold(subject.trim()).replace(/\s+/g, " ") &&
       (!x.scopeId || !scope || x.scopeId === scope),
   );
   const path = "/rules" + (rule ? "/" + rule.id : "");
@@ -1069,8 +1070,9 @@ function EditRule({
         ))}
       {duplicate && (
         <p role="alert">
-          Já existe uma autoridade para este assunto. Confira se as atribuições
-          se sobrepõem.
+          “{duplicate.subject}” já vale {duplicate.scopeId ? "em " + label(d.refs.find(x => x.id === duplicate.scopeId)) : "em toda a organização"} nesse período.
+          A regra indica {label(d.refs.find(x => x.id === duplicate.refId))}.
+          Edite a regra existente ou escolha outro período ou área.
         </p>
       )}
       <label>
@@ -1149,6 +1151,7 @@ function EditRule({
         <button
           disabled={
             !id ||
+            !!duplicate ||
             !subject.trim() ||
             (!protect && invalidDates) ||
             (link && (!scope || scope === id))

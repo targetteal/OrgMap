@@ -227,6 +227,19 @@ test("authority, consent, consult, transfer and tenant boundary with independent
       ).statusCode,
       422,
     );
+    const period = { ...rule, subject: "Avaliação de carreira", startsOn: "2026-01-01", endsOn: "2026-06-30" };
+    const addPeriod = (patch: Partial<typeof period> | {scopeId: null}) => owner.call("POST", api + "/rules", {...period, ...patch});
+    const career = ok(await addPeriod({}));
+    const clash = await addPeriod({subject:" AVALIACAO   de carreira ", startsOn:"2026-06-30", refId:dest.id});
+    assert.equal(clash.statusCode,409);
+    assert.match(clash.body,/AUTHORITY_OVERLAP/);
+    assert.equal((await addPeriod({scopeId:null})).statusCode,409);
+    const parallel = ok(await addPeriod({scopeId:dest.id}));
+    const later = ok(await addPeriod({startsOn:"2026-07-01",endsOn:"2026-12-31"}));
+    const priorities = ok(await addPeriod({subject:"Prioridade de entregas", refId:dest.id}));
+    assert.equal((await owner.call("PATCH", api + "/rules/" + priorities.id, {...period, version:1})).statusCode,409);
+    for (const entry of [career,parallel,later,priorities])
+      ok(await owner.call("DELETE", api + "/rules/" + entry.id, {version:1}));
     const updated = ok(
       await owner.call("PATCH", api + "/rules/" + saved.id, {
         ...rule,

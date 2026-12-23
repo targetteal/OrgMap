@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 707 capturas organizadas por modelo e 187 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 732 capturas organizadas por modelo e 197 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -130,6 +130,14 @@ A J19 começou em cinco cooperativas vazias, uma por série de testes. Elas são
 A célula presta contas ao conselho e o conselho à assembleia. A interface recusou fechar um ciclo de reporte. Os dois reportes de teste foram retirados. A reabertura em outra sessão confirmou os grupos, as duas prestações de contas e a ausência de participantes. O roteiro de vínculos foi repetido separadamente nas cinco organizações originais, com grupos da própria estrutura. Três tentativas iniciais de reabertura usaram a organização errada no roteiro e foram repetidas com a sessão correta.
 
 Reporte não aceita ciclos, mesmo entre assuntos distintos. A prestação de contas verifica ciclos por assunto. Só contam períodos com vigência simultânea. Os testes de interface cobriram o mapa e o botão de criação nas larguras 320, 390, 768 e 1280 px na Raízes.
+
+## Décima terceira rodada · conflitos entre autoridades
+
+Nas cinco organizações, a administração atribuiu a avaliação de carreira a uma função. Ao indicar outra para o mesmo assunto, o formulário mostrou a regra existente e manteve as escolhas. Ao corrigir o assunto para “Prioridade das entregas”, foi possível salvar. Uma segunda conta encontrou as duas respostas pesquisando por assunto. As funções são dados de teste e não recomendações de gestão.
+
+O servidor compara assunto sem distinção de acento, maiúsculas e espaços repetidos. A vigência inclui o último dia. Duas áreas distintas podem ter regras diferentes. Uma regra da organização inteira cobre todas as áreas. Tetos de valor não eliminam a sobreposição porque ambos começam em zero. Regras antigas conflitantes impedem o andamento de propostas vinculadas enquanto o conflito se aplicar. Isso não protege ações sem regra vinculada.
+
+A J07 continua parcial. A busca por assunto não prova que uma pessoa entenda, pela própria ficha, quem orienta cada aspecto do seu trabalho.
 
 ## Condições para liberar
 

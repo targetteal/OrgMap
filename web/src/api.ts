@@ -227,6 +227,7 @@ const messages: Record<string, string> = {
     "A configuração deste módulo ainda não está disponível. Tente novamente após a integração da organização.",
   HIERARCHY_CYCLE: "O vínculo criaria um ciclo de reporte. Escolha outra unidade ou posição.",
   REPRESENTATION_TARGET: "Escolha uma unidade ou um círculo e indique o papel ou a posição que o representa.",
+  AUTHORITY_OVERLAP: "Duas regras cobrem o mesmo assunto, área e período. Revise as autoridades antes de continuar.",
   GROUP_RELATION_TARGET: "Escolha dois grupos diferentes, como equipes, círculos ou unidades.",
   REPORTING_CYCLE: "Esse reporte voltaria ao grupo de origem. Revise o destino ou o período do vínculo.",
   ACCOUNTABILITY_CYCLE: "Neste assunto, a prestação de contas voltaria ao grupo de origem. Confira o destino e as datas.",

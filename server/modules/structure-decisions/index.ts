@@ -457,6 +457,27 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         };
       }),
     );
+    const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toLowerCase();
+    // Writes hold the organization structure lock. Never choose a winner by
+    // creation order, including for legacy rules that already overlap.
+    async function checkAuthority(ctx: Ctx, candidate: z.output<typeof rule>, except?: string, day?: string, scopeId?: string | null) {
+      const { rows } = await ctx.c.query<{document: Rule}>(
+        `SELECT document FROM structure_decisions
+         WHERE organization_id=$1 AND kind='AUTHORITY'
+           AND document->>'retired' IS DISTINCT FROM 'true'
+           AND id IS DISTINCT FROM $2::uuid`, [ctx.org.id, except ?? null],
+      );
+      const start = day ?? candidate.startsOn;
+      const end = day ?? candidate.endsOn;
+      const subject = normalize(candidate.subject);
+      for (const {document: other} of rows) {
+        if (other.scopeId && (day ? other.scopeId !== scopeId :
+            candidate.scopeId && other.scopeId !== candidate.scopeId)) continue;
+        if ((end && other.startsOn && other.startsOn > end) ||
+            (start && other.endsOn && other.endsOn < start)) continue;
+        if (normalize(other.subject) === subject) return fail(409, "AUTHORITY_OVERLAP");
+      }
+    }
     // A cycle is real only if every edge is in force on at least one common day.
     // Group reporting is structural. Accountability concerns a specific subject.
     async function checkChain(ctx: Ctx, edge: z.output<typeof rule>, except?: string) {
@@ -466,7 +487,6 @@ export function createStructureDecisions(options: Options): OrgMapModule {
             AND document->>'retired' IS DISTINCT FROM 'true'
             AND id IS DISTINCT FROM $3::uuid`, [ctx.org.id, edge.relation, except ?? null],
       );
-      const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toLowerCase();
       const edges = new Map<string, Rule[]>();
       const start = edge.startsOn || "0000-01-01", end = edge.endsOn || "9999-12-31";
       const dates = new Set([start]);
@@ -563,6 +583,8 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         (!values.enforceTransfer || values.scopeId !== previous.scopeId)
       )
         return fail(409, "TRANSFER_POLICY_RETIRE_FIRST");
+      if (!retired && values.kind === "AUTHORITY")
+        await checkAuthority(ctx, values, previous?.id);
       const next = (previous?.version ?? 0) + 1;
       const row = {
         ...values,
@@ -666,6 +688,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         !d.participants.some((p) => p.refId === current.refId && required(p))
       )
         return fail(409, "AUTHORITY_CHANGED");
+      await checkAuthority(ctx, current, current.id, date, d.scopeId);
       d.ruleSubject = current.subject;
     }
     app.post(base + "/decisions", (r) =>
