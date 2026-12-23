@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 58 |
-| Parcial | 54 |
+| Verificada | 63 |
+| Parcial | 49 |
 | Não testada integralmente e sem percurso por organização | 10 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J09, J10, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J12, J13 e J14 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J09, J10, J11, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J12, J13 e J14 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 383 capturas organizadas por modelo e 80 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 398 capturas organizadas por modelo e 85 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -59,6 +59,12 @@ A galeria reúne 383 capturas organizadas por modelo e 80 comparações. Os pare
 - **Enviar só uma sugestão.** Duas pessoas registraram interpretações divergentes em páginas pessoais. Em Compartilhar página, a autora redigiu a sugestão em branco, conferiu o texto e o destinatário e enviou. O destinatário viu a autoria da sugestão e apresentou objeção. A autora leu a justificativa. A página, seu título e o texto original permaneceram privados. Quatro casos permitiram testar entradas e saídas de círculos. Na Semente, a governança recusou a mudança direta. Falta concluir essa mudança por proposta.
 - **Escuta.** Em Mosaico, Horizonte e Atlas, quatro respostas não geraram agregado visível. Com cinco respostas, o agregado apareceu e o comentário isolado permaneceu oculto. Semente e Nexo não usavam esse módulo. J22 verifica a parcela aplicável a cada modelo. J12 continua parcial nesses dois casos.
 - **Histórico.** Uma conta vinculou uma página compartilhada e outra aprovou. A autoridade mudou e a decisão conservou a autoria e a versão original da regra. Ao arquivar a página, o histórico deixou de fornecer o título e o endereço. Os testes de integração cobrem também a desativação do módulo. Esta evidência vale para páginas da Base. Falta testar revogação individual de anexos e documentos abertos em outras abas.
+
+## Quarta rodada · troca de revisores das metas
+
+J11 combinou dois planos em cada organização. No primeiro, a contraproposta mudou o prazo de quatro para cinco horas. No segundo, o grupo de revisão mudou depois do aceite da entrega e antes da aprovação coletiva. A preparação do segundo plano e as mudanças na estrutura usaram a API. A coordenação conferiu a troca na interface, confirmou a equipe e solicitou uma nova rodada. A conta anterior perdeu acesso e o servidor recusou o voto na primeira rodada. A segunda rodada publicou a revisão 2, mantendo a versão 1 do compromisso de cinco horas.
+
+Na Mosaico, Atlas e Nexo houve troca de ocupante de um papel. No Horizonte mudou a pessoa na posição. Na Semente, uma pessoa de fora do círculo não pôde se atribuir o papel. O ensaio prosseguiu em Formação com dois integrantes habilitados. Um deles saiu do papel e o outro aprovou a segunda rodada. A opção de autoatribuição foi desativada após o ensaio.
 
 ## Condições para liberar
 
