@@ -286,3 +286,16 @@ test("prévia distingue subpáginas herdadas, privadas e independentes antes de 
     await close();
   }
 });
+
+test("sugerir a partir de uma página pessoal não envia dados da página", async () => {
+ const {click,calls,close}=await mount("personal");
+ let received:unknown;
+ const listener=(e:Event)=>{received=(e as CustomEvent).detail};
+ window.addEventListener("orgmap-decision",listener);
+ try{
+   await click("Compartilhar página");
+   await click("Enviar só uma sugestão");
+   assert.deepEqual(received,{view:"propose",suggestion:true});
+   assert.deepEqual(calls,[]);
+ }finally{window.removeEventListener("orgmap-decision",listener);await close()}
+});

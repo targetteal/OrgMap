@@ -366,3 +366,24 @@
   height: 16px;
   margin: 2px 0;
 }
+
+.sd .sd-page-list {
+  max-height: 190px;
+  overflow: auto;
+}
+.sd .sd-page-list button,
+.sd .sd-note button {
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.sd summary {
+  overflow-wrap: anywhere;
+}
+
+.sd .sd-fields:not([hidden]) {
+  display: contents;
+}
+.sd .sd-fields[hidden] {
+  display: none;
+}

@@ -497,6 +497,63 @@ test("authority, consent, consult, transfer and tenant boundary with independent
         .parentId,
       dest.id,
     );
+    const pages = (active: boolean) =>
+      call("POST", "/collaboration/settings", { plugin: "pages", active });
+    ok(await pages(true));
+    const page = async (personal: boolean, title: string) =>
+      ok(
+        await call("POST", "/collaboration/rooms", {
+          kind: "page",
+          personal,
+          title,
+        }),
+        201,
+      );
+    const shared = await page(false, "Critérios de análise");
+    const privatePage = await page(true, "Notas individuais");
+    const sources = ok(await owner.call("GET", api + "/sources"));
+    assert.deepEqual(sources.pages, [
+      { id: shared.id, title: "Critérios de análise" },
+    ]);
+    const requestWithPage = (pageId: string) =>
+      owner.call("POST", api + "/decisions", {
+        title: "Aprovar critérios",
+        pageId,
+        participants: [{ refId: unit.id, mode: "APPROVE" }],
+      });
+    assert.equal((await requestWithPage(privatePage.id)).statusCode, 404);
+    const withPage = ok(await requestWithPage(shared.id));
+    const sourcePath = api + "/decisions/" + withPage.id + "/source";
+    const readSource = () => second.person.call("GET", sourcePath);
+    assert.equal(
+      (await observer.person.call("GET", sourcePath)).statusCode,
+      404,
+    );
+    assert.equal(ok(await readSource()).page.id, shared.id);
+    ok(
+      await second.person.call(
+        "POST",
+        api + "/decisions/" + withPage.id + "/actions",
+        { action: "AGREE", version: 1 },
+      ),
+    );
+    ok(await pages(false));
+    assert.equal(ok(await readSource()).page, null);
+    ok(await pages(true));
+    assert.equal(ok(await readSource()).page.title, "Critérios de análise");
+    ok(
+      await call("POST", "/collaboration/rooms/" + shared.id + "/archive", {
+        archived: true,
+      }),
+    );
+    assert.equal(ok(await readSource()).page, null);
+    assert.equal((await requestWithPage(shared.id)).statusCode, 404);
+    const trace = JSON.stringify(await directory(second.person));
+    assert(
+      !trace.includes(shared.id) &&
+        !trace.includes("Critérios de análise") &&
+        trace.includes(withPage.id),
+    );
     const capped = { ...rule, subject: "Compras regionais", maxCents: 250000 };
     const basis = ok(await owner.call("POST", api + "/rules", capped));
     const ask = (amountCents: number) =>

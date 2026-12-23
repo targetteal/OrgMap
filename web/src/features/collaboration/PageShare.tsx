@@ -534,6 +534,15 @@ export function PageShare({
                         ? "O link interno só funciona na sua conta."
                         : "Apenas quem já tem acesso pode abrir este link."}
                     </p>
+                    {room.personal && c.bootstrap.membership.memberType!=="GUEST" && (
+                      <button type="button" className="ps-row" onClick={()=>{
+                        pop.close();
+                        // Send only a navigation request. No personal content or identifier leaves this page.
+                        window.dispatchEvent(new window.CustomEvent("orgmap-decision", { detail:{view:"propose",suggestion:true} }));
+                      }}>
+                        <Share2 size={16}/> Enviar só uma sugestão <ChevronRight/>
+                      </button>
+                    )}
                     {advanced && (
                       <div className="ps-extra">
                         <input

@@ -5,6 +5,10 @@ import type { Ctx, ModuleRuntime, OrgMapModule } from "../../src/runtime.js";
 import { structuralRefs, type StructuralRef, type Actor } from "./ports.js";
 
 type Options = {
+  decisionPages: (
+    ctx: Ctx,
+    filter: { id: string } | { query: string },
+  ) => Promise<{ id: string; title: string }[]>;
   lockStructure: (ctx: Ctx) => Promise<void>;
   can: (ctx: Ctx, action: string) => Promise<boolean>;
   transfer: (
@@ -49,6 +53,7 @@ const rule = z.strictObject({
   endsOn: z.iso.date().nullable().default(null),
 });
 const proposal = z.strictObject({
+  pageId: ref.optional(),
   title,
   description,
   scopeId: scope,
@@ -282,6 +287,31 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         return true;
       },
     };
+    app.get(base + "/sources", (r) =>
+      core.tenant(r, false, async (ctx) => {
+        if (!regular(ctx)) return fail(403, "ACTION_DENIED");
+        const result = z
+          .object({ query: z.string().max(180).default("") })
+          .safeParse(r.query);
+        if (!result.success) return fail(400, "INVALID_REQUEST");
+        return { pages: await options.decisionPages(ctx, result.data) };
+      }),
+    );
+    app.get(base + "/decisions/:id/source", (r) =>
+      core.tenant(r, false, async (ctx) => {
+        if (!regular(ctx)) return fail(403, "ACTION_DENIED");
+        const key = id((r.params as { id: string }).id);
+        const { rows } = await ctx.c.query<{ document: Decision }>(
+          "SELECT document FROM structure_decisions WHERE organization_id=$1 AND id=$2 AND kind='DECISION'",
+          [ctx.org.id, key],
+        );
+        const item = rows[0]?.document;
+        if (!item || !authorOrParticipant(item, ctx.member.id) || !item.pageId)
+          return fail(404, "RESOURCE_NOT_FOUND");
+        const [page] = await options.decisionPages(ctx, { id: item.pageId });
+        return { page: page ?? null };
+      }),
+    );
     app.get(base, (r) =>
       core.tenant(r, false, async (ctx) => {
         const refs = await directory(ctx, core);
@@ -309,7 +339,10 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           canTransfer: await options.can(ctx, "organogram.manage"),
           refs: [...refs.values()],
           rules,
-          decisions,
+          decisions: decisions.map(({ pageId, ...rest }) => ({
+            ...rest,
+            hasSource: !!pageId,
+          })),
         };
       }),
     );
@@ -502,6 +535,11 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           d.sourceName = d.sourceId
             ? refs.get(d.sourceId)?.name
             : "Topo da estrutura";
+        if (
+          d.pageId &&
+          !(await options.decisionPages(ctx, { id: d.pageId })).length
+        )
+          return fail(404, "RESOURCE_NOT_FOUND");
         await checkBasis(ctx, d);
         await checkTransfer(ctx, r, d);
         history(ctx, d, "CREATE", "");

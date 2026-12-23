@@ -104,6 +104,7 @@ type Rule = {
   }[];
 };
 type Decision = {
+  hasSource?: boolean;
   basis?: { version: number; amountCents?: number };
   ruleSubject?: string;
   id: string;
@@ -141,6 +142,7 @@ type Data = {
   canTransfer: boolean;
 };
 type Start = {
+  suggestion?: boolean;
   scope?: string;
   dest?: string;
   move?: boolean;
@@ -355,7 +357,11 @@ function Sheet({
     rules: "Quem decide e colabora",
     rule: page.item ? "Editar autoridade" : "Definir autoridade",
     link: "Vínculo de trabalho",
-    propose: page.move ? "Transferir unidade" : "Propor decisão",
+    propose: page.move
+      ? "Transferir unidade"
+      : page.suggestion
+        ? "Enviar uma sugestão"
+        : "Propor decisão",
     detail: "Acompanhar decisão",
   }[view];
   const home = (rules = false): Start => ({
@@ -418,7 +424,9 @@ function Sheet({
           {(view === "rule" || view === "link") && (
             <EditRule d={data} page={page} send={send} home={home} />
           )}
-          {view === "propose" && <Propose d={data} page={page} send={send} />}
+          {view === "propose" && (
+            <Propose c={c} d={data} page={page} send={send} />
+          )}
           {view === "detail" &&
             (item ? (
               <Respond
@@ -1122,7 +1130,151 @@ function EditRule({
     </form>
   );
 }
-function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
+type SourcePage = { id: string; title: string };
+function SourcePicker({
+  c,
+  selected,
+  choose,
+}: {
+  c: FeatureContext;
+  selected?: SourcePage;
+  choose: (p?: SourcePage) => void;
+}) {
+  const [open, O] = useState(false),
+    [query, Q] = useState("");
+  const { data, error } = useResource<{ pages: SourcePage[] }>(
+    c,
+    open && !selected
+      ? base + "/sources?query=" + encodeURIComponent(query.trim())
+      : null,
+  );
+  return (
+    <details
+      open={open || !!selected}
+      onToggle={(e) => O(e.currentTarget.open)}
+    >
+      <summary>
+        {selected
+          ? "Página de referência · " + selected.title
+          : "Vincular uma página da Base"}
+      </summary>
+      <small>
+        O vínculo não altera o acesso à página. Registre na proposta o que deve
+        ser aprovado. A página pode mudar depois.
+      </small>
+      {selected ? (
+        <button
+          type="button"
+          className="sd-text"
+          onClick={() => {
+            choose();
+            Q("");
+            O(true);
+          }}
+        >
+          Retirar referência
+        </button>
+      ) : (
+        <>
+          <input
+            type="search"
+            aria-label="Buscar página compartilhada"
+            maxLength={180}
+            placeholder="Buscar pelo título"
+            value={query}
+            onChange={(e) => Q(e.target.value)}
+          />
+          <div className="sd-page-list">
+            {error ? (
+              <p role="alert">Não foi possível consultar a Base.</p>
+            ) : !data ? (
+              <small>Buscando páginas…</small>
+            ) : !data.pages.length ? (
+              <small>
+                Nenhuma página compartilhada disponível para esta busca. Páginas
+                pessoais ficam de fora.
+              </small>
+            ) : (
+              data.pages.map((x) => (
+                <button
+                  className="sd-row"
+                  type="button"
+                  key={x.id}
+                  onClick={() => choose(x)}
+                >
+                  <Link2 />
+                  <span>{x.title}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </details>
+  );
+}
+function DecisionSource({
+  c,
+  decisionId,
+  close,
+}: {
+  c: FeatureContext;
+  decisionId: string;
+  close: () => void;
+}) {
+  const [tick, refresh] = useState(0);
+  useEffect(() => {
+    const update = () => refresh((n) => n + 1);
+    window.addEventListener("focus", update);
+    return () => window.removeEventListener("focus", update);
+  }, []);
+  const { data, error } = useResource<{ page: SourcePage | null }>(
+    c,
+    base + "/decisions/" + decisionId + "/source",
+    tick,
+  );
+  const source = data?.page;
+  return (
+    <div className="sd-note">
+      <small>Página de referência</small>
+      {source ? (
+        <button
+          type="button"
+          className="sd-text"
+          onClick={() => {
+            close();
+            c.navigate("/knowledge/" + source.id);
+          }}
+        >
+          <Link2 />
+          {source.title}
+        </button>
+      ) : (
+        <span>
+          {error
+            ? "Não foi possível conferir o acesso."
+            : data
+              ? "Página indisponível ou sem acesso."
+              : "Conferindo acesso…"}
+        </span>
+      )}
+    </div>
+  );
+}
+function Propose({
+  c,
+  d,
+  page,
+  send,
+}: {
+  c: FeatureContext;
+  d: Data;
+  page: Start;
+  send: Send;
+}) {
+  const [source, chooseSource] = useState<SourcePage>();
+  const [preview, review] = useState<{ title: string; description: string }>();
+
   const [scope, S] = useState(page.scope || ""),
     [dest, D] = useState(page.dest || "");
   const by = (id?: string | null) => d.refs.find((r) => r.id === id);
@@ -1140,6 +1292,15 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
           .map((refId) => ({ refId, mode: "APPROVE" }))
       : [];
   const [parts, P] = useState(initial);
+  const audience = Array.from(
+    new Map<string, string>(
+      parts.flatMap(
+        (p) =>
+          by(p.refId)?.people.map((m) => [m.id, m.name] as [string, string]) ||
+          [],
+      ),
+    ).values(),
+  );
   const vacant = parts.some((x) => !by(x.refId)?.people.length);
   const ids = new Set(
     parts
@@ -1149,11 +1310,20 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    if (page.suggestion && !preview) {
+      const title = String(fd.get("title") || "").trim();
+      const description = String(fd.get("description") || "").trim();
+      if (!title || !description) return;
+      review({ title, description });
+      e.currentTarget.closest("dialog")?.scrollTo(0, 0);
+      return;
+    }
     void send(
       "/decisions",
       {
         scopeId: scope || null,
         destinationId: dest || null,
+        ...(source ? { pageId: source.id } : {}),
         title: move
           ? (label(by(scope)) + " → " + label(by(dest))).slice(0, 180)
           : fd.get("title"),
@@ -1180,195 +1350,238 @@ function Propose({ d, page, send }: { d: Data; page: Start; send: Send }) {
   }
   return (
     <form onSubmit={submit}>
-      {move ? (
-        <>
-          <div className="sd-tip">
-            <small>Unidade superior atual</small>
-            <b>{parent ? label(by(parent)) : "Topo da estrutura"}</b>
+      {preview && (
+        <section className="sd-block">
+          <h3>Confira o que será enviado</h3>
+          <div className="sd-note">
+            <b>{preview.title}</b>
+            <p>{preview.description}</p>
           </div>
-          <Picker
-            title="Mover para"
-            value={dest}
-            refs={d.refs.filter(
-              (r) => r.kind === "UNIT" && r.id !== parent && r.id !== scope,
-            )}
-            onPick={(v) => {
-              D(v);
-              if (policy) return;
-              P([
-                ...parts.filter((x) => x.refId !== dest && x.refId !== v),
-                ...(by(v)?.people.length
-                  ? [{ refId: v, mode: "APPROVE" as const }]
-                  : []),
-              ]);
-            }}
-            help="Escolha a nova unidade superior. O mapa só muda quando a proposta aprovada for aplicada."
-          />
-          {dest && (
+          <small>Quem vai receber</small>
+          <b>{audience.join(", ")}</b>
+          <p>
+            Seu nome aparece como autor da sugestão. A página pessoal continua
+            privada. Nenhum link ou trecho dela será anexado.
+          </p>
+          <footer>
+            <button type="button" onClick={() => review(undefined)}>
+              Voltar e editar
+            </button>
+            <button
+              className="sd-main"
+              type="submit"
+              disabled={!ids.size || vacant}
+            >
+              Enviar sugestão
+            </button>
+          </footer>
+        </section>
+      )}
+      <div className="sd-fields" hidden={!!preview}>
+        {page.suggestion && (
+          <p className="sd-tip">
+            Escreva apenas o que deseja compartilhar. O título, o texto e o link
+            da sua página ficam com você. Quem receber verá seu nome.
+          </p>
+        )}
+        {move ? (
+          <>
             <div className="sd-tip">
-              <b>
-                {label(by(scope))} → {label(by(dest))}
-              </b>
+              <small>Unidade superior atual</small>
+              <b>{parent ? label(by(parent)) : "Topo da estrutura"}</b>
+            </div>
+            <Picker
+              title="Mover para"
+              value={dest}
+              refs={d.refs.filter(
+                (r) => r.kind === "UNIT" && r.id !== parent && r.id !== scope,
+              )}
+              onPick={(v) => {
+                D(v);
+                if (policy) return;
+                P([
+                  ...parts.filter((x) => x.refId !== dest && x.refId !== v),
+                  ...(by(v)?.people.length
+                    ? [{ refId: v, mode: "APPROVE" as const }]
+                    : []),
+                ]);
+              }}
+              help="Escolha a nova unidade superior. O mapa só muda quando a proposta aprovada for aplicada."
+            />
+            {dest && (
+              <div className="sd-tip">
+                <b>
+                  {label(by(scope))} → {label(by(dest))}
+                </b>
+                <p>
+                  Acompanham a mudança ·{" "}
+                  {
+                    d.refs.filter(
+                      (x) => x.parentId === scope && x.kind === "POSITION",
+                    ).length
+                  }{" "}
+                  posições e{" "}
+                  {
+                    d.refs.filter(
+                      (x) => x.parentId === scope && x.kind === "UNIT",
+                    ).length
+                  }{" "}
+                  unidades diretas.
+                </p>
+                {!by(dest)?.people.length &&
+                  "A unidade de destino está sem titular. Confira os participantes."}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <label>
+              {page.suggestion
+                ? "O que você sugere?"
+                : "O que precisa ser decidido?"}
+              <input
+                required
+                name="title"
+                maxLength={180}
+                defaultValue={page.seed?.subject}
+              />
+            </label>
+            <Picker
+              title="Equipe ou função"
+              refs={d.refs}
+              value={scope}
+              onPick={S}
+              optional
+              help="Indica a que parte da organização a decisão se refere."
+            />
+          </>
+        )}
+        {page.seed?.maxCents != null && (
+          <label>
+            Valor da proposta (R$)
+            <input
+              type="number"
+              name="amount"
+              min="0"
+              step="0.01"
+              max={page.seed.maxCents / 100}
+              required
+            />
+            <small>
+              Limite de {money(page.seed.maxCents)} · {page.seed.subject}
+            </small>
+          </label>
+        )}
+        <label>
+          {page.suggestion
+            ? "Explique a mudança que você propõe"
+            : "Contexto da proposta"}
+          <textarea
+            required={page.suggestion}
+            name="description"
+            maxLength={4000}
+            defaultValue={page.seed?.description}
+            placeholder="O que muda e por quê?"
+          />
+        </label>
+        {!page.suggestion && (
+          <SourcePicker c={c} selected={source} choose={chooseSource} />
+        )}
+        <section className="sd-block">
+          <div className="sd-bar">
+            <h3>Quem participa?</h3>
+            <HelpTip topic="formas de participação">
+              Aprovar e consentir exigem resposta explícita de cada pessoa. Uma
+              objeção interrompe a rodada. Parecer é opcional. Informados
+              acompanham sem votar.
+            </HelpTip>
+          </div>
+          {policy && (
+            <div className="sd-tip">
+              <strong>Aprovação obrigatória</strong>
               <p>
-                Acompanham a mudança ·{" "}
-                {
-                  d.refs.filter(
-                    (x) => x.parentId === scope && x.kind === "POSITION",
-                  ).length
-                }{" "}
-                posições e{" "}
-                {
-                  d.refs.filter(
-                    (x) => x.parentId === scope && x.kind === "UNIT",
-                  ).length
-                }{" "}
-                unidades diretas.
+                {policy.subject} · {label(by(policy.refId))}
               </p>
-              {!by(dest)?.people.length &&
-                "A unidade de destino está sem titular. Confira os participantes."}
+              <small>
+                Esta regra acompanha a unidade. Você pode incluir mais pessoas
+                na decisão.
+              </small>
             </div>
           )}
-        </>
-      ) : (
-        <>
-          <label>
-            O que precisa ser decidido?
-            <input
-              required
-              name="title"
-              maxLength={180}
-              defaultValue={page.seed?.subject}
-            />
-          </label>
+          {parts.map((p) => (
+            <div className="sd-member" key={p.refId}>
+              <span>
+                {label(by(p.refId))}
+                <small>{names(by(p.refId))}</small>
+              </span>
+              <select
+                disabled={policy?.refId === p.refId}
+                aria-label={"Participação de " + label(by(p.refId))}
+                value={p.mode}
+                onChange={(e) =>
+                  P(
+                    parts.map((x) =>
+                      x === p
+                        ? { ...x, mode: e.target.value as Basis["mode"] }
+                        : x,
+                    ),
+                  )
+                }
+              >
+                {Object.entries(modes).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={policy?.refId === p.refId}
+                aria-label={"Retirar " + label(by(p.refId))}
+                onClick={() => P(parts.filter((x) => x !== p))}
+              >
+                <X />
+              </button>
+            </div>
+          ))}
           <Picker
-            title="Equipe ou função"
+            title="Adicionar participante"
             refs={d.refs}
-            value={scope}
-            onPick={S}
-            optional
-            help="Indica a que parte da organização a decisão se refere."
+            value=""
+            exclude={parts.map((x) => x.refId)}
+            onPick={(refId) => P([...parts, { refId, mode: "APPROVE" }])}
+            help="Escolha funções. A mesma pessoa confirma uma única vez por rodada, mesmo que ocupe vários papéis."
           />
-        </>
-      )}
-      {page.seed?.maxCents != null && (
-        <label>
-          Valor da proposta (R$)
-          <input
-            type="number"
-            name="amount"
-            min="0"
-            step="0.01"
-            max={page.seed.maxCents / 100}
-            required
-          />
-          <small>
-            Limite de {money(page.seed.maxCents)} · {page.seed.subject}
-          </small>
-        </label>
-      )}
-      <label>
-        Contexto da proposta
-        <textarea
-          name="description"
-          maxLength={4000}
-          defaultValue={page.seed?.description}
-          placeholder="O que muda e por quê?"
-        />
-      </label>
-      <section className="sd-block">
-        <div className="sd-bar">
-          <h3>Quem participa?</h3>
-          <HelpTip topic="formas de participação">
-            Aprovar e consentir exigem resposta explícita de cada pessoa. Uma
-            objeção interrompe a rodada. Parecer é opcional. Informados
-            acompanham sem votar.
-          </HelpTip>
+        </section>
+        <div className="sd-tip">
+          {vacant
+            ? "Preencha a vaga ou retire a função sem ocupante."
+            : !ids.size
+              ? "Escolha quem aprova ou consente para enviar."
+              : Array.from(ids).length +
+                " " +
+                (ids.size === 1
+                  ? "confirmação necessária"
+                  : "confirmações necessárias") +
+                ". Pareceres são opcionais."}
         </div>
-        {policy && (
-          <div className="sd-tip">
-            <strong>Aprovação obrigatória</strong>
-            <p>
-              {policy.subject} · {label(by(policy.refId))}
-            </p>
-            <small>
-              Esta regra acompanha a unidade. Você pode incluir mais pessoas na
-              decisão.
-            </small>
-          </div>
-        )}
-        {parts.map((p) => (
-          <div className="sd-member" key={p.refId}>
-            <span>
-              {label(by(p.refId))}
-              <small>{names(by(p.refId))}</small>
-            </span>
-            <select
-              disabled={policy?.refId === p.refId}
-              aria-label={"Participação de " + label(by(p.refId))}
-              value={p.mode}
-              onChange={(e) =>
-                P(
-                  parts.map((x) =>
-                    x === p
-                      ? { ...x, mode: e.target.value as Basis["mode"] }
-                      : x,
-                  ),
-                )
-              }
-            >
-              {Object.entries(modes).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={policy?.refId === p.refId}
-              aria-label={"Retirar " + label(by(p.refId))}
-              onClick={() => P(parts.filter((x) => x !== p))}
-            >
-              <X />
-            </button>
-          </div>
-        ))}
-        <Picker
-          title="Adicionar participante"
-          refs={d.refs}
-          value=""
-          exclude={parts.map((x) => x.refId)}
-          onPick={(refId) => P([...parts, { refId, mode: "APPROVE" }])}
-          help="Escolha funções. A mesma pessoa confirma uma única vez por rodada, mesmo que ocupe vários papéis."
-        />
-      </section>
-      <div className="sd-tip">
-        {vacant
-          ? "Preencha a vaga ou retire a função sem ocupante."
-          : !ids.size
-            ? "Escolha quem aprova ou consente para enviar."
-            : Array.from(ids).length +
-              " " +
-              (ids.size === 1
-                ? "confirmação necessária"
-                : "confirmações necessárias") +
-              ". Pareceres são opcionais."}
+        <footer>
+          <button
+            className="sd-main"
+            disabled={
+              !ids.size ||
+              vacant ||
+              (move && !dest) ||
+              (!!policy &&
+                !parts.some(
+                  (x) => x.refId === policy.refId && x.mode === "APPROVE",
+                ))
+            }
+          >
+            {page.suggestion ? "Revisar sugestão" : "Enviar proposta"}
+          </button>
+        </footer>
       </div>
-      <footer>
-        <button
-          className="sd-main"
-          disabled={
-            !ids.size ||
-            vacant ||
-            (move && !dest) ||
-            (!!policy &&
-              !parts.some(
-                (x) => x.refId === policy.refId && x.mode === "APPROVE",
-              ))
-          }
-        >
-          Enviar proposta
-        </button>
-      </footer>
     </form>
   );
 }
@@ -1461,6 +1674,7 @@ function Respond({
         <p>{x.description}</p>
         <small>Proposta de {view(x.authorId)}</small>
       </div>
+      {x.hasSource && <DecisionSource c={c} decisionId={x.id} close={close} />}
       {parentChanged && (
         <div className="sd-note">
           <b>Esta unidade mudou de lugar</b>

@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 35 |
-| Parcial | 67 |
-| Não testada integralmente e sem percurso por organização | 20 |
+| Verificada | 58 |
+| Parcial | 54 |
+| Não testada integralmente e sem percurso por organização | 10 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J09 e J24 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J13 e J14 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J09, J10, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J12, J13 e J14 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -24,7 +24,7 @@ J01, J02, J06, J09 e J24 cobriram os critérios revisados nos cinco casos. J05 f
 3. **Experiência.** A administração escolhe e antevê a entrada. A pessoa acessa a ficha pelo mapa, consulta o responsável, envia a proposta e acompanha a rodada. Uma transferência começa arrastando a unidade. A revisão de metas aceita participantes da estrutura e remove repetições.
 4. **Persistência.** Migrações aditivas 987 e 988, política de isolamento por organização, versões e registro de eventos. Negociação usa o módulo de metas. O acordo preserva os termos negociados. Alterar uma métrica continua sendo operação independente.
 5. **Validação.** Cinco organizações fictícias criadas na interface. Contas e dados estruturais preparados por API, convites em ambiente local, seis contas com sessões separadas. A configuração do zero sem assistência permanece uma hipótese a testar. Capturas anteriores usam o frontend da base e posteriores usam a branch, com bases de teste recriadas. Alguns pares mostram o ponto inicial e a ação que passou a existir.
-6. **Operação.** Build concluído com aviso de tamanho de pacotes. Passaram 896 + 8 testes web e 27 testes selecionados de integração com PostgreSQL. A primeira execução em Docker sofreu falha de armazenamento. O ensaio foi repetido em PostgreSQL 18.7 local isolado. Uma cópia física com WAL foi iniciada separadamente. Contagem de organizações, quantidade de registros e resumo do conteúdo ordenado de 55 documentos de estrutura e decisões coincidiram. A instância restaurada foi encerrada.
+6. **Operação.** Build concluído com aviso de tamanho de pacotes. Passaram 897 + 8 testes web e 27 testes selecionados de integração com PostgreSQL. A primeira execução em Docker sofreu falha de armazenamento. O ensaio foi repetido em PostgreSQL 18.7 local isolado. Uma cópia física com WAL foi iniciada separadamente. Contagem de organizações, quantidade de registros e resumo do conteúdo ordenado de 55 documentos de estrutura e decisões coincidiram. A instância restaurada foi encerrada.
 
 ## Evidências por arranjo
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 304 capturas organizadas por modelo e 62 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 383 capturas organizadas por modelo e 80 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -53,10 +53,17 @@ A galeria reúne 304 capturas organizadas por modelo e 62 comparações. Os pare
 - **Suspensão.** A mesma sessão perdeu leitura e voto após suspensão. A tela indicou “Decisão em espera”. O teste cancelou a pendência e reativou a conta fictícia. Nas três estruturas formais, a troca de posição com vigência futura preservou outras atribuições. Na Nexo, a ocupação passou a incluir também o círculo da função. O teste inicial esperava apenas o papel, foi corrigido e repetido. A recuperação de uma conta definitivamente encerrada está fora desse ensaio.
 - **Vínculos.** Exercitamos reciprocidade, destino incompatível, filtragem de funções elegíveis, vigência inválida e correção. Renomear o assunto manteve a referência e a versão anterior. A validação usa três tipos específicos. Não foi implementado um editor genérico de relações.
 
+## Terceira rodada · privacidade e histórico
+
+- **Entrada com convite.** Nas cinco organizações, a busca de uma integrante sem posição não revelou o grupo restrito nem a informação pessoal. Nos casos com cargos, a ficha não expôs a faixa salarial. Nos demais o módulo estava indisponível.
+- **Enviar só uma sugestão.** Duas pessoas registraram interpretações divergentes em páginas pessoais. Em Compartilhar página, a autora redigiu a sugestão em branco, conferiu o texto e o destinatário e enviou. O destinatário viu a autoria da sugestão e apresentou objeção. A autora leu a justificativa. A página, seu título e o texto original permaneceram privados. Quatro casos permitiram testar entradas e saídas de círculos. Na Semente, a governança recusou a mudança direta. Falta concluir essa mudança por proposta.
+- **Escuta.** Em Mosaico, Horizonte e Atlas, quatro respostas não geraram agregado visível. Com cinco respostas, o agregado apareceu e o comentário isolado permaneceu oculto. Semente e Nexo não usavam esse módulo. J22 verifica a parcela aplicável a cada modelo. J12 continua parcial nesses dois casos.
+- **Histórico.** Uma conta vinculou uma página compartilhada e outra aprovou. A autoridade mudou e a decisão conservou a autoria e a versão original da regra. Ao arquivar a página, o histórico deixou de fornecer o título e o endereço. Os testes de integração cobrem também a desativação do módulo. Esta evidência vale para páginas da Base. Falta testar revogação individual de anexos e documentos abertos em outras abas.
+
 ## Condições para liberar
 
 - **Autoridade obrigatória.** Limites financeiros continuam restritos a propostas vinculadas. Transferências ficam protegidas quando a regra é ativada. Ainda é preciso testar os demais caminhos de escrita e a combinação de políticas entre origem e destino. A política de transferência é permanente até sua retirada, não admite teto financeiro nem vigência temporária e não substitui permissões de acesso.
-- **Privacidade e continuidade.** Completar J10, J12, J14, J22, J26 e J34 com contas distintas e revogação durante a sessão. Conferir busca, totais, anexos, cópias compartilhadas e acessos após desligamento. Preservar histórico sem reabrir material restrito.
+- **Privacidade e continuidade.** Concluir as variantes pendentes de J12 e J14. Conferir revogação de anexos, abas abertas e acessos após desligamento definitivo. Preservar histórico sem reabrir material restrito.
 - **Mudança estrutural.** Completar J29–J31. Comparar cenários, exigir nova base quando uma alternativa entrar em vigor e demonstrar que aplicação repetida não duplica efeitos. Não prometer agendamento nesta versão.
 - **Cobertura.** Resolver as pendências da matriz para o escopo de lançamento. As adiadas J17, J20, J21, J27, J28, J32 e J33 precisam de decisão explícita de escopo antes de qualquer alegação de cobertura total.
 - **Homologação.** Medir espaço livre, cópia e restauração do banco e arquivos em ambiente separado, aplicar as migrações sobre uma cópia da versão anterior e executar testes por conta e organização. Confirmar compatibilidade com a versão anterior antes da reversão. Conferir tempo de consulta, bloqueios de banco, falhas de autorização, conflitos e erros de servidor sob carga.
