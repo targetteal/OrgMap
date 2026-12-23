@@ -1,3 +1,4 @@
+import { StructureGroups } from "./StructureGroups";
 import { MapAvatar } from "./PersonAvatar";
 import { StructureCreateMenu } from "./StructureCreateMenu";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
@@ -229,11 +230,13 @@ function urlMode(path: string): GraphMode | undefined {
 export function StructureExplorer({
   context,
   onCreateCircle,
+  onGroupsChanged,
   initialState,
   onStateChange,
 }: {
   context: FeatureContext;
   onCreateCircle?: () => void;
+  onGroupsChanged?: () => Promise<void>;
   initialState?: ExplorerSnapshot;
   onStateChange?: (state: ExplorerSnapshot) => void;
 }) {
@@ -969,6 +972,7 @@ export function StructureExplorer({
       <div className={"sx-explorer sx-mode-" + mode + (styleDraft ? " sx-styling" : "")}>
         <nav className="mare-map-breadcrumb" aria-label="Caminho da estrutura">{breadcrumb.map((node, index) => <span key={node.nodeId}>{index > 0 && <span aria-hidden="true"> / </span>}{index === breadcrumb.length - 1 ? <span aria-current="location">{node.name}</span> : <button onClick={() => activate(node)}>{node.name}</button>}</span>)}</nav>
         <div className="sx-toolbar">
+          {onCreateCircle && bootstrap.rootCircleId && bootstrap.capabilities["structure.direct"] && <StructureGroups key={context.organizationId} context={context} refreshMap={onGroupsChanged} selected={currentNode?.kind === "CIRCLE" ? currentNode.entityId : undefined} />}
           {bootstrap.membership.memberType !== "GUEST" && bootstrap.modules.governance !== false && <StructureCreateMenu navigate={navigate} circleId={currentNode?.kind === "CIRCLE" ? currentNode.entityId : undefined}/>}
           <div
             className="sx-modes"
@@ -1542,7 +1546,7 @@ export function StructureExplorer({
           {empty && mode === "pack" && (
             <div className="sx-empty">
               <h3>A estrutura começa aqui</h3>
-              <p>Crie o primeiro círculo ou papel da sua organização.</p>
+              <p>{onCreateCircle ? "Use o botão + Grupo para montar o mapa. Se preferir detalhar responsabilidades agora, crie uma ficha completa." : "Os grupos e papéis da organização aparecerão aqui."}</p>
               {bootstrap.capabilities["structure.direct"] && onCreateCircle && (
                 <Button className="primary" onClick={onCreateCircle}>
                   <Plus size={16} />

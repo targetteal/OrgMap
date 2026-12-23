@@ -1,3 +1,4 @@
+import { errorMessage } from "../../api";
 import { governanceVocabulary } from "../../governance-vocabulary";
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -73,6 +74,20 @@ const relations = {
     target: "Depende de",
     verb: "depende de",
     help: "Escolha a equipe que precisa de uma entrega e depois quem fornece. A dependência pode ser mútua.",
+  },
+  ACCOUNTABILITY: {
+    name: "Prestação de contas",
+    question: "Sobre o que presta contas?",
+    target: "Presta contas a",
+    verb: "presta contas a",
+    help: "Um grupo apresenta o que fez a outro. Quem recebe a prestação de contas não ganha chefia nem poder de aprovação.",
+  },
+  REPORTING: {
+    name: "Reporte entre grupos",
+    question: "O que está sob supervisão?",
+    target: "Reporta-se a",
+    verb: "reporta-se a",
+    help: "Use para uma linha de supervisão entre grupos. O vínculo não move a equipe no mapa nem muda permissões ou o reporte das posições.",
   },
   REPRESENTATION: {
     name: "Representação",
@@ -162,7 +177,7 @@ const fold = (s: string) =>
     .toLowerCase();
 const names = (r?: Ref) =>
   r?.people.map((x) => x.name).join(", ") ||
-  (r?.kind === "UNIT" ? "Sem titular" : "Sem ocupante");
+  (r?.kind === "UNIT" ? "Sem titular" : r?.kind === "CIRCLE" ? "Sem participantes" : "Sem ocupante");
 const required = (b: Basis) => b.mode === "APPROVE" || b.mode === "CONSENT";
 const money = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
@@ -344,6 +359,7 @@ function Sheet({
       change(next(r.id));
     } catch (e) {
       const code = (e as { code?: string }).code;
+      dialog.current?.scrollTo(0, 0);
       E(
         code === "AUTHORITY_CHANGED"
           ? "A autoridade mudou ou expirou. A proposta não pode avançar. Cancele e prepare outra com a regra atual."
@@ -352,7 +368,7 @@ function Sheet({
             : code === "VACANT_REFERENCE"
               ? "Há uma função sem ocupante. Preencha a vaga ou escolha outra função."
               : e instanceof Error
-                ? e.message
+                ? errorMessage(e)
                 : "Falha ao salvar. Tente novamente.",
       );
     } finally {
@@ -743,6 +759,7 @@ function Directory({
               <div className="sd-basis">
                 {x.kind === "LINK" ? <Link2 /> : <ShieldCheck />}
                 <span>
+                  {x.kind === "LINK" && <>{label(ref(x.scopeId))} {relations[x.relation || "COOPERATION"].verb} </>}
                   {label(ref(x.refId))}
                   <small>{names(ref(x.refId))}</small>
                 </span>
@@ -938,7 +955,7 @@ function EditRule({
                 setRelation(value);
                 if (value !== "COOPERATION") {
                   if (!d.refs.some((r) => r.id === scope && groupRef(r))) S("");
-                  if (current && groupRef(current) !== (value === "DEPENDENCY"))
+                  if (current && groupRef(current) !== (value !== "REPRESENTATION"))
                     I("");
                 }
               }}
@@ -962,7 +979,7 @@ function EditRule({
           value={subject}
           onChange={(e) => T(e.target.value)}
           placeholder={
-            link
+            relation === "ACCOUNTABILITY" ? "Ex. Uso do fundo coletivo" : link
               ? "Ex. Distribuir pedidos"
               : "Ex. Conceder descontos de até 10%"
           }
@@ -986,6 +1003,7 @@ function EditRule({
           value={scope}
           onPick={(v) => {
             S(v);
+            if (link && v === id) I("");
             setProtect(false);
           }}
           optional={!link}
@@ -995,7 +1013,7 @@ function EditRule({
       <Picker
         refs={
           link && relation !== "COOPERATION"
-            ? d.refs.filter((r) => groupRef(r) === (relation === "DEPENDENCY"))
+            ? d.refs.filter((r) => groupRef(r) === (relation !== "REPRESENTATION"))
             : d.refs
         }
         title={link ? spec.target : "Quem decide"}

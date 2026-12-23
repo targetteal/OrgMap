@@ -44,7 +44,7 @@ const rule = z.strictObject({
   kind: z.enum(["LINK", "AUTHORITY"]),
   subject: title,
   maxCents: cents,
-  relation: z.enum(["COOPERATION", "DEPENDENCY", "REPRESENTATION"]).optional(),
+  relation: z.enum(["COOPERATION", "DEPENDENCY", "REPRESENTATION", "ACCOUNTABILITY", "REPORTING"]).optional(),
   enforceTransfer: z.boolean().default(false),
   enforceScenario: z.boolean().default(false),
   scopeId: scope,
@@ -457,6 +457,38 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         };
       }),
     );
+    // A cycle is real only if every edge is in force on at least one common day.
+    // Group reporting is structural. Accountability concerns a specific subject.
+    async function checkChain(ctx: Ctx, edge: z.output<typeof rule>, except?: string) {
+      const { rows } = await ctx.c.query<{document: Rule}>(
+        `SELECT document FROM structure_decisions
+          WHERE organization_id=$1 AND kind='LINK' AND document->>'relation'=$2
+            AND document->>'retired' IS DISTINCT FROM 'true'
+            AND id IS DISTINCT FROM $3::uuid`, [ctx.org.id, edge.relation, except ?? null],
+      );
+      const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toLowerCase();
+      const edges = new Map<string, Rule[]>();
+      const start = edge.startsOn || "0000-01-01", end = edge.endsOn || "9999-12-31";
+      const dates = new Set([start]);
+      for (const { document: link } of rows) {
+        if (!link.scopeId || (link.endsOn && link.endsOn < start) || (link.startsOn && link.startsOn > end)) continue;
+        if (edge.relation === "ACCOUNTABILITY" && normalize(link.subject) !== normalize(edge.subject)) continue;
+        if (link.startsOn && link.startsOn > start) dates.add(link.startsOn);
+        const adjacent = edges.get(link.scopeId) ?? [];
+        adjacent.push(link);
+        edges.set(link.scopeId, adjacent);
+      }
+      for (const day of dates) {
+        const reachable = new Set([edge.refId]);
+        for (const current of reachable) {
+          if (current === edge.scopeId) fail(422, edge.relation === "REPORTING" ? "REPORTING_CYCLE" : "ACCOUNTABILITY_CYCLE");
+          for (const link of edges.get(current) ?? []) {
+            if ((!link.startsOn || link.startsOn <= day) && (!link.endsOn || link.endsOn >= day))
+              reachable.add(link.refId);
+          }
+        }
+      }
+    }
     async function saveRule(
       ctx: Ctx,
       r: FastifyRequest,
@@ -494,6 +526,10 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           (!group(values.scopeId!) || !group(values.refId))
         )
           return fail(422, "DEPENDENCY_TARGET");
+        if (values.relation === "ACCOUNTABILITY" || values.relation === "REPORTING") {
+          if (!group(values.scopeId!) || !group(values.refId)) fail(422, "GROUP_RELATION_TARGET");
+          await checkChain(ctx, values, previous?.id);
+        }
       }
       if (previous?.enforceScenario && !values.enforceScenario && !retired)
         return fail(409, "SCENARIO_POLICY_RETIRE_FIRST");

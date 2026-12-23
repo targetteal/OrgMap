@@ -2108,6 +2108,13 @@ export function App() {
                 onStateChange={(state) => {
                   explorerState.current = { orgId, state };
                 }}
+                onGroupsChanged={async () => {
+                  const result = await request<Structure>("/organizations/" + orgId + "/structure");
+                  setStructure(previous => previous === structure ? {
+                    ...result.data,
+                    memberships: result.data.memberships.map(row => ({...row, origin: row.origin ?? "EXPLICIT"})),
+                  } : previous);
+                }}
                 onCreateCircle={directStructure ? () => openForm("circle") : undefined}
               />
             ) : (

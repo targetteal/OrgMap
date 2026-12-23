@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 90 |
-| Parcial | 32 |
+| Verificada | 95 |
+| Parcial | 27 |
 | Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J09, J10, J11, J15, J16, J18, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J09, J10, J11, J15, J16, J18, J19, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -23,7 +23,7 @@ J01, J02, J06, J09, J10, J11, J15, J16, J18, J22, J24, J26 e J34 cobriram os cri
 2. **Autoridade.** A organização descreve o assunto, onde vale, quem decide, o período e o limite opcional em reais. A decisão registra a versão e os ocupantes. Aprovar e consentir exigem resposta explícita. Consultar permite parecer. Informar permite acompanhar. Troca de ocupante exige revisar. Para efetivar uma transferência também é necessária a permissão de gestão do organograma. É possível exigir aprovação para mover uma unidade. Essa escolha é explícita e vale até a retirada da regra.
 3. **Experiência.** A administração escolhe e antevê a entrada. A pessoa acessa a ficha pelo mapa, consulta o responsável, envia a proposta e acompanha a rodada. Uma transferência começa arrastando a unidade. A revisão de metas aceita participantes da estrutura e remove repetições.
 4. **Persistência.** Migrações aditivas 987 a 990, política de isolamento por organização, versões e registro de eventos. Negociação usa o módulo de metas. O acordo preserva os termos negociados. Alterar uma métrica continua sendo operação independente.
-5. **Validação.** Cinco organizações fictícias criadas na interface. Contas e dados estruturais preparados por API, convites em ambiente local, seis contas com sessões separadas. A configuração do zero sem assistência permanece uma hipótese a testar. Capturas anteriores usam o frontend da base e posteriores usam a branch, com bases de teste recriadas. Alguns pares mostram o ponto inicial e a ação que passou a existir.
+5. **Validação.** Cinco organizações fictícias criadas na interface. Contas e dados estruturais preparados por API, convites em ambiente local, seis contas com sessões separadas. A cooperativa da décima segunda rodada foi configurada pela interface. A autonomia de pessoas sem treinamento ainda depende do piloto humano. Capturas anteriores usam o frontend da base e posteriores usam a branch, com bases de teste recriadas. Alguns pares mostram o ponto inicial e a ação que passou a existir.
 6. **Operação.** Build concluído com aviso de tamanho de pacotes. Passaram 898 + 8 testes web e 27 testes selecionados de integração com PostgreSQL. A primeira execução em Docker sofreu falha de armazenamento. O ensaio foi repetido em PostgreSQL 18.7 local isolado. Uma cópia física com WAL foi iniciada separadamente. Contagem de organizações, quantidade de registros e resumo do conteúdo ordenado de 55 documentos de estrutura e decisões coincidiram. A instância restaurada foi encerrada.
 
 ## Evidências por arranjo
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 613 capturas organizadas por modelo e 167 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 707 capturas organizadas por modelo e 187 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -122,6 +122,14 @@ Nas cinco organizações, a proprietária escolheu o destino, conferiu a lista e
 - A API recusa publicar uma consulta restrita em canal, trocar o responsável por alguém fora do público ou abrir com uma lista diferente da prévia enviada. As migrações 989 e 990 foram aplicadas ao ambiente local já populado. A suíte de migração passou nos 19 testes. Os testes da interface, compilação e verificação de tipos também passaram.
 
 As permissões respeitam o vínculo ativo na organização. A participação é fixada na abertura. Sair apenas da unidade não revoga o convite daquela rodada. A montagem de homônimos, a votação e a troca de nomes nesta rodada usaram chamadas de API, sem intervenção direta no banco. A evidência não mede facilidade de uso por pessoas sem treinamento.
+
+## Décima segunda rodada · grupos, prestação de contas e reporte
+
+A J19 começou em cinco cooperativas vazias, uma por série de testes. Elas são organizações separadas e não herdam as políticas dos cinco modelos originais. Na série da Mosaico, a cooperativa se chama Raízes. A criação de Assembleia geral, Conselho fiscal e Célula de compras usou apenas a interface. Cada grupo ocupa um círculo no mapa, dentro do contêiner da organização. Essa localização não atribui chefia nem poder de decisão.
+
+A célula presta contas ao conselho e o conselho à assembleia. A interface recusou fechar um ciclo de reporte. Os dois reportes de teste foram retirados. A reabertura em outra sessão confirmou os grupos, as duas prestações de contas e a ausência de participantes. O roteiro de vínculos foi repetido separadamente nas cinco organizações originais, com grupos da própria estrutura. Três tentativas iniciais de reabertura usaram a organização errada no roteiro e foram repetidas com a sessão correta.
+
+Reporte não aceita ciclos, mesmo entre assuntos distintos. A prestação de contas verifica ciclos por assunto. Só contam períodos com vigência simultânea. Os testes de interface cobriram o mapa e o botão de criação nas larguras 320, 390, 768 e 1280 px na Raízes.
 
 ## Condições para liberar
 

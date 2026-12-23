@@ -289,6 +289,27 @@ test("authority, consent, consult, transfer and tenant boundary with independent
       assert.equal(live.refId, target);
       ok(await owner.call("DELETE", api + "/rules/" + row.id, { version: 2 }));
     }
+    const connect = (scopeId: string, refId: string, relation = "ACCOUNTABILITY", extra = {}) =>
+      owner.call("POST", api + "/rules", { kind: "LINK", relation, scopeId, refId, subject: "Prestação anual", ...extra });
+    assert.equal((await connect(team.id, head)).statusCode, 422);
+    const a = ok(await connect(team.id, unit.id, "ACCOUNTABILITY", { endsOn: "2027-04-30" }));
+    const b = ok(await connect(unit.id, dest.id, "ACCOUNTABILITY", { startsOn: "2027-04-30" }));
+    const cyclic = await connect(dest.id, team.id, "ACCOUNTABILITY", { subject: " PRESTACAO  ANUAL " });
+    assert.equal(cyclic.json().error.code, "ACCOUNTABILITY_CYCLE");
+    const next = ok(await connect(dest.id, team.id, "ACCOUNTABILITY", { startsOn: "2027-05-01" }));
+    const distinct = ok(await connect(dest.id, team.id, "ACCOUNTABILITY", { subject: "Outro assunto" }));
+    const report = ok(await connect(dest.id, team.id, "REPORTING"));
+    const reverse = await connect(team.id, dest.id, "REPORTING", { subject: "Outro assunto" });
+    assert.equal(reverse.json().error.code, "REPORTING_CYCLE");
+    const edit = await owner.call("PATCH", api + "/rules/" + next.id, {
+      kind: "LINK", relation: "ACCOUNTABILITY", scopeId: dest.id, refId: team.id, subject: "Prestação anual", version: 1,
+    });
+    assert.equal(edit.json().error.code, "ACCOUNTABILITY_CYCLE");
+    for (const entry of [a, b, next, distinct, report])
+      ok(await owner.call("DELETE", api + "/rules/" + entry.id, { version: 1 }));
+    const retry = ok(await connect(team.id, dest.id, "REPORTING"));
+    ok(await owner.call("DELETE", api + "/rules/" + retry.id, { version: 1 }));
+
     const protectedRule = {
       ...rule,
       subject: "Transferir Suporte",
