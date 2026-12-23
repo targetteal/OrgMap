@@ -1,0 +1,87 @@
+.expr-editor,
+.button-steps,
+.button-step {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.co-shell .expr-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
+  color: var(--mare-ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 8px;
+  border-radius: 6px;
+}
+.expr-suggestions {
+  max-height: 145px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.co-shell :is(.expr-suggestions, .button-steps, .button-step) button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  width: 100%;
+  padding: 5px 7px;
+  color: inherit;
+  font-size: 13px;
+  text-align: left;
+  border-radius: 5px;
+}
+.co-shell
+  :is(.expr-suggestions, .button-steps)
+  button:is([aria-pressed="true"], :hover) {
+  background: var(--selected);
+}
+.expr-editor output {
+  display: grid;
+  gap: 3px;
+}
+.expr-editor output div,
+.button-step header,
+.button-steps .button-icons {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: space-between;
+}
+.expr-editor output div {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.co-shell .button-steps .button-icons button,
+.co-shell .button-step header button {
+  width: auto;
+  justify-content: center;
+  min-height: 26px;
+  padding: 4px;
+}
+.button-step header small {
+  margin-right: auto;
+}
+.button-step {
+  border-top: 1px solid var(--border);
+  padding: 5px 0;
+}
+.co-shell .button-steps .step-done {
+  color: var(--accent);
+  background: var(--selected);
+  justify-content: center;
+}
+.co-shell .button-steps [role="alert"],
+.co-shell .expr-editor [role="alert"] {
+  color: var(--danger, #af4337);
+  font-size: 12px;
+}
+.co-shell .prop-menu:has(.button-steps, .expr-editor) {
+  width: min(356px, calc(100vw - 16px));
+  left: clamp(8px, var(--library-popover-left), 100vw - 364px);
+}

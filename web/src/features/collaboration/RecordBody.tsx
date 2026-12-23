@@ -1,3 +1,7 @@
+import { createPortal } from "react-dom";
+import { styleRoot } from "../../../../packages/contracts/page-studio";
+import { Cover, PageActions } from "./PageStudio";
+import { openDatabaseAutomations } from "./BaseAutomations";
 import { recordSaves } from "./RecordSaveState";
 import { useContext, useEffect, useRef, useState } from "react";
 import { DraftNotice, type BackupState } from "./DraftNotice";
@@ -12,14 +16,21 @@ import {
   type RecordView,
 } from "./RecordSync";
 
-export function RecordBody({ path }: { path?: string }) {
+type RecordHeader = {
+  heading: React.ReactNode;
+  readOnly: boolean;
+  actionHost: HTMLElement | null;
+  move?: React.ReactNode;
+  archive?: () => void;
+  title: string;
+};
+export function RecordBody({ path, ...header }: RecordHeader & { path?: string }) {
+  const { heading } = header;
   const record = useContext(RecordContext);
-  if (!record) return null;
+  if (!record) return heading;
   if (!path)
     return (
-      <p className="ci-record-status">
-        Limite de oito níveis de registros atingido.
-      </p>
+      <>{heading}<p className="ci-record-status">Limite de oito níveis de registros atingido.</p></>
     );
   const c = record.context;
   return (
@@ -34,6 +45,7 @@ export function RecordBody({ path }: { path?: string }) {
       ])}
       record={record}
       path={path}
+      {...header}
     />
   );
 }
@@ -41,17 +53,25 @@ export function RecordBody({ path }: { path?: string }) {
 function ConnectedBody({
   path,
   record,
-}: {
+  heading,
+  readOnly,
+  actionHost,
+  move,
+  archive,
+  title,
+}: RecordHeader & {
   path: string;
   record: NonNullable<React.ContextType<typeof RecordContext>>;
 }) {
   const { context: c, roomId, rootDoc, acknowledged: parent } = record;
+  const sheet = useRef<HTMLDivElement>(null);
   const latestContext = useRef(c);
   latestContext.current = c;
   const acknowledged = useRef<() => Promise<boolean>>(() =>
     Promise.resolve(false),
   );
   const retry = useRef(() => {});
+  const refresh = useRef(() => {});
   const [view, setView] = useState<RecordView>({ state: "loading" });
   const [sync, setSync] = useState<"saving" | "saved" | "error">("saved");
   const [backup, setBackup] = useState<BackupState>("clear");
@@ -95,6 +115,7 @@ function ConnectedBody({
     });
     acknowledged.current = connection.acknowledged;
     retry.current = connection.retry;
+    refresh.current = connection.refresh;
     const disconnect = onRecordChange(rootDoc, connection.refresh);
     const resume = () => {
       if (!document.hidden) void connection.refresh();
@@ -133,50 +154,91 @@ function ConnectedBody({
     };
   }, [rootDoc, roomId, path, parent]);
 
+  const style = view.state === "ready" ? view.doc.getMap<string>(styleRoot) : undefined;
+  const [, refreshStyle] = useState(0);
+  useEffect(() => {
+    const update = () => refreshStyle(version => version + 1);
+    style?.observe(update);
+    return () => style?.unobserve(update);
+  }, [style]);
+  const room = record.rooms.find(candidate => candidate.id === roomId);
+  const locked = !!room?.locked || (view.state === "ready" && !!view.locked);
+  const collection = path.split(".").at(-2)!;
   return (
-    <div className="ci-record-body">
-      {view.state === "ready" ? (
-        <>
-          {sync === "saving" && (
-            <p className="ci-record-status ci-record-saving" role="status">
-              Salvando…
-            </p>
-          )}
-          {sync === "error" && (
-            <DraftNotice
-              backup={backup}
-              retry={() => retry.current()}
-              doc={view.doc}
-              roomId={"registro-" + path.split(".").at(-1)}
-            />
-          )}
-          <Page
-            jump={record.jump}
-            doc={view.doc}
-            rooms={record.rooms}
-            open={record.open}
-            context={c}
-            resolveMessage={record.resolveMessage}
-            recordScope={{ roomId, rootDoc, path, acknowledged }}
-          />
-        </>
-      ) : (
-        <p className="ci-record-status" role="status">
-          {view.state === "loading" && "Abrindo registro…"}
-          {view.state === "unavailable" &&
-            (view.hasDraft
-              ? "Conteúdo indisponível. Há alterações pendentes nesta sessão. Reabra o registro quando o acesso voltar."
-              : "Conteúdo do registro indisponível.")}
-          {view.state === "error" && (
-            <>
-              Não foi possível abrir o conteúdo.{" "}
-              <button type="button" onClick={() => retry.current()}>
-                Tentar novamente
-              </button>
-            </>
-          )}
-        </p>
+    <div ref={sheet} className="ci-record-sheet" data-sheet-width={style?.get("width")}>
+      {actionHost && view.state === "ready" && createPortal(
+        <PageActions c={c} doc={view.doc} roomId={roomId} title={title} locked={locked || readOnly}
+          disabled={sync !== "saved"} managed={readOnly} shared refresh={() => { void refresh.current(); }}
+          manage={!readOnly ? action => {
+            if (action === "edit") {
+              const input = sheet.current?.querySelector<HTMLTextAreaElement>(".ci-title");
+              input?.focus();
+              input?.select();
+            }
+            if (action === "archive") archive?.();
+          } : undefined}
+          recordPage={{
+            path, move: !locked ? move : undefined, canLock: !readOnly && !room?.locked && (!!room?.personal || c.bootstrap.membership.orgRole === "OWNER"),
+            cover: () => sheet.current?.querySelector(":scope > .ci-cover-area > .ps-cover") ?? null,
+            automations: !room?.personal && path.split(".").length === 2 && c.bootstrap.membership.orgRole === "OWNER"
+              ? () => openDatabaseAutomations(rootDoc, collection) : undefined,
+            comments: () => {
+              const trigger = sheet.current?.querySelector<HTMLButtonElement>(
+                ":scope > .ci-record-body > .collab-page > .co-doc-top .rv-trigger",
+              );
+              if (trigger?.getAttribute("aria-expanded") !== "true") trigger?.click();
+              trigger?.focus();
+            },
+          }} />, actionHost,
       )}
+      <div className="ci-cover-area">
+        {style && <Cover style={style} shared />}
+      </div>
+      {heading}
+      <div className="ci-record-body">
+        {view.state === "ready" ? (
+          <>
+            {sync === "saving" && (
+              <p className="ci-record-status ci-record-saving" role="status">
+                Salvando…
+              </p>
+            )}
+            {sync === "error" && (
+              <DraftNotice
+                backup={backup}
+                retry={() => retry.current()}
+                doc={view.doc}
+                roomId={"registro-" + path.split(".").at(-1)}
+              />
+            )}
+            <Page
+              jump={record.jump}
+              doc={view.doc}
+              rooms={record.rooms}
+              open={record.open}
+              context={c}
+              resolveMessage={record.resolveMessage}
+              recordScope={{ roomId, rootDoc, path, acknowledged, locked, title }}
+            />
+          </>
+        ) : (
+          <p className="ci-record-status" role="status">
+            {view.state === "loading" && "Abrindo registro…"}
+            {view.state === "unavailable" &&
+              (view.hasDraft
+                ? "Conteúdo indisponível. Há alterações pendentes nesta sessão. Reabra o registro quando o acesso voltar."
+                : "Conteúdo do registro indisponível.")}
+            {view.state === "error" && (
+              <>
+                Não foi possível abrir o conteúdo.{" "}
+                <button type="button" onClick={() => retry.current()}>
+                  Tentar novamente
+                </button>
+              </>
+            )}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

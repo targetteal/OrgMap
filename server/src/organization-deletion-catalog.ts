@@ -55,6 +55,7 @@ export const deletionTableInventory = {
     "collaboration_channel_bots",
     "collaboration_workshop_choices",
     "collaboration_workshop_rounds",
+    "collaboration_record_properties",
     "collaboration_record_pages",
     "collaboration_fluxer_checkpoints",
     "collaboration_library_layouts",

@@ -101,9 +101,9 @@ test("automatic widths fit the desktop and preserve manual sizes by field id on 
   const small = columnWidths(fields.reverse(), 320, { b: 196 });
   assert.deepEqual(small, {
     name: 204,
-    status: 137,
+    status: 162,
     period: 172,
-    a: 124,
+    a: 156,
     b: 196,
   });
 });

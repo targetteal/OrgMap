@@ -1,3 +1,4 @@
+import { trackRecordProperties } from "./record-properties.js";
 import type { EmitAutomation } from "./automations.js";
 import * as Y from "yjs";
 import {
@@ -96,6 +97,9 @@ function prepare(snapshot: Buffer, source: string, member: string) {
       .replace(/[\uD800-\uDBFF]$/, "");
     for (const field of data.fields) {
       const spec = field.spec;
+      if (spec?.kind === "files") {
+        for (const row of data.rows) delete row.cells[field.id];
+      }
       if (
         (spec?.kind === "relation" || spec?.kind === "rollup") &&
         spec.collectionId === source
@@ -149,9 +153,13 @@ function copyBody(
       const rows = childMap(collection, "rows");
       if (!rows) return missing();
       checkKeys(rows);
+      const attachments = readCollection(collection)?.fields.filter(field => field.spec?.kind === "files") ?? [];
       for (const [row, entry] of rows) {
         if (entry.has("trashed")) rows.delete(row);
-        else enqueue(path + "/" + id.toLowerCase() + "/" + row.toLowerCase());
+        else {
+          for (const field of attachments) entry.delete(field.id);
+          enqueue(path + "/" + id.toLowerCase() + "/" + row.toLowerCase());
+        }
       }
     }
     const views = doc.getMap<Y.Map<string>>(collectionViewsRoot);
@@ -222,6 +230,9 @@ export async function duplicateCollection(
        SELECT $1,$2,t.path,t.snapshot FROM unnest($3::text[],$4::bytea[]) AS t(path,snapshot)`,
       [...args, targets, snapshots],
     );
+    for (const [index, snapshot] of snapshots.entries()) {
+      await trackRecordProperties(ctx, { roomId: room, path: targets[index] }, null, snapshot);
+    }
   }
   if (path) {
     await ctx.c.query(
@@ -235,6 +246,7 @@ export async function duplicateCollection(
     );
   }
   const [databaseId, recordId] = path.split("/").slice(-2);
+  await trackRecordProperties(ctx, { roomId: room, path }, current, copy.snapshot);
   await emitAutomation?.(ctx, room, {
     before: current, after: copy.snapshot,
     record: path ? { databaseId, recordId, nested: path.split("/").length > 2 } : undefined,

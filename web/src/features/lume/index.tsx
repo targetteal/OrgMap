@@ -464,6 +464,26 @@ export function Lume({ c, hidden }: { c: FeatureContext; hidden: boolean }) {
       ),
     );
   }
+  useEffect(() => {
+    function prepare(event:Event){
+      const prompt=(event as CustomEvent).detail;
+      if(hidden || sharedMode || busy || live || text.trim() || typeof prompt!=="string" || prompt.length>3000)return;
+      event.preventDefault();
+      setView("mini");
+      setText(prompt);
+      setBare(false);
+      requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>('.lu-input textarea')?.focus());
+    }
+    function available(event:Event){
+      if(!hidden && !sharedMode && !busy && !live && !text.trim())event.preventDefault();
+    }
+    window.addEventListener("lume:block-ready",available);
+    window.addEventListener("lume:block",prepare);
+    return ()=>{
+      window.removeEventListener("lume:block-ready",available);
+      window.removeEventListener("lume:block",prepare);
+    };
+  },[hidden,sharedMode,busy,live,text]);
   function reveal() {
     clearTimeout(hide.current);
     setBare(false);

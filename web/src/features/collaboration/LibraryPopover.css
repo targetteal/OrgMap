@@ -32,6 +32,11 @@
   white-space: nowrap;
 }
 
+@supports not selector(:popover-open) {
+  .library-popover[popover]:not([data-popover-open]) { display: none; }
+  .library-popover[data-popover-open] { z-index: 40; }
+}
+
 .co-shell .library-popover-option {
   display: flex;
   width: 100%;

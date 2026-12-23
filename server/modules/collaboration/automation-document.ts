@@ -1,6 +1,6 @@
 import type { AutomationContent, AutomationContentBlock } from "../../../packages/contracts/base-automation-data.js";
 import * as Y from "yjs";
-import { childMap, collectionNode, collectionStore, parseCollection, rankOrder, uuid, type CollectionData } from "../../../packages/content/collection-data.js";
+import { childMap, collectionNode, collectionStatusOptions, collectionStore, parseCollection, rankOrder, uuid, type CollectionData } from "../../../packages/content/collection-data.js";
 import { maxSnapshotBytes } from "../../../packages/contracts/collaboration.js";
 import { pagePropertiesRoot, validPageProperty, type PageProperty } from "../../../packages/contracts/page-properties.js";
 
@@ -163,11 +163,12 @@ export function automationDocument(snapshot: Buffer | null, protectedRows: Recor
         if (!(row instanceof Y.Map) || rowCounts.get(canonicalId) !== 1 ||
           row.has("trashed") || row.has("pageId") || row.has("protectedRoomId") ||
           Object.hasOwn(protectedRows, canonical + "/" + canonicalId)) return [];
-        const { name, status, rank, period, location, ...cells } = row.toJSON();
-        return [{ id, name, status, rank, period, location, cells }];
+        const { name, status, stage, rank, period, location, ...cells } = row.toJSON();
+        return [{ id, name, status, stage, rank, period, location, cells }];
       });
       const data = parseCollection({
         title: store.get("title"),
+        statusOptions: collectionStatusOptions(store),
         fields: [...fields].map(([id, field]) => ({ ...field.toJSON(), id })),
         rows,
       });

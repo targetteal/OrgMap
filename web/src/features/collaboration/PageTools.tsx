@@ -12,9 +12,10 @@ import {
   CodeXml,
   Italic,
   Link2,
+  MessageSquareText,
+  PencilLine,
   Plus,
   Strikethrough,
-  Type,
   Underline,
   X,
 } from "lucide-react";
@@ -131,7 +132,11 @@ export function insertPageBlock(editor: Editor) {
     .run();
 }
 
-function PageTools({ editor, helpId }: { editor: Editor; helpId: string }) {
+function PageTools({ editor, helpId, review }: {
+  editor: Editor;
+  helpId: string;
+  review?: (kind: "comment" | "suggest") => void;
+}) {
   const status = useEditorState({
     editor,
     selector: ({ editor }) => {
@@ -143,6 +148,7 @@ function PageTools({ editor, helpId }: { editor: Editor; helpId: string }) {
           editor.isActive("link") ||
           (!editor.state.selection.empty &&
             !(editor.state.selection instanceof NodeSelection)),
+        canReview: !editor.state.selection.empty && !(editor.state.selection instanceof NodeSelection),
         canMoveUp: index > 0,
         canMoveDown: index >= 0 && index + count < editor.state.doc.childCount,
         inTable: editor.isActive("table"),
@@ -189,20 +195,6 @@ function PageTools({ editor, helpId }: { editor: Editor; helpId: string }) {
 
   return (
     <>
-      <button
-        ref={palette.trigger}
-        type="button"
-        className="co-doc-tools-trigger"
-        title="Ferramentas de edição (Alt + F10)"
-        aria-label="Ferramentas de edição"
-        aria-controls={inputId + "-tools"}
-        aria-expanded={palette.open}
-        aria-keyshortcuts="Alt+F10"
-        onClick={palette.toggle}
-      >
-        <Type size={17} />
-        <Plus size={12} />
-      </button>
       <header
         ref={palette.panel}
         id={inputId + "-tools"}
@@ -264,6 +256,18 @@ function PageTools({ editor, helpId }: { editor: Editor; helpId: string }) {
               <Link2 size={17} aria-hidden="true" />
             </button>
           </div>
+          {review && status.canReview && (
+            <div className="collab-page-toolgroup" role="group" aria-label="Revisar trecho">
+              <button type="button" aria-label="Comentar trecho" title="Comentar trecho"
+                onMouseDown={event => event.preventDefault()} onClick={() => review("comment")}>
+                <MessageSquareText size={16} aria-hidden="true" />
+              </button>
+              <button type="button" aria-label="Sugerir edição no trecho" title="Sugerir edição no trecho"
+                onMouseDown={event => event.preventDefault()} onClick={() => review("suggest")}>
+                <PencilLine size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <div
             className="collab-page-toolgroup"
             role="group"

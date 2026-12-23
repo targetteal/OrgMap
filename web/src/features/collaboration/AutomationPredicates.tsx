@@ -1,3 +1,4 @@
+import { LayoutChoice } from "./LayoutChoice";
 import { Filter, Plus, X } from "lucide-react";
 import {
   automationPropertyConditionLimit,
@@ -82,19 +83,16 @@ function PropertyValue({
     <div className="ba-compare-value">
       {value !== null &&
         (property.kind === "checkbox" ? (
-          <select
-            aria-label={label}
-            value={value === undefined ? "" : String(value)}
-            onChange={(e) =>
-              set(e.target.value ? e.target.value === "true" : undefined)
-            }
-          >
-            <option value="" disabled>
-              Escolher valor
-            </option>
-            <option value="true">Marcado</option>
-            <option value="false">Desmarcado</option>
-          </select>
+          <LayoutChoice
+            label={label}
+            placeholder="Escolher valor"
+            selected={value === undefined ? "" : String(value)}
+            options={[
+              ["true", "Marcado"],
+              ["false", "Desmarcado"],
+            ]}
+            onChange={(v) => set(v === "true")}
+          />
         ) : options.length > 0 || property.kind === "status" || isReference ? (
           <AutomationPicker
             label={label}
@@ -193,26 +191,26 @@ export function PropertyTrigger({
       />
       {property && (
         <>
-          <select
-            aria-label="Mudança da propriedade"
-            value={wasCleared ? "cleared" : draft.mode}
-            onChange={(e) => {
-              const mode = e.target.value;
+          <LayoutChoice
+            label="Mudança da propriedade"
+            selected={wasCleared ? "cleared" : draft.mode}
+            options={[
+              ["changed", "Mudou"],
+              ...(supportsAutomationPropertyChangedTo(property.kind)
+                ? [["changedTo", "Mudou para"] as [string, string]]
+                : []),
+              ...(canClear || wasCleared
+                ? [["cleared", "Foi limpa"] as [string, string]]
+                : []),
+            ]}
+            onChange={(mode) =>
               set({
                 ...draft,
                 mode: mode === "changed" ? "changed" : "changedTo",
                 value: mode === "cleared" ? null : undefined,
-              });
-            }}
-          >
-            <option value="changed">Mudou</option>
-            {supportsAutomationPropertyChangedTo(property.kind) && (
-              <option value="changedTo">Mudou para</option>
-            )}
-            {(canClear || wasCleared) && (
-              <option value="cleared">Foi limpa</option>
-            )}
-          </select>
+              })
+            }
+          />
           {draft.mode === "changedTo" && !wasCleared && (
             <PropertyValue
               property={property}
@@ -281,25 +279,20 @@ export function PropertyConditions({
             </div>
             {property && (
               <div className="ba-predicate-controls">
-                <select
-                  aria-label={"Comparação da condição " + (index + 1)}
-                  value={draft.operator}
-                  onChange={(e) =>
+                <LayoutChoice
+                  label={"Comparação da condição " + (index + 1)}
+                  selected={draft.operator}
+                  options={automationPropertyOperators[property.kind].map(
+                    (operation) => [operation, operations[operation]],
+                  )}
+                  onChange={(op) =>
                     change({
                       ...draft,
-                      operator: e.target.value as AutomationPropertyOperator,
+                      operator: op as AutomationPropertyOperator,
                       value: undefined,
                     })
                   }
-                >
-                  {automationPropertyOperators[property.kind].map(
-                    (operation) => (
-                      <option value={operation} key={operation}>
-                        {operations[operation]}
-                      </option>
-                    ),
-                  )}
-                </select>
+                />
                 {needsValue(draft.operator) && (
                   <PropertyValue
                     property={property}

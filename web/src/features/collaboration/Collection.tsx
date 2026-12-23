@@ -1,15 +1,25 @@
+import {personalViewStore} from "./BaseItemRoute";
+import {Fragment as Lane} from "react";
+import {BoardPreview,cardTint,openCardBody} from "./CardPreview";
+import { Pick,ViewControls } from "./ViewControls";
+import { columns,queryRows,partition,dateProjection,restoreHours } from "./ViewEngine";
+import { readQuery,type Query } from "../../../../packages/contracts/collection-query";
+import { validDateProperty } from "../../../../packages/contracts/collection-period";
+import { PropertyMenu, PropertyScope } from "./PropertyEditor";
+import { editProperty } from "../../../../packages/content/property-edit";
+import type { CollectionChartFormat } from "../../../../packages/contracts/collection-views";
 import { ProtectRecord } from "./ProtectRecord";
 import { ResponseGrants } from "./ResponseOnlyForm";
-import { parseRelationAddress } from "../../../../packages/contracts/collection-property";
+import { filesPerCell, parseRelationAddress, validSpec } from "../../../../packages/contracts/collection-property";
 import { useLibraryCollections } from "./RelationLibrary";
 import { paths } from "./metadata";
-import { RecordLink, useLinkedRecord } from "./RecordLink";
+import { useLinkedRecord } from "./RecordLink";
 import { DuplicateCollection } from "./DuplicateCollection";
 import { createPortal } from "react-dom";
 import { useRecordWorkspace, itemSequence, ItemControls, RecordHost, recordPageRoute, isRecordPage } from "./CollectionPeek";
 import { rollupLabel } from "./CollectionRollup";
 import { periodLabel } from "./timelinePeriod";
-import { CollectionItem, ownerField } from "./CollectionItem";
+import { CollectionItem } from "./CollectionItem";
 import {
   CollectionTrash,
   CollectionTrashConfirmation,
@@ -18,7 +28,13 @@ import {
   trashItemName,
   type TrashTarget,
 } from "./CollectionTrash";
+import { useRecordProperties } from "./RecordProperties";
+import { buttonAutomationPath } from "./ButtonAutomations";
+import { service } from "./model";
 import { RecordContext, recordPath } from "./RecordContext";
+import { recordSaves } from "./RecordSaveState";
+import { StatusPicker, type StatusChange } from "./StatusPicker";
+import { baseItemRoute, rememberedBaseView, rememberBaseView } from "./BaseItemRoute";
 import {
   RelationScope,
   usePageCollections,
@@ -35,7 +51,9 @@ import { useLibraryPopover } from "./LibraryPopover";
 import { openDatabaseAutomations } from "./BaseAutomations";
 import {
   PropertySettings,
+  PropertyCreation,
   PropertyCell,
+  propertyIcons,
   fieldValue,
 } from "./CollectionProperty";
 import type { PropertySpec } from "../../../../packages/contracts/collection-property";
@@ -58,14 +76,12 @@ import {
 } from "@tiptap/react";
 import {
   SlidersHorizontal,
-  ArrowUpDown,
-  ListFilter,
   ChevronDown,
   Plus,
   Search,
   Trash2,
   X,
-  Ellipsis, Download, ClipboardList, Zap,
+  Ellipsis, Download, ClipboardList, Zap, Columns3, CalendarDays,
   ArrowUpRight, Unlink,
 } from "lucide-react";
 import { useContext, useEffect, useId, useLayoutEffect, useState, useRef } from "react";
@@ -81,7 +97,10 @@ import {
   newCollection,
   parseCollection,
   readCollection,
-  statuses,
+  collectionStatusOptions,
+  setRecordStatus,
+  statusChoices,
+  statusValue,
   uuid,
   writeCollection,
   type CollectionData,
@@ -161,17 +180,21 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
       target.set(key, value);
   }
   const id = typeof node.attrs.id === "string" ? node.attrs.id : "";
-  const [configure, setConfigure] = useState(false);
+  const [configure, setConfigure] = useState<false | "manage" | "create">(false);
   const [trail, follow] = useState<ItemLink[]>([]);
   const localCollections = usePageCollections(doc);
-  const collections = useLibraryCollections(localCollections, configure || !!trail.length);
+  const collections = useLibraryCollections(localCollections, configure === "manage" || !!trail.length);
   const record = useContext(RecordContext);
   const collection = collectionStore(doc).get(id);
+  const viewAddress = [record?.path, id.toLowerCase()].filter(Boolean).join(".");
+  const resume = useRef(record && rememberedBaseView(record.context, record.roomId, viewAddress));
+  const [returnedRow, setReturnedRow] = useState(resume.current?.selectedRow);
   const [view, setView] = useState<ViewConfig["layout"]>(() => {
+    if (resume.current) return resume.current.view;
     const config = doc.getMap<Y.Map<unknown>>("collectionViews").get(id)?.toJSON();
     return validView(config) && config.collectionId===id ? config.layout : "table";
   });
-  const [selectedTab, tab] = useState("");
+  const [selectedTab, tab] = useState(resume.current?.tab ?? "");
   const filterKey=selectedTab?"saved:"+selectedTab:view
   const [filters, filter] = useState<
     Partial<
@@ -184,7 +207,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
         }
       >
     >
-  >({});
+  >(resume.current?.filters ?? {});
   const {
     query = "",
     status: statusFilter = "",
@@ -197,30 +220,110 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     }));
   const setStatusFilter = (status: ViewConfig["status"]) =>
     filter((old) => ({ ...old, [filterKey]: { query, sort, status } }));
-  const [gallerySizes, sizeGallery] = useState<Record<string, string>>({});
-  const [galleryHidden, hideGallery] = useState<Record<string, string[]>>({});
-  const [cover, setCover] = useState("");
-  const apply = ({ layout, status, sort, cover }: ViewConfig, key:string, restore=false) => {
-    if (layout === "gallery") setCover(cover ?? "");
+  const [gallerySizes, sizeGallery] = useState<Record<string, string>>(resume.current?.gallerySizes ?? {});
+  const [hiddenCardFields, setHiddenCardFields] = useState<Record<string, string[]>>(resume.current?.hiddenCardFields ?? {});
+  const [cover, setCover] = useState(resume.current?.cover ?? "");
+  const [chartFormat, setChartFormat] = useState<CollectionChartFormat>(resume.current?.chart ?? "horizontal");
+  const [openingModes, setOpeningModes] = useState<Partial<Record<string, ViewConfig["itemOpening"]>>>(
+    resume.current?.itemOpening ? { [filterKey]: resume.current.itemOpening } : {},
+  );
+  const personalStore=record&&personalViewStore(record.context,record.roomId,viewAddress);
+  const [queries,setQueries]=useState<Record<string,Query>>(()=>resume.current?.queries??personalStore?.read()??{});
+  useEffect(()=>{personalStore?.write(queries)},[queries]);
+  const activeSaved=doc.getMap<Y.Map<unknown>>("collectionViews").get(selectedTab);
+  const sharedConfig=readQuery(activeSaved?.get("queryConfig"))??{};
+  const config=queries[filterKey]??sharedConfig;
+  const itemOpening = config.opening??openingModes[filterKey];
+  const openingPreference = itemOpening ?? (["table","board","gallery"].includes(view) ? "side" : "page");
+  const patch=(p:Query)=>{
+    const next=readQuery(JSON.stringify({...config,...p}));
+    if(!next)return notify("Não foi possível aplicar esta configuração. Confira os limites da vista.");
+    setQueries(old=>({...old,[filterKey]:next}));
+    if("date" in p)selectDate(undefined);
+  };
+  function resetQuery(){setQueries(old=>{const next={...old};delete next[filterKey];return next})}
+  const apply = ({ layout, status, sort, cover, chartFormat, itemOpening }: ViewConfig, key:string, restore=false) => {
+    setCover(layout === "gallery"?cover??"":"");
+    if (layout === "chart") setChartFormat(chartFormat ?? "horizontal");
+    setOpeningModes(previous => ({ ...previous, ["saved:" + key]: itemOpening }));
     setView(layout);
-    choose(false);
+    if (layoutOptions.open) layoutOptions.close();
     searching(false)
     const target="saved:"+key
     filter(old=>restore&&old[target]?old:{...old,[target]:{query:"",sort,status}})
   };
-  const [calendarDate, selectDate] = useState<string>();
+  const [calendarDate, selectDate] = useState<string | undefined>(resume.current?.date);
 
   const order = useRef<string[]>([]);
   const returnTo = useRef<HTMLElement | null>(null);
   const [linking, link] = useState(false);
+  const [laneName,setLaneName]=useState("");
   const [targetPage, selectPage] = useState("");
-  function edit(rowId?: string) {
-    const pageId = rowId && records?.get(rowId)?.get("pageId");
+  const opening = useRef<{ path: string; route: string } | undefined>(undefined);
+  const liveRoute = useRef(record?.context.path);
+  liveRoute.current = record?.context.path;
+  useEffect(() => () => { opening.current = undefined; }, []);
+
+  function openRecordPage(collectionId: string, rowId: string, alongside = false) {
+    const scope = record;
+    if (!scope) return false;
+    const path = recordPath(scope.path, collectionId, rowId);
+    const entry = childMap(collectionStore(doc).get(collectionId), "rows")?.get(rowId);
+    if (!path || !entry) return false;
+    const pageId = entry.get("pageId");
+    const route = scope.context.path;
+    const navigate = (destination: string) => {
+      const source = new URLSearchParams(route.split("?")[1]).get("record");
+      const nested = source?.startsWith(path + ".") ? source.slice(path.length + 1) : undefined;
+      if (collectionId === id) {
+        rememberBaseView(scope.context, scope.roomId, viewAddress, {
+          view, tab: selectedTab, label: pinned.find(v => v.key === selectedTab)?.config.name ?? activeLayout[1],
+          route: source === path || nested ? recordPageRoute(route, paths.pages + "/" + scope.roomId, scope.path) : route,
+          filters, queries, cover, chart: chartFormat, itemOpening, date: calendarDate, gallerySizes, hiddenCardFields, showSearch,
+          selectedRow: rowId,
+          scroll: rootElement?.closest(".co-scroll")?.scrollTop,
+        });
+      }
+      const destinationRoute = baseItemRoute(destination, scope.roomId, path, nested);
+      if (collectionId === id) setReturnedRow(rowId);
+      if ((itemOpening ? itemOpening === "side" : alongside) && !source && scope.openItemAlongside)
+        scope.openItemAlongside(destination, destinationRoute);
+      else scope.context.navigate(destinationRoute);
+    };
     if (typeof pageId === "string") {
-      if (record?.rooms.some(r => r.id === pageId && r.kind === "page")) record.open(pageId);
+      if (scope.rooms.some(room => room.id === pageId && room.kind === "page")) navigate(pageId);
       else notify("Página indisponível.");
-      return;
+      return true;
     }
+    const acknowledged = scope.acknowledged;
+    if (!acknowledged || locked || managed || scope.locked) return false;
+    if (opening.current?.path === path && opening.current.route === route) return true;
+    const attempt = { path, route };
+    opening.current = attempt;
+    const current = () => opening.current === attempt && liveRoute.current === route;
+    void (async () => {
+      try {
+        if (!await acknowledged.current() || recordSaves(scope.rootDoc).snapshot() !== "saved") {
+          if (current()) notify("Conclua a sincronização das alterações para abrir a página.");
+          return;
+        }
+        if (!current()) return;
+        const page = await service(scope.context).post(
+          "/rooms/" + scope.roomId + "/records/" + path + "/materialize",
+          {},
+          crypto.randomUUID(),
+        );
+        if (current()) navigate(page.id);
+      } catch {
+        if (current()) notify("Não foi possível abrir a página do item. Tente novamente.");
+      } finally {
+        if (opening.current === attempt) opening.current = undefined;
+      }
+    })();
+    return true;
+  }
+  function edit(rowId?: string, alongside = openingPreference === "side") {
+    if (rowId && openRecordPage(id, rowId, alongside)) return;
     if (rowId) {
       order.current = visible.map((r) => r.id);
       returnTo.current = document.activeElement as HTMLElement | null;
@@ -254,29 +357,15 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
       }
       return;
     }
+    if (openRecordPage(link.collectionId, link.rowId)) return;
     follow((old) => [...old.slice(-39), link]);
   }
   const detail = useRef<HTMLElement>(null);
   const panelId = useId();
   const expandedRoute = useRef<string | undefined>(undefined);
-  const [expandTools, expand] = useState(false);
-  const [choosing, choose] = useState(false);
-  const chooser=useRef<HTMLButtonElement>(null)
-  const choices=useRef<HTMLDivElement>(null)
-  useEffect(()=>{
-    if(!choosing)return
-    const list=choices.current
-    list?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus({preventScroll:true})
-    const dismiss=(e:Event)=>{
-      if(e.target instanceof window.Node&&!list?.contains(e.target)&&!chooser.current?.contains(e.target))choose(false)
-    }
-    document.addEventListener("pointerdown",dismiss,true)
-    document.addEventListener("focusin",dismiss)
-    return ()=>{
-      document.removeEventListener("pointerdown",dismiss,true)
-      document.removeEventListener("focusin",dismiss)
-    }
-  },[choosing])
+  const viewOptions = useLibraryPopover();
+  const newOptions = useLibraryPopover();
+  const layoutOptions = useLibraryPopover("start");
   const searchBox=useRef<HTMLInputElement>(null)
   const searchTrigger=useRef<HTMLButtonElement>(null)
   const tabsRef=useRef<HTMLDivElement>(null)
@@ -289,7 +378,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     if(rect.left<bounds.left)strip.scrollLeft+=rect.left-bounds.left
     else if(rect.right>bounds.right)strip.scrollLeft+=rect.right-bounds.right
   },[selectedTab,view])
-  const [showSearch, searching] = useState(false);
+  const [showSearch, searching] = useState(resume.current?.showSearch ?? false);
 
   const viewStore = doc.getMap<Y.Map<unknown>>("collectionViews");
   const [, refreshViews] = useState(0);
@@ -313,14 +402,55 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
 
 
   const propertiesPanel = useRef<HTMLDivElement>(null);
-  const propertyButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (configure) {
-      propertiesPanel.current?.showPopover?.();
-      propertiesPanel.current
-        ?.querySelector<HTMLElement>("input,select")
-        ?.focus({ preventScroll: true });
+  const columnButton = useRef<HTMLButtonElement>(null);
+  const fromProperties = useRef(false);
+  const focusAddProperty = useRef(false);
+  function openColumn(fromList = false) {
+    fromProperties.current = fromList;
+    setConfigure("create");
+  }
+  function closeProperties() {
+    if (configure === "create" && fromProperties.current) {
+      fromProperties.current = false;
+      focusAddProperty.current = true;
+      setConfigure("manage");
+      return;
     }
+    setConfigure(false);
+    (configure === "manage" ? options.trigger.current : columnButton.current)?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    const panel = propertiesPanel.current;
+    if (!configure || !panel) return;
+    const trigger = configure === "manage" || fromProperties.current
+      ? options.trigger.current
+      : columnButton.current;
+    function place() {
+      if (!panel || !trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = document.documentElement.clientHeight;
+      const left = Math.max(12, Math.min(rect.right - panel.offsetWidth, viewportWidth - panel.offsetWidth - 12));
+      const below = viewportHeight - rect.bottom - 18;
+      const above = rect.top - 18;
+      const flip = below < Math.min(440, panel.scrollHeight) && above > below;
+      panel.style.left = left + "px";
+      panel.style.top = flip ? "auto" : Math.max(12, rect.bottom + 6) + "px";
+      panel.style.bottom = flip ? Math.max(12, viewportHeight - rect.top + 6) + "px" : "auto";
+      panel.style.maxHeight = Math.max(100, Math.min(viewportHeight - 24, flip ? above : below)) + "px";
+    }
+    panel.showPopover?.();
+    const initial = focusAddProperty.current ? "[data-add-property]:not(:disabled)" : "input,button[data-field],button[data-add-property]:not(:disabled)";
+    focusAddProperty.current = false;
+    (panel.querySelector<HTMLElement>(initial) ?? panel.querySelector<HTMLElement>("header button"))
+      ?.focus({ preventScroll: true });
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
   }, [configure]);
   const options = useLibraryPopover();
   const [trashOpen, setTrashOpen] = useState(false);
@@ -335,7 +465,19 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
   }>();
   const [pendingFocus, setPendingFocus] = useState<string>();
   const [rootElement, setRootElement] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const scroller = rootElement?.closest(".co-scroll");
+    const scroll = resume.current?.scroll;
+    if (!scroller || scroll === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      scroller.scrollTop = scroll;
+      resume.current = undefined;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rootElement]);
   const raw = localCollections.get(id);
+  const metadata = useRecordProperties(id, raw);
+  const relatedMetadata = useRecordProperties(currentId, currentId === id ? undefined : localCollections.get(currentId));
   const privateRows = collections.get(id)?.rows.filter(row => row.protectedRoomId) ?? [];
   // Titles stay in the authorized catalogue. Never replicate private titles
   // or property values into the containing document or clipboard payload.
@@ -354,6 +496,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     isRecordPage(record.context.path, pageRoute, itemPath);
   function toggleFull() {
     if (!record || !pageRoute || !itemPath) return;
+    if (!full && item && openRecordPage(currentId, item.id)) return;
     const route = record.context.path;
     if (full && expandedRoute.current === route) {
       window.history.back();
@@ -384,7 +527,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
   useEffect(() => {
     if (locked) setTrashConfirmation(undefined);
   }, [locked]);
-  const selected = !full && currentId === id ? item?.id : undefined;
+  const selected = !full && currentId === id ? item?.id ?? returnedRow : undefined;
   useLayoutEffect(() => {
     const panel = detail.current;
     if (!panel || !workspace || !item || (locked && !managed)) return;
@@ -400,11 +543,11 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     return () => workspace.removeEventListener("orgmap:record-open", dismiss);
   }, [workspace, item?.id, itemPath, record?.path, locked, managed]);
   useEffect(() => {
-    if (selected)
+    if (selected && selected === item?.id)
       rootElement
         ?.querySelector('[aria-current="true"][data-collection-row]')
         ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [rootElement, selected, view]);
+  }, [rootElement, selected, view, item?.id]);
   const sequence =
     item && currentData && currentId === id && trail.length === 1
       ? itemSequence(
@@ -415,6 +558,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
       : undefined;
   function step(rowId?: string) {
     if (!rowId || !currentData?.rows.some((row) => row.id === rowId)) return;
+    if (openRecordPage(id, rowId)) return;
     if (full && record && pageRoute) {
       const target = recordPath(record.path, id, rowId);
       record.context.navigate(recordPageRoute(record.context.path, pageRoute, target));
@@ -482,13 +626,16 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     .replace(/\p{Diacritic}/gu, "")
     .toLocaleLowerCase("pt-BR")
     .trim();
-  const owner = ownerField(data.fields);
-  const visible = data.rows.filter(
+  const memberNames = new Map(record?.context.members.map(member => [member.id, member.displayName]));
+  const choices = statusChoices(data.statusOptions);
+  const activeStatus = choices.find(choice => choice.id === statusFilter);
+  const filtered = data.rows.filter(
     (row) =>
-      (!statusFilter || row.status === statusFilter) &&
+      (!activeStatus || (isStatus(statusFilter) ? row.status === statusFilter : statusValue(row, data.statusOptions) === statusFilter)) &&
       (!search ||
         [
           row.name,
+          choices.find(choice => choice.id === statusValue(row, data.statusOptions))?.label,
           ...data.fields.map((f) =>
             fieldValue(
               f,
@@ -496,6 +643,8 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
               relationRows(f, data.rows, collections),
               collections,
               id,
+              memberNames,
+              metadata.get(row.id.toLowerCase()),
             ),
           ),
         ]
@@ -507,7 +656,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
   );
 
   if (sort !== "rank")
-    visible.sort((a, b) =>
+    filtered.sort((a, b) =>
       sort === "start"
         ? (a.period ?? "9999-99-99").localeCompare(b.period ?? "9999-99-99")
         : a.name.localeCompare(b.name, "pt-BR", { numeric: true }) *
@@ -519,6 +668,20 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
   )
     .toISOString()
     .slice(0, 10);
+  const display=(r:Row,f:Field)=>fieldValue(f,r,relationRows(f,data.rows,collections),collections,id,memberNames,metadata.get(r.id.toLowerCase()));
+  const cols=columns(data,display,memberNames);
+  const byDate=(view==="calendar"||view==="timeline")&&config.date&&config.date!=="period"&&cols.get(config.date)?.kind==="date"?config.date:undefined;
+  const matches=queryRows(filtered,config,cols,today,record?.context.bootstrap.membership.id??"");
+  const visible=byDate?matches.map(r=>dateProjection(r,byDate)):matches;
+  const groupKey=config.group&&cols.has(config.group)&&["table","list","gallery","board"].includes(view)&&(view!=="board"||cols.get(config.group)?.options)?config.group:(view==="board"?"status":"");
+  const groupCol=cols.get(groupKey)??(view==="board"?cols.get("status"):undefined);
+  const subCol=config.subgroup&&cols.get(config.subgroup);
+  const groups=groupCol?partition(visible,groupCol,config.hideEmpty,config.groups):[];
+  const cardCover=config.cover??(view==="gallery"?cover:"none");
+  const cardFields=[...data.fields].sort((a,b)=>(config.cards?.indexOf(a.id)??-1)-(config.cards?.indexOf(b.id)??-1));
+  const defaultHidden=hiddenCardFields[view+":"+tableView]??data.fields.filter(f=>["sequence","createdBy","editedBy","editedAt","createdAt","button","files"].includes(f.spec?.kind??"")).map(f=>f.id);
+  const cardHidden=config.hidden??defaultHidden;
+  const advanced=!!(config.filter?.rules.length||config.order?.length);
   const anchor =
     calendarDate ?? (view === "calendar" ? defaultDate(visible, today) : today);
   function reschedule(
@@ -527,26 +690,38 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     period: string | undefined,
   ) {
     const target = records?.get(rowId);
+    if(byDate){
+      const current=target?.get(byDate) as string|undefined;
+      if(!target||target.has("trashed")||locked||managed||current?.split("/").map(d=>d.slice(0,10)).join("/")!==expected)return false;
+      const next=restoreHours(current,period);
+      if(next&&!validDateProperty(next))return false;
+      if(next)target.set(byDate,next);else target.delete(byDate);
+      return true;
+    }
     if (
       !target ||
       target.get("trashed") === true ||
       target.get("period") !== expected
     )
       return false;
+    if(locked||record?.locked||managed)return false;
     if (period) target.set("period", period);
     else target.delete("period");
     return true;
   }
-  function addRow(status: Status = statusFilter || "todo", date?: string, pageId?: string) {
-    if (!records || records.size >= collectionLimits.rows) return;
+  function addRow(status = activeStatus?.id ?? "todo", date?: string, pageId?: string, grouped?:[string,string]) {
+    if (locked||record?.locked||managed||!records || records.size >= collectionLimits.rows) return;
     const rowId = crypto.randomUUID();
+    const choice = choices.find(option => option.id === status);
     records.set(
       rowId,
       new Y.Map<unknown>([
         ["name", ""],
         ...(pageId ? [["pageId", pageId] as [string, string]] : []),
-        ["status", status],
-        ...(date ? [["period", date] as [string, string]] : []),
+        ["status", choice?.phase ?? "todo"],
+        ...(choice && choice.id !== choice.phase ? [["stage", choice.id] as [string, string]] : []),
+        ...(date ? [[byDate??"period", date] as [string, string]] : []),
+        ...(grouped&&grouped[1]?[grouped]:[]),
         ["rank", Date.now()],
       ]),
     );
@@ -556,19 +731,20 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     else edit(rowId);
   }
 
-  function addField(name: string, spec?: PropertySpec) {
+  function addField(name: string, spec?: PropertySpec, named = false) {
     // A label is persisted in the source page, which can outlive access to
     // the other page. Never auto-copy a protected title or field name.
-    if ((spec?.kind === "relation" || spec?.kind === "rollup") &&
+    if (!named && (spec?.kind === "relation" || spec?.kind === "rollup") &&
         ((spec.collectionId && parseRelationAddress(spec.collectionId)) ||
           (spec.kind === "rollup" && spec.additional?.some(source => parseRelationAddress(source.collectionId)))))
       name = (spec.kind === "relation" ? "Relação " : "Agregação ") + ((fields?.size ?? 0) + 1);
     if (
       !fields ||
       fields.size >= collectionLimits.fields ||
-      !permits(name.length)
+      !permits(name.length) ||
+      locked
     )
-      return;
+      return false;
     fields.set(
       crypto.randomUUID(),
       new Y.Map<unknown>([
@@ -577,18 +753,68 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
         ["rank", Date.now()],
       ]),
     );
+    return true;
   }
 
-  function content(row: Row, field?: Field, source = data, entries = records) {
+  function content(row: Row, field?: Field, source = data, entries = records, sourceId = id) {
     const label = field?.label || "Nome";
+    if (field?.spec?.kind === "status") return (
+      <StatusPicker label={label + " de " + (row.name || "item sem nome")}
+        value={row.cells[field.id] ?? ""} options={source?.statusOptions} allowEmpty
+        canCreate={!!record?.acknowledged} onChange={locked || managed ? undefined :
+          change => changeStatus(row, sourceId, change, field.id)} />
+    );
     if (field)
       return (
         <PropertyCell
           field={field}
+          beforeSequence={record?.acknowledged ? async()=>await record.acknowledged!.current() : undefined}
           row={row}
           rows={source!.rows}
           label={label + " de " + (row.name || "item sem nome")}
           value={row.cells[field.id] ?? ""}
+          metadata={(sourceId === id ? metadata : relatedMetadata).get(row.id.toLowerCase())}
+          onAction={locked || managed ? undefined : async spec => {
+            const action = spec.action;
+            if (spec.action === "automation") {
+              if (!record || record.path) return notify("A automação está disponível na base compartilhada de origem.");
+              try {
+                const result = await service(record.context).post<{ statuses: string[] }>(
+                  buttonAutomationPath(record.roomId, sourceId) + "/run",
+                  { rowId: row.id, fieldId: field.id, automationId: spec.automationId },
+                  crypto.randomUUID(),
+                );
+                if (!result.statuses.length) notify("O item não atende às condições da automação.");
+                else if (result.statuses.includes("unavailable")) notify("Um destino da automação está indisponível.");
+                else if (result.statuses.includes("pending")) notify("Automação enviada para execução.");
+                else notify("Execução registrada no histórico da base.");
+              } catch {
+                notify("Não foi possível executar a automação. Confira se ela está ativa e se a página foi sincronizada.");
+              }
+              return;
+            }
+            if (action === "open") {
+              if (sourceId === currentId && row.id === item?.id) toggleFull();
+              else open({ collectionId: sourceId, rowId: row.id });
+              return;
+            }
+            const target = entries?.get(row.id);
+            if (target && !target.has("trashed") && isStatus(action)) doc.transact(() => {
+              setRecordStatus(target, { id: action, phase: action, label: "" });
+            });
+          }}
+          changeFile={locked || managed ? undefined : (file, add) => {
+            const target = entries?.get(row.id);
+            const activeField = childMap(collectionStore(doc).get(sourceId), "fields")?.get(field.id);
+            if (!target || target.has("trashed") || (activeField?.get("spec") as PropertySpec | undefined)?.kind !== "files") return false;
+            const value = target.get(field.id);
+            const ids = typeof value === "string" && value ? value.split(",") : [];
+            const next = (add ? [...new Set([...ids, file])] : ids.filter(id => id !== file)).join(",");
+            if ((next && next.split(",").length > filesPerCell) || !permits(next.length - (typeof value === "string" ? value.length : 0))) return false;
+            if (next) target.set(field.id, next);
+            else target.delete(field.id);
+            return true;
+          }}
           save={(value) => setText(entries!.get(row.id), field.id, value)}
         />
       );
@@ -604,22 +830,40 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     );
   }
 
+  async function changeStatus(row: Row, sourceId: string, change: StatusChange, field?: string) {
+    const collection = collectionStore(doc).get(sourceId);
+    const target = childMap(collection, "rows")?.get(row.id);
+    if (!target || target.has("trashed") || locked || managed || record?.locked) throw Error("Unavailable");
+    const options = collectionStatusOptions(collection);
+    const path = record && recordPath(record.path, sourceId, row.id);
+    if (!record?.acknowledged && "choice" in change) {
+      const choice = statusChoices(options).find(option => option.id === change.choice);
+      if (field) {
+        const spec = childMap(collection, "fields")?.get(field)?.get("spec") as PropertySpec | undefined;
+        if (spec?.kind !== "status" ||
+            (!choice && change.choice !== "")) throw Error("Unavailable");
+        setText(target, field, change.choice);
+      } else {
+        if (!choice) throw Error("Unavailable");
+        doc.transact(() => setRecordStatus(target, choice));
+      }
+      return;
+    }
+    if (!path || !record?.acknowledged || !await record.acknowledged.current()) throw Error("Pending");
+    await service(record.context).post(
+      "/rooms/" + record.roomId + "/records/" + path + "/status-choice",
+      { ...change, ...(field ? { field } : {}), expected: field ? row.cells[field] ?? "" : statusValue(row, options) },
+      crypto.randomUUID(),
+    );
+  }
+
   function statusControl(row: Row, entries = records) {
+    const sourceId = entries === records ? id : currentId;
+    const options = collectionStatusOptions(collectionStore(doc).get(sourceId));
     return (
-      <select
-        aria-label={"Status de " + (row.name || "item sem nome")}
-        value={row.status}
-        onChange={(event) => {
-          const status = event.target.value;
-          if (isStatus(status)) entries!.get(row.id)?.set("status", status);
-        }}
-      >
-        {statuses.map((status) => (
-          <option key={status.id} value={status.id}>
-            {status.label}
-          </option>
-        ))}
-      </select>
+      <StatusPicker label={"Status de " + (row.name || "item sem nome")} value={statusValue(row, options)}
+        options={options} canCreate={!!record?.acknowledged}
+        onChange={locked || managed || record?.locked ? undefined : change => changeStatus(row, sourceId, change)} />
     );
   }
 
@@ -690,6 +934,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
         className={
           inDetail ? "collection-trash-detail" : "collab-collection-remove"
         }
+        data-popover-option={inDetail || undefined}
         title={inDetail ? undefined : "Mover para a lixeira"}
         aria-label={inDetail ? undefined : `Mover ${trashItemName(row)} para a lixeira`}
         onClick={() =>
@@ -705,6 +950,20 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
     );
   }
 
+  function propertyScope(sourceId:string, source:CollectionData) {
+    const target=collectionStore(doc).get(sourceId);
+    return locked||managed||!target?null:{fields:source.fields,rows:source.rows,async update(edit:Parameters<typeof editProperty>[1],rowId?:string){
+      if("before" in edit && edit.link && rowId && edit.before.spec?.kind==="relation" &&
+        edit.before.spec.collectionId && parseRelationAddress(edit.before.spec.collectionId)){
+        const path=record && recordPath(record.path,sourceId,rowId);
+        if(!path||!record?.acknowledged||!await record.acknowledged.current())return "Aguarde a sincronização da base.";
+        const response=await service(record.context).post<{error?:string}>(
+          "/rooms/"+record.roomId+"/records/"+path+"/property",{edit},crypto.randomUUID());
+        return response.error;
+      }
+      return editProperty(target,edit,rowId);
+    }};
+  }
   const itemPanel = (
     <section
       ref={detail}
@@ -744,21 +1003,20 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
           key={currentId + item.id}
           value={{ id: currentId, collections, open }}
         >
+          <PropertyScope.Provider value={propertyScope(currentId,currentData)}>
           <CollectionItem
             item={item}
             record={record && {
               path: recordPath(record.path, currentId, item.id),
             }}
             viewLabel={full && currentId===id ? pinned.find(v=>v.key===selectedTab)?.config.name ?? activeLayout[1] : undefined}
-            controls={
-              <>
-                <ItemControls full={full} expand={itemPath ? toggleFull : undefined} sequence={sequence} move={step} />
-                <RecordLink collection={currentId} row={item.id} />
-                {currentId === id && canProtect && record && !item.pageId && (
-                  <ProtectRecord scope={record} collectionId={currentId} rowId={item.id} />
-                )}
-              </>
-            }
+            controls={<ItemControls full={full} expand={itemPath ? toggleFull : undefined} sequence={sequence} move={step} />}
+            move={currentId === id && canProtect && record && !item.pageId
+              ? <ProtectRecord scope={record} collectionId={currentId} rowId={item.id} menu />
+              : undefined}
+            archive={managed ? undefined : () => setTrashConfirmation({
+              action: "move", item: { id: item.id, name: item.name, collectionId: currentId },
+            })}
             data={currentData}
             back={previous ? () => follow(prior) : undefined}
             close={() => closeItem()}
@@ -767,7 +1025,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
             }
             field={(f) => managed
               ? <span>{item.cells[f.id] || "—"}</span>
-              : content(item, f, currentData, currentRecords)}
+              : content(item, f, currentData, currentRecords, currentId)}
             readOnly={managed}
             status={managed ? null : statusControl(item, currentRecords)}
             remove={managed ? null : removeControl(item, currentId, true)}
@@ -777,6 +1035,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
               else target?.delete(key);
             }}
           />
+          </PropertyScope.Provider>
         </RelationScope.Provider>
       )}
     </section>
@@ -828,14 +1087,204 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
         : itemPanel)}
     </NodeViewWrapper>
   );
+  const renderView=(visible:Row[])=>(view === "form" ? null : view === "map" ? (
+          <CollectionMap
+            rows={visible}
+            edit={edit}
+            locate={(id, value) => records.get(id)?.set("location", value)}
+          />
+        ) : view === "table" ? (
+          <CollectionTable
+            actions={tableActions}
+            selected={selected}
+            collectionId={id}
+            pageScope={JSON.stringify([tableView, sort, statusFilter, query])}
+            pendingFocus={pendingFocus}
+            view={tableView}
+            {...{
+              collection,
+              data,
+              content,
+              statusControl,
+              removeControl,
+              reschedule,
+            }}
+            edit={rowId => edit(rowId, true)}
+            rows={visible}
+            manual={sort === "rank"&&!config.order?.length&&!groupCol}
+            status={activeStatus?.phase ?? "todo"}
+            add={() => addRow()}
+            addColumn={locked || managed ? undefined : () => openColumn()}
+            columnButton={columnButton}
+            columnOpen={configure === "create"}
+          />
+        ) : view === "calendar" ? (
+          <CollectionCalendar
+            rows={visible}
+            statusOptions={data.statusOptions}
+            edit={edit}
+            create={(date) => {
+              selectDate(date);
+              addRow(undefined, date);
+            }}
+            full={records.size >= collectionLimits.rows}
+            reschedule={reschedule}
+            today={today}
+            anchor={anchor}
+            move={selectDate}
+          />
+        ) : view !== "board" ? (
+          <CollectionViews
+            selected={selected}
+            statusOptions={data.statusOptions}
+            cover={cardCover} queryConfig={config} columns={cols} cardHidden={cardHidden} recordMeta={metadata}
+            chartFormat={config.chart??chartFormat}
+            changeChartFormat={chart=>patch({chart})}
+            allRows={data.rows}
+            preview={(row, field) => fieldValue(
+              field, row, relationRows(field, data.rows, collections), collections, id,
+              memberNames, metadata.get(row.id.toLowerCase()),
+            )}
+            statusControl={statusControl}
+            content={content}
+            layout={view}
+            rows={visible}
+            fields={view==="gallery"?cardFields:data.fields}
+            edit={edit}
+            create={(date) => addRow(undefined, date)}
+            reschedule={reschedule}
+            full={records.size >= collectionLimits.rows}
+          />
+        ) : (
+          <div className="collab-collection-board">
+            {groups.filter(g=>groupKey!=="status"||!activeStatus||g.rows.length||g.id===activeStatus.id).map((g)=>{
+                const cards=g.rows;
+                const status={...g,phase:choices.find(c=>c.id===g.id)?.phase??"todo"};
+                const lanes=subCol?partition(cards,subCol,true):[{id:"all",label:"",rows:cards}];
+                const dragType="application/x-orgmap-card-"+id.toLowerCase();
+                const canMove=!locked&&!managed&&!!groupCol?.options;
+                return (<section key={g.id} data-status={status.phase} aria-label={g.label}
+                  onDragOver={e=>{if(canMove&&e.dataTransfer.types.includes(dragType)){e.preventDefault();e.stopPropagation();e.currentTarget.dataset.drop="true"}}}
+                  onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as globalThis.Node))delete e.currentTarget.dataset.drop}}
+                  onDrop={e=>{
+                    delete e.currentTarget.dataset.drop;
+                    if(!canMove||!groupCol)return;
+                    const [rowId,from]=e.dataTransfer.getData(dragType).split(":");
+                    const row=visible.find(r=>r.id===rowId);
+                    if(!row||from===g.id)return;
+                    e.preventDefault();e.stopPropagation();
+                    if(groupCol.id==="status"||groupCol.kind==="status"){
+                      void changeStatus(row,id,{choice:g.id},groupCol.id==="status"?undefined:groupCol.id).catch(()=>notify("Não foi possível mover o cartão."));return;
+                    }
+                    const target=records.get(row.id);if(!target||target.has("trashed"))return;
+                    const old=row.cells[groupCol.id]??"";
+                    if((target.get(groupCol.id)??"")!==old)return notify("O cartão mudou. Tente novamente.");
+                    const single=data.fields.find(f=>f.id===groupCol.id)?.presentation?.single;
+                    const many=groupCol.kind==="multiSelect"||(groupCol.kind==="person"&&!single);
+                    const next=many&&g.id?[...new Set([...old.split(",").filter(i=>i&&i!==from),g.id])].join(","):g.id;
+                    setText(target,groupCol.id,next);
+                  }}>
+                    <header className="cb-stage">
+                      <h4><span className="cb-status">{g.label}</span><small>{cards.length}</small></h4>
+                    </header>
+                    {lanes.map(lane=><Lane key={lane.id}>{lane.label&&<h5 className="vq-subtitle">{lane.label} · {lane.rows.length}</h5>}{lane.rows.map((row) => {
+                      const name = row.name || "Item sem nome";
+                      const hidden = cardHidden;
+                      const properties = cardFields.filter(field => !hidden.includes(field.id)&&field.id!==groupKey)
+                        .flatMap(field => {
+                          const value = fieldValue(field, row, relationRows(field, data.rows, collections), collections, id, memberNames, metadata.get(row.id.toLowerCase()));
+                          if (!value || (field.spec?.kind === "checkbox" && !row.cells[field.id])) return [];
+                          return [{ field, value }];
+                        });
+                      return (
+                        <article key={row.id} {...cardTint(cols.get(config.tint??""),row)} draggable={canMove}
+                          onClick={event=>openCardBody(event,()=>edit(row.id))}
+                          onDragStart={e=>{e.stopPropagation();e.dataTransfer.effectAllowed="move";e.dataTransfer.setData(dragType,row.id+":"+g.id)}}
+                          onDragEnd={e=>e.currentTarget.closest(".collab-collection-board")?.querySelectorAll("[data-drop]").forEach(el=>el.removeAttribute("data-drop"))}
+                          data-collection-row={row.id} aria-current={selected === row.id || undefined}>
+                          <button type="button" className="cb-open" aria-label={"Abrir " + name} onClick={() => edit(row.id)}>
+                            {cardCover!=="none"&&<BoardPreview text={cardCover==="period"?periodLabel(row.period):cols.get(cardCover)?.text(row)} row={row} cover={cardCover} field={data.fields.find(f=>f.id===cardCover)} resource={metadata.get(row.id.toLowerCase())?.assetId}/>}
+                            <strong>{name}</strong>
+                          </button>
+                          {(row.period || properties.length > 0) && (
+                            <dl className="cb-properties">
+                              {row.period && <div>
+                                <dt><CalendarDays size={14} aria-hidden="true" /> <span>Período</span></dt>
+                                <dd>{periodLabel(row.period)}</dd>
+                              </div>}
+                              {properties.map(({ field, value }) => {
+                                const Icon = propertyIcons[field.spec?.kind ?? "text"];
+                                const spec = field.spec;
+                                const tags = spec?.kind === "select" || spec?.kind === "multiSelect"
+                                  ? row.cells[field.id]?.split(",").map(index => spec.options[Number(index)]).filter(Boolean)
+                                  : undefined;
+                                return <div key={field.id}>
+                                  <dt><Icon size={14} aria-hidden="true" /><span>{field.label || "Sem nome"}</span></dt>
+                                  <dd title={value} className={tags ? "cb-tags" : undefined}>
+                                    {tags ? tags.map(tag => <span key={tag}>{tag}</span>) : value}
+                                  </dd>
+                                </div>;
+                              })}
+                            </dl>
+                          )}
+                          <details className="cb-edit">
+                            <summary aria-label={"Editar cartão · " + name} title="Editar cartão">
+                              <Ellipsis size={16} aria-hidden="true" />
+                            </summary>
+                            <div className="cb-edit-fields">
+                              <label><small>Nome</small>{content(row)}</label>
+                              {data.fields.map(field => (
+                                <div className="cb-property" key={field.id}>
+                                  <PropertyMenu field={field} />
+                                  {content(row, field)}
+                                </div>
+                              ))}
+                              <div className="collab-collection-card-tools">
+                                {statusControl(row)}
+                                {removeControl(row)}
+                              </div>
+                            </div>
+                          </details>
+                        </article>
+                      );
+                    })}</Lane>)}
+                    <button type="button" className="cb-add-card"
+                      aria-label={"Novo item em " + status.label}
+                      disabled={records.size >= collectionLimits.rows} onClick={() => groupKey==="status"?addRow(status.id):addRow(undefined,undefined,undefined,[groupKey,g.id])}>
+                      <Plus size={15} aria-hidden="true" /> Novo item
+                    </button>
+                  </section>
+                );
+              })}
+            {!locked&&!record?.locked&&(groupCol?.kind==="status"||groupCol?.kind==="select"||groupCol?.kind==="multiSelect")&&
+            <details className="vq-lane"><summary><Plus size={15}/>Novo grupo</summary>
+              <form onSubmit={e=>{
+                e.preventDefault();const label=laneName.trim();
+                if(!label||!collection)return;
+                const field=data.fields.find(f=>f.id===groupKey);
+                const spec=field?.spec;
+                const error=groupCol.kind==="status"?editProperty(collection,{status:{id:crypto.randomUUID(),label,phase:"todo"}}):
+                field&&(spec?.kind==="select"||spec?.kind==="multiSelect")?editProperty(collection,{before:field,spec:{...spec,options:[...spec.options,label]}}):"Propriedade indisponível.";
+                if(error)return notify(error);
+                setLaneName("");if(config.hideEmpty)patch({hideEmpty:false});
+                e.currentTarget.closest("details")!.open=false;
+              }}>
+              <input required aria-label="Nome do grupo" value={laneName} maxLength={groupCol.kind==="status"?40:48} placeholder="Nome do grupo" onChange={e=>setLaneName(e.target.value)}/>
+              <button type="submit" disabled={!laneName.trim()}>Criar grupo</button>
+              </form>
+            </details>}
+          </div>
+        ));
   return (
     <NodeViewWrapper
       contentEditable={false}
       className="collab-collection"
       data-search-collection={id}
-      data-card-size={view === "gallery" ? gallerySizes[tableView] : undefined}
+      data-collection-layout={view}
+      data-card-size={config.size??(view==="gallery"?gallerySizes[tableView]:undefined)} data-card-ratio={config.ratio} data-card-fit={config.fit||undefined}
       ref={setRootElement}
     >
+      <PropertyScope.Provider value={propertyScope(id,data)}>
       <RelationScope.Provider value={{ id, collections, open }}>
         <div className="collab-collection-top">
           <input
@@ -869,8 +1318,8 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
           className="cv-bar"
           onKeyDown={(e) => {
             if (e.key === "Escape") {
-              choose(false);
-              expand(false);
+              if (layoutOptions.open) layoutOptions.close();
+              if (viewOptions.open) viewOptions.close();
               searching(false);
             }
           }}
@@ -878,15 +1327,17 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
           <div className="cv-tabs" ref={tabsRef} role="group" aria-label="Vistas da base">
             <button
               className="cv-tab"
-              ref={chooser}
+              ref={layoutOptions.trigger}
               aria-label="Escolher visualização"
-              aria-expanded={choosing}
+              aria-expanded={layoutOptions.open}
+              aria-controls={layoutOptions.id}
+              popoverTarget={layoutOptions.id}
               aria-pressed={
                 !selectedTab || !pinned.some((v) => v.key === selectedTab)
               }
-              onClick={() => {
-                choose(!choosing);
-                expand(false);
+              onClick={event => {
+                event.preventDefault();
+                layoutOptions.toggle('button[aria-pressed="true"]');
               }}
             >
               <CurrentIcon size={16} />
@@ -904,7 +1355,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
                   onClick={() => {
                     apply(config as ViewConfig,key,true);
                     tab(key);
-                    expand(false);
+                    if (viewOptions.open) viewOptions.close();
                   }}
                 >
                   <Icon size={15} />
@@ -923,38 +1374,31 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
                 const active=showSearch||!!query;
                 searching(!active);
                 if(!active) requestAnimationFrame(()=>searchBox.current?.focus());
-                choose(false);
+                if (layoutOptions.open) layoutOptions.close();
                 if (active) setQuery("");
               }}
             >
               <Search size={16} />
             </button>
             <button
-              aria-label="Filtros e ordenação"
-              title="Filtrar e ordenar"
-              aria-pressed={!!statusFilter || sort !== "rank"}
-              onClick={() => {
-                expand(!expandTools);
-                choose(false);
-                setConfigure(false);
-              }}
-            >
-              <ListFilter size={17} />
-              <ArrowUpDown size={13} />
-            </button>
-            <button
+              type="button"
+              ref={viewOptions.trigger}
+              className="library-icon-button"
               aria-label="Opções da vista"
-              title="Propriedades, vistas e duplicação"
-              aria-expanded={expandTools}
-              onClick={() => {
-                expand(!expandTools);
-                choose(false);
-                setConfigure(false);
+              title="Opções da vista"
+              aria-expanded={viewOptions.open}
+              aria-controls={viewOptions.id}
+              data-active={advanced || !!statusFilter || sort !== "rank" || undefined}
+              popoverTarget={viewOptions.id}
+              onClick={(event) => {
+                event.preventDefault();
+                if (layoutOptions.open) layoutOptions.close();
+                viewOptions.toggle(".vq-title");
               }}
             >
-              <SlidersHorizontal size={16} />
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              {(advanced || statusFilter || sort !== "rank") && <i aria-hidden="true" />}
             </button>
-            {canAutomate && <button type="button" aria-label="Automações da base de dados" title="Automações" onClick={()=>openDatabaseAutomations(doc,id)}><Zap size={16}/></button>}
             <button
               type="button"
               ref={options.trigger}
@@ -971,47 +1415,59 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
             >
               <Ellipsis size={17} />
             </button>
+            {view !== "table" && !locked && (
+              <button type="button" ref={columnButton} className="cv-add-property-trigger"
+                aria-label="Adicionar coluna" title={data.fields.length >= collectionLimits.fields
+                  ? "Limite de colunas atingido" : "Adicionar coluna"}
+                aria-haspopup="dialog" aria-expanded={configure === "create" && !fromProperties.current}
+                disabled={data.fields.length >= collectionLimits.fields}
+                onClick={() => openColumn()}>
+                <Columns3 size={16} aria-hidden="true" /> <span>Adicionar coluna</span>
+              </button>
+            )}
             {view !== "form" && (
+              <div className="cv-new-group">
               <button
                 type="button"
                 className="collab-collection-add"
+                aria-label="Novo item"
                 disabled={records.size >= collectionLimits.rows}
                 title={
-                  view === "calendar" ? "Novo item em " + anchor : undefined
+                  view === "calendar" ? "Novo item em " + anchor : "Novo item"
                 }
                 onClick={() =>
                   addRow(undefined, view === "calendar" ? anchor : undefined)
                 }
               >
-                <Plus size={15} />
-                Novo item
+                <Plus size={14} aria-hidden="true" />
+                Novo
               </button>
+                {view === "table" && record && !locked && (
+                  <button type="button" className="cv-new-options" ref={newOptions.trigger}
+                    aria-label="Opções de novo item" title="Opções de novo item"
+                    aria-expanded={newOptions.open} aria-controls={newOptions.id}
+                    popoverTarget={newOptions.id}
+                    onClick={event => { event.preventDefault(); newOptions.toggle(); }}>
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
         <div
           id={options.id}
           ref={options.panel}
-          className="library-popover"
+          className="library-popover db-actions"
           aria-label="Opções da base de dados"
           role="group"
           popover="auto"
           onToggle={options.sync}
           onKeyDown={options.navigate}
         >
+          <div className="library-popover-heading">{data.title || "Base de dados"}</div>
           {view === "table" && (
             <>
-              {record && !locked && (
-                <button type="button" data-popover-option className="library-popover-option"
-                  onClick={() => {
-                    options.close();
-                    link(!linking);
-                    selectPage("");
-                    if (!linking) requestAnimationFrame(() => rootElement?.querySelector<HTMLSelectElement>(".cv-page-link select")?.focus());
-                  }}>
-                  <ArrowUpRight size={16} /> Vincular página existente
-                </button>
-              )}
               <button type="button" data-popover-option className="library-popover-option" disabled={!visible.length}
                 title="Baixar as linhas filtradas, sem relações, cálculos ou dados de páginas vinculadas"
                 onClick={() => { options.close(); downloadCsv(data, visible); }}>
@@ -1021,8 +1477,15 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
                 onClick={() => { options.close(); tableActions.current?.append(options.trigger.current); }}>
                 <ClipboardList size={16} /> Colar linhas · CSV
               </button>
+              <hr />
             </>
           )}
+          <button type="button" data-popover-option className="library-popover-option"
+            onClick={() => { options.close(); setConfigure("manage"); }}>
+            <Columns3 size={16} aria-hidden="true" /> Propriedades
+          </button>
+          <DuplicateCollection collectionId={id} title={data.title} root={rootElement} notify={notify}
+            menuClose={options.close} />
           <button type="button" data-popover-option className="library-popover-option" aria-expanded={trashOpen}
             onClick={() => { options.close(); setTrashOpen(!trashOpen); }}>
             <Trash2 size={16} /> Lixeira
@@ -1034,12 +1497,25 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
             </button>
           )}
         </div>
+        {view === "table" && record && !locked && (
+          <div id={newOptions.id} ref={newOptions.panel} className="library-popover db-new"
+            aria-label="Opções de novo item" role="group" popover="auto"
+            onToggle={newOptions.sync} onKeyDown={newOptions.navigate}>
+            <button type="button" data-popover-option className="library-popover-option"
+              disabled={records.size >= collectionLimits.rows}
+              onClick={() => {
+                newOptions.close();
+                link(!linking);
+                selectPage("");
+                if (!linking) requestAnimationFrame(() => rootElement?.querySelector<HTMLButtonElement>(".cv-page-link .cl-choice > button")?.focus());
+              }}>
+              <ArrowUpRight size={16} aria-hidden="true" /> Vincular página existente
+            </button>
+          </div>
+        )}
         {linking && view === "table" && !locked && (
           <div className="cv-page-link">
-            <select aria-label="Página existente" value={targetPage} onChange={e => selectPage(e.target.value)}>
-              <option value="">Escolha uma página</option>
-              {candidates.map(p => <option key={p.id} value={p.id}>{p.title}{p.personal ? " · Só você" : ""}</option>)}
-            </select>
+            <div className="vq"><Pick label="Página existente" value={targetPage} onPick={selectPage} items={[{id:"",label:"Escolha uma página"},...candidates.map(p=>({id:p.id,label:p.title+(p.personal?" · Só você":"")}))]}/></div>
             <small>Campos de mesmo nome, inclusive de tipos diferentes, ficam separados. O acesso à página é preservado.</small>
             <button type="button" disabled={!candidates.some(p => p.id === targetPage) || records.size >= collectionLimits.rows}
               onClick={() => { addRow(undefined, undefined, targetPage); link(false); }}>Vincular mantendo campos separados</button>
@@ -1047,15 +1523,16 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
           </div>
         )}
         <div
-          className="collab-collection-views"
-          data-choosing={choosing}
-          ref={choices}
+          id={layoutOptions.id}
+          className="library-popover cv-layout-options"
+          ref={layoutOptions.panel}
+          popover="auto"
+          onToggle={layoutOptions.sync}
           onKeyDown={e=>{
             if(e.key==="Escape"){
               e.preventDefault()
               e.stopPropagation()
-              choose(false)
-              chooser.current?.focus()
+              layoutOptions.close()
               return
             }
             const buttons=Array.from(e.currentTarget.querySelectorAll("button"))
@@ -1070,15 +1547,15 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
           role="group"
           aria-label="Visualização da base de dados"
         >
+          <div className="library-popover-heading">Visualização</div>
           {layouts.map(([kind, label, Icon]) => (
             <button
               key={kind}
               type="button"
               aria-pressed={view === kind}
               onClick={() => {
-                chooser.current?.focus();
-                setView(kind);
-                choose(false);
+                setView(kind);setCover("");setChartFormat("horizontal");
+                if (layoutOptions.open) layoutOptions.close();
                 tab("");
                 searching(false);
               }}
@@ -1088,157 +1565,116 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
             </button>
           ))}
         </div>
-        <div
-          className="collab-collection-controls"
-          data-expanded={expandTools}
-          data-search={showSearch || !!query}
-        >
-          <SavedViews
-            doc={doc}
-            collectionId={id}
-            config={{
-              layout: view,
-              status: statusFilter,
-              sort,
-              ...(view === "gallery" && cover ? { cover } : {}),
-            }}
-            apply={(config, key, created) => {
-              if (created && scope && config.layout === "table") {
-                scope(id, key).copyFrom(scope(id, tableView).get().settings);
-              }
-              if (!created) apply(config,key);
-              else filter(old=>({...old,["saved:"+key]:{query,sort,status:statusFilter}}));
-              tab(key);
-            }}
-          />
-          {view === "gallery" && (
-            <>
-            <select aria-label="Tamanho dos cartões" value={gallerySizes[tableView] ?? "medium"}
-              onChange={e => sizeGallery({...gallerySizes, [tableView]: e.target.value})}>
-              <option value="small">Pequenos</option>
-              <option value="medium">Médios</option>
-              <option value="large">Grandes</option>
-            </select>
-            <details>
-              <summary>Campos dos cartões</summary>
-              {data.fields.length === 0 && <small>Adicione campos em Propriedades.</small>}
-              {data.fields.map(field => {
-                const hidden = galleryHidden[tableView] ?? [];
-                return <label key={field.id}><input type="checkbox" checked={!hidden.includes(field.id)}
-                  onChange={e => hideGallery({...galleryHidden, [tableView]: e.target.checked
-                    ? hidden.filter(k => k !== field.id) : [...hidden, field.id]})}/>{field.label}</label>;
-              })}
-            </details>
-            <label className="cv-cover-choice">
-              Prévia
-              <select
-                aria-label="Prévia dos cartões"
-                value={cover}
-                onChange={(e) => {
-                  setCover(e.target.value);
-                  tab("");
+        {(showSearch || !!query) && (
+          <div className="cv-search-row">
+            <label className="collab-collection-search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                ref={searchBox}
+                onKeyDown={(e)=>{
+                  if(e.key!=="Escape"||e.nativeEvent.isComposing)return
+                  e.stopPropagation()
+                  e.preventDefault()
+                  if(query)setQuery("")
+                  else {searching(false);searchTrigger.current?.focus()}
                 }}
-              >
-                <option value="">Automática</option>
-                <option value="none">Sem capa</option>
-                <option value="period">Período</option>
-                {data.fields.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.label || "Sem nome"}
-                  </option>
-                ))}
-              </select>
+                aria-label="Buscar na base de dados"
+                placeholder="Buscar itens"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
             </label>
-            </>
-          )}
-          <label className="collab-collection-search">
-            <Search size={15} aria-hidden="true" />
-            <input
-              type="search"
-              ref={searchBox}
-              onKeyDown={(e)=>{
-                if(e.key!=="Escape"||e.nativeEvent.isComposing)return
-                e.stopPropagation()
-                e.preventDefault()
-                if(query)setQuery("")
-                else {searching(false);searchTrigger.current?.focus()}
+          </div>
+        )}
+        <div id={viewOptions.id} ref={viewOptions.panel} className="library-popover cv-view-options"
+          aria-label="Opções da vista" role="group" popover="auto" onToggle={viewOptions.sync}
+          onKeyDown={event => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            event.stopPropagation();
+            viewOptions.close();
+          }}>
+          <header className="vq-heading">
+            <strong className="vq-title" tabIndex={-1}>Opções da vista</strong>
+            <span>{pinned.find(v=>v.key===selectedTab)?.config.name ?? activeLayout[1]}</span>
+          </header>
+          {view!=="form"&&<>
+          <ViewControls opening={<div className="vq-line vq-opening"><span>Abrir itens em</span><Pick label="Abrir itens em" items={[{id:"side",label:"Painel lateral"},{id:"page",label:"Página inteira"}]} value={openingPreference} onPick={v=>patch({opening:v==="side"?"side":"page"})}/></div>}
+            view={view} cols={[...cols.values()]} fields={data.fields}
+            q={{...config,hidden:cardHidden,cover:cardCover||"page"}} results={visible.length} patch={patch} groupNames={groups}
+            personal={!!queries[filterKey]} reset={resetQuery}
+            share={activeSaved&&!locked&&!managed&&activeSaved.get("collectionId")===id?()=>{
+              doc.transact(()=>{
+                activeSaved.set("queryConfig",JSON.stringify(config));
+                activeSaved.set("sort",sort);activeSaved.set("status",statusFilter);
+              });resetQuery();notify("Vista atualizada para todos.");
+            }:undefined}/>
+          </>}
+          <div className="cv-view-section cv-view-saved">
+            <SavedViews
+              doc={doc}
+              collectionId={id}
+              activeView={selectedTab}
+              config={{
+                layout: view,
+                queryConfig:JSON.stringify(config),
+                status: statusFilter,
+                sort,
+                ...(view === "gallery" && cover ? { cover } : {}),
+                ...(view === "chart" ? { chartFormat } : {}),
+                ...(itemOpening ? { itemOpening } : {}),
               }}
-              aria-label="Buscar na base de dados"
-              placeholder="Buscar itens"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              apply={(config, key, created) => {
+                if (created && scope && config.layout === "table") {
+                  scope(id, key).copyFrom(scope(id, tableView).get().settings);
+                }
+                if (!created) apply(config,key);
+                else filter(old=>({...old,["saved:"+key]:{query,sort,status:statusFilter}}));
+                tab(key);
+              }}
             />
-          </label>
-          <select
-            aria-label="Filtrar por status"
-            value={statusFilter}
-            onChange={(event) => {
-              const status = event.target.value;
-              if (status === "" || isStatus(status)) setStatusFilter(status);
-            }}
-          >
-            <option value="">Todos os status</option>
-            {statuses.map((status) => (
-              <option key={status.id} value={status.id}>
-                {status.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Ordenar itens"
-            value={sort}
-            onChange={(e) =>
-              filter((old) => ({
-                ...old,
-                [filterKey]: {
-                  query,
-                  status: statusFilter,
-                  sort: e.target.value as ViewConfig["sort"],
-                },
-              }))
-            }
-          >
-            <option value="rank">Ordem original</option>
-            <option value="asc">Nome A–Z</option>
-            <option value="desc">Nome Z–A</option>
-            <option value="start">Início</option>
-          </select>
-          <button
-            type="button"
-            ref={propertyButton}
-            aria-expanded={configure}
-            onClick={() => setConfigure(!configure)}
-          >
-            Propriedades
-          </button>
-          <DuplicateCollection collectionId={id} title={data.title} root={rootElement} notify={notify} />
+          </div>
         </div>
         {configure && (
           <div
-            className="cv-property-panel"
+            key={configure}
+            className={"cv-property-panel" + (configure === "create" ? " cv-column-panel" : "")}
             ref={propertiesPanel}
             popover="auto"
             onToggle={(e) => {
-              if (e.newState === "closed") setConfigure(false);
+              if (e.newState === "closed" && e.currentTarget === propertiesPanel.current)
+                setConfigure(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                closeProperties();
+              }
             }}
             role="dialog"
-            aria-label="Configurar propriedades"
+            aria-label={configure === "create" ? "Nova coluna" : "Configurar propriedades"}
           >
             <header>
-              <strong>Propriedades</strong>
+              <strong>{configure === "create" ? "Nova coluna" : "Propriedades"}</strong>
               <button
-                aria-label="Fechar propriedades"
-                onClick={() => {
-                  setConfigure(false);
-                  propertyButton.current?.focus();
-                }}
+                type="button"
+                aria-label="Fechar"
+                onClick={closeProperties}
               >
                 <X size={17} />
               </button>
             </header>
-            <PropertySettings
+            {configure === "create" ? (
+              <PropertyCreation fields={data.fields} add={(name, spec, named) => {
+                if (!addField(name, spec, named)) return false;
+                closeProperties();
+                return true;
+              }} />
+            ) : <PropertySettings
               fields={data.fields}
-              add={addField}
+              create={() => openColumn(true)}
               revise={(id, previous, next) => {
                 const field = fields.get(id);
                 if (
@@ -1275,8 +1711,13 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
                 } else fields.delete(id);
                 return true;
               }}
+              reviseAction={(id, previous, next) => {
+                const field = fields.get(id);
+                if (!locked && field && validSpec(next) &&
+                    JSON.stringify(field.get("spec")) === JSON.stringify(previous)) field.set("spec", next);
+              }}
               rename={(id, label) => setText(fields.get(id), "label", label)}
-            />
+            />}
           </div>
         )}
         <div hidden={view !== "form"}>
@@ -1306,6 +1747,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
                   Object.entries({
                     name: input.name,
                     status: input.status,
+                    ...(input.stage ? { stage: input.stage } : {}),
                     rank: Date.now(),
                     ...(input.location ? { location: input.location } : {}),
                     ...(input.period ? { period: input.period } : {}),
@@ -1327,10 +1769,12 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
             ))}
           </details>
         )}
-        {view!=="form" && (statusFilter || search || sort!=="rank") && (
+        {view!=="form" && (advanced || statusFilter || search || sort!=="rank") && (
           <div className="cv-summary">
             <span role="status">{visible.length} de {data.rows.length} {data.rows.length===1?"item":"itens"}</span>
-            {statusFilter&&<button type="button" onClick={()=>setStatusFilter("")} aria-label="Remover filtro de status">{statuses.find(s=>s.id===statusFilter)?.label} ×</button>}
+            {!!config.filter?.rules.length&&<button type="button" onClick={()=>patch({filter:undefined})}>Limpar condições ×</button>}
+            {!!config.order?.length&&<button type="button" onClick={()=>patch({order:undefined})}>Limpar ordenação ×</button>}
+            {statusFilter&&<button type="button" onClick={()=>setStatusFilter("")} aria-label="Remover filtro de status">{activeStatus?.label ?? "Status indisponível"} ×</button>}
             {sort!=="rank"&&<button type="button" aria-label="Restaurar ordem original" onClick={()=>filter(old=>({...old,[filterKey]:{query,status:statusFilter,sort:"rank"}}))}>{sort==="asc"?"Nome A–Z":sort==="desc"?"Nome Z–A":"Início"} ×</button>}
             {(search||statusFilter)&&<button type="button" onClick={()=>{filter(old=>({...old,[filterKey]:{query:"",status:"",sort}}));searching(false);searchTrigger.current?.focus()}}>Limpar filtros</button>}
           </div>
@@ -1342,121 +1786,10 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
               : "Adicione um item para começar."}
           </p>
         )}
-        {view === "form" ? null : view === "map" ? (
-          <CollectionMap
-            rows={visible}
-            edit={edit}
-            locate={(id, value) => records.get(id)?.set("location", value)}
-          />
-        ) : view === "table" ? (
-          <CollectionTable
-            actions={tableActions}
-            selected={selected}
-            collectionId={id}
-            pageScope={JSON.stringify([tableView, sort, statusFilter, query])}
-            pendingFocus={pendingFocus}
-            view={tableView}
-            {...{
-              collection,
-              data,
-              content,
-              statusControl,
-              removeControl,
-              edit,
-              reschedule,
-            }}
-            rows={visible}
-            manual={sort === "rank"}
-            status={statusFilter || "todo"}
-            add={() => addRow()}
-          />
-        ) : view === "calendar" ? (
-          <CollectionCalendar
-            rows={visible}
-            edit={edit}
-            create={(date) => {
-              selectDate(date);
-              addRow(undefined, date);
-            }}
-            full={records.size >= collectionLimits.rows}
-            reschedule={reschedule}
-            today={today}
-            anchor={anchor}
-            move={selectDate}
-          />
-        ) : view !== "board" ? (
-          <CollectionViews
-            selected={selected}
-            cover={cover}
-            allRows={data.rows}
-            statusControl={statusControl}
-            content={content}
-            layout={view}
-            rows={visible}
-            fields={view === "gallery" ? data.fields.filter(f => f.id === cover || !galleryHidden[tableView]?.includes(f.id)) : data.fields}
-            edit={edit}
-            create={(date) => addRow(undefined, date)}
-            reschedule={reschedule}
-            full={records.size >= collectionLimits.rows}
-          />
-        ) : (
-          <div className="collab-collection-board">
-            {statuses
-              .filter((status) => !statusFilter || status.id === statusFilter)
-              .map((status) => {
-                const cards = visible.filter((row) => row.status === status.id);
-                return (
-                  <section
-                    key={status.id}
-                    data-status={status.id}
-                    aria-label={status.label}
-                  >
-                    <h4>
-                      {status.label} <span>{cards.length}</span>
-                    </h4>
-                    {cards.map((row) => (
-                      <article
-                        key={row.id}
-                        data-collection-row={row.id}
-                        aria-current={selected === row.id || undefined}
-                      >
-                        <button type="button" className="cb-open"
-                          aria-label={"Abrir " + (row.name || "Item sem nome")}
-                          onClick={() => edit(row.id)}>
-                          <strong>{row.name || "Item sem nome"}</strong>
-                          <ArrowUpRight size={16} aria-hidden />
-                        </button>
-                        {owner && row.cells[owner.id] && <span className="cb-owner">{row.cells[owner.id]}</span>}
-                        {row.period && <small>{periodLabel(row.period)}</small>}
-                        <details className="cb-edit">
-                          <summary><ChevronDown size={14} aria-hidden />Editar cartão</summary>
-                          <label><small>Nome</small>{content(row)}</label>
-                          {data.fields.map((field) => (
-                            <label key={field.id}>
-                              <small>{field.label || "Sem nome"}</small>
-                              {content(row, field)}
-                            </label>
-                          ))}
-                          <div className="collab-collection-card-tools">
-                            {statusControl(row)}
-                            {removeControl(row)}
-                          </div>
-                        </details>
-                      </article>
-                    ))}
-                    <button
-                      type="button"
-                      aria-label={"Novo item em " + status.label}
-                      disabled={records.size >= collectionLimits.rows}
-                      onClick={() => addRow(status.id)}
-                    >
-                      <Plus size={14} aria-hidden="true" /> Novo item
-                    </button>
-                  </section>
-                );
-              })}
-          </div>
-        )}
+        {!visible.length && (view === "gallery" || view === "chart") ? null : groupCol&&view!=="board"&&view!=="form"?groups.map(g=><details key={g.id} className="vq-group" open>
+          <summary>{g.label} <small>{g.rows.length}</small></summary>
+          {subCol?partition(g.rows,subCol,true).map(sub=><details className="vq-group" open key={sub.id}><summary>{sub.label} <small>{sub.rows.length}</small></summary>{renderView(sub.rows)}</details>):renderView(g.rows)}
+        </details>):renderView(visible)}
         {active && item && (
           workspace
             ? createPortal(
@@ -1468,6 +1801,7 @@ function CollectionBlock({ node, extension }: NodeViewProps) {
             : <div hidden={locked}>{itemPanel}</div>
         )}
       </RelationScope.Provider>
+      </PropertyScope.Provider>
     </NodeViewWrapper>
   );
 }

@@ -1,3 +1,4 @@
+import { trackRecordProperties } from "./record-properties.js";
 import type { EmitAutomation } from "./automations.js";
 import * as Y from "yjs";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -203,6 +204,13 @@ export function registerCollectionForm(
           "SELECT orgmap_collection_form_access($1,$2,true,$3) AS value", [...keys, snapshot],
         );
         if (!saved.rows[0]?.value?.saved) return fail(404, "RESOURCE_NOT_FOUND");
+        const visible = await ctx.c.query(
+          "SELECT 1 FROM collaboration_rooms WHERE organization_id=$1 AND id=$2",
+          [ctx.org.id, keys[0]],
+        );
+        if (visible.rowCount) {
+          await trackRecordProperties(ctx, { roomId: keys[0], path: "" }, Buffer.from(current.document, "base64"), snapshot);
+        }
         await emitAutomation(ctx, keys[0], { before: Buffer.from(current.document, "base64"), after: snapshot });
         return { received: true };
       } finally { doc.destroy(); }

@@ -1,113 +1,3 @@
-.co-shell button.ps-share,
-.ps-sharing button,
-.ps-sharing h3,
-.ps-sharing header,
-.ps-sharing-body > div,
-.ps-sharing label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.co-shell button.ps-share,
-.co-shell .ps-sharing button {
-  padding: 7px 10px;
-  font-size: 13px;
-  border-radius: 8px;
-  white-space: nowrap;
-  color: var(--accent);
-  background: var(--selected);
-  min-height: 34px;
-}
-dialog.ps-sharing {
-  width: min(520px, 94vw);
-  max-height: 89dvh;
-  margin: auto;
-  overflow: auto;
-  color: var(--mare-ink);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 0;
-  box-shadow: 0 18px 60px #081e2933;
-  font-size: 14px;
-  white-space: normal;
-  text-align: left;
-}
-.ps-sharing::backdrop {
-  background: #091e2966;
-}
-.ps-sharing header {
-  position: sticky;
-  top: 0;
-  background: var(--surface);
-  justify-content: space-between;
-  border-bottom: 1px solid var(--border);
-  padding: 12px 20px;
-  font-size: 17px;
-}
-.ps-sharing-body {
-  padding: 0 20px 18px;
-}
-.ps-sharing-body h3 {
-  font-size: 15px;
-  margin: 18px 0 8px;
-}
-.ps-sharing-body p,
-.ps-sharing label {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
-  margin: 9px 0;
-}
-.ps-sharing-body > div {
-  justify-content: space-between;
-  margin: 10px 0;
-}
-.ps-sharing-body input[readonly] {
-  min-width: 0;
-  flex: 1;
-  padding: 8px;
-  font-size: 13px;
-}
-.ps-sharing article {
-  max-height: 28dvh;
-  overflow: auto;
-  padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow-wrap: anywhere;
-}
-.ps-sharing article h2 {
-  font-size: 19px;
-  white-space: normal;
-  margin: 0;
-}
-.ps-sharing article p {
-  white-space: pre-wrap;
-  color: inherit;
-}
-.ps-sharing label input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--accent);
-  flex: none;
-}
-.co-shell .ps-sharing .ps-publish {
-  width: 100%;
-  justify-content: center;
-  background: var(--accent);
-  color: var(--surface);
-  padding: 10px;
-}
-.ps-sharing button:disabled {
-  opacity: 0.55;
-}
-.ps-sharing output:not(:empty) {
-  display: block;
-  font-size: 13px;
-  margin-top: 10px;
-}
 .page-trail {
   flex: 1;
   min-width: 0;
@@ -176,30 +66,11 @@ dialog.ps-sharing {
 }
 @media (max-width: 1100px) {
   .co-shell .page-trail > button,
-  .page-trail > span,
-  .ps-share span {
+  .page-trail > span {
     display: none;
-  }
-  .co-shell button.ps-share {
-    background: transparent;
   }
 }
 
-.co-shell .ps-sharing-body h3 {
-  margin: 18px 0 8px;
-}
-.co-shell .ps-sharing-body :is(p, label) {
-  margin: 10px 0;
-}
-.co-shell .ps-sharing article h3 {
-  margin-top: 12px;
-}
-.co-shell .ps-sharing article p {
-  margin-bottom: 0;
-}
-.co-shell .ps-sharing output {
-  color: var(--accent);
-}
 @media (max-width: 620px) {
   .co-shell .co-room[data-kind="page"] > .co-title {
     min-height: 50px;
@@ -227,116 +98,469 @@ dialog.ps-sharing {
   }
 }
 
-.ps-sharing-body .ps-audience {
-  background: var(--mare-neutral);
-  padding: 4px;
-  border-radius: 10px;
-  margin: 16px 0;
-}
-.co-shell .ps-audience button {
-  flex: 1;
+.co-shell button.ps-share {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: 5px;
+  min-width: 32px;
+  min-height: 32px;
   color: var(--muted);
-  background: transparent;
+  border-radius: 6px;
+  padding: 0;
 }
-.co-shell .ps-audience button[aria-pressed="true"] {
+.co-shell button.ps-share[data-live] {
+  min-height: 25px;
+  border-radius: 20px;
+  padding: 3px 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: light-dark(#176fc7, #85bffc);
+  background: #2383e21c;
+}
+.co-shell .library-popover.ps-sharing {
+  width: min(438px, calc(100vw - 16px));
+  padding: 0;
+  white-space: normal;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: start;
+  overflow-wrap: anywhere;
+  box-shadow: 0 5px 24px var(--mare-shadow);
+}
+.co-shell .ps-sharing[data-quick] {
+  width: min(289px, calc(100vw - 16px));
+  padding: 12px;
+}
+.co-shell .ps-sharing :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  min-width: 0;
+  padding: 4px 8px;
+  font: inherit;
+  font-weight: 500;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.co-shell .ps-sharing :is(button, a):hover {
+  background: var(--hover);
+}
+.co-shell .ps-sharing button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.ps-sharing header,
+.ps-tabs,
+.ps-actions,
+.ps-person,
+.ps-url,
+.ps-sharing .ps-caption,
+.ps-summary,
+.ps-sharing label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.co-shell .ps-sharing header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0 8px;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
   background: var(--surface);
-  color: var(--mare-ink);
-  box-shadow: 0 1px 4px #081e291c;
 }
-.ps-audience span {
-  font-size: 11px;
-  color: var(--accent);
-  background: var(--selected);
-  padding: 2px 6px;
+.co-shell .ps-sharing .ps-tabs {
+  margin-right: auto;
+  gap: 2px;
+}
+.co-shell .ps-sharing .ps-tabs button {
+  border-radius: 0;
+  min-height: 40px;
+  padding: 0 8px;
+  margin: 0 0 -1px;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+}
+.co-shell .ps-sharing .ps-tabs button[aria-pressed="true"] {
+  color: var(--mare-ink);
+  border-color: currentColor;
+}
+.ps-tabs i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.co-shell .ps-sharing :is(.ps-help, .ps-close) {
+  color: var(--muted);
+  padding: 4px 5px;
+  font-size: 12px;
+}
+.ps-content {
+  padding: 12px 14px 13px;
+}
+.co-shell .ps-sharing :is(p, small, output) {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  margin: 8px 0;
+}
+.co-shell .ps-sharing[data-quick] p {
+  font-size: 14px;
+  color: inherit;
+  margin: 0 0 12px;
+}
+.co-shell .ps-sharing .ps-note {
+  margin: 0 0 10px;
+  padding: 9px;
+  background: var(--mare-neutral);
   border-radius: 6px;
 }
-
-.ps-summary {
-  font-size: 13px;
+.co-shell .ps-sharing output {
   color: var(--accent);
-  flex-wrap: wrap;
+  margin-top: 0;
 }
-.ps-summary span {
+.co-shell .ps-sharing output:empty {
+  display: none;
+}
+.co-shell .ps-sharing .ps-caption {
+  display: flex;
+  margin: 12px 0 0;
+}
+.co-shell .ps-sharing form.ps-email {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 7px;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.co-shell .ps-sharing .ps-email small {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.co-shell .ps-sharing input:not([type="checkbox"]) {
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 6px;
+  min-height: 32px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.co-shell .ps-sharing .ps-email input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ps-person {
+  gap: 10px;
+  min-height: 40px;
+}
+.ps-person > div:not(.ps-icon) {
+  flex: 1;
+  min-width: 0;
+}
+.co-shell .ps-sharing .ps-person small {
+  margin: 0;
+}
+.co-shell .ps-sharing .ps-person span:not(.co-avatar) {
+  color: var(--muted);
+  font-weight: 400;
+}
+.co-shell .ps-sharing strong {
+  font-weight: 600;
+}
+.ps-person .ps-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: var(--mare-neutral);
   color: var(--muted);
 }
-
-.co-shell .ps-sharing .ps-comparison {
-  border-inline-start: 3px solid var(--accent);
-  padding: 7px 10px;
-  background: var(--selected);
-  color: var(--mare-ink);
+.co-shell .ps-sharing h3 {
+  font-size: 12px;
+  letter-spacing: 0;
+  color: var(--muted);
+  font-weight: 600;
+  margin: 17px 0 5px;
 }
-
-.ps-revoke {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px;
-  margin-top: 14px;
-}
-.ps-revoke > div {
-  display: flex;
+.ps-actions {
   gap: 8px;
   flex-wrap: wrap;
 }
-.co-shell .ps-sharing a {
-  color: var(--accent);
-  text-underline-offset: 3px;
+.co-shell .ps-sharing .ps-actions > :is(a, button) {
+  border: 1px solid var(--border);
+  min-height: 32px;
+  padding: 4px 10px;
 }
-
-@media (max-width: 540px) {
-  dialog.ps-sharing {
-    width: 100vw;
-    min-width: 100vw;
-    max-width: 100vw;
-    height: fit-content;
-    max-height: 94dvh;
-    inset: auto 0 0;
-    margin: 0;
-    border-radius: 18px 18px 0 0;
-    box-sizing: border-box;
-    overscroll-behavior: contain;
+.co-shell .ps-sharing[data-quick] .ps-actions > :is(a, button) {
+  font-size: 12px;
+  min-height: 26px;
+  padding: 3px 7px;
+  gap: 4px;
+}
+.co-shell .ps-sharing .ps-actions .ps-plain {
+  border-color: transparent;
+  color: var(--muted);
+  padding-inline: 6px;
+}
+.co-shell .ps-sharing footer {
+  margin: 14px -14px -3px;
+  padding: 10px 14px 0;
+  border-top: 1px solid var(--border);
+  justify-content: space-between;
+}
+.ps-extra {
+  margin-top: 12px;
+}
+.co-shell .ps-sharing .ps-public {
+  margin-top: 10px;
+}
+.ps-public > * {
+  flex: 1;
+}
+.co-shell .ps-sharing :is(button, a).ps-primary {
+  background: #1974ce;
+  color: white;
+  border-color: transparent;
+  font-weight: 600;
+}
+.co-shell .ps-sharing :is(button, a).ps-primary:hover {
+  background: #1267bb;
+}
+.ps-url {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  margin-bottom: 7px;
+  gap: 0;
+}
+.ps-url span {
+  max-width: 45%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 9px;
+  border-right: 1px solid var(--border);
+}
+.co-shell .ps-sharing .ps-url input[readonly] {
+  flex: 1;
+  border: 0;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.co-shell .ps-sharing .ps-row {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 36px;
+  gap: 9px;
+  text-align: start;
+  font-weight: 450;
+}
+.ps-row svg,
+.ps-url svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.ps-row svg:last-child,
+.ps-row i {
+  margin-left: auto;
+}
+.ps-row i {
+  width: 28px;
+  height: 17px;
+  border-radius: 12px;
+  background: var(--border);
+  padding: 2px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.ps-row i::before {
+  display: block;
+  content: "";
+  height: 13px;
+  width: 13px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.ps-row[aria-checked="true"] i {
+  background: var(--accent);
+}
+.ps-row[aria-checked="true"] i::before {
+  margin-left: auto;
+}
+.ps-divider {
+  border-top: 1px solid var(--border);
+  margin: 6px 0;
+}
+.co-shell .ps-sharing article {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  max-height: 24dvh;
+  overflow: auto;
+}
+.co-shell .ps-sharing article h2 {
+  font-size: 16px;
+  white-space: normal;
+  margin: 0;
+  overflow: visible;
+}
+.co-shell .ps-sharing article h3 {
+  color: inherit;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.co-shell .ps-sharing article p {
+  white-space: pre-wrap;
+  color: inherit;
+  margin: 0 0 5px;
+  font-size: 13px;
+}
+.ps-summary {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 10px 0 6px;
+}
+.ps-summary span {
+  margin-left: auto;
+}
+.ps-sharing label {
+  margin: 12px 0;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.co-shell .ps-sharing label input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  margin: 2px 0;
+  flex-shrink: 0;
+}
+.ps-publish {
+  width: 100%;
+}
+@media (max-width: 480px) {
+  .ps-help span,
+  .ps-share[data-live] span {
+    display: none;
   }
-  .co-shell .ps-sharing header {
-    padding: 8px 16px;
-    z-index: 1;
-  }
-  .co-shell .ps-sharing-body {
-    padding: 0 16px max(16px, env(safe-area-inset-bottom));
-  }
-  .co-shell .ps-sharing button {
-    min-height: 42px;
-  }
-  .co-shell .ps-sharing-body h3 {
-    margin-top: 10px;
-  }
-  .ps-sharing article {
-    max-height: 32dvh;
-    padding: 12px;
-  }
-  .ps-sharing-body input[readonly] {
+  .co-shell .ps-sharing .ps-email input {
     font-size: 16px;
   }
-  .ps-sharing-body > div {
-    flex-wrap: wrap;
+  .co-shell .ps-sharing .ps-tabs button {
+    padding-inline: 5px;
   }
-  .ps-sharing-body .ps-audience {
-    margin-block: 10px;
+  .co-shell .ps-sharing form.ps-email {
+    grid-template-columns: 1fr;
   }
-  .ps-sharing-body .ps-audience button {
-    padding-inline: 6px;
+}
+@media (pointer: coarse) {
+  .co-shell .ps-sharing :is(button, a),
+  .co-shell .ps-sharing .ps-row,
+  .co-shell .ps-sharing .ps-actions :is(a, button) {
+    min-height: 40px;
   }
 }
 
-.co-shell .ps-sharing-body label:has(input[type="checkbox"]) {
-  cursor: pointer;
-  min-height: 44px;
-  padding-inline: 10px;
-  font-size: 14px;
-  color: var(--mare-ink);
-  border-radius: 8px;
-  background: var(--mare-neutral);
+.co-shell .ps-sharing .ps-email input:focus {
+  outline: none;
+  border-color: #2383e2;
+  box-shadow: 0 0 0 1px #2383e2;
 }
-.co-shell .ps-sharing-body label:has(input:checked) {
-  background: var(--selected);
+.co-shell .ps-sharing .ps-person .co-avatar {
+  border-radius: 50%;
+}
+.co-shell .ps-sharing .ps-state {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.co-shell .ps-sharing .ps-state + svg {
+  margin-left: 0;
+}
+.co-shell .ps-sharing .ps-row[aria-expanded="true"] > svg:last-child {
+  transform: rotate(90deg);
+}
+.ps-sharing .ps-options {
+  padding: 6px 8px 10px 32px;
+}
+.ps-sharing .ps-options > div {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0;
+}
+.co-shell .ps-sharing .ps-options button[aria-pressed="true"] {
+  color: #1974ce;
+  background: #2383e215;
+}
+.co-shell .ps-sharing .ps-options > div button {
+  flex: 1;
+  border: 1px solid var(--border);
+}
+.co-shell .ps-sharing article:has(iframe) {
+  padding: 0;
+  overflow: hidden;
+  margin-block: 8px;
+  max-height: none;
+}
+.ps-sharing iframe {
+  width: 100%;
+  height: clamp(135px, 24vh, 260px);
+  border: none;
+  display: block;
+}
+.ps-sharing .ps-accessible {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.co-shell .ps-sharing .ps-tabs i,
+.co-shell .ps-sharing .ps-row[aria-checked="true"] i {
+  background: #2383e2;
+}
+.co-shell .ps-sharing .ps-tabs button:focus-visible {
+  outline-offset: -3px;
+}
+.ps-tree {
+  margin: 12px 0;
+  border-block: 1px solid var(--border);
+  padding: 6px 0;
+}
+.ps-tree ul {
+  list-style: none;
+  max-height: min(180px, 27vh);
+  overflow: auto;
+  padding: 0;
+  margin: 0;
+}
+.ps-tree li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 7px;
+  padding: 5px 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.ps-tree li :is(small, svg) {
+  color: var(--muted);
+}
+.co-shell .ps-sharing .ps-tree p {
+  margin: 4px 8px 7px;
+  font-size: 12px;
+  line-height: 1.5;
 }

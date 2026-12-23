@@ -1,6 +1,5 @@
-import { Check, Link2 } from "lucide-react";
-import { useContext, useEffect, useRef, useState } from "react";
-import { RecordContext, recordDepthLimit, recordPath } from "./RecordContext";
+import { useContext, useEffect, useRef } from "react";
+import { RecordContext, recordDepthLimit } from "./RecordContext";
 import { uuid } from "./CollectionData";
 import { paths } from "./metadata";
 
@@ -63,69 +62,4 @@ export function useLinkedRecord(
   return row && rows && !rows.some((r) => r.id.toLowerCase() === row)
     ? row
     : undefined;
-}
-
-export function RecordLink({
-  collection,
-  row,
-}: {
-  collection: string;
-  row: string;
-}) {
-  const scope = useContext(RecordContext);
-  const [copied, setCopied] = useState(false);
-  const [manual, setManual] = useState("");
-  useEffect(() => {
-    if (!copied) return;
-    const timeout = setTimeout(() => setCopied(false), 2400);
-    return () => clearTimeout(timeout);
-  }, [copied]);
-  const path = scope && recordPath(scope.path, collection, row);
-  if (!scope || !path) return null;
-  async function copy() {
-    if (!scope || !path) return;
-    const url = new URL(
-      paths.pages + "/" + scope.roomId,
-      window.location.origin,
-    );
-    url.searchParams.set("record", path);
-    try {
-      await navigator.clipboard.writeText(url.href);
-      setCopied(true);
-    } catch {
-      setManual(url.href);
-    }
-  }
-  const label = copied ? "Link copiado" : "Copiar link do registro";
-  return (
-    <>
-      <button type="button" aria-label={label} title={label} onClick={copy}>
-        {copied ? <Check size={16} /> : <Link2 size={16} />}
-      </button>
-      {manual && (
-        <input
-          aria-label="Link do registro"
-          readOnly
-          autoFocus
-          value={manual}
-          style={{
-            position: "absolute",
-            insetInline: "5%",
-            width: "90%",
-            top: 48,
-            zIndex: 3,
-          }}
-          onFocus={(e) => e.currentTarget.select()}
-          onBlur={() => setManual("")}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              setManual("");
-            }
-          }}
-        />
-      )}
-    </>
-  );
 }

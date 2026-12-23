@@ -1,3 +1,4 @@
+import { LayoutChoice } from "./LayoutChoice";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Row } from "./CollectionData";
@@ -17,7 +18,9 @@ export function useTablePages(
 ) {
   const [size, resize] = useState(20);
   const [cursor, setCursor] = useState({ scope, index: 0 });
-  const focus = useRef<{ id: string; column: number } | undefined>(undefined);
+  const focus = useRef<
+    { id: string; column: number; grid: boolean } | undefined
+  >(undefined);
   const active = useRef<string | undefined>(undefined);
   const target = pending ?? focus.current?.id ?? active.current;
   const position = target ? rows.findIndex((r) => r.id === target) : -1;
@@ -39,6 +42,10 @@ export function useTablePages(
       table.current?.tBodies[0].rows[
         rows.findIndex((r) => r.id === cell.id) - start
       ];
+    if (cell.grid) {
+      row?.cells[cell.column]?.focus();
+      return;
+    }
     const input = row?.cells[cell.column]?.querySelector("input");
     if (input) {
       input.focus();
@@ -51,28 +58,21 @@ export function useTablePages(
     setCursor({ scope, index });
     if (table.current?.parentElement) table.current.parentElement.scrollTop = 0;
   }
-  function focusCell(row: Row, column: number) {
-    focus.current = { id: row.id, column };
+  function focusCell(row: Row, column: number, grid = false) {
+    focus.current = { id: row.id, column, grid };
     jump(Math.floor(rows.indexOf(row) / size));
   }
   const controls = (rows.length > 20 || rows.length > size) && (
     <div className="ct-pages" role="group" aria-label="Páginas da tabela">
-      <label>
-        <select
-          value={size}
-          aria-label="Linhas por página"
-          onChange={(e) => {
-            const next = Number(e.target.value);
-            jump(Math.floor(start / next), next);
-          }}
-        >
-          {[10, 20, 50].map((n) => (
-            <option key={n} value={n}>
-              {n} linhas
-            </option>
-          ))}
-        </select>
-      </label>
+      <LayoutChoice
+        label="Linhas por página"
+        selected={String(size)}
+        options={[10, 20, 50, 100].map((n) => [String(n), n + " linhas"])}
+        onChange={(value) => {
+          const next = Number(value);
+          jump(Math.floor(start / next), next);
+        }}
+      />
       <span role="status">
         {start + 1}–{end} de {rows.length}
       </span>
@@ -84,17 +84,15 @@ export function useTablePages(
       >
         <ChevronLeft size={16} />
       </button>
-      <select
-        aria-label="Ir para página da tabela"
-        value={page}
-        onChange={(e) => jump(Number(e.target.value))}
-      >
-        {Array.from({ length: count }, (_, i) => (
-          <option key={i} value={i}>
-            {i + 1} / {count}
-          </option>
-        ))}
-      </select>
+      <LayoutChoice
+        label="Ir para página da tabela"
+        selected={String(page)}
+        options={Array.from({ length: count }, (_, i) => [
+          String(i),
+          i + 1 + " / " + count,
+        ])}
+        onChange={(value) => jump(Number(value))}
+      />
       <button
         type="button"
         aria-label="Próxima página da tabela"

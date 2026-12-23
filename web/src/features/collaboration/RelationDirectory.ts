@@ -22,6 +22,7 @@ export async function readDirectory(
   ids: string[],
   prior: Map<string, Batch>,
   get: (path: string) => Promise<Response>,
+  lookup?: string,
 ) {
   const next = new Map<string, Batch>();
   async function read(batch: string[]) {
@@ -30,6 +31,7 @@ export async function readDirectory(
     const answer = await get(
       "/relation-directory?pageIds=" +
         key +
+        (lookup ? "&lookup=" + encodeURIComponent(lookup) : "") +
         (cached ? "&revision=" + encodeURIComponent(cached.revision) : ""),
     );
     if (!answer.pages) {
@@ -162,7 +164,7 @@ export function incomingLinks(
       )
         continue;
       for (const row of data.rows) {
-        if (row.cells[f.id] === target.rowId && !seen.has(row.id)) {
+        if (row.cells[f.id]?.split(",").includes(target.rowId) && !seen.has(row.id)) {
           seen.add(row.id);
           found.push({
             link: { collectionId: id, rowId: row.id },

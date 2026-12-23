@@ -1,37 +1,8 @@
+import { LayoutChoice } from "./LayoutChoice";
 import { useRef, useState } from "react";
 import { parseDelimited } from "./TablePaste";
-import { statuses, type CollectionData, type Row } from "./CollectionData";
-
-function quoted(value: string) {
-  return '"' + value.replaceAll('"', '""') + '"';
-}
-
-export function csvText(data: CollectionData, rows: Row[]) {
-  const fields = data.fields.filter(
-    (f) => !f.spec || f.spec.kind === "number" || f.spec.kind === "checkbox",
-  );
-  return [
-    ["Nome", "Status", "Período", ...fields.map((f) => f.label)],
-    ...rows.map((row) => [
-      row.pageId ? "" : row.name,
-      statuses.find((s) => s.id === row.status)!.label,
-      row.period ?? "",
-      ...fields.map((f) => row.cells[f.id] ?? ""),
-    ]),
-  ]
-    .map((line) =>
-      line
-        .map((value) =>
-          quoted(
-            /^[\s]*[=+@-]/.test(value) && !/^-\d+(\.\d+)?$/.test(value)
-              ? "'" + value
-              : value,
-          ),
-        )
-        .join(","),
-    )
-    .join("\r\n");
-}
+import { csvText, quoted } from "./TableCsvText";
+import type { CollectionData, Row } from "./CollectionData";
 
 export function downloadCsv(data: CollectionData, rows: Row[]) {
   const a = document.createElement("a");
@@ -103,22 +74,21 @@ export function CsvInput({
           {columns.map((label, i) => (
             <label key={i}>
               {label}
-              <select
-                value={map[i] ?? -1}
-                onChange={(e) => {
-                  assign(
-                    map.map((v, j) => (j === i ? Number(e.target.value) : v)),
-                  );
+              <LayoutChoice
+                label={"Coluna CSV para " + label}
+                selected={String(map[i] ?? -1)}
+                options={[
+                  ["-1", "Ignorar"],
+                  ...matrix[0].map((h, k): [string, string] => [
+                    String(k),
+                    k + 1 + " · " + h,
+                  ]),
+                ]}
+                onChange={(value) => {
+                  assign(map.map((v, j) => (j === i ? Number(value) : v)));
                   change("");
                 }}
-              >
-                <option value={-1}>Ignorar</option>
-                {matrix[0].map((h, k) => (
-                  <option key={k} value={k}>
-                    {k + 1} · {h}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
           ))}
           <button

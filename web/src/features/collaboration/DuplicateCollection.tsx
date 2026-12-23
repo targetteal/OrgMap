@@ -25,6 +25,7 @@ export function DuplicateCollection(props: {
   title: string;
   root: HTMLElement | null;
   notify: (text: string) => void;
+  menuClose?: () => void;
 }) {
   const scope = useContext(RecordContext);
   return scope?.acknowledged ? (
@@ -46,6 +47,7 @@ function DuplicateAction({
   title,
   root,
   notify,
+  menuClose,
   scope,
 }: Parameters<typeof DuplicateCollection>[0] & {
   scope: NonNullable<React.ContextType<typeof RecordContext>>;
@@ -103,7 +105,8 @@ function DuplicateAction({
   function close() {
     if (busy) return;
     setOpen(false);
-    trigger.current?.focus();
+    if (menuClose) menuClose();
+    else trigger.current?.focus();
   }
   async function duplicate() {
     if (busy) return;
@@ -153,7 +156,9 @@ function DuplicateAction({
       <button
         ref={trigger}
         type="button"
-        onClick={() => setOpen(true)}
+        data-popover-option={menuClose ? "" : undefined}
+        className={menuClose ? "library-popover-option" : undefined}
+        onClick={() => { menuClose?.(); setOpen(true); }}
         aria-haspopup="dialog"
         title="Duplicar base de dados e páginas internas"
       >

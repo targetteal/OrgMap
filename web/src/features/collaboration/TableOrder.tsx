@@ -25,6 +25,7 @@ export function useTableOrder(
   data: CollectionData,
   rows: Row[],
   report: (msg: string) => void,
+  visibleFields = data.fields,
 ) {
   const drag = useRef<Drag | undefined>(undefined);
   const [destination, set] = useState<{ id: string; edge: string }>();
@@ -35,7 +36,7 @@ export function useTableOrder(
   }
   function handle(axis: Axis, id: string, label: string) {
     const vertical = axis === "rows",
-      visible = (vertical ? rows : data.fields).map((r) => r.id),
+      visible = (vertical ? rows : visibleFields).map((r) => r.id),
       pos = visible.indexOf(id);
     const before = vertical ? "ArrowUp" : "ArrowLeft",
       after = vertical ? "ArrowDown" : "ArrowRight";

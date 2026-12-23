@@ -3,11 +3,11 @@ import { hydrate, writer, type Outbox } from "./model";
 import type { Batch, Journal } from "./DraftJournal";
 import type { BackupState } from "./DraftNotice";
 
-export type RecordSnapshot = { updates: string[]; revision: string };
+export type RecordSnapshot = { updates: string[]; revision: string; locked?: boolean };
 export type RecordView =
   | { state: "loading" | "error" }
   | { state: "unavailable"; hasDraft: boolean }
-  | { state: "ready"; doc: Y.Doc };
+  | { state: "ready"; doc: Y.Doc; locked?: boolean };
 
 const inaccessible = new Set([
   "ACTION_DENIED",
@@ -53,6 +53,7 @@ export function connectRecord({
   const { signal } = controller;
   let revision: string | undefined;
   let ready = false;
+  let locked = false;
   let reading: Promise<void> | undefined;
   let pendingRead = false;
   let missing = 0;
@@ -120,9 +121,14 @@ export function connectRecord({
         doc.on("update", updates.push);
         ready = true;
         updates.recover(doc, saved);
-        publish({ state: "ready", doc });
-      } else if (updates.dirty()) {
-        void updates.flush();
+        locked = !!next.locked;
+        publish({ state: "ready", doc, ...(locked ? { locked } : {}) });
+      } else {
+        if (locked !== !!next.locked) {
+          locked = !!next.locked;
+          publish({ state: "ready", doc, ...(locked ? { locked } : {}) });
+        }
+        if (!locked && updates.dirty()) void updates.flush();
       }
       revision = next.revision;
     } catch (error) {

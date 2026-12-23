@@ -1,3 +1,4 @@
+import { LayoutChoice } from "./LayoutChoice";
 import { BookmarkPlus, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
@@ -13,6 +14,7 @@ type Props = {
   doc: Y.Doc;
   collectionId: string;
   config: ViewConfig;
+  activeView?: string;
   apply: (config: ViewConfig, key: string, created?: boolean) => void;
 };
 
@@ -21,13 +23,19 @@ type Edit =
   | { mode: "rename"; id: string; name: string }
   | { mode: "delete"; id: string };
 
-export function SavedViews({ doc, collectionId, config, apply }: Props) {
+export function SavedViews({
+  doc,
+  collectionId,
+  config,
+  activeView,
+  apply,
+}: Props) {
   const store = doc.getMap<Y.Map<unknown>>(collectionViewsRoot);
   const [, redraw] = useState(0);
   const [selection, setSelection] = useState("");
   const [edit, setEdit] = useState<Edit>();
   const [message, setMessage] = useState("");
-  const selector = useRef<HTMLSelectElement>(null);
+  const selector = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
@@ -65,13 +73,16 @@ export function SavedViews({ doc, collectionId, config, apply }: Props) {
         a.view.name.localeCompare(b.view.name, "pt-BR") ||
         a.id.localeCompare(b.id),
     );
-  const selected = views.find(
-    ({ id, view }) =>
-      id === selection &&
-      view.layout === config.layout &&
-      view.status === config.status &&
-      view.sort === config.sort &&
-      view.cover === config.cover,
+  const selected = views.find(({ id, view }) =>
+    activeView !== undefined
+      ? id === activeView
+      : id === selection &&
+        view.layout === config.layout &&
+        view.status === config.status &&
+        view.sort === config.sort &&
+        view.cover === config.cover &&
+        view.chartFormat === config.chartFormat &&
+        view.itemOpening === config.itemOpening,
   );
   const limitReached =
     store.size >= collectionViewLimits.document ||
@@ -91,7 +102,10 @@ export function SavedViews({ doc, collectionId, config, apply }: Props) {
       const { layout, status, sort } = config;
       const view = {
         collectionId,
+        ...(config.queryConfig ? { queryConfig: config.queryConfig } : {}),
         ...(config.cover ? { cover: config.cover } : {}),
+        ...(config.chartFormat ? { chartFormat: config.chartFormat } : {}),
+        ...(config.itemOpening ? { itemOpening: config.itemOpening } : {}),
         name: edit.name.trim(),
         layout,
         status,
@@ -155,12 +169,14 @@ export function SavedViews({ doc, collectionId, config, apply }: Props) {
         closeEditor(edit.mode === "save" ? "save" : "selector");
       }}
     >
-      <select
-        ref={selector}
-        aria-label="Vistas salvas"
-        value={selected?.id ?? ""}
-        onChange={(event) => {
-          const match = views.find(({ id }) => id === event.target.value);
+      {views.length>0&&<LayoutChoice
+        label="Vistas salvas"
+        selected={selected?.id ?? ""}
+        placeholder="Vistas salvas"
+        buttonRef={selector}
+        options={views.map(({ id, view }) => [id, view.name])}
+        onChange={(value) => {
+          const match = views.find(({ id }) => id === value);
           if (!match) return;
           setSelection(match.id);
           setEdit(undefined);
@@ -172,20 +188,17 @@ export function SavedViews({ doc, collectionId, config, apply }: Props) {
               status,
               sort,
               ...(match.view.cover ? { cover: match.view.cover } : {}),
+              ...(match.view.chartFormat
+                ? { chartFormat: match.view.chartFormat }
+                : {}),
+              ...(match.view.itemOpening
+                ? { itemOpening: match.view.itemOpening }
+                : {}),
             },
             match.id,
           );
         }}
-      >
-        <option value="" disabled>
-          Vistas salvas
-        </option>
-        {views.map(({ id, view }) => (
-          <option key={id} value={id}>
-            {view.name}
-          </option>
-        ))}
-      </select>
+      />}
       <button
         type="button"
         ref={saveButton}

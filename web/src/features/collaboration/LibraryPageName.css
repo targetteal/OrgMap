@@ -17,3 +17,9 @@
   color: var(--mare-error);
   overflow-wrap: anywhere;
 }
+.co-item > .lib-page-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  text-align: center;
+  line-height: 1;
+}

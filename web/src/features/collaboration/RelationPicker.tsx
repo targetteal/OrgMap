@@ -16,6 +16,8 @@ const normalize = (text: string) =>
 type Props = {
   rows: Row[];
   selfId?: string;
+  multiple?: boolean;
+  create?: (name:string)=>Promise<string|undefined>;
   label: string;
   value: string;
   save: (value: string) => void;
@@ -36,7 +38,7 @@ function matchingOptions(
   return value && !term ? [{ id: "", name: noLink }, ...items] : items;
 }
 
-export function RelationPicker({ rows, selfId, label, value, save }: Props) {
+export function RelationPicker({ rows, selfId, label, value, save, multiple, create }: Props) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -46,11 +48,14 @@ export function RelationPicker({ rows, selfId, label, value, save }: Props) {
   const [query, search] = useState("");
   // null keeps a lost selection invalid until the person explicitly chooses again.
   const [highlight, setHighlight] = useState<string | null>();
+  const [error,fail]=useState("");
+  const [pending,setPending]=useState(false);
+  const selected=value?value.split(","):[];
   const current =
     value && value !== selfId
       ? rows.find((row) => row.id === value)
       : undefined;
-  const caption = value
+  const caption = multiple && value ? selected.map(key=>rows.find(r=>r.id===key)?.name??"Item indisponível").join(", ") : value
     ? current
       ? itemName(current)
       : "Item indisponível"
@@ -71,7 +76,7 @@ export function RelationPicker({ rows, selfId, label, value, save }: Props) {
   }
 
   function start() {
-    setHighlight(current?.id);
+    fail("");setHighlight(current?.id);
     search("");
     setOpen(true);
   }
@@ -80,6 +85,12 @@ export function RelationPicker({ rows, selfId, label, value, save }: Props) {
     if (next === selfId || (next && !rows.some((row) => row.id === next))) {
       setHighlight(null);
       return;
+    }
+    if (multiple && next){
+      if(selected.includes(next))save(selected.filter(k=>k!==next).join(","));
+      else if(selected.length<12)save([...selected,next].join(","));
+      else {fail("Limite de 12 vínculos.");return;}
+      fail("");search("");return;
     }
     if (next !== value) save(next);
     close(true);
@@ -274,18 +285,22 @@ export function RelationPicker({ rows, selfId, label, value, save }: Props) {
                   ref={i === active ? activeOption : undefined}
                   role="option"
                   id={optionId(option.id)}
-                  aria-selected={option.id === value}
+                  aria-selected={selected.includes(option.id)}
                   data-active={i === active || undefined}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(option.id)}
                 >
                   <span>{option.name}</span>
-                  {option.id === value && (
+                  {selected.includes(option.id) && (
                     <Check size={15} aria-hidden="true" />
                   )}
                 </li>
               ))}
             </ul>
+            {create&&query.trim()&&!options.length&&<button type="button" className="library-popover-option" disabled={pending||query.trim().length>100} onMouseDown={e=>e.preventDefault()} onClick={async()=>{
+              setPending(true);try{const problem=await create(query.trim());if(problem)fail(problem);else close(true)}catch{fail("Não foi possível criar o item vinculado.")}finally{setPending(false)}
+            }}>Criar e vincular “{query.trim()}”</button>}
+            {error&&<p role="alert">{error}</p>}
             <div role="status" aria-atomic="true">
               {lost ? (
                 <p className="collab-relation-empty">

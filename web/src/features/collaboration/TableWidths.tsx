@@ -9,14 +9,16 @@ export function columnWidths(
   fields: Field[],
   available: number,
   stored: Record<string, number>,
+  hidden: string[] = [],
 ) {
   const natural: Record<string, number> = {
     name: available < 570 ? 211 : 268,
-    status: 148,
+    status: 166,
     period: 185,
   };
   for (const field of fields)
-    natural[field.id] = field.spec?.kind === "number" ? 148 : 184;
+    natural[field.id] = field.spec?.kind === "number" ? 160 : field.spec?.kind==="date"?208:184;
+  for (const column of hidden) delete natural[column];
   const columns = Object.keys(natural);
   const widths = { ...natural };
   const automatic = columns.filter((column) => stored[column] === undefined);
@@ -24,9 +26,12 @@ export function columnWidths(
     widths[column] = stored[column] ?? natural[column];
   let delta = available - 42 - Object.values(widths).reduce((a, b) => a + b, 0);
   if (!delta || !automatic.length) return widths;
+  // Preserve short column names and date values at the default density.
+  // Explicit user widths can still be narrower.
+  const floor=(key:string)=>Math.max(minimumWidth(key),key==="status"?162:key==="period"?172:fields.find(f=>f.id===key)?.spec?.kind==="date"?202:156);
   const weights = automatic.map((column) =>
     delta < 0
-      ? natural[column] - minimumWidth(column)
+      ? natural[column] - floor(column)
       : column === "name"
         ? automatic.length - 1 || 1
         : 1,
@@ -36,7 +41,7 @@ export function columnWidths(
     if (!remaining) return;
     const change = Math.round((delta * weights[index]) / remaining);
     const width = Math.max(
-      minimumWidth(column),
+      floor(column),
       Math.min(maxWidth, natural[column] + change),
     );
     delta -= width - natural[column];
@@ -51,6 +56,7 @@ export function useColumnWidths(
   stored: Record<string, number>,
   view: string,
   save: (column: string, value: number | null) => void,
+  hidden: string[] = [],
 ) {
   const [available, size] = useState(0);
   const [preview, show] = useState<{ column: string; width: number }>();
@@ -67,7 +73,7 @@ export function useColumnWidths(
     observer.observe(root);
     return () => observer.disconnect();
   }, [table]);
-  const widths = columnWidths(fields, available, stored);
+  const widths = columnWidths(fields, available, stored, hidden);
   const active = preview?.column;
   const exists = active !== undefined && Object.hasOwn(widths, active);
   useLayoutEffect(() => {
@@ -161,5 +167,5 @@ export function useColumnWidths(
       </div>
     );
   }
-  return { separator, total, widths };
+  return { separator, total, widths, available };
 }

@@ -1,584 +1,1190 @@
 import { useEffect, useRef, useState } from "react";
 import * as Y from "yjs";
-import { Copy, Globe2, Link2, Share2, X } from "lucide-react";
+import {
+  Copy,
+  Search,
+  CodeXml,
+  Paintbrush,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  FileText,
+  Globe2,
+  Info,
+  Link2,
+  LockKeyhole,
+  Mail,
+  Settings,
+  Share2,
+  UsersRound,
+  X,
+} from "lucide-react";
+import { PageInvites } from "./PageInvites";
+import { useLibraryPopover } from "./LibraryPopover";
+import { service } from "./model";
 import type { FeatureContext } from "../../feature-contract";
 import type { Room } from "./model";
 import {
-  inspectEdition,
-  publicEdition,
-  type Edition,
-} from "./PagePublicEdition";
+  baseSnapshot,
+  renderBaseSite,
+  defaultSiteSettings,
+  type BaseSite,
+  type SiteTreePreview,
+  type SiteSettings,
+} from "../../../../packages/content/base-site";
 import "./PageShare.css";
-
-type Row = {
-  id: string;
+type PublicationPolicy = {
   version: number;
-  value: Edition;
-  publication?: { active: boolean; token: string; slug: string };
-  capabilities?: { update: boolean };
+  canManage: boolean;
+  blocked: boolean;
+  descendants: boolean;
+  inherited: boolean;
 };
-type Pages = { items: Row[]; capabilities: { create: boolean } };
 
 export function PageShare({
   c,
   doc,
   room,
   saved,
+  refresh,
 }: {
   c: FeatureContext;
   doc: Y.Doc;
   room: Room;
   saved: boolean;
+  refresh: () => void;
 }) {
-  const modal = useRef<HTMLDialogElement>(null);
-  const [row, select] = useState<Row>();
-  const [slugId, bind] = useState("");
-  const [info, describe] = useState<ReturnType<typeof inspectEdition>>();
-  const edition = info?.edition;
+  const pop = useLibraryPopover();
+  const [active, setActive] = useState(false);
+  const [showAddress, setShowAddress] = useState(false);
+  const [fromPublished, setFromPublished] = useState(false);
+  const [quick, setQuick] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [replaceLink, setReplaceLink] = useState(false);
+
+  const [moving, setMoving] = useState(false);
+  const [accessConfirmed, setAccessConfirmed] = useState(false);
+
+  const organization = c.bootstrap.organization.name;
+  const [tree, setTree] = useState<SiteTreePreview>();
+  const publicChildren =
+    tree?.items.filter((p) => p.status !== "private").length ?? 0;
+
+  const [site, setSite] = useState<BaseSite | null>(null);
+  const [settings, style] = useState<SiteSettings>(defaultSiteSettings);
+  const [snapshot, preview] = useState<ReturnType<typeof baseSnapshot>>();
+  const publishable =
+    !!tree && (!!snapshot?.blocks.length || publicChildren > 0);
+  const [panel, expand] = useState("");
+  const [sites, setSites] = useState<
+    { id: string; title: string; token: string }[]
+  >([]);
   const [web, showWeb] = useState(false);
+  const [policy, setPolicy] = useState<PublicationPolicy>();
+  const [editingPolicy, editPolicy] = useState<PublicationPolicy>();
   const [managed, manage] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, say] = useState("");
-  const [url, link] = useState("");
+  const [ready, confirm] = useState(false);
   const [revoking, askRevoke] = useState(false);
   const revokeTrigger = useRef<HTMLButtonElement>(null);
-  const [comparison, compare] = useState("");
-  useEffect(() => {
-    compare("");
-    if (!url || !web || !edition) return;
-    const request = new AbortController();
-    const token = new URL(url).pathname.split("/")[3];
-    const timer = window.setTimeout(() => {
-      void fetch("/api/v1/public/pages/" + encodeURIComponent(token), {
-        credentials: "omit",
-        cache: "no-store",
-        signal: request.signal,
-      })
-        .then(async (response) => {
-          if (!response.ok) throw Error();
-          const { data: live }: { data: Edition } = await response.json();
-          const same =
-            live.title === edition.title &&
-            live.slug === edition.slug &&
-            live.sections.length === edition.sections.length &&
-            live.sections.every(
-              (s, i) =>
-                s.heading === edition.sections[i].heading &&
-                s.text === edition.sections[i].text &&
-                s.link === null,
-            );
-          if (!request.signal.aborted)
-            compare(
-              same
-                ? "Esta cópia já está na web."
-                : "A prévia é diferente da versão pública.",
-            );
-        })
-        .catch(() => {
-          if (!request.signal.aborted)
-            compare("Não foi possível conferir a versão pública.");
-        });
-    }, 300);
-    return () => {
-      window.clearTimeout(timer);
-      request.abort();
-    };
-  }, [web, url, edition]);
-  const [ready, confirm] = useState(false);
-  const base = "/organizations/" + c.organizationId + "/administration/pages";
+  const endpoint = "/rooms/" + room.id + "/site";
   const local = new URL("/knowledge/" + room.id, location.origin).href;
+  const publicUrl = (token: string) =>
+    new URL("/public/bases/" + encodeURIComponent(token), location.origin).href;
+  const url = site?.token ? publicUrl(site.token) : "";
+  const code =
+    '<iframe src="' +
+    url +
+    '/embed" title="Página da Base" width="100%" height="640" loading="lazy"></iframe>';
+  const changed =
+    !!site && JSON.stringify(site.settings) !== JSON.stringify(settings);
+  const allowed = !room.personal && !room.managedBy;
+  const revision = c.bootstrap.authorizationRevision;
+  function apply(next: BaseSite | null) {
+    setSite(next);
+    setActive(!!next?.token);
+    style(next?.settings ?? defaultSiteSettings);
+    setReviewing(false);
+    confirm(false);
+    setReplaceLink(false);
+    askRevoke(false);
+    expand("");
+  }
   useEffect(() => {
-    if (!web || !slugId) return;
+    let closed = false;
+    const abort = new AbortController();
+    if (!allowed) {
+      manage(false);
+      setActive(false);
+      return;
+    }
+    let loaded = false;
+    let previous: number | undefined;
+    let treeRevision: string | undefined;
+    let checking = false;
+    const check = async () => {
+      if (closed || checking || document.hidden) return;
+      checking = true;
+      try {
+        const data = await service(c).get<{
+          allowed: boolean;
+          policy?: PublicationPolicy;
+          tree?: SiteTreePreview;
+          site: BaseSite | null;
+        }>(endpoint, abort.signal);
+        if (closed) return;
+        const next = data.allowed ? data.site : null;
+        setActive(!!next?.token);
+        manage(data.allowed);
+        setPolicy(data.policy);
+        editPolicy((old) =>
+          old && old.version === data.policy?.version && data.policy?.canManage
+            ? old
+            : undefined,
+        );
+        if (!pop.open) return;
+        if (loaded && treeRevision !== data.tree?.revision) {
+          confirm(false);
+          say("As subpáginas mudaram. Confira a lista antes de publicar.");
+        }
+        treeRevision = data.tree?.revision;
+        setTree(data.tree);
+        if (!loaded || previous !== next?.version || !data.allowed) {
+          if (loaded && previous !== next?.version)
+            say("O site mudou em outra sessão. Confira a versão atual.");
+          apply(next);
+          if (!next?.token) setQuick(false);
+          if (!data.allowed) showWeb(false);
+        }
+        previous = next?.version;
+        loaded = true;
+      } catch {
+        if (closed) return;
+        setActive(false);
+        setPolicy(undefined);
+        editPolicy(undefined);
+        manage(false);
+        apply(null);
+        setQuick(false);
+        showWeb(false);
+        if (pop.open) say("Não foi possível verificar o acesso à publicação.");
+      } finally {
+        checking = false;
+      }
+    };
+    if (!busy) void check();
+    const update = () => {
+      if (!busy) void check();
+    };
+    const timer = pop.open ? window.setInterval(update, 15000) : undefined;
+    window.addEventListener("focus", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      closed = true;
+      abort.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [pop.open, busy, allowed, revision, endpoint, c.organizationId]);
+  useEffect(() => {
+    if (pop.open) return;
+    setTree(undefined);
+    setSite(null);
+    editPolicy(undefined);
+    setSites([]);
+    showWeb(false);
+    setAdvanced(false);
+    setHelp(false);
+    setMoving(false);
+    setAccessConfirmed(false);
+    setQuick(false);
+    setShowAddress(false);
+    confirm(false);
+    askRevoke(false);
+    setReviewing(false);
+    expand("");
+    say("");
+  }, [pop.open]);
+  useEffect(() => {
+    if (!pop.open || !web || !managed) {
+      preview(undefined);
+      return;
+    }
     const check = () => {
-      const next = inspectEdition(doc, room, slugId);
-      if (JSON.stringify(next) === JSON.stringify(info)) return;
+      preview(baseSnapshot(doc, room.title));
       confirm(false);
-      describe(next);
-      say("A página mudou. Revise a nova cópia antes de publicar.");
     };
     check();
     doc.on("update", check);
     return () => {
       doc.off("update", check);
     };
-  }, [doc, room.title, room.personal, slugId, info, web]);
-  // The room and the public edition have separate authorities. A revoked
-  // publishing grant must not leave a token or consent in an open dialog.
+  }, [doc, room.title, pop.open, web, managed]);
   useEffect(() => {
-    if (!managed || busy || !slugId || !modal.current?.open) return;
-    let disposed = false,
-      inFlight = false;
-    const reset = (message: string) => {
-      confirm(false);
-      askRevoke(false);
-      showWeb(false);
-      manage(false);
-      bind("");
-      describe(undefined);
-      link("");
-      select(undefined);
-      say(message);
-      modal.current?.querySelector<HTMLButtonElement>("header button")?.focus();
-    };
-    async function checkAccess() {
-      if (disposed || inFlight || document.hidden || !modal.current?.open)
-        return;
-      inFlight = true;
-      try {
-        const { data } = await c.api<Pages>(base);
-        if (disposed || !modal.current?.open) return;
-        const matches = data.items.filter(
-          (r) => r.value.slug === slugId || r.publication?.slug === slugId,
-        );
-        const current = matches[0];
-        if (
-          matches.length > 1 ||
-          (current && current.value.slug !== slugId) ||
-          (current ? !current.capabilities?.update : !data.capabilities.create)
-        ) {
-          reset(
-            "O acesso à publicação mudou. O link interno continua disponível.",
-          );
-        } else if (
-          current?.id !== row?.id ||
-          current?.version !== row?.version
-        ) {
-          reset(
-            "A publicação mudou em outra sessão. Reabra o compartilhamento para revisar a versão atual.",
-          );
-        }
-      } catch {
-        if (!disposed && modal.current?.open)
-          reset(
-            "Não foi possível verificar o acesso. Reabra o compartilhamento para tentar novamente.",
-          );
-      } finally {
-        inFlight = false;
-      }
-    }
-    const timer = window.setInterval(checkAccess, 15000);
-    document.addEventListener("visibilitychange", checkAccess);
-    window.addEventListener("focus", checkAccess);
-    return () => {
-      disposed = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", checkAccess);
-      window.removeEventListener("focus", checkAccess);
-    };
-  }, [managed, busy, slugId, base, c.api, row?.id, row?.version]);
+    if (panel !== "sites") return;
+    const controller = new AbortController();
+    void service(c)
+      .get<{ items: typeof sites }>("/sites", controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setSites(result.items);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          say("Não foi possível carregar os sites.");
+      });
+    return () => controller.abort();
+  }, [panel]);
+  function togglePanel(key: string) {
+    expand(panel === key ? "" : key);
+    say("");
+  }
+  function change(patch: Partial<SiteSettings>) {
+    style({ ...settings, ...patch });
+    confirm(false);
+    say("");
+  }
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);
-      say("Link copiado.");
+      say(value === code ? "Código copiado." : "Link copiado.");
     } catch {
+      if (value === local) setAdvanced(true);
       say("Selecione o endereço para copiar.");
     }
   }
-  async function load() {
-    setBusy(true);
-    say("");
-    askRevoke(false);
-    select(undefined);
-    describe(undefined);
-    bind("");
-    link("");
-    manage(false);
-    showWeb(false);
-    confirm(false);
-    try {
-      if (room.personal) return;
-      const hash = await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(room.id),
-      );
-      const slug =
-        "base-" +
-        Array.from(new Uint8Array(hash), (n) =>
-          n.toString(16).padStart(2, "0"),
-        ).join("");
-      const { data } = await c.api<Pages>(base);
-      const matches = data.items.filter(
-        (r) => r.value.slug === slug || r.publication?.slug === slug,
-      );
-      if (matches.length > 1 || matches.some((r) => r.value.slug !== slug)) {
-        say("Confira as edições vinculadas na Administração.");
-        return;
-      }
-      const current = matches[0];
-      if (!(current ? current.capabilities?.update : data.capabilities.create))
-        return;
-      select(current);
-      manage(true);
-      const inspected = inspectEdition(doc, room, slug);
-      describe(inspected);
-      bind(slug);
-      if (current?.publication?.active)
-        link(
-          new URL(
-            "/public/pages/" +
-              current.publication.token +
-              "/" +
-              current.publication.slug,
-            location.origin,
-          ).href,
-        );
-    } catch {
-      say("A publicação está indisponível. Confira suas permissões.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function publish() {
+  async function saveSite(remove = false) {
+    if (!allowed || busy || !managed || !web) return;
     if (
-      !edition ||
-      busy ||
-      !saved ||
-      !ready ||
-      revoking ||
-      !web ||
-      room.personal
+      remove
+        ? !revoking || !site?.token
+        : !saved ||
+          !ready ||
+          !publishable ||
+          JSON.stringify(snapshot) !==
+            JSON.stringify(baseSnapshot(doc, room.title))
     )
       return;
     setBusy(true);
     say("");
     try {
-      if (
-        JSON.stringify(publicEdition(doc, room, edition.slug)) !==
-        JSON.stringify(edition)
-      )
-        throw Error();
-      const target = base + (row ? "/" + row.id : "");
-      const savedEdition = (
-        await c.api<Row>(target, {
-          method: row ? "PUT" : "POST",
-          version: row?.version,
-          body: { value: edition },
-        })
-      ).data;
-      const path = base + "/" + savedEdition.id;
-      const approved = (
-        await c.api<{ revision: number; snapshot: Edition }>(
-          path + "/preview",
-          { method: "POST", version: savedEdition.version, body: {} },
-        )
-      ).data;
-      const current = approved.snapshot;
-      if (
-        current.title !== edition.title ||
-        current.slug !== edition.slug ||
-        current.sections.length !== edition.sections.length ||
-        current.sections.some(
-          (s, i) =>
-            s.heading !== edition.sections[i].heading ||
-            s.text !== edition.sections[i].text ||
-            s.link !== null,
-        )
-      )
-        throw Error();
-      if (
-        JSON.stringify(publicEdition(doc, room, edition.slug)) !==
-        JSON.stringify(edition)
-      )
-        throw Error();
-      const { data } = await c.api<{ page: Row; url: string }>(
-        path + "/publish",
-        {
-          method: "POST",
-          version: savedEdition.version,
-          body: { approvedRevision: approved.revision },
-        },
+      const version = site?.version ?? 0;
+      const result = await service(c).post<{ site: BaseSite | null }>(
+        endpoint + (remove ? "/revoke" : ""),
+        remove
+          ? { version }
+          : {
+              version,
+              snapshot,
+              settings,
+              rotate: replaceLink,
+              treeRevision: tree?.revision,
+            },
+        crypto.randomUUID(),
       );
-      select(data.page);
-      link(new URL(data.url, location.origin).href);
-      confirm(false);
-      say("Versão publicada. As próximas edições continuam internas.");
-    } catch {
-      await load();
+      apply(result.site);
       say(
-        "Não foi possível confirmar a publicação. Confira a versão e o link antes de repetir.",
+        remove
+          ? "Site retirado do ar."
+          : "Site publicado. Atualize a página principal para publicar novas edições dela.",
+      );
+    } catch {
+      confirm(false);
+      say(
+        "Não foi possível confirmar a mudança. Confira a versão atual e suas permissões.",
       );
     } finally {
       setBusy(false);
     }
   }
-  async function revoke() {
-    if (!row || busy) return;
+  async function savePolicy() {
+    if (!editingPolicy || !policy?.canManage || busy) return;
+    const { blocked, descendants, version } = editingPolicy;
     setBusy(true);
     try {
-      const { data } = await c.api<{ revoked: boolean; page: Row }>(
-        base + "/" + row.id + "/unpublish",
-        { method: "POST", body: {}, version: row.version },
+      const result = await service(c).post<{ version: number }>(
+        endpoint + "/policy",
+        { blocked, descendants, version },
+        crypto.randomUUID(),
       );
-      if (!data.revoked) throw Error();
-      select(data.page);
-      link("");
-      confirm(false);
-      askRevoke(false);
-      say("Link revogado.");
+      setPolicy({ ...editingPolicy, version: result.version });
+      manage(!blocked && !policy.inherited);
+      if (blocked) apply(null);
+      say("Permissões de publicação atualizadas.");
     } catch {
-      await load();
       say(
-        "Não foi possível confirmar a revogação. Confira o estado da publicação.",
+        "Não foi possível salvar. Confira as permissões atuais e tente novamente.",
+      );
+    } finally {
+      editPolicy(undefined);
+      setBusy(false);
+    }
+  }
+  async function sharePersonal() {
+    if (
+      !room.personal ||
+      room.locked ||
+      busy ||
+      !saved ||
+      !moving ||
+      !accessConfirmed
+    )
+      return;
+    setBusy(true);
+    try {
+      await service(c).post("/rooms/" + room.id + "/share-with-organization", {
+        parentId: null,
+        confirmedAudience: "organization",
+      });
+      pop.close();
+      refresh();
+    } catch {
+      say(
+        "Não foi possível mover a página. Confira as subpáginas e seu acesso.",
       );
     } finally {
       setBusy(false);
     }
+  }
+  function tab(publicView: boolean) {
+    expand("");
+    setQuick(false);
+    setHelp(false);
+    setAdvanced(false);
+    setShowAddress(false);
+    setReviewing(false);
+    setMoving(false);
+    setAccessConfirmed(false);
+    askRevoke(false);
+    confirm(false);
+    setReplaceLink(false);
+    say("");
+    editPolicy(undefined);
+    showWeb(publicView);
+  }
+  const address = url ? new URL(url) : null;
+  const live = active && !room.personal;
+  function email(to: string, href: string) {
+    const list = to
+      .split(",")
+      .map((s) => encodeURIComponent(s.trim()))
+      .join(",");
+    window.location.href =
+      "mailto:" +
+      list +
+      "?subject=" +
+      encodeURIComponent(room.title) +
+      "&body=" +
+      encodeURIComponent(href);
+  }
+  function openFrom(anchor:HTMLButtonElement, published:boolean){
+    if(busy)return;
+    if(pop.open && pop.trigger.current===anchor)return pop.close();
+    pop.trigger.current=anchor;
+    setFromPublished(published);
+    tab(false);
+    setQuick(published);
+    if(!pop.open)pop.toggle(published?"a":".ps-invites input");
   }
   return (
     <>
-      <button
-        className="ps-share"
-        aria-label="Compartilhar página"
-        title="Compartilhar página"
-        onClick={() => {
-          showWeb(false);
-          modal.current?.showModal();
-          void load();
-        }}
-      >
-        <Share2 size={16} />
-        <span>Compartilhar</span>
+      <button type="button" className="ps-share" aria-label="Compartilhar página"
+        title="Compartilhar página" aria-controls={pop.id} aria-haspopup="dialog"
+        aria-expanded={pop.open && !fromPublished}
+        onClick={e=>openFrom(e.currentTarget,false)}>
+        <Share2 size={17} aria-hidden="true"/>
       </button>
-      <dialog
-        className="ps-sharing"
-        ref={modal}
+      {live&&<button type="button" className="ps-share" data-live
+        aria-label="Publicado" title="Página publicada" aria-controls={pop.id} aria-haspopup="dialog"
+        aria-expanded={pop.open && fromPublished}
+        onClick={e=>openFrom(e.currentTarget,true)}>
+        <Globe2 size={14} /><span>Publicado</span><ChevronDown size={13} />
+      </button>}
+      <div
+        id={pop.id}
+        popover="auto"
+        tabIndex={-1}
+        role="dialog"
         aria-label="Compartilhar página"
-        onClose={() => {
-          manage(false);
-          link("");
-          select(undefined);
-          describe(undefined);
-          bind("");
-          showWeb(false);
-          confirm(false);
-        }}
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-          else if (revoking) {
+        ref={pop.panel}
+        className="library-popover ps-sharing"
+        data-quick={quick || undefined}
+        onToggle={pop.sync}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && revoking) {
             e.preventDefault();
+            e.stopPropagation();
             askRevoke(false);
-            revokeTrigger.current?.focus();
-          }
+            requestAnimationFrame(() => revokeTrigger.current?.focus());
+          } else pop.navigate(e);
         }}
       >
-        <header>
-          <strong>Compartilhar página</strong>
-          <button
-            disabled={busy}
-            aria-label="Fechar compartilhamento"
-            onClick={() => modal.current?.close()}
-          >
-            <X size={18} />
-          </button>
-        </header>
-        <div className="ps-sharing-body">
-          <output aria-live="polite" role="status">
-            {busy ? "Aguarde…" : notice}
-          </output>
-          {managed && (
-            <div
-              className="ps-audience"
-              role="group"
-              aria-label="Acesso à página"
-            >
-              <button
-                disabled={busy}
-                aria-pressed={!web}
-                onClick={() => {
-                  showWeb(false);
-                  askRevoke(false);
-                  confirm(false);
-                  say("");
-                }}
-              >
-                <Link2 size={15} />
-                Interno
-              </button>
-              <button
-                disabled={busy}
-                aria-pressed={web}
-                onClick={() => {
-                  showWeb(true);
-                  say("");
-                }}
-              >
-                <Globe2 size={15} />
-                Na web{url && <span>Ativo</span>}
-              </button>
-            </div>
-          )}
-          {!web && (
+        {pop.open &&
+          (quick ? (
             <>
-              <h3>
-                <Link2 size={16} />
-                Link interno
-              </h3>
               <p>
-                {room.personal
-                  ? "Esta página é pessoal. Só você pode abri-la."
-                  : "Apenas quem já tem acesso pode abrir este link."}
+                Esta página está publicada em
+                <br />
+                <strong>{address?.host ?? location.host}</strong>
               </p>
-              <div>
-                <input
-                  aria-label="Endereço interno"
-                  readOnly
-                  value={local}
-                  onFocus={(e) => e.target.select()}
-                />
+              <div className="ps-actions">
+                {address && (
+                  <a href={url} target="_blank" rel="noreferrer">
+                    <Globe2 size={14} />
+                    Ver site
+                  </a>
+                )}
                 <button
-                  aria-label="Copiar link interno"
-                  onClick={() => copy(local)}
+                  disabled={!address}
+                  onClick={() => {
+                    tab(true);
+                    requestAnimationFrame(() =>
+                      pop.panel.current?.focus({ preventScroll: true }),
+                    );
+                  }}
                 >
-                  <Copy size={15} />
-                  Copiar
+                  <Settings size={14} />
+                  Configurações do site
                 </button>
               </div>
             </>
-          )}
-          {managed && web && (
+          ) : (
             <>
-              <h3>
-                <Globe2 size={16} />
-                {url ? "Versão pública ativa" : "Publicar na web"}
-              </h3>
-              {url && (
-                <>
-                  <div>
-                    <input
-                      readOnly
-                      spellCheck={false}
-                      aria-label="Endereço público"
-                      value={url}
-                      onFocus={(e) => e.target.select()}
-                    />
+              <header>
+                <div
+                  className="ps-tabs"
+                  role="group"
+                  aria-label="Acesso à página"
+                >
+                  <button
+                    aria-pressed={!web}
+                    onClick={() => tab(false)}
+                    disabled={busy && web}
+                  >
+                    Compartilhar
+                  </button>
+                  {!room.personal && (
                     <button
-                      aria-label="Copiar link público"
-                      onClick={() => copy(url)}
+                      aria-pressed={web}
+                      disabled={!managed || busy}
+                      onClick={() => tab(true)}
                     >
-                      <Copy size={15} />
-                      Copiar
+                      Publicar {url && <i aria-label="Publicado" />}
                     </button>
-                  </div>
-                  <div>
-                    <a href={url} rel="noreferrer" target="_blank">
-                      Abrir versão pública
-                    </a>
-                    <button
-                      ref={revokeTrigger}
-                      disabled={busy}
-                      onClick={() => {
-                        askRevoke(true);
-                        confirm(false);
-                        say("");
-                      }}
-                    >
-                      Revogar link
-                    </button>
-                  </div>
-                  {revoking && (
-                    <section
-                      className="ps-revoke"
-                      aria-label="Confirmar revogação"
-                    >
-                      <strong>Desativar este link?</strong>
-                      <p>
-                        Novas visitas serão bloqueadas. Quem já abriu a página
-                        pode ter guardado uma cópia.
-                      </p>
+                  )}
+                </div>
+                <button
+                  className="ps-help"
+                  title="Sobre o compartilhamento"
+                  aria-label="Sobre o compartilhamento"
+                  aria-expanded={help}
+                  onClick={() => setHelp(!help)}
+                >
+                  <CircleHelp size={14} />
+                  <span>Saiba mais</span>
+                </button>
+                <button
+                  className="ps-close"
+                  aria-label="Fechar compartilhamento"
+                  onClick={pop.close}
+                >
+                  <X size={15} />
+                </button>
+              </header>
+              <div className="ps-content">
+                {help && (
+                  <p className="ps-note">
+                    O link interno respeita as permissões da página. A
+                    publicação cria uma versão pública da página revisada, que
+                    continua disponível até você retirá-la do ar.
+                  </p>
+                )}
+                <output role="status" aria-live="polite">
+                  {busy ? "Aguarde…" : notice}
+                </output>
+                {!web ? (
+                  <>
+                    <PageInvites key={room.id} c={c} room={room} />
+                    <h3>Acesso geral</h3>
+                    <div className="ps-person">
+                      <div className="ps-icon">
+                        {room.personal ? (
+                          <LockKeyhole size={16} />
+                        ) : (
+                          <UsersRound size={17} />
+                        )}
+                      </div>
                       <div>
+                        <strong>
+                          {room.personal ? "Só você" : organization}
+                        </strong>
+                        <small>
+                          {room.personal
+                            ? "Página pessoal"
+                            : "Pessoas com acesso à página"}
+                        </small>
+                      </div>
+                    </div>
+                    <p className="ps-caption">
+                      <Info size={14} />
+                      {room.personal
+                        ? "O link interno só funciona na sua conta."
+                        : "Apenas quem já tem acesso pode abrir este link."}
+                    </p>
+                    {advanced && (
+                      <div className="ps-extra">
+                        <input
+                          aria-label="Endereço interno"
+                          readOnly
+                          value={local}
+                          onFocus={(e) => e.target.select()}
+                        />
+                        {room.personal &&
+                          !room.locked &&
+                          (!moving ? (
+                            <button
+                              className="ps-row"
+                              onClick={() => setMoving(true)}
+                            >
+                              <UsersRound />
+                              Mover para a organização
+                              <ChevronRight />
+                            </button>
+                          ) : (
+                            <>
+                              <p>
+                                Ao mover para a raiz da biblioteca de{" "}
+                                {organization}, seus membros terão acesso ao
+                                conteúdo, histórico e registros desta página.
+                              </p>
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  checked={accessConfirmed}
+                                  onChange={(e) =>
+                                    setAccessConfirmed(e.target.checked)
+                                  }
+                                />
+                                Confirmo o acesso para os membros da
+                                organização.
+                              </label>
+                              <div className="ps-actions">
+                                <button
+                                  onClick={() => {
+                                    setMoving(false);
+                                    setAccessConfirmed(false);
+                                  }}
+                                  disabled={busy}
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  className="ps-primary"
+                                  disabled={busy || !saved || !accessConfirmed}
+                                  onClick={sharePersonal}
+                                >
+                                  Mover página
+                                </button>
+                              </div>
+                            </>
+                          ))}
+                      </div>
+                    )}
+                    {policy?.inherited ? (
+                      <p className="ps-caption">
+                        <LockKeyhole size={14} />
+                        Uma página superior bloqueia a publicação desta página e
+                        de suas subpáginas.
+                      </p>
+                    ) : policy?.blocked ? (
+                      <p className="ps-caption">
+                        <LockKeyhole size={14} />O proprietário bloqueou a
+                        publicação desta página.
+                      </p>
+                    ) : (
+                      !managed &&
+                      !room.personal &&
+                      !busy &&
+                      !notice && (
+                        <p>Publicação indisponível para esta página.</p>
+                      )
+                    )}
+                    {policy?.canManage && (
+                      <>
                         <button
+                          className="ps-row"
                           disabled={busy}
-                          autoFocus
+                          aria-expanded={!!editingPolicy}
                           onClick={() => {
-                            askRevoke(false);
-                            revokeTrigger.current?.focus();
+                            editPolicy(editingPolicy ? undefined : policy);
+                            say("");
                           }}
                         >
-                          Cancelar
+                          <Globe2 />
+                          Permissões de publicação
+                          <ChevronRight />
                         </button>
-                        <button disabled={busy} onClick={revoke}>
-                          Confirmar revogação
-                        </button>
-                      </div>
-                    </section>
-                  )}
-                </>
-              )}
-              {!revoking && (
-                <p>
-                  O link é público até a revogação, mesmo se arquivar a página.
-                  As versões enviadas ficam na Administração.
-                </p>
-              )}
-              {!revoking &&
-                (edition ? (
-                  <>
-                    <p>
-                      Só o texto abaixo será publicado. Propriedades,
-                      comentários, anexos, HTML e blocos vinculados ficam de
-                      fora.
-                    </p>
-                    {url && comparison && (
-                      <p role="status" className="ps-comparison">
-                        {comparison}
-                      </p>
+                        {editingPolicy && (
+                          <div className="ps-extra">
+                            <button
+                              className="ps-row"
+                              role="switch"
+                              aria-checked={editingPolicy.blocked}
+                              disabled={busy}
+                              onClick={() =>
+                                editPolicy({
+                                  ...editingPolicy,
+                                  blocked: !editingPolicy.blocked,
+                                })
+                              }
+                            >
+                              Bloquear esta página
+                              <i />
+                            </button>
+                            <button
+                              className="ps-row"
+                              role="switch"
+                              aria-checked={editingPolicy.descendants}
+                              disabled={busy}
+                              onClick={() =>
+                                editPolicy({
+                                  ...editingPolicy,
+                                  descendants: !editingPolicy.descendants,
+                                })
+                              }
+                            >
+                              Bloquear todas as subpáginas
+                              <i />
+                            </button>
+                            <p className="ps-note">
+                              {(editingPolicy.blocked && !policy.blocked) ||
+                              (editingPolicy.descendants && !policy.descendants)
+                                ? "Ao salvar, as páginas bloqueadas sairão do ar e os links públicos serão desativados."
+                                : policy.inherited
+                                  ? "O bloqueio da página superior continua valendo."
+                                  : "Membros com acesso podem publicar. Desbloquear não reativa links antigos."}
+                            </p>
+                            <div className="ps-actions">
+                              <button
+                                disabled={busy}
+                                onClick={() => editPolicy(undefined)}
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                className="ps-primary"
+                                disabled={
+                                  busy ||
+                                  (policy.blocked === editingPolicy.blocked &&
+                                    policy.descendants ===
+                                      editingPolicy.descendants)
+                                }
+                                onClick={savePolicy}
+                              >
+                                Salvar permissões
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </>
                     )}
-                    <div className="ps-summary">
-                      <strong>
-                        {edition.sections.length === 1
-                          ? "1 seção"
-                          : edition.sections.length + " seções"}
-                      </strong>
-                      {!!info?.omitted && (
-                        <span>
-                          {info.omitted === 1
-                            ? "1 bloco ou referência omitido"
-                            : info.omitted + " blocos ou referências omitidos"}
-                        </span>
-                      )}
-                    </div>
-                    <article tabIndex={0} aria-label="Prévia pública">
-                      <h2>{edition.title}</h2>
-                      {edition.sections.map((section, i) => (
-                        <section key={i}>
-                          <h3>{section.heading}</h3>
-                          <p>{section.text}</p>
-                        </section>
-                      ))}
-                    </article>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={ready}
-                        onChange={(e) => confirm(e.target.checked)}
-                      />
-                      {url
-                        ? "Revisei a cópia e autorizo a troca. O link anterior deixará de funcionar."
-                        : "Revisei esta cópia e autorizo o acesso público."}
-                    </label>
-                    <button
-                      className="ps-publish"
-                      disabled={busy || !ready || !saved}
-                      onClick={publish}
-                    >
-                      {url
-                        ? "Publicar e substituir o link"
-                        : "Publicar versão revisada"}
-                    </button>
-                    {!saved && (
-                      <p>Aguarde a sincronização antes de publicar.</p>
-                    )}
+                    <footer className="ps-actions">
+                      <button
+                        className="ps-plain"
+                        aria-expanded={advanced}
+                        onClick={() => {
+                          setAdvanced(!advanced);
+                          setMoving(false);
+                          setAccessConfirmed(false);
+                        }}
+                      >
+                        <Settings size={15} />
+                        Avançado
+                      </button>
+                      <button
+                        aria-label="Copiar link interno"
+                        onClick={() => copy(local)}
+                      >
+                        <Link2 size={16} />
+                        Copiar link
+                      </button>
+                    </footer>
                   </>
                 ) : (
-                  <p>{info?.issue}</p>
-                ))}
+                  managed && (
+                    <>
+                      {address && (
+                        <div className="ps-url">
+                          <span hidden={showAddress} title={address.host}>
+                            {address.host}
+                          </span>
+                          <input
+                            aria-label="Endereço público"
+                            readOnly
+                            value={showAddress ? url : address.pathname}
+                            onFocus={(e) => {
+                              const field = e.currentTarget;
+                              setShowAddress(true);
+                              requestAnimationFrame(() => field.select());
+                            }}
+                            onBlur={() => setShowAddress(false)}
+                          />
+                          <button
+                            aria-label="Copiar link público"
+                            onClick={() => copy(url)}
+                          >
+                            <Link2 />
+                          </button>
+                        </div>
+                      )}
+                      {site?.inherited && (
+                        <p className="ps-note">
+                          Publicada pela página superior. Alterações salvas
+                          nesta subpágina aparecem no site. Para manter o link
+                          se a página superior sair do ar, publique uma versão
+                          independente.
+                        </p>
+                      )}
+                      {revoking ? (
+                        <section className="ps-revoke">
+                          <strong>Retirar este site do ar?</strong>
+                          <p>
+                            O endereço público e as incorporações deixarão de
+                            funcionar. Subpáginas que dependem deste link sairão
+                            do ar. Publicações independentes e cópias serão
+                            mantidas.
+                          </p>
+                          <div className="ps-actions">
+                            <button
+                              disabled={busy}
+                              onClick={() => askRevoke(false)}
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              disabled={busy}
+                              onClick={() => saveSite(true)}
+                            >
+                              Confirmar revogação
+                            </button>
+                          </div>
+                        </section>
+                      ) : (
+                        <>
+                          <button
+                            className="ps-row"
+                            aria-expanded={panel === "style"}
+                            onClick={() => togglePanel("style")}
+                          >
+                            <Paintbrush />
+                            Personalizar estilo do site
+                            <ChevronRight />
+                          </button>
+                          {panel === "style" && (
+                            <div className="ps-options">
+                              <div>
+                                {(["light", "paper", "dark"] as const).map(
+                                  (theme, i) => (
+                                    <button
+                                      key={theme}
+                                      aria-pressed={settings.theme === theme}
+                                      onClick={() => change({ theme })}
+                                    >
+                                      {["Claro", "Papel", "Escuro"][i]}
+                                    </button>
+                                  ),
+                                )}
+                              </div>
+                              <div>
+                                {(["sans", "serif", "mono"] as const).map(
+                                  (font, i) => (
+                                    <button
+                                      key={font}
+                                      style={{
+                                        fontFamily: [
+                                          "system-ui",
+                                          "serif",
+                                          "monospace",
+                                        ][i],
+                                      }}
+                                      aria-pressed={settings.font === font}
+                                      onClick={() => change({ font })}
+                                    >
+                                      {["Padrão", "Serifa", "Mono"][i]}
+                                    </button>
+                                  ),
+                                )}
+                              </div>
+                              <button
+                                className="ps-row"
+                                role="switch"
+                                aria-checked={settings.wide}
+                                onClick={() => change({ wide: !settings.wide })}
+                              >
+                                Largura total
+                                <i />
+                              </button>
+                            </div>
+                          )}
+                          <button
+                            className="ps-row"
+                            aria-expanded={panel === "index"}
+                            onClick={() => togglePanel("index")}
+                          >
+                            <Search />
+                            Indexação em buscadores
+                            <span className="ps-state">
+                              {settings.index ? "Ativa" : "Desativada"}
+                            </span>
+                            <ChevronRight />
+                          </button>
+                          {panel === "index" && (
+                            <div className="ps-options">
+                              <button
+                                className="ps-row"
+                                role="switch"
+                                aria-checked={settings.index}
+                                onClick={() =>
+                                  change({ index: !settings.index })
+                                }
+                              >
+                                Permitir indexação
+                                <i />
+                              </button>
+                              <small>
+                                Buscadores podem exibir o site nos resultados.
+                                Desativar a indexação não restringe o acesso por
+                                link.
+                              </small>
+                            </div>
+                          )}
+                          <button
+                            className="ps-row"
+                            role="switch"
+                            aria-checked={settings.template}
+                            onClick={() =>
+                              change({ template: !settings.template })
+                            }
+                          >
+                            <Copy />
+                            Duplicar como modelo
+                            <i />
+                          </button>
+                          <button
+                            className="ps-row"
+                            aria-expanded={panel === "sites"}
+                            onClick={() => togglePanel("sites")}
+                          >
+                            <Settings />
+                            Gerenciar sites e links
+                            <ChevronRight />
+                          </button>
+                          {panel === "sites" && (
+                            <div className="ps-options">
+                              {sites.length ? (
+                                sites.map((s) => (
+                                  <button
+                                    key={s.id}
+                                    className="ps-row"
+                                    onClick={() => {
+                                      pop.close();
+                                      c.navigate("/knowledge/" + s.id);
+                                    }}
+                                  >
+                                    <Globe2 />
+                                    {s.title}
+                                    <ChevronRight />
+                                  </button>
+                                ))
+                              ) : (
+                                <small>Nenhuma página publicada.</small>
+                              )}
+                            </div>
+                          )}
+                          <div className="ps-divider" />
+                          <button
+                            className="ps-row"
+                            aria-expanded={panel === "embed"}
+                            onClick={() => togglePanel("embed")}
+                          >
+                            <CodeXml />
+                            Incorporar esta página
+                            <ChevronRight />
+                          </button>
+                          {panel === "embed" && (
+                            <div className="ps-options">
+                              <button
+                                className="ps-row"
+                                role="switch"
+                                aria-checked={settings.embed}
+                                onClick={() =>
+                                  change({ embed: !settings.embed })
+                                }
+                              >
+                                Permitir em outros sites
+                                <i />
+                              </button>
+                              {url && site?.settings.embed && settings.embed ? (
+                                <>
+                                  <input
+                                    aria-label="Código de incorporação"
+                                    readOnly
+                                    value={code}
+                                    onFocus={(e) => e.target.select()}
+                                  />
+                                  <button onClick={() => copy(code)}>
+                                    Copiar código
+                                  </button>
+                                </>
+                              ) : (
+                                <small>
+                                  Ative e publique para obter o código de
+                                  incorporação.
+                                </small>
+                              )}
+                            </div>
+                          )}
+                          {url && (
+                            <>
+                              <button
+                                className="ps-row"
+                                aria-expanded={panel === "social"}
+                                onClick={() => togglePanel("social")}
+                              >
+                                <Share2 />
+                                Compartilhar nas redes
+                                <ChevronRight />
+                              </button>
+                              {panel === "social" && (
+                                <div className="ps-options">
+                                  {typeof navigator.share === "function" && (
+                                    <button
+                                      className="ps-row"
+                                      onClick={() =>
+                                        void navigator
+                                          .share({ url, title: room.title })
+                                          .catch(() => {})
+                                      }
+                                    >
+                                      <Share2 />
+                                      Compartilhar pelo dispositivo
+                                    </button>
+                                  )}
+                                  <button
+                                    className="ps-row"
+                                    onClick={() => email("", url)}
+                                  >
+                                    <Mail />
+                                    Abrir rascunho por e-mail
+                                  </button>
+                                  <button
+                                    className="ps-row"
+                                    onClick={() => copy(url)}
+                                  >
+                                    <Link2 />
+                                    Copiar link do site
+                                  </button>
+                                </div>
+                              )}
+                              <button
+                                className="ps-row"
+                                aria-expanded={reviewing}
+                                onClick={() => {
+                                  setReviewing(!reviewing);
+                                  confirm(false);
+                                  expand("");
+                                }}
+                              >
+                                <FileText />
+                                {site?.inherited
+                                  ? "Publicar de forma independente"
+                                  : changed
+                                    ? "Revisar e aplicar alterações"
+                                    : "Revisar e atualizar site"}
+                                <ChevronRight />
+                              </button>
+                            </>
+                          )}
+                          {snapshot && (!url || reviewing) && (
+                            <>
+                              {url && (
+                                <button
+                                  className="ps-row"
+                                  role="switch"
+                                  aria-checked={replaceLink}
+                                  onClick={() => {
+                                    setReplaceLink(!replaceLink);
+                                    confirm(false);
+                                  }}
+                                >
+                                  <Link2 />
+                                  Gerar novo link ao atualizar
+                                  <i />
+                                </button>
+                              )}
+                              {publishable ? (
+                                <article aria-label="Prévia pública">
+                                  <iframe
+                                    title="Prévia do site"
+                                    sandbox=""
+                                    srcDoc={renderBaseSite(
+                                      snapshot,
+                                      settings,
+                                      "",
+                                    )}
+                                  />
+                                  <span className="ps-accessible">
+                                    {snapshot.blocks
+                                      .map((b) =>
+                                        b.kind === "text" ? b.text : "",
+                                      )
+                                      .join(" ")}
+                                  </span>
+                                </article>
+                              ) : (
+                                <p>
+                                  Inclua um bloco público na página antes de
+                                  publicar.
+                                </p>
+                              )}
+                              {snapshot.omitted > 0 && (
+                                <small>
+                                  {snapshot.omitted} bloco(s) ou referência(s)
+                                  omitidos por falta de prévia pública.
+                                </small>
+                              )}
+                              {tree && (
+                                <TreeReview
+                                  key={tree.revision}
+                                  tree={tree}
+                                  count={publicChildren}
+                                />
+                              )}
+                              <small>
+                                Das bases, aparecem nome e status dos itens
+                                ativos. Comentários, anexos e propriedades
+                                privadas ficam de fora.
+                              </small>
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  checked={ready}
+                                  onChange={(e) => confirm(e.target.checked)}
+                                />
+                                Revisei a página e autorizo a publicação das
+                                subpáginas permitidas, inclusive futuras.
+                                {replaceLink
+                                  ? " O link anterior deixará de funcionar."
+                                  : ""}
+                              </label>
+                              <button
+                                className="ps-primary ps-publish"
+                                disabled={
+                                  !ready || busy || !saved || !publishable
+                                }
+                                onClick={() => saveSite()}
+                              >
+                                {!url
+                                  ? "Publicar versão revisada"
+                                  : replaceLink
+                                    ? "Publicar e substituir o link"
+                                    : site?.inherited
+                                      ? "Confirmar publicação independente"
+                                      : "Atualizar site"}
+                              </button>
+                              {!saved && <p>Aguarde a sincronização.</p>}
+                            </>
+                          )}
+                          {url && (
+                            <div className="ps-actions ps-public">
+                              <button
+                                ref={revokeTrigger}
+                                disabled={busy}
+                                onClick={() => {
+                                  askRevoke(true);
+                                  confirm(false);
+                                  say("");
+                                }}
+                              >
+                                Despublicar
+                              </button>
+                              <a
+                                className="ps-primary"
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Ver site
+                              </a>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </>
+                  )
+                )}
+              </div>
             </>
-          )}
-          {!managed && !room.personal && !busy && !notice && (
-            <p>Você precisa da permissão de gerenciar páginas públicas.</p>
-          )}
-        </div>
-      </dialog>
+          ))}
+      </div>
     </>
+  );
+}
+
+function TreeReview({ tree, count }: { tree: SiteTreePreview; count: number }) {
+  const [open, toggle] = useState(false);
+  const excluded = tree.items.length - count;
+  return (
+    <section className="ps-tree" aria-label="Publicação de subpáginas">
+      {tree.items.length > 0 && (
+        <>
+          <button
+            className="ps-row"
+            aria-expanded={open}
+            onClick={() => toggle(!open)}
+          >
+            <FileText />
+            {count === 1
+              ? "1 subpágina ficará pública"
+              : count + " subpáginas ficarão públicas"}
+            {excluded > 0 &&
+              " · " + excluded + (excluded === 1 ? " privada" : " privadas")}
+            <ChevronRight />
+          </button>
+          {open && (
+            <ul>
+              {tree.items.map(({ title, depth, status }, i) => (
+                <li
+                  key={i}
+                  style={{ paddingInlineStart: 8 + Math.min(depth, 5) * 10 }}
+                >
+                  {status === "private" ? (
+                    <LockKeyhole size={14} />
+                  ) : (
+                    <FileText size={14} />
+                  )}
+                  <span>{title}</span>
+                  <small>
+                    {status === "private"
+                      ? "Privada"
+                      : status === "independent"
+                        ? "Independente"
+                        : "Incluída"}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      <p>
+        Novas subpáginas e páginas movidas para cá também ficarão públicas. As
+        edições salvas nas subpáginas incluídas aparecerão no site. Bloqueios e
+        publicações independentes serão respeitados.
+      </p>
+    </section>
   );
 }

@@ -16,6 +16,7 @@ for (const key of [
   "navigator",
   "DOMParser",
   "HTMLElement",
+  "Element",
   "MutationObserver",
   "KeyboardEvent",
   "getComputedStyle",
@@ -52,6 +53,117 @@ const rooms = [
   { id: "board-1", kind: "board", title: "Decisões do trimestre" },
   { id: "dm-1", kind: "dm", title: "Decisões privadas" },
 ];
+
+test("mostra revisão contextual e preserva a âncora ao abrir o rascunho", async () => {
+  const doc = new Doc();
+  const root = createRoot(container);
+  const context = {
+    organizationId: "org", path: "/knowledge/document", members: [], session: {}, structure: { nodes: [] },
+    bootstrap: { membership: { id: crypto.randomUUID() } }, notify() {}, api: async () => ({ data: {} }),
+  } as unknown as import("../../feature-contract").FeatureContext;
+  try {
+    await act(async () => root.render(<Page doc={doc} rooms={[{ id: "document", kind: "page", title: "Revisão", pageStudio: true }]}
+      roomId="document" context={context} open={() => {}} />));
+    const field = container.querySelector(".tiptap") as HTMLElement & { editor: Editor };
+    await act(async () => {
+      field.focus();
+      field.editor.commands.insertContent("Texto para revisar.");
+      field.editor.commands.setTextSelection({ from: 7, to: 19 });
+    });
+    const button = container.querySelector<HTMLButtonElement>('button[aria-label="Comentar trecho"]');
+    assert.ok(button);
+    await act(async () => button.click());
+    const draft = container.querySelector(".rv-panel form");
+    assert.ok(draft?.closest(".rv-context"));
+    assert.equal(container.querySelector(".rv-tabs"), null);
+    assert.equal(draft?.getAttribute("aria-label"), "Comentário neste trecho · para revisar");
+    assert.equal(draft?.querySelector("textarea")?.rows, 1);
+    assert.equal(container.querySelector(".rv-context :is(header, blockquote)"), null);
+    assert.ok(draft?.querySelector('button[aria-label="Enviar"]:disabled'));
+    assert.equal(field.querySelector(".rv-mark")?.textContent, "para revisar");
+    const input = draft!.querySelector("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype,"value")!.set!.call(input,"Conferir fonte");
+      input.dispatchEvent(new dom.window.Event("input",{bubbles:true}));
+    });
+    await act(async () => draft!.querySelector<HTMLButtonElement>('[type=submit]')!.click());
+    await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    const pin = container.querySelector<HTMLButtonElement>(".rv-pins button");
+    assert.ok(pin);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Fechar revisão"]')!.click());
+    await act(async () => pin.click());
+    assert.match(container.querySelector(".rv-context article")!.textContent!,/Conferir fonte/);
+  } finally {
+    await act(async () => root.unmount());
+    doc.destroy();
+  }
+});
+
+test("proposta mantém as ações fora do texto e abre apenas a conversa correspondente", async () => {
+  const doc = new Doc();
+  const root = createRoot(container);
+  const context = {
+    organizationId: "org", path: "/knowledge/document", members: [], session: {}, structure: { nodes: [] },
+    bootstrap: { membership: { id: crypto.randomUUID() } }, notify() {}, api: async () => ({ data: {} }),
+  } as unknown as import("../../feature-contract").FeatureContext;
+  try {
+    await act(async () => root.render(<Page doc={doc} rooms={[{ id: "document", kind: "page", title: "Revisão", pageStudio: true, inlineReview: true }]}
+      roomId="document" context={context} open={() => {}} />));
+    const field = container.querySelector(".tiptap") as HTMLElement & { editor: Editor };
+    const click = async (selector: string) => {
+      const element = container.querySelector<HTMLElement>(selector);
+      assert.ok(element, selector);
+      await act(async () => element.click());
+    };
+    await act(async () => { field.editor.commands.insertContent("Original"); });
+    await act(async () => {
+      field.focus();
+      field.editor.commands.setTextSelection({from:1,to:9});
+    });
+    await click('[aria-label="Sugerir edição no trecho"]');
+    const initial = field.querySelector<HTMLSpanElement>(".rv-writing")!;
+    assert.equal(initial.textContent,"");
+    await act(async () => initial.blur());
+    assert.equal(field.querySelector(".rv-changed"),null);
+    await click(".rv-mode");
+    await click(".rv-mode-list button:nth-child(2)");
+    assert.match(container.querySelector(".rv-mode")!.textContent!, /Sugerindo/);
+    const key = (key: string) => new KeyboardEvent("keydown", {key, bubbles:true, cancelable:true});
+    await act(async () => {
+      field.editor.commands.setTextSelection(9);
+      field.dispatchEvent(key("Backspace"));
+    });
+    const deletion = field.querySelector<HTMLSpanElement>(".rv-writing")!;
+    assert.equal(deletion.textContent,"");
+    await act(async () => { deletion.dispatchEvent(key("Backspace")); });
+    assert.equal(field.querySelector(".rv-changed")?.textContent,"al");
+    await act(async () => { deletion.dispatchEvent(key("Escape")); });
+    assert.equal(field.querySelector(".rv-changed"),null);
+    await act(async () => {
+      field.editor.commands.setTextSelection({from:1,to:9});
+      field.dispatchEvent(new KeyboardEvent("keydown", {key:"A", bubbles:true, cancelable:true}));
+    });
+    assert.equal(field.querySelector(".rv-compose button"),null);
+    const proposal = field.querySelector<HTMLSpanElement>(".rv-writing")!;
+    await act(async () => { assert.equal(proposal.dispatchEvent(key("Enter")), false); });
+    assert.equal(document.activeElement,proposal);
+    assert.equal(field.querySelector<HTMLSpanElement>(".rv-writing")?.textContent,"A\n\u200b");
+    assert.equal(container.querySelector('[aria-label="Enviar sugestão"]'), null);
+    await act(async () => field.querySelector<HTMLSpanElement>(".rv-writing")!.blur());
+    assert.equal(field.editor.getText(),"Original");
+    assert.equal(field.querySelector(".rv-inline")?.textContent,"A\n");
+    assert.equal(container.querySelector(".rv-context"),null);
+    await click(".rv-inline");
+    assert.equal(container.querySelectorAll(".rv-context article").length,1);
+    await click('[aria-label="Fechar revisão"]');
+    await click(".rv-inline");
+    await click('[aria-label="Ver todas as conversas"]');
+    assert.ok(container.querySelector(".rv-tabs"));
+  } finally {
+    await act(async () => root.unmount());
+    doc.destroy();
+  }
+});
 
 test("referências sincronizam e resolvem o acesso, o título e a mensagem atuais", async () => {
   const source = new Doc();
@@ -679,31 +791,33 @@ test("tabela e kanban editam a mesma coleção e filtram sem apagar itens", asyn
       ),
     );
     await act(async () => type(input("Nome da base de dados"), "Plano editorial"));
-    await act(async () => button("Novo item").click());
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Novo item"]')!.click());
     await act(async () => type(input("Nome do item"), "Pauta"));
-    await act(async () => button("Propriedades").click());
-    await act(async () => button("Adicionar propriedade").click());
-    await act(async () => type(input("Nome da propriedade 1"), "Responsável"));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Adicionar coluna"]')!.click());
+    await act(async () => type(container.querySelector<HTMLInputElement>(".cv-property-create > label input")!, "Responsável"));
+    await act(async () => button("Texto").click());
     await act(async () => type(input("Responsável de Pauta"), "Lia"));
     await act(async () => button("Kanban").click());
     assert.equal(input("Nome do item").value, "Pauta");
     assert.equal(input("Responsável de Pauta").value, "Lia");
+    assert.match(container.querySelector(".cb-properties")!.textContent!, /Responsável.*Lia/);
+    assert.equal(container.querySelector<HTMLDetailsElement>(".cb-edit")!.open, false);
+    await act(async () => container.querySelector<HTMLButtonElement>('.cv-actions button[aria-label="Adicionar coluna"]')!.click());
+    await act(async () => type(container.querySelector<HTMLInputElement>(".cv-property-create > label input")!, "Prioridade"));
+    await act(async () => button("Texto").click());
+    assert.ok(input("Prioridade de Pauta"));
 
-    const status = container.querySelector<HTMLSelectElement>(
-      '[aria-label="Status de Pauta"]',
+    const status = container.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Status de Pauta ·"]',
     )!;
-    await act(async () => {
-      status.value = "doing";
-      status.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    });
+    await act(async () => status.click());
+    const option = [...container.querySelectorAll<HTMLButtonElement>(".status-popover button")]
+      .find(button => button.textContent === "Em andamento")!;
+    await act(async () => option.click());
     assert.ok(container.querySelector('[data-status="doing"] article'));
-    const filter = container.querySelector<HTMLSelectElement>(
-      '[aria-label="Filtrar por status"]',
-    )!;
-    await act(async () => {
-      filter.value = "done";
-      filter.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    });
+    await act(async()=>button("Condição").click());
+    await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label^="Valor do filtro ·"]')!.click());
+    await act(async()=>[...container.querySelectorAll<HTMLButtonElement>(".vq-condition [aria-label='Valor do filtro'] button")].find(b=>b.textContent==="Concluído")!.click());
     assert.match(
       container.querySelector(".collab-collection-empty")!.textContent!,
       /Nenhum item/,
@@ -712,17 +826,33 @@ test("tabela e kanban editam a mesma coleção e filtram sem apagar itens", asyn
       readCollection([...collectionStore(doc).values()][0])!.rows.length,
       1,
     );
-    await act(async () => {
-      filter.value = "";
-      filter.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    });
+    await act(async()=>container.querySelector<HTMLButtonElement>('[aria-label="Remover condição"]')!.click());
     await act(async () => button("Tabela").click());
+    assert.ok(input("Prioridade de Pauta"));
     assert.equal(
-      container.querySelector<HTMLSelectElement>(
-        '[aria-label="Status de Pauta"]',
-      )!.value,
-      "doing",
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label^="Status de Pauta ·"]',
+      )!.textContent,
+      "Em andamento",
     );
+    const previousObserver = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+    Object.defineProperty(globalThis, "ResizeObserver", {
+      configurable: true,
+      value: class {
+        observe() {}
+        disconnect() {}
+      },
+    });
+    try {
+      for (const layout of ["Galeria", "Lista", "Calendário", "Timeline", "Gráfico", "Mapa", "Formulário"]) {
+        await act(async () => button(layout).click());
+        assert.equal(container.querySelector('[aria-label="Escolher visualização"]')?.textContent?.trim(), layout);
+        assert.ok(container.querySelector('.cv-actions button[aria-label="Adicionar coluna"]:not(:disabled)'));
+      }
+    } finally {
+      if (previousObserver) Object.defineProperty(globalThis, "ResizeObserver", previousObserver);
+      else Reflect.deleteProperty(globalThis, "ResizeObserver");
+    }
   } finally {
     await act(async () => root.unmount());
     doc.destroy();
@@ -1348,6 +1478,67 @@ test("linked pages combine property and body IDs without titles or duplicates", 
   }
 });
 
+test("as propriedades da página preservam modelos, edição direta e recuperação de campos ocultos", async () => {
+  const { PageProperties } = await import("./PageProperties");
+  const { pagePropertiesRoot } = await import("../../../../packages/contracts/page-properties");
+  const { Map: Field } = await import("yjs");
+  const doc = new Doc();
+  const store = doc.getMap<InstanceType<typeof Field<string>>>(pagePropertiesRoot);
+  const root = createRoot(container);
+  const childId = crypto.randomUUID();
+  const posts: unknown[] = [];
+  let refreshed = 0;
+  const context = { members: [], organizationId:"org", api:async (path:string, request:{body:unknown}) => {
+    posts.push([path,request.body]);
+    return {data:{id:childId}};
+  } } as unknown as import("../../feature-contract").FeatureContext;
+  const button = (name: string) => [...container.querySelectorAll("button")]
+    .find(element => element.textContent?.trim() === name)!;
+  try {
+    await act(async () => root.render(<PageProperties doc={doc} roomId="p"
+      context={context} open={() => {}} refreshCatalog={() => refreshed++}
+      rooms={[{ id: "p", title: "Teste", kind: "page", personal:true, supportsPageProperties: true }]} />));
+    await act(async () => button("Propriedades").click());
+    await act(async () => button("Projeto").click());
+    assert.equal(store.size, 4);
+    assert.equal(container.querySelector(".pp-row select"),null);
+    const click = async (selector:string) => {
+      const trigger = container.querySelector<HTMLButtonElement>(selector);
+      assert.ok(trigger,selector);
+      await act(async () => trigger.click());
+    };
+    const type = async (selector:string,value:string) => {
+      const input = container.querySelector<HTMLInputElement>(selector)!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value")!.set!.call(input,value);
+        input.dispatchEvent(new dom.window.Event("input",{bubbles:true}));
+      });
+    };
+    await click('.pp-value button[aria-label^="Relacionado ·"]');
+    await type('.pp-value .cl-choices[aria-label="Relacionado"] input',"Nova pauta");
+    await click('.pp-value .cl-new-page');
+    assert.deepEqual(posts,[["/organizations/org/collaboration/rooms",{kind:"page",parentId:"p",personal:true,circleId:null,title:"Nova pauta"}]]);
+    assert.equal(refreshed,1);
+    assert.equal([...store.values()].find(f=>f.get("kind")==="page")?.get("value"),childId);
+    await click(".pp-value button.status-chip");
+    await type(".pp-value .status-popover input","Aguardando revisão");
+    await click(".pp-value .status-create .library-popover-option");
+    assert.match(container.querySelector(".pp-value button.status-chip")!.textContent!,/Aguardando revisão/);
+    await click(".pp-value button.status-chip");
+    await act(async () => button("Em andamento").click());
+    const id = [...store].find(([, field]) => field.get("label") === "Situação")![0];
+    assert.equal(store.get(id)?.get("value"), "doing");
+    await act(async () => store.get(id)?.set("mode", "hidden"));
+    assert.equal(container.querySelector(".pp-value button.status-chip"), null);
+    await act(async () => button("Mostrar 1 propriedade oculta").click());
+    assert.equal(container.querySelector(".pp-value button.status-chip")?.textContent, "Em andamento");
+    assert.ok(container.querySelector('button[aria-label="Configurar Situação"]'));
+  } finally {
+    await act(async () => root.unmount());
+    doc.destroy();
+  }
+});
+
 test("o modo de leitura protege o texto, preserva o editor e permite voltar à edição", async () => {
   const doc = new Doc();
   const root = createRoot(container);
@@ -1429,8 +1620,145 @@ test("preparar uma decisão não edita a página antes do aceite do servidor", a
     assert.equal(field.querySelectorAll("p")[1].textContent, "Próxima etapa. Outra ideia.");
     assert.equal(doc.getMap("pageReviews").size, 1);
     assert.equal(doc.getMap("pageReviews").has(rejected.key), false);
+    const paragraphs = preparePageDecision(doc, editor, author, crypto.randomUUID(), "accept",
+      {from:5, to:13, text:"ideia\nOutra conversa"});
+    await act(async () => paragraphs.apply());
+    assert.deepEqual([...field.querySelectorAll("p")].map(p => p.textContent),
+      ["Uma ideia", "Outra conversa breve.", "Próxima etapa. Outra ideia."]);
   } finally {
     await act(async () => root.unmount());
     doc.destroy();
   }
+});
+
+test("clicar abaixo da base abre um único parágrafo editável e preserva a base", async () => {
+  const doc = new Doc();
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<Page doc={doc} rooms={rooms} open={() => {}} />));
+    const surface = container.querySelector(".collab-page-content")!;
+    const body = container.querySelector(".tiptap") as HTMLElement & { editor: Editor };
+    const { editor } = body;
+    const base = { type: "knowledgeCollection", attrs: { id: crypto.randomUUID() } };
+    await act(async () => {
+      editor.commands.setContent({ type: "doc", content: [base] });
+    });
+    const clickBelow = async (target: Element) => act(async () => {
+      target.dispatchEvent(new dom.window.MouseEvent("mousedown", {
+        bubbles: true, cancelable: true, clientY: 90,
+      }));
+    });
+    assert.equal(editor.state.doc.childCount, 1);
+    await clickBelow(surface);
+    assert.equal(editor.state.doc.childCount, 2);
+    assert.equal(editor.state.selection.$from.parent.type.name, "paragraph");
+    assert.equal(document.activeElement, body);
+    await clickBelow(body);
+    assert.equal(editor.state.doc.childCount, 2);
+    await act(async () => { editor.commands.insertContent("Próxima pauta"); });
+    assert.equal(editor.state.doc.firstChild?.attrs.id, base.attrs.id);
+    assert.equal(editor.state.doc.lastChild?.textContent, "Próxima pauta");
+  } finally {
+    await act(async () => root.unmount());
+    doc.destroy();
+  }
+});
+
+test("clicar acima da base escreve entre os blocos sem duplicar o parágrafo vazio", async () => {
+  const doc = new Doc();
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<Page doc={doc} rooms={rooms} open={() => {}} />));
+    const body = container.querySelector(".tiptap") as HTMLElement & { editor: Editor };
+    const { editor } = body;
+    const base = { type: "knowledgeCollection", attrs: { id: crypto.randomUUID() } };
+    for (const before of [[], [{ type: "paragraph", content: [{ type: "text", text: "Introdução" }] }]]) {
+      await act(async () => {
+        editor.commands.setContent({ type: "doc", content: [...before, base, { type: "paragraph" }] });
+      });
+      for (let i = 0; i < 2; i++) {
+        const collection = body.querySelector(".collab-collection")!;
+        collection.getBoundingClientRect = () => new dom.window.DOMRect(0, 50, 300, 200);
+        await act(async () => {
+          collection.parentElement!.dispatchEvent(new dom.window.MouseEvent("mousedown", {
+            bubbles: true, cancelable: true, clientY: 35,
+          }));
+        });
+      }
+      await act(async () => { editor.commands.insertContent("Antes da tabela"); });
+      const result = editor.state.doc;
+      assert.equal(result.childCount, before.length + 3);
+      assert.equal(result.child(before.length).textContent, "Antes da tabela");
+      assert.equal(result.child(before.length + 1).attrs.id, base.attrs.id);
+      assert.equal(result.lastChild?.textContent, "");
+    }
+  } finally {
+    await act(async () => root.unmount());
+    doc.destroy();
+  }
+});
+
+test("menu do bloco busca, colore, transforma e mantém o conteúdo ao duplicar", async () => {
+  const doc = new Doc();
+  const root=createRoot(container);
+  try {
+    await act(async()=>root.render(<div className="co-scroll"><Page doc={doc} rooms={rooms} open={()=>{}}/></div>));
+    const field = container.querySelector(".tiptap") as HTMLElement & {editor:Editor};
+    const {editor}=field;
+    await act(async()=>{editor.commands.insertContent("Pauta de janeiro");});
+    const open=async()=>{
+      field.firstElementChild!.getBoundingClientRect=()=>new dom.window.DOMRect(50,50,500,25);
+      await act(async()=>{
+        editor.commands.setTextSelection(2);
+        field.focus();
+        field.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"µ",code:"KeyM",altKey:true,shiftKey:true}));
+      });
+      assert.equal(document.activeElement,container.querySelector(".pg-popup input"));
+      assert.ok(container.querySelector(".pg-popup input"));
+      assert.equal(container.querySelector(".pg-popup select"),null);
+    };
+    const choose=async(title:string)=>{
+      const button=container.querySelector<HTMLButtonElement>('.pg-popup button[title="'+title+'"]');
+      assert.ok(button,title);
+      await act(async()=>{
+        const press = new dom.window.MouseEvent("mousedown",{cancelable:true,bubbles:true});
+        button.dispatchEvent(press);
+        assert.ok(press.defaultPrevented);
+        button.click();
+      });
+    };
+    await open();
+    await choose("Cor");await choose("Azul");
+    assert.equal(editor.state.doc.firstChild?.attrs.ink,"blue");
+    await open();await choose("Transformar em");await choose("Título 2");
+    assert.equal(field.querySelector("h2")?.getAttribute("data-ink"),"blue");
+    await open();
+    const input=container.querySelector<HTMLInputElement>(".pg-popup input")!;
+    await act(async()=>{
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,"value")!.set!.call(input,"dupl");
+      input.dispatchEvent(new dom.window.Event("input",{bubbles:true}));
+    });
+    assert.equal(container.querySelectorAll(".pg-popup [data-action]").length,1);
+    await choose("Duplicar");
+    assert.equal(editor.state.doc.childCount,2);
+    assert.equal(editor.state.doc.lastChild?.textContent,"Pauta de janeiro");
+  } finally {
+    await act(async()=>root.unmount());doc.destroy();
+  }
+});
+
+test("o link de um bloco mantém a âncora quando o texto muda ou chega a outra sessão", async () => {
+  const { blockAnchor } = await import("./PageHeadingJump");
+  const doc = new Doc(), peer = new Doc();
+  try {
+    const paragraph = new XmlElement("paragraph");
+    doc.getXmlFragment("default").push([paragraph]);
+    const anchor = blockAnchor(paragraph);
+    const { XmlText } = await import("yjs");
+    paragraph.insert(0,[new XmlText("Alteração")]);
+    doc.getXmlFragment("default").insert(0,[new XmlElement("paragraph")]);
+    applyUpdate(peer,encodeStateAsUpdate(doc));
+    assert.equal(blockAnchor(peer.getXmlFragment("default").get(1) as XmlElement),anchor);
+    assert.notEqual(blockAnchor(peer.getXmlFragment("default").get(0) as XmlElement),anchor);
+  } finally {doc.destroy();peer.destroy();}
 });

@@ -17,6 +17,7 @@ import { folderUrl } from "./LibraryFolder";
 import { LibraryShelves, type Layout } from "./LibraryShelves";
 import { LibraryCircleFilter, LibraryCircleChip } from "./LibraryCircleFilter";
 import { LibraryPageName } from "./LibraryPageName";
+import { useLibraryPageOrder } from "./LibraryPageOrder";
 import { ConversationDirectory } from "./ConversationAvatar";
 import { LibraryPreview } from "./LibraryPreview";
 import { LibrarySearch, useLibrarySearch } from "./LibrarySearch";
@@ -65,7 +66,9 @@ import {
 import { Placement, circles } from "./Placement";
 import { RoomView, preloadRoomEditor } from "./RoomView";
 import "./style.css";
+import "./KnowledgeSidebar.css";
 
+const BaseTemplate = lazy(() => import("./BaseTemplate"));
 const Policy = lazy(() =>
   import("./ChannelPolicy").then((m) => ({ default: m.ChannelPolicy })),
 );
@@ -84,6 +87,10 @@ function Workspace({ context: c }: { context: FeatureContext }) {
   const owner = c.bootstrap.membership.orgRole === "OWNER";
   const [, , id, focus] = c.path.split("?")[0].split("/");
   const plugin = pluginOf(c.path)!;
+  const mayCreatePage = c.bootstrap.membership.memberType !== "GUEST";
+  const templateToken = plugin === "pages" && !id && mayCreatePage
+    ? /^#base-template-([A-Za-z0-9_-]{43})$/.exec(c.hash ?? "")?.[1]
+    : undefined;
   const filter = new URLSearchParams(c.path.split("?")[1]).get("circle");
   useEffect(() => { preloadRoomEditor(c.path); }, [c.path]);
 
@@ -275,6 +282,13 @@ function Workspace({ context: c }: { context: FeatureContext }) {
     ownsResume.current = integrated && !unavailableLink && (fluxer || embedded);
   });
   const currentLoad = useRef(load);
+  const pageOrder = useLibraryPageOrder(c, catalog?.rooms ?? [], () => void currentLoad.current(), parent => {
+    fold(previous => {
+      const next = new Set(previous);
+      next.delete(parent);
+      return next;
+    });
+  });
   useLayoutEffect(() => { currentLoad.current = load; });
   useEffect(() => {
     void currentLoad.current();
@@ -285,6 +299,10 @@ function Workspace({ context: c }: { context: FeatureContext }) {
       () => !!visitScope.request || (ownsResume.current && channelCheckPending(c)),
     );
   }, [plugin, c.bootstrap]);
+  useEffect(() => {
+    if (plugin === "pages" && id && !room && !visitScope.request)
+      void currentLoad.current();
+  }, [plugin, id]);
   useEffect(() => {
     if (!dialog) return modal.current?.close();
     modal.current?.showModal();
@@ -373,7 +391,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
   const shellClass =
     "co-shell" +
     (browsePages && plugin === "pages" ? " kh-browse" : "") +
-    (room || fluxer || missingResource || (section && !librarySearch.open) ? " co-active" : "");
+    (room || fluxer || templateToken || missingResource || (section && !librarySearch.open) ? " co-active" : "");
   const present = grant && integrated && !unavailableLink && (fluxer || embedded);
   const outlet = useFluxerOutlet(present ? {
     Component: Fluxer,
@@ -478,7 +496,6 @@ function Workspace({ context: c }: { context: FeatureContext }) {
   const archives = catalog.archived?.filter(belongs) ?? [];
   const visibleCircles = circles(c);
   const contextCircle = visibleCircles.find((r) => r.entityId === filter);
-  const mayCreatePage = c.bootstrap.membership.memberType !== "GUEST";
   const changeCircle = (circle: string | null) =>
     c.navigate(base + (circle ? "?circle=" + encodeURIComponent(circle) : ""));
   const results = filtered.filter((r) =>
@@ -501,12 +518,14 @@ function Workspace({ context: c }: { context: FeatureContext }) {
       children.set(parent, entries);
     }
     function tree(parent: string, depth: number): React.ReactNode {
-      return children.get(parent)?.map((r) => {
+      const siblings = children.get(parent);
+      return (siblings && k === "page" ? pageOrder.ordered(siblings, personal, parent) : siblings)?.map((r) => {
         const hasChildren = children.has(r.id);
         return (
           <div key={r.id}>
             <div
               className="co-branch"
+              {...(k === "page" && !query ? pageOrder.row(r, personal) : {})}
               style={{ paddingLeft: Math.min(5, depth) * 13 }}
             >
               {hasChildren && (
@@ -569,11 +588,26 @@ function Workspace({ context: c }: { context: FeatureContext }) {
       : k === "page" || k === "board"
         ? "Organização"
         : kinds[k];
+    const groupKey = k + title;
+    const collapsed = k === "page" && folded.has(groupKey);
     return (
-      <section key={k + title}>
-        <div className="co-label">
-          {personal && <LockKeyhole size={13} />}
-          <span>{title}</span>
+      <section key={groupKey} className={k === "page" ? "kh-page-group" : undefined}>
+        <div className="co-label" {...(k === "page" && !query ? pageOrder.row(undefined, personal) : {})}>
+          {k === "page" ? (
+            <button className="kh-group-toggle" type="button" aria-expanded={!collapsed}
+              onClick={() => fold(current => {
+                const next = new Set(current);
+                if (next.has(groupKey)) next.delete(groupKey);
+                else next.add(groupKey);
+                return next;
+              })}>
+              {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+              {personal && <LockKeyhole size={12} />}
+              <span>{title}</span>
+            </button>
+          ) : (
+            <>{personal && <LockKeyhole size={13} />}<span>{title}</span></>
+          )}
           {(k !== "page" || mayCreatePage) && (
             <button
               title={action[k]}
@@ -584,8 +618,8 @@ function Workspace({ context: c }: { context: FeatureContext }) {
             </button>
           )}
         </div>
-        {tree("", 0)}
-        {!items.length && !query && (k !== "page" || mayCreatePage) && (
+        {!collapsed && tree("", 0)}
+        {!collapsed && !items.length && !query && k !== "page" && (
           <button className="co-new" onClick={() => launch(k, personal)}>
             {action[k]} <ArrowRight size={14} />
           </button>
@@ -607,7 +641,9 @@ function Workspace({ context: c }: { context: FeatureContext }) {
         />
       )}
       {plugin !== "chat" && (
-        <div className="co-list">
+        <div className={plugin === "pages" ? "co-list kh-sidebar" : "co-list"}
+          role={plugin === "pages" ? "navigation" : undefined}
+          aria-label={plugin === "pages" ? "Navegação da Biblioteca" : undefined}>
           <div className="co-title">
             <button onClick={() => c.navigate(listPath)}>
               <strong>
@@ -732,7 +768,7 @@ function Workspace({ context: c }: { context: FeatureContext }) {
               {plugin !== "pages" && !filter && group(available[0], true)}
               {query && !results.length && <p>Nenhum resultado.</p>}
               {!!archives.length && (
-                <details>
+                <details className={plugin === "pages" ? "kh-archive" : undefined}>
                   <summary>Arquivados ({archives.length})</summary>
                   {archives.map((r) => (
                     <div key={r.id} className="co-archived">
@@ -775,6 +811,10 @@ function Workspace({ context: c }: { context: FeatureContext }) {
               refresh={load}
             />
           </RoomBoundary>
+        ) : templateToken ? (
+          <Suspense fallback={<p role="status">Abrindo modelo…</p>}>
+            <BaseTemplate key={templateToken} c={c} token={templateToken} refresh={load} />
+          </Suspense>
         ) : missingResource ? (
           <section className="fluxer-missing" role="status">
             <LockKeyhole size={24} aria-hidden />

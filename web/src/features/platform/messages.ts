@@ -39,6 +39,8 @@ const rows = {
   TaskAssigned: ['Tarefa atribuída','Task assigned','Tarea asignada','Tâche attribuée','Aufgabe zugewiesen','Attività assegnata','タスクが割り当てられました','Taak toegewezen'],
   ProjectUpdated: ['Projeto atualizado','Project updated','Proyecto actualizado','Projet mis à jour','Projekt aktualisiert','Progetto aggiornato','プロジェクトが更新されました','Project bijgewerkt'],
   MeetingScheduled: ['Reunião agendada','Meeting scheduled','Reunión programada','Réunion planifiée','Besprechung geplant','Riunione programmata','会議が予定されました','Vergadering gepland'],
+  KnowledgeDateReminder: ["Lembrete da base", "Database reminder", "Recordatorio de la base", "Rappel de la base", "Datenbankerinnerung", "Promemoria del database", "データベースのリマインダー", "Databaseherinnering"],
+  KnowledgePageInvitation: ["Convite para uma página", "Page invitation", "Invitación a una página", "Invitation à une page", "Einladung zu einer Seite", "Invito a una pagina", "ページへの招待", "Uitnodiging voor een pagina"],
   KnowledgePageUpdated: ["Página atualizada", "Page updated", "Página actualizada", "Page mise à jour", "Seite aktualisiert", "Pagina aggiornata", "ページが更新されました", "Pagina bijgewerkt"],
   BoardUpdated: ["Quadro atualizado", "Board updated", "Tablero actualizado", "Tableau mis à jour", "Board aktualisiert", "Lavagna aggiornata", "ボードが更新されました", "Bord bijgewerkt"],
   ChannelMessagePosted: ["Nova mensagem no canal", "New channel message", "Nuevo mensaje en el canal", "Nouveau message dans le canal", "Neue Kanalnachricht", "Nuovo messaggio nel canale", "チャンネルの新着メッセージ", "Nieuw kanaalbericht"],

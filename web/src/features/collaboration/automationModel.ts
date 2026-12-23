@@ -9,6 +9,7 @@ export const events = {
   "record.created": "Registro criado",
   "record.updated": "Registro editado",
   "record.deleted": "Registro excluído",
+  "button.clicked": "Botão clicado",
   "property.changed": "Propriedade alterada",
 } satisfies Record<AutomationRuleEvent, string>;
 export const conditions = {

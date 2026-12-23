@@ -1,3 +1,4 @@
+import { rowExpression } from "../../../packages/content/row-expression.js";
 import {
   type AutomationCatalog,
   type AutomationProperty,
@@ -7,7 +8,7 @@ import {
   type AutomationSource,
 } from "../../../packages/contracts/base-automation-data.js";
 import { parseRelationAddress, type RollupSpec } from "../../../packages/contracts/collection-property.js";
-import { statuses, uuid, type CollectionData, type Field, type Row } from "../../../packages/content/collection-data.js";
+import { statuses, statusChoices, statusValue, uuid, type CollectionData, type Field, type Row } from "../../../packages/content/collection-data.js";
 import type { Ctx } from "../../src/runtime.js";
 import { automationContent, automationDocument } from "./automation-document.js";
 
@@ -174,7 +175,7 @@ export async function createAutomationReader(
       const fieldId = "fieldId" in link ? link.fieldId : undefined;
       if (fieldId && origin.data.fields.find(({ id }) => id === fieldId)?.spec?.kind !== "number") return;
       for (const item of origin.data.rows) {
-        if (item.cells[link.relationId] !== row.id) continue;
+        if (!item.cells[link.relationId]?.split(",").includes(row.id)) continue;
         linked.push(item);
         const number = fieldId ? numberValue(item.cells[fieldId]) : null;
         if (number !== null) numbers.push(number);
@@ -218,6 +219,14 @@ export async function createAutomationReader(
       }
       case "rollup": return rollup(spec, target, row);
       case "formula": {
+        if("expression" in spec){
+          // Keep the existing numeric automation contract. Never traverse an
+          // unavailable linked page to evaluate a newly authored expression.
+          try {
+            const value=rowExpression(spec.expression,row,target.data);
+            return typeof value==="number"?value:null;
+          }catch{return;}
+        }
         async function operand(id: string) {
           const field = target.data.fields.find(field => field.id === id);
           if (field?.spec?.kind === "number") return numberValue(row.cells[id]);
@@ -280,6 +289,8 @@ export async function createAutomationReader(
       const target = await collection(source.databaseId ?? "", pageId, false);
       if (!target) return null;
       properties.push({ id: "databaseTitle", label: "Título da base", kind: "text", source: "database" }, ...recordProperties);
+      const choices = statusChoices(target.data.statusOptions).map(({ id, label }) => ({ value: id, label }));
+      properties.push({ id: "recordStage", label: "Status do registro", kind: "status", source: "record", options: choices });
       values.databaseTitle = target.data.title;
       records.push(...target.data.rows.map(row => ({ id: row.id.toLowerCase(), label: row.name })));
       const row = source.recordId
@@ -287,11 +298,18 @@ export async function createAutomationReader(
         : source.sampleRecord ? target.data.rows[0] : undefined;
       for (const field of target.data.fields) {
         const spec = field.spec;
+        if (spec?.kind === "lookup" || spec?.kind === "date" || spec?.kind === "url" ||
+            spec?.kind === "email" || spec?.kind === "phone" || spec?.kind === "select" ||
+            spec?.kind === "multiSelect" || spec?.kind === "person" ||
+            spec?.kind === "place" || spec?.kind === "files" || spec?.kind === "sequence" ||
+            spec?.kind === "button" || spec?.kind === "createdAt" || spec?.kind === "createdBy" ||
+            spec?.kind === "editedAt" || spec?.kind === "editedBy") continue;
         const dest = spec?.kind === "relation" &&
           (source.referenceOptions || (row && selected(field.id) && !source.omitRecordFields))
           ? spec.collectionId ? await collection(spec.collectionId, target.pageId) : target
           : undefined;
         properties.push({ id: field.id, label: field.label, kind: spec?.kind ?? "text", source: "record",
+          ...(spec?.kind === "status" ? { options: choices } : {}),
           ...(source.referenceOptions && spec?.kind === "relation" ? {
             options: dest?.data.rows.map(item => ({ value: item.id.toLowerCase(), label: item.name })) ?? [],
           } : {}),
@@ -308,6 +326,7 @@ export async function createAutomationReader(
         recordId = row.id.toLowerCase();
         if (!source.omitRecordFields) {
           Object.assign(values, builtinRecordValues(row));
+          values.recordStage = statusValue(row, target.data.statusOptions);
           if (fields?.includes("recordContent")) {
             const content = await sharedRecordContent(ctx, pageId, target.id + "/" + recordId);
             if (content) values.recordContent = content;

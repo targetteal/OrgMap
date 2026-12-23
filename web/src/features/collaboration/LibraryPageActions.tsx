@@ -2,6 +2,7 @@ import { usePageAutomationLaunch } from "./PageAutomationLaunch";
 import { useState } from "react";
 import {
   ArrowLeft,
+  ChevronRight,
   ArrowUpRight,
   Check,
   Ellipsis,
@@ -52,11 +53,11 @@ export function LibraryPageActions({
     popup.close();
     action();
   }
-  function view(sectionList: boolean) {
+  function view(sectionList: boolean,restore=false) {
     showSections(sectionList);
     requestAnimationFrame(() =>
       popup.panel.current
-        ?.querySelector<HTMLButtonElement>("[data-popover-option]")
+        ?.querySelector<HTMLButtonElement>(restore?"[data-section-trigger]":"[data-popover-option]")
         ?.focus(),
     );
   }
@@ -88,7 +89,15 @@ export function LibraryPageActions({
         role="dialog"
         aria-label={"Ações de " + room.title}
         onToggle={popup.sync}
-        onKeyDown={popup.navigate}
+        onKeyDown={event=>{
+          if(sections&&(event.key==="Escape"||event.key==="ArrowLeft")){
+            event.preventDefault();event.stopPropagation();view(false,true);return;
+          }
+          if(!sections&&event.key==="ArrowRight"&&(event.target as HTMLElement).closest("[data-section-trigger]")){
+            event.preventDefault();event.stopPropagation();view(true);return;
+          }
+          popup.navigate(event);
+        }}
       >
         <div className="library-popover-heading" title={room.title}>
           {room.title}
@@ -99,7 +108,7 @@ export function LibraryPageActions({
               className="library-popover-option"
               type="button"
               data-popover-option
-              onClick={() => view(false)}
+              onClick={() => view(false,true)}
             >
               <ArrowLeft size={15} aria-hidden />
               <span>Adicionar à seção</span>
@@ -211,10 +220,12 @@ export function LibraryPageActions({
                     className="library-popover-option"
                     type="button"
                     data-popover-option
+                    data-section-trigger
                     onClick={() => view(true)}
                   >
                     <FolderPlus size={15} aria-hidden />
                     <span>Adicionar à seção</span>
+                    <ChevronRight size={14} aria-hidden />
                   </button>
                 )}
               </div>

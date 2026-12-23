@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useId,
   useLayoutEffect,
   useRef,
@@ -12,7 +13,8 @@ import {
   span,
   type Adjustment,
 } from "./timelinePeriod";
-import { statuses, type Row } from "./CollectionData";
+import { statusChoices, statusValue, type Row } from "./CollectionData";
+import type { StatusOption } from "../../../../packages/contracts/collection-status";
 import "./timeline.css";
 
 export type Reschedule = (
@@ -36,6 +38,7 @@ type Props = {
   today: string;
   weekly: boolean;
   rows: Row[];
+  statusOptions?: StatusOption[];
   allRows: Row[];
   reveal: (date: number) => void;
   edit: (id: string) => void;
@@ -48,6 +51,7 @@ export function CollectionTimeline({
   today,
   weekly,
   rows,
+  statusOptions,
   allRows,
   reveal,
   edit,
@@ -55,8 +59,19 @@ export function CollectionTimeline({
   full,
   reschedule,
 }: Props) {
+  const choices = statusChoices(statusOptions);
   const grid = useRef<HTMLDivElement>(null);
   const help = useId();
+  const [windowDays, setWindowDays] = useState({ start: 0, end: 0 });
+  function jump(index: number) {
+    const el = grid.current,
+      view = el?.parentElement;
+    if (!el || !view) return;
+    const rail = el.querySelector<HTMLElement>(".ct-axis")!.offsetWidth;
+    const unit = (el.clientWidth - rail) / count;
+    view.scrollLeft =
+      Math.round(index + 0.5 - (view.clientWidth - rail) / unit / 2) * unit;
+  }
   const [touchEditing, setTouchEditing] = useState(false);
   const drag = useRef<Gesture | null>(null);
   const [draft, preview] = useState<{ id: string; period: string }>();
@@ -70,33 +85,21 @@ export function CollectionTimeline({
     const el = grid.current,
       view = el?.parentElement;
     if (!el || !view) return;
-    const firstEvent = rows.length ? span(rows[0].period!, base, count) : null;
+    const periods = rows.map((row) => span(row.period!, base, count)!);
+    const firstEvent = periods[0];
     const selected = days.includes(today)
       ? days.indexOf(today)
       : firstEvent
         ? firstEvent.start - 1
         : 0;
-    function fitLabels() {
-      if (!el) return;
-      const labels = Array.from(
-        el.querySelectorAll<HTMLElement>(".ct-slot button > span"),
-      );
-      for (const label of labels) label.dataset.outside = "false";
-      const outside = labels.filter(
-        (label) =>
-          label.scrollWidth > label.clientWidth + 1 &&
-          (label.parentElement?.clientWidth ?? 0) < 230,
-      );
-      for (const label of outside) label.dataset.outside = "true";
-    }
     let size = -1;
     const align = () => {
-      const width = view.clientWidth;
-      fitLabels();
+      const rail = el.querySelector<HTMLElement>(".ct-axis")?.offsetWidth ?? 0;
+      const width = Math.max(0, view.clientWidth - rail);
       if (width === size || !width) return;
       size = width;
-      const unit = el.clientWidth / count;
-      if (el.clientWidth - width < unit * 2) {
+      const unit = (el.clientWidth - rail) / count;
+      if (el.clientWidth <= view.clientWidth) {
         view.scrollLeft = 0;
         return;
       }
@@ -106,14 +109,44 @@ export function CollectionTimeline({
           end = (firstEvent.end - 1) * unit;
         center = start + Math.min(end - start, width - 20) / 2;
       }
-      view.scrollLeft = Math.max(0, center - width / 2);
+      if (periods.length) {
+        const from = Math.min(...periods.map((p) => p.start)) - 1;
+        const to = Math.max(...periods.map((p) => p.end)) - 1;
+        if ((to - from) * unit <= width) center = ((from + to) * unit) / 2;
+      }
+      view.scrollLeft = Math.max(
+        0,
+        Math.round((center - width / 2) / unit) * unit,
+      );
+    };
+    const update = () => {
+      const rail = el.querySelector<HTMLElement>(".ct-axis")!.offsetWidth;
+      const unit = (el.clientWidth - rail) / count;
+      if (!unit) return;
+      const start = Math.round(view.scrollLeft / unit);
+      const end = Math.min(
+        count,
+        Math.round((view.scrollLeft + view.clientWidth - rail) / unit),
+      );
+      setWindowDays((prev) =>
+        prev.start === start && prev.end === end ? prev : { start, end },
+      );
     };
     align();
-    const observer = new ResizeObserver(align);
+    update();
+    view.addEventListener("scroll", update);
+    if (typeof ResizeObserver === "undefined")
+      return () => view.removeEventListener("scroll", update);
+    const observer = new ResizeObserver(() => {
+      align();
+      update();
+    });
     observer.observe(view);
-    for (const slot of el.querySelectorAll<HTMLElement>(".ct-slot"))
-      observer.observe(slot);
-    return () => observer.disconnect();
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      view.removeEventListener("scroll", update);
+    };
   }, [first, count, rows.map((row) => row.id).join(",")]);
   useLayoutEffect(() => {
     if (drag.current && !rows.some((r) => r.id === drag.current?.id)) {
@@ -155,7 +188,9 @@ export function CollectionTimeline({
       action,
       x: e.clientX,
       scroll: grid.current.parentElement!.scrollLeft,
-      unit: grid.current.getBoundingClientRect().width / count,
+      unit: grid.current
+        .querySelector<HTMLElement>(".ct-column")!
+        .getBoundingClientRect().width,
       moved: false,
     };
   }
@@ -182,6 +217,41 @@ export function CollectionTimeline({
     last && allRows.find((r) => r.id === last.id && r.period === last.after);
   return (
     <>
+      {!weekly &&
+        windowDays.end > 0 &&
+        windowDays.end - windowDays.start < count && (
+          <div
+            className="ct-overview"
+            role="group"
+            aria-label="Navegar pelo mês"
+          >
+            {days.map((date, i) => {
+              const n = rows.filter(
+                (r) =>
+                  r.period!.slice(0, 10) <= date &&
+                  r.period!.slice(-10) >= date,
+              ).length;
+              const label =
+                periodLabel(date) + " · " + n + (n === 1 ? " item" : " itens");
+              return (
+                <button
+                  key={date}
+                  type="button"
+                  title={label}
+                  aria-label={label}
+                  data-visible={i >= windowDays.start && i < windowDays.end}
+                  onClick={() => jump(i)}
+                >
+                  <i
+                    style={{ height: n ? Math.min(18, 4 + n * 4) : 2 }}
+                    data-empty={!n}
+                  />
+                  <span>{i === 0 || (i + 1) % 5 === 0 ? i + 1 : ""}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       <div className="ct-touch">
         <button
           type="button"
@@ -201,10 +271,13 @@ export function CollectionTimeline({
         ref={grid}
         className="cv-timeline"
         style={{
-          minWidth: count * (weekly ? 84 : 30),
-          gridTemplateColumns: "repeat(" + count + ",minmax(0,1fr))",
+          minWidth:
+            "calc(var(--ct-rail) + " + count * (weekly ? 28 : 34) + "px)",
+          gridTemplateColumns:
+            "var(--ct-rail) repeat(" + count + ",minmax(0,1fr))",
         }}
       >
+        <strong className="ct-axis">Nome</strong>
         {days.map((date, i) => {
           const weekday = new Date(date).getUTCDay();
           return (
@@ -212,7 +285,7 @@ export function CollectionTimeline({
               key={date}
               className="ct-column"
               data-weekend={weekday === 0 || weekday === 6}
-              style={{ gridRow: "1 / " + (rows.length + 2), gridColumn: i + 1 }}
+              style={{ gridRow: "1 / " + (rows.length + 2), gridColumn: i + 2 }}
             >
               <button
                 type="button"
@@ -249,80 +322,100 @@ export function CollectionTimeline({
             " · " +
             periodLabel(period) +
             " · " +
-            statuses.find((s) => s.id === r.status)!.label;
+            choices.find(
+              (option) => option.id === statusValue(r, statusOptions),
+            )!.label;
           return (
-            <div
-              key={r.id}
-              className="ct-slot"
-              data-stage={r.status}
-              data-drag={active}
-              data-side={side}
-              style={{
-                gridRow: index + 2,
-                gridColumn: bounds.start + " / " + bounds.end,
-              }}
-            >
+            <Fragment key={r.id}>
               <button
-                className="cv-event"
                 type="button"
-                aria-label={label}
+                className="ct-track-name"
+                data-stage={r.status}
+                style={{ gridRow: index + 2, gridColumn: 1 }}
                 title={label}
-                aria-describedby={help}
-                data-before={clippedStart}
-                data-after={clippedEnd}
-                onPointerDown={(e) => begin(e, r)}
-                onPointerMove={(e) => {
-                  const next = position(e);
-                  if (
-                    next &&
-                    (draft?.id !== next.id || draft.period !== next.period)
-                  )
-                    preview(next);
-                }}
-                onPointerUp={(e) => finish(e, r)}
-                onPointerCancel={cancel}
-                onLostPointerCapture={cancel}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape" && drag.current) {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    suppress.current = r.id;
-                    cancel();
-                    return;
-                  }
-                  if (
-                    e.ctrlKey ||
-                    e.metaKey ||
-                    !["ArrowLeft", "ArrowRight"].includes(e.key)
-                  )
-                    return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (!drag.current)
-                    apply(
-                      r,
-                      r.period!,
-                      adjustPeriod(
-                        r.period!,
-                        e.altKey ? "start" : e.shiftKey ? "end" : "move",
-                        e.key === "ArrowLeft" ? -1 : 1,
-                      ),
-                    );
-                }}
-                onClick={(e) => {
-                  if (e.detail && suppress.current === r.id) {
-                    suppress.current = undefined;
-                    return;
-                  }
-                  edit(r.id);
+                aria-label={"Abrir " + name}
+                onClick={() => edit(r.id)}
+              >
+                <span>{name}</span>
+                <small>
+                  {period
+                    .split("/")
+                    .map((date) => date.slice(8) + "/" + date.slice(5, 7))
+                    .join(" – ")}
+                </small>
+              </button>
+              <div
+                className="ct-slot"
+                data-stage={r.status}
+                data-drag={active}
+                data-side={side}
+                style={{
+                  gridRow: index + 2,
+                  gridColumn: bounds.start + 1 + " / " + (bounds.end + 1),
                 }}
               >
-                {!clippedStart && <i data-edge="start" aria-hidden="true" />}
-                <span>{name}</span>
-                {!clippedEnd && <i data-edge="end" aria-hidden="true" />}
-              </button>
-              {active && <output>{periodLabel(period)}</output>}
-            </div>
+                <button
+                  className="cv-event"
+                  type="button"
+                  aria-label={label}
+                  title={label}
+                  aria-describedby={help}
+                  data-before={clippedStart}
+                  data-after={clippedEnd}
+                  onPointerDown={(e) => begin(e, r)}
+                  onPointerMove={(e) => {
+                    const next = position(e);
+                    if (
+                      next &&
+                      (draft?.id !== next.id || draft.period !== next.period)
+                    )
+                      preview(next);
+                  }}
+                  onPointerUp={(e) => finish(e, r)}
+                  onPointerCancel={cancel}
+                  onLostPointerCapture={cancel}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && drag.current) {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      suppress.current = r.id;
+                      cancel();
+                      return;
+                    }
+                    if (
+                      e.ctrlKey ||
+                      e.metaKey ||
+                      !["ArrowLeft", "ArrowRight"].includes(e.key)
+                    )
+                      return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!drag.current)
+                      apply(
+                        r,
+                        r.period!,
+                        adjustPeriod(
+                          r.period!,
+                          e.altKey ? "start" : e.shiftKey ? "end" : "move",
+                          e.key === "ArrowLeft" ? -1 : 1,
+                        ),
+                      );
+                  }}
+                  onClick={(e) => {
+                    if (e.detail && suppress.current === r.id) {
+                      suppress.current = undefined;
+                      return;
+                    }
+                    edit(r.id);
+                  }}
+                >
+                  {!clippedStart && <i data-edge="start" aria-hidden="true" />}
+                  {bounds.end - bounds.start >= 5 && <span>{name}</span>}
+                  {!clippedEnd && <i data-edge="end" aria-hidden="true" />}
+                </button>
+                {active && <output>{periodLabel(period)}</output>}
+              </div>
+            </Fragment>
           );
         })}
       </div>

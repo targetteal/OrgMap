@@ -7,7 +7,7 @@ export type NotificationEvent =
   | "CommentAdded" | "StructureCommentAdded" | "GoalCommentAdded" | "ProjectCommentAdded" | "MeetingCommentAdded"
   | "GoalAssigned" | "KRAssigned" | "GoalUpdated"
   | "TaskAssigned" | "ProjectUpdated" | "MeetingScheduled" | "ReportPublished"
-  | "KnowledgePageUpdated" | "BoardUpdated" | "ChannelMessagePosted" | "DirectMessagePosted"
+  | "KnowledgePageInvitation" | "KnowledgeDateReminder" | "KnowledgePageUpdated" | "BoardUpdated" | "ChannelMessagePosted" | "DirectMessagePosted"
   | "DeliberationOpened" | "DeliberationOutcomePublished" | "DeliberationDeadlineReached" | "DeliberationDeadlineSoon";
 
 export type NotificationDetailKey =

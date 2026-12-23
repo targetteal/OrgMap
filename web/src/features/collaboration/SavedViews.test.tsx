@@ -83,13 +83,12 @@ test("salva, aplica, renomeia e apaga vistas da coleção", async () => {
       ...snapshot, collectionId: crypto.randomUUID(), name: "Outra coleção",
     })));
     await act(async () => Y.applyUpdate(doc, Y.encodeStateAsUpdate(peer)));
-    const select = target.querySelector("select")!;
-    assert.deepEqual(Array.from(select.options, ({ text }) => text), ["Vistas salvas", "Agenda", "Encerrados"]);
-    await act(async () => {
-      select.value = remoteId;
-      select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    });
-    assert.equal(select.value, remoteId);
+    const trigger=target.querySelector<HTMLButtonElement>(".cl-choice > button")!;
+    await act(async()=>trigger.click());
+    assert.deepEqual(Array.from(target.querySelectorAll("[data-popover-option]"), b=>b.textContent?.trim()), ["Agenda","Encerrados"]);
+    await press("Encerrados");
+    assert.equal(trigger.textContent?.trim(),"Encerrados");
+    assert.equal(document.activeElement,trigger);
     await press("Renomear vista");
     await enterName("Concluídos");
     await press("Salvar");

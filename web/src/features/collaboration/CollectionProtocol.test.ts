@@ -6,6 +6,7 @@ import {
   type SavedView,
 } from "../../../../packages/contracts/collection-views";
 import { mergeSnapshot } from "../../../../server/modules/collaboration/documents";
+import { validPropertyCell, validSpec, type PropertySpec } from "../../../../packages/contracts/collection-property";
 import {
   childMap,
   collectionNode,
@@ -31,6 +32,32 @@ const row = {
   cells: { [fields[0].id]: "Ana", [fields[1].id]: "São Paulo" },
 };
 const legacy: CollectionData = { title: "Agenda", fields, rows: [row] };
+
+test("propriedades novas sobrevivem à leitura do documento e recusam valores fora do tipo", () => {
+  const entries: { spec: PropertySpec; value: string; invalid: string }[] = [
+    { spec: { kind: "select", options: ["Editorial", "Pesquisa"] }, value: "1", invalid: "2" },
+    { spec: { kind: "multiSelect", options: ["Editorial", "Pesquisa"] }, value: "0,1", invalid: "1,1" },
+    { spec: { kind: "date" }, value: "2026-12-21/2026-12-24", invalid: "2026-12-24/2026-12-21" },
+    { spec: { kind: "status" }, value: "doing", invalid: "other" },
+    { spec: { kind: "place" }, value: "-23.55,-46.63", invalid: "-101,20" },
+    { spec: { kind: "person" }, value: Array.from({ length: 4 }, () => crypto.randomUUID()).join(","), invalid: "Ana" },
+    { spec: { kind: "url" }, value: "https://example.test", invalid: "https://example.test\n" },
+  ];
+  const list = entries.map(({ spec }, rank) => ({ id: crypto.randomUUID(), rank, label: spec.kind, spec }));
+  const cells = Object.fromEntries(entries.map(({ value }, index) => [list[index].id, value]));
+  const doc = new Y.Doc();
+  try {
+    const data = { ...legacy, fields: list, rows: [{ ...row, cells }] };
+    writeCollection(doc, collectionId, data);
+    assert.deepEqual(readCollection(collectionStore(doc).get(collectionId)), data);
+    for (const { spec, invalid } of entries) {
+      assert.ok(validSpec(spec));
+      assert.ok(!validPropertyCell(spec, invalid));
+    }
+  } finally {
+    doc.destroy();
+  }
+});
 const savedView: SavedView = {
   collectionId,
   name: "Em andamento por data",

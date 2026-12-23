@@ -4,12 +4,14 @@ import { collectionNode, collectionRoot } from "../../../packages/content/collec
 
 export type RecordAddress = { databaseId: string; recordId: string; nested: boolean };
 
+export type AutomationButtonEvent = { event: "button.clicked" } & RecordAddress;
+
 export type AutomationEvent =
   | { event: "page.updated" }
   | ({ event: "record.created" | "record.updated" | "record.deleted" } & RecordAddress);
 
-function visibleDatabases(snapshot: Buffer | null) {
-  const databases = new Map<string, Map<string, unknown>>();
+export function visibleDatabases(snapshot: Buffer | null, includeTrash = false) {
+  const databases = new Map<string, Map<string, Record<string, unknown>>>();
   if (!snapshot) return databases;
   const doc = new Y.Doc();
   try {
@@ -29,13 +31,13 @@ function visibleDatabases(snapshot: Buffer | null) {
       const data = collections.get(key);
       const rows = data instanceof Y.Map && data.get("rows");
       if (!(rows instanceof Y.Map)) continue;
-      const canonicalRows = new Map<string, unknown>();
+      const canonicalRows = new Map<string, Record<string, unknown>>();
       const seen = new Set<string>();
       for (const [id, row] of rows) {
         const canonical = id.toLowerCase();
         if (seen.has(canonical)) { canonicalRows.delete(canonical); continue; }
         seen.add(canonical);
-        if (row instanceof Y.Map && !row.has("trashed")) canonicalRows.set(canonical, row.toJSON());
+        if (row instanceof Y.Map && (includeTrash || !row.has("trashed"))) canonicalRows.set(canonical, row.toJSON());
       }
       databases.set(databaseId, canonicalRows);
     }

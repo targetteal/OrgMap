@@ -1,0 +1,62 @@
+.cv-record-action,
+.cv-record-file button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+.cv-record-action svg,
+.cv-record-file svg {
+  flex: none;
+}
+.cv-record-meta {
+  display: inline-block;
+  padding: 4px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.library-popover.cv-record-files {
+  padding: 10px;
+}
+.cv-record-files > :is(strong, small) {
+  display: block;
+  margin: 0 0 8px;
+}
+.cv-record-file {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.cv-record-file button:first-child {
+  flex: 1;
+}
+.cv-record-file button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-record-upload {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px;
+  margin-top: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.cv-record-upload:focus-within {
+  outline: 2px solid var(--accent);
+}
+.cv-record-upload:hover {
+  background: color-mix(in srgb, var(--mare-ink) 6%, transparent);
+}
+.cv-record-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}

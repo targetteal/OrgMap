@@ -110,6 +110,10 @@ export async function enqueueNotification(
 
 /** Follow origins are persisted per recipient and rechecked under current tenant ACL. */
 export async function notificationStillFollowed(ctx:Ctx,d:any,registry?:ResourceRegistry):Promise<boolean> {
+  if(d.event==='KnowledgeDateReminder'){
+    if(d.recipient_id!==ctx.member.id||d.channel!=='IN_APP'||d.resource_type!=='collaboration-room')return false;
+    return await registry?.get(d.resource_type)?.reminderCurrent?.(ctx,d.resource_id,d.context?.reminderSource)??false;
+  }
   if(d.nominal===true)return true;
   const refs=Array.isArray(d.context?.followRefs)?d.context.followRefs:[{type:d.resource_type,id:d.resource_id}];
   for(const ref of refs){

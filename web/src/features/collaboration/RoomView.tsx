@@ -142,6 +142,7 @@ function RoomSession({
     preview?: PreviewWatch["reader"];
     messages?: Detail["messages"];
     close: () => void;
+    itemRoute?: string;
     source: Room;
     dirty: (value: boolean) => void;
   };
@@ -153,8 +154,10 @@ function RoomSession({
   focus?: string;
   open: Open;
 }) {
-  const [sideId, setSideId] = useState<string>();
+  const [sideTarget, setSideTarget] = useState<{ id: string; route?: string; waiting: boolean }>();
+  const sideId = sideTarget?.id;
   const [sideWidth, setSideWidth] = useState(50);
+  const [reviewBar, setReviewBar] = useState<HTMLDivElement | null>(null);
   const side = !dock && room.kind === "page" && sideId !== room.id
     ? rooms.find(candidate => candidate.id === sideId && candidate.kind === "page")
     : undefined;
@@ -170,7 +173,7 @@ function RoomSession({
       return;
     }
     sideDirty.current = false;
-    setSideId(undefined);
+    setSideTarget(undefined);
     const previous = sideOpener.current;
     sideOpener.current = undefined;
     requestAnimationFrame(() => {
@@ -180,9 +183,9 @@ function RoomSession({
       }
     });
   }
-  function openAlongside(id: string) {
-    if (id === room.id || id === side?.id ||
-        !rooms.some(candidate => candidate.id === id && candidate.kind === "page")) return;
+  function openAlongside(id: string, route?: string) {
+    const known = rooms.some(candidate => candidate.id === id && candidate.kind === "page");
+    if (id === room.id || (id === sideId && route === sideTarget?.route) || (!known && !route)) return;
     if (sideDirty.current) {
       c.notify("Aguarde a gravação da página lateral antes de trocar.");
       return;
@@ -192,11 +195,21 @@ function RoomSession({
         top: mainReading.current?.scrollTop ?? 0,
         focus: document.activeElement instanceof HTMLElement ? document.activeElement : null,
       };
-    setSideId(id);
+    setSideTarget({ id, route, waiting: !known });
+    if (!known) refresh();
   }
   useEffect(() => {
-    if (sideId && !side) closeSide(true);
-  }, [sideId, side?.id]);
+    if (!sideTarget) return;
+    if (side && sideTarget.waiting) setSideTarget({ ...sideTarget, waiting: false });
+    else if (!side && !sideTarget.waiting) closeSide(true);
+    else if (!side) {
+      const timer = window.setTimeout(() => {
+        closeSide(true);
+        c.notify("Não foi possível carregar a página lateral. Tente novamente.");
+      }, 9000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [sideTarget, side?.id]);
 
   const [doc] = useState(
       () =>
@@ -222,10 +235,15 @@ function RoomSession({
   const [backup, setBackup] = useState<BackupState>("clear");
   const pendingReview = useRef(false);
   const pendingWrite = useRef(false);
+  const pendingItem = useRef(false);
+  const markItemSave = useCallback((pending: boolean) => {
+    pendingItem.current = pending;
+    dock?.dirty(pending || pendingReview.current || pendingWrite.current);
+  }, [dock?.dirty]);
   const markReview = useMemo(
     () => (pending: boolean) => {
       pendingReview.current = pending;
-      dock?.dirty(pending || pendingWrite.current);
+      dock?.dirty(pending || pendingWrite.current || pendingItem.current);
     },
     [room.id],
   );
@@ -540,7 +558,7 @@ function RoomSession({
       (next) => {
         status(next);
         pendingWrite.current = next !== "saved";
-        dock?.dirty(pendingReview.current || pendingWrite.current);
+        dock?.dirty(pendingReview.current || pendingWrite.current || pendingItem.current);
       },
       outbox(c, room.id),
       journal,
@@ -863,8 +881,9 @@ function RoomSession({
           />
         )}
         {room.locked && <small role="status">{room.managedBy === "positions" ? "Atualizado por Cargos" : "Página bloqueada"}</small>}
-        {!dock && room.kind==="page" && detail && <PageShare key={room.id} c={c} room={room} doc={doc} saved={sync==="saved"&&!issue}/>}
-        {!dock && (
+        {room.kind === "page" && <div className="co-review-bar" ref={setReviewBar} />}
+        {!dock && room.kind==="page" && detail && <PageShare key={room.id} refresh={refresh} c={c} room={room} doc={doc} saved={sync==="saved"&&!issue}/>}
+        {(!dock || dock.itemRoute) && (
           <Manage
             studio={detail && room.kind==="page" && room.pageStudio ? doc : undefined}
             rooms={rooms}
@@ -1106,9 +1125,9 @@ function RoomSession({
         ) : (
           <>
             {dock?.trail}
-            <div className="ci-workspace" data-page-sideview={!!side}>
+            <div className="ci-workspace" data-page-sideview={!!side || !!sideTarget?.waiting}>
               <div className="co-scroll" ref={mainReading}>
-                {dock && !dock.trail && (
+                {dock && !dock.trail && !dock.itemRoute && (
                   <button className="co-source-board" onClick={dock.close}>
                     <PanelsLeftBottom size={15} />
                     Voltar a {dock.source.title}
@@ -1133,17 +1152,28 @@ function RoomSession({
                 <Page
                   refreshCatalog={refresh}
                   onReview={markReview}
+                  reviewBar={reviewBar}
+                  itemRoute={dock?.itemRoute}
+                  closeItemPage={dock?.itemRoute ? dock.close : undefined}
+                  onItemSavePending={markItemSave}
                   heading={<PageTitle c={c} room={room} refresh={refresh} />}
                   acknowledged={acknowledged}
                   roomId={room.id}
                   context={c}
                   relationRooms={relationRooms}
                   openAlongside={!dock && pagesEnabled ? openAlongside : undefined}
+                  openItemAlongside={!dock && pagesEnabled ? openAlongside : undefined}
                   jump={dock?.jump ?? libraryJump}
                   readingPort={dock?.readingPort}
                   {...{ doc, rooms, open, resolveMessage }}
                 />
               </div>
+              {!side && sideTarget?.waiting && (
+                <aside className="co-page-sideview co-page-sideview-loading" style={{ width: sideWidth + "%" }}>
+                  <span role="status">Abrindo página do item…</span>
+                  <button type="button" onClick={() => closeSide()}>Fechar</button>
+                </aside>
+              )}
               {side && (
                 <aside className="co-page-sideview" aria-label={"Página lateral · " + side.title}
                   style={{ width: sideWidth + "%" }}>
@@ -1151,7 +1181,7 @@ function RoomSession({
                     <input type="range" aria-label="Largura da página lateral" min={35} max={65}
                       value={sideWidth} onChange={event => setSideWidth(event.currentTarget.valueAsNumber)} />
                   </div>
-                  <RoomView key={side.id} c={c} rooms={rooms} room={side} relationRooms={relationRooms}
+                  <RoomView key={side.id + (sideTarget?.route ?? "")} c={c} rooms={rooms} room={side} relationRooms={relationRooms}
                     refresh={refresh} pagesEnabled={pagesEnabled}
                     open={(id, occurrence) => {
                       if (id === room.id) closeSide();
@@ -1162,13 +1192,15 @@ function RoomSession({
                     }}
                     dock={{
                       source: room,
+                      itemRoute: sideTarget?.route,
                       close: () => closeSide(),
                       expand: () => {
                         if (sideDirty.current) {
                           c.notify("Aguarde a gravação da página lateral antes de abrir.");
                           return;
                         }
-                        open(side.id);
+                        if (sideTarget?.route) c.navigate(sideTarget.route);
+                        else open(side.id);
                       },
                       dirty: dirtySide,
                     }}

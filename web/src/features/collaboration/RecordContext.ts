@@ -8,12 +8,14 @@ export type RecordPageScope = {
   roomId: string;
   rootDoc: Doc;
   path?: string;
+  locked?: boolean;
+  title?: string;
   jump?: PageProps["jump"];
   acknowledged?: PageProps["acknowledged"];
 };
 
 type RecordContextValue = RecordPageScope &
-  Pick<PageProps, "rooms" | "relationRooms" | "open" | "resolveMessage"> & {
+  Pick<PageProps, "rooms" | "relationRooms" | "open" | "resolveMessage" | "openItemAlongside"> & {
     context: NonNullable<PageProps["context"]>;
   };
 

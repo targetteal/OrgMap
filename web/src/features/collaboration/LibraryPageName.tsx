@@ -1,4 +1,5 @@
 import { pageDragUrl } from "./LibraryPageDrag";
+import { pageOrderDrag } from "./LibraryPageOrder";
 import { useEffect, useRef, useState } from "react";
 import { FileText, type LucideIcon } from "lucide-react";
 import type { FeatureContext } from "../../feature-contract";
@@ -10,6 +11,35 @@ import {
 import { Manage } from "./Library";
 import "./LibraryPageName.css";
 
+const iconRequests = new WeakMap<FeatureContext["session"], Map<string, Promise<{ icon?: string }>>>();
+
+function usePageIcon(c: FeatureContext, room: Room, anchor: React.RefObject<HTMLButtonElement | null>, override?: LucideIcon) {
+  const scope = [c.organizationId, c.bootstrap.membership.id, c.bootstrap.authorizationRevision, room.id, room.pageEditedAt].join(":");
+  const [appearance, set] = useState<{ scope: string; icon?: string }>();
+  useEffect(() => {
+    if (override || room.kind !== "page" || !room.pageEditedAt || !anchor.current || typeof IntersectionObserver === "undefined") return;
+    let active = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      const cache = iconRequests.get(c.session) ?? new Map<string, Promise<{ icon?: string }>>();
+      iconRequests.set(c.session, cache);
+      let load = cache.get(scope);
+      if (!load) {
+        load = service(c).get<{ icon?: string }>("/rooms/" + room.id + "/page-cover?part=icon");
+        cache.set(scope, load);
+        if (cache.size > 200) cache.delete(cache.keys().next().value!);
+      }
+      void load.then(result => {
+        if (active) set({ scope, icon: result.icon });
+      }, () => { if (cache.get(scope) === load) cache.delete(scope); });
+    });
+    observer.observe(anchor.current);
+    return () => { active = false; observer.disconnect(); };
+  }, [anchor, c.session, override, room.kind, scope]);
+  return !override && appearance?.scope === scope ? appearance.icon : undefined;
+}
+
 export function LibraryPageName({
   room,
   active,
@@ -18,7 +48,7 @@ export function LibraryPageName({
   refresh,
   actions = {},
   rooms = [],
-  icon: Icon = FileText,
+  icon,
 }: {
   room: Room;
   active: boolean;
@@ -34,6 +64,8 @@ export function LibraryPageName({
   const [error, report] = useState("");
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const ref = useRef<HTMLButtonElement>(null);
+  const pageIcon = usePageIcon(c, room, ref, icon);
+  const Icon = icon ?? FileText;
   const canManage =
     c.bootstrap.membership.memberType !== "GUEST" && canManageRoom(c, room);
   const manage = canManage && !room.locked;
@@ -109,19 +141,16 @@ export function LibraryPageName({
         type="button"
         className="co-item"
         title={room.title}
-        draggable={!!pageDragUrl(room, location.origin)}
+        draggable
         onDragStart={(e) => {
           const url = pageDragUrl(room, location.origin);
-          if (!url) {
-            e.preventDefault();
-            return;
-          }
           clearTimeout(pending.current);
-          e.dataTransfer.effectAllowed = "copyLink";
-          e.dataTransfer.setData("text/uri-list", url);
+          e.dataTransfer.effectAllowed = url ? "copyMove" : "move";
+          e.dataTransfer.setData(pageOrderDrag, room.id);
+          if (url) e.dataTransfer.setData("text/uri-list", url);
         }}
         aria-current={active ? "page" : undefined}
-        aria-keyshortcuts={manage ? "F2" : undefined}
+        aria-keyshortcuts={manage ? "F2 Alt+ArrowUp Alt+ArrowDown" : "Alt+ArrowUp Alt+ArrowDown"}
         onKeyDown={(e) => {
           if (e.key === "F2" && manage) {
             e.preventDefault();
@@ -141,7 +170,7 @@ export function LibraryPageName({
         }}
         onDoubleClick={begin}
       >
-        <Icon size={16} />
+        {pageIcon ? <span className="lib-page-icon" aria-hidden="true">{pageIcon}</span> : <Icon size={16} />}
         <span>{room.title}</span>
       </button>
       {canManage ? (
