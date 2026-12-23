@@ -8,21 +8,21 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 85 |
-| Parcial | 37 |
+| Verificada | 90 |
+| Parcial | 32 |
 | Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J09, J10, J11, J15, J18, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J09, J10, J11, J15, J16, J18, J22, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
 1. **Estrutura.** A referência usa o identificador da unidade, posição, círculo ou papel existente. A cooperação admite reciprocidade e ciclos. Dependência relaciona duas equipes. Representação liga uma equipe ao papel ou à posição que fala por ela. Nenhum vínculo por si confere permissão ou cria chefia. Não há cadastro paralelo de acordos por pessoa.
 2. **Autoridade.** A organização descreve o assunto, onde vale, quem decide, o período e o limite opcional em reais. A decisão registra a versão e os ocupantes. Aprovar e consentir exigem resposta explícita. Consultar permite parecer. Informar permite acompanhar. Troca de ocupante exige revisar. Para efetivar uma transferência também é necessária a permissão de gestão do organograma. É possível exigir aprovação para mover uma unidade. Essa escolha é explícita e vale até a retirada da regra.
 3. **Experiência.** A administração escolhe e antevê a entrada. A pessoa acessa a ficha pelo mapa, consulta o responsável, envia a proposta e acompanha a rodada. Uma transferência começa arrastando a unidade. A revisão de metas aceita participantes da estrutura e remove repetições.
-4. **Persistência.** Migrações aditivas 987 e 988, política de isolamento por organização, versões e registro de eventos. Negociação usa o módulo de metas. O acordo preserva os termos negociados. Alterar uma métrica continua sendo operação independente.
+4. **Persistência.** Migrações aditivas 987 a 990, política de isolamento por organização, versões e registro de eventos. Negociação usa o módulo de metas. O acordo preserva os termos negociados. Alterar uma métrica continua sendo operação independente.
 5. **Validação.** Cinco organizações fictícias criadas na interface. Contas e dados estruturais preparados por API, convites em ambiente local, seis contas com sessões separadas. A configuração do zero sem assistência permanece uma hipótese a testar. Capturas anteriores usam o frontend da base e posteriores usam a branch, com bases de teste recriadas. Alguns pares mostram o ponto inicial e a ação que passou a existir.
 6. **Operação.** Build concluído com aviso de tamanho de pacotes. Passaram 898 + 8 testes web e 27 testes selecionados de integração com PostgreSQL. A primeira execução em Docker sofreu falha de armazenamento. O ensaio foi repetido em PostgreSQL 18.7 local isolado. Uma cópia física com WAL foi iniciada separadamente. Contagem de organizações, quantidade de registros e resumo do conteúdo ordenado de 55 documentos de estrutura e decisões coincidiram. A instância restaurada foi encerrada.
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 578 capturas organizadas por modelo e 147 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 613 capturas organizadas por modelo e 167 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -111,7 +111,17 @@ A proprietária encerrou a votação pela interface, conferiu o resultado e desa
 
 No banco descartável de integração, um gatilho de teste provocou falha após a gravação da configuração. A transação preservou a versão ativa, o conteúdo e a recusa a outra organização. Um teste concorrente iniciou uma votação como membro enquanto a proprietária solicitava desativação. Apenas uma das duas operações pôde prosseguir. Uma suspensão durante a retirada impediu o acesso depois da reativação. A suíte de Deliberações passou em três repetições consecutivas. Essas verificações cobrem a reversão transacional, sem substituir restauração de uma versão inteira em homologação.
 
-J16 permanece parcial. A escolha de um círculo restringe o voto, mas ainda permite a leitura por outros membros internos. A seleção atual também precisa abranger unidades formais.
+## Décima primeira rodada · quem vota e quem pode ler
+
+Na J16, uma consulta pode usar um círculo, uma unidade do organograma ou a organização inteira. A prévia mostra o caminho até a unidade e o nome de quem participa. A opção “Restringir a leitura” reserva a pergunta e o resultado a quem pode votar, à pessoa responsável e aos proprietários. A consulta não é anônima. No encerramento, as justificativas podem identificar a pessoa. A mudança de nome de uma equipe não refaz a lista registrada ao abrir.
+
+Nas cinco organizações, a proprietária escolheu o destino, conferiu a lista e abriu a consulta na interface. Outra sessão recebeu acesso e votou por API. Uma terceira conta não obteve a pergunta, os comentários ou uma correspondência na busca de Deliberações. O mesmo link na interface mostrou a orientação genérica de acesso. O voto permaneceu após a troca de nome, a restauração do nome e o encerramento. Consultas de leitura aberta anteriores à mudança continuaram disponíveis. No teste final, uma pessoa de outro grupo com o mesmo nome não obteve acesso por link. Cada caso tem sete capturas.
+
+- Na Mosaico, Horizonte e Atlas, duas unidades Atendimento ficaram em Comercial e Operações. A Nexo usou dois núcleos com o mesmo nome em ramos diferentes. Os homônimos desses quatro casos foram preparados pela API após a rodada. O último par de prévias permite comparar cadastros atuais e não representa uma segunda publicação.
+- A Semente rejeitou uma mudança direta. O círculo raiz da organização fictícia não tinha participantes. Para testar uma mudança válida, Acolhimento criou por proposta outro círculo Formação. A proprietária usou o modo de preparação para a primeira ocupação e retomou a operação. A consulta foi aberta no segundo Formação. A renomeação e a restauração seguiram propostas de Acolhimento. A pessoa do primeiro Formação não obteve leitura.
+- A API recusa publicar uma consulta restrita em canal, trocar o responsável por alguém fora do público ou abrir com uma lista diferente da prévia enviada. As migrações 989 e 990 foram aplicadas ao ambiente local já populado. A suíte de migração passou nos 19 testes. Os testes da interface, compilação e verificação de tipos também passaram.
+
+As permissões respeitam o vínculo ativo na organização. A participação é fixada na abertura. Sair apenas da unidade não revoga o convite daquela rodada. A montagem de homônimos, a votação e a troca de nomes nesta rodada usaram chamadas de API, sem intervenção direta no banco. A evidência não mede facilidade de uso por pessoas sem treinamento.
 
 ## Condições para liberar
 

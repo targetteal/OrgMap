@@ -86,6 +86,7 @@ export function DetailPage({
             {round && <span className="delib-tag delib-tag--method">{formatName(round,t)}</span>}
           </div>
           <h1>{deliberation.title}</h1>
+          {deliberation.restricted && <p className="delib-meta">{t("Só quem pode votar, quem conduz a consulta e os proprietários da organização podem ver a pergunta e o resultado.")}</p>}
           <p className="delib-meta">{destinationName(c,deliberation,t)} · {deliberation.createdByName}</p>
           {deliberation.publishedAt && (
             <p className="delib-meta">
@@ -154,7 +155,9 @@ export function DetailPage({
 
           {draft && canManage && <div className="delib-actions">
             <button className="delib-secondary" onClick={() => c.navigate("/deliberations/" + deliberation.id + "?edit=1")}>{t("Editar rascunho")}</button>
-            <button className="delib-primary" disabled={busy} onClick={() => void act(() => service.post(roundPath + "/open",{}))}>{t("Abrir votação")}</button>
+            <button className="delib-primary" disabled={busy} onClick={() => deliberation.restricted
+              ? c.navigate("/deliberations/" + deliberation.id + "?edit=1")
+              : void act(() => service.post(roundPath + "/open",{}))}>{deliberation.restricted ? t("Conferir público e abrir") : t("Abrir votação")}</button>
           </div>}
           {(draft || active) && canManage && <div className="delib-actions">
             {active && <button className="delib-secondary" onClick={() => setConfirm("close")}>{t("Encerrar votação")}</button>}

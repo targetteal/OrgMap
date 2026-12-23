@@ -93,6 +93,8 @@ export type Deliberation = {
   createdByName: string;
   managedBy: string;
   targetId: string | null;
+  restricted?: boolean;
+  targetName?: string;
   includeChildren: boolean;
   sourceHref?: string | null;
   publicationChannel?: string;

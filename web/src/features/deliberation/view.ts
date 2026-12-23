@@ -41,8 +41,8 @@ export function statusKey(item: DeliberationListItem | DeliberationDetail): { ke
   return { key: "Aberta", tone: "open" };
 }
 
-export function destinationName(c: FeatureContext, d: { targetId?: string | null }, t: T) {
+export function destinationName(c: FeatureContext, d: { targetId?: string | null; targetName?: string }, t: T) {
   return d.targetId
-    ? c.structure.nodes.find(node => node.entityId === d.targetId)?.name ?? t("Unidade da estrutura")
+    ? d.targetName ?? c.structure.nodes.find(node => node.entityId === d.targetId)?.name ?? t("Unidade da estrutura")
     : t("Organização inteira");
 }

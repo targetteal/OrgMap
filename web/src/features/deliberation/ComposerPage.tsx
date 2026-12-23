@@ -36,6 +36,20 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
   const [title,setTitle] = useState(existing?.deliberation.title ?? "");
   const [description,setDescription] = useState(existing?.deliberation.description ?? "");
   const [unit,setUnit] = useState(existing?.deliberation.targetId ?? params.get("unit") ?? "");
+  const [formalUnits, setFormalUnits] = useState<{ id: string; name: string; parentId: string | null }[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    setFormalUnits([]);
+    setLoadFailed(false);
+    if (c.bootstrap.modules?.organogram) {
+      void service.get<{ units: typeof formalUnits }>("/formal-targets", controller.signal)
+        .then(data => { if (!controller.signal.aborted) setFormalUnits(data.units); })
+        .catch(() => { if (!controller.signal.aborted) setLoadFailed(true); });
+    }
+    return () => controller.abort();
+  }, [c.organizationId, c.api, c.bootstrap.modules?.organogram]);
+  const [restricted, setRestricted] = useState(existing?.deliberation.restricted ?? false);
   const [unitQuery,setUnitQuery] = useState("");
   const [children,setChildren] = useState(existing?.deliberation.includeChildren ?? !!params.get("unit"));
   const [deadline,setDeadline] = useState(localDatetime(saved?.closesAt));
@@ -86,30 +100,53 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
     id:"preview",method,config,options:previewOptions,
     result:preview ? sampleResult(method,previewOptions,preview) : null,
   } as DeliberationRound;
-  const canSave = title.trim() && options.length >= 2 && options.every(option => option.label.trim())
+  const canSave = (!restricted || !!unit) && title.trim() && options.length >= 2 && options.every(option => option.label.trim())
     && (method !== "CHOOSE" || min <= max && max <= options.length)
     && (method !== "SCORE" || min < max) && (method !== "ALLOCATE" || budget > 0);
   async function save(open: boolean) {
     if (!canSave || busy) return;
     setBusy(true); setError("");
     try {
-      const payload = {title,description,method,options,config, targetId:unit || null,includeChildren:children,
+      const expectedVoters = restricted && open ? audience?.members.map(person => person.id) : undefined;
+      const payload = {title,description,method,options,config,restricted, targetId:unit || null,includeChildren:children,
         closesAt:deadline ? new Date(deadline).toISOString() : null,
         ...(saved?.format === "custom" ? {} : {format})};
       const result = existing
         ? await service.patch<DeliberationDetail>("/"+existing.deliberation.id,payload,existing.deliberation.version)
         : await service.post<DeliberationDetail>("", {
-            ...payload, open,
+            ...payload, open, expectedVoters,
             ...(origin && !sourceError ? { source: origin } : {}),
             ...(publicationRoomId && publication?.channel ? { publicationRoomId } : {}),
           });
-      if (existing && open) await service.post("/"+result.deliberation.id + "/rounds/" + saved!.id + "/open",{});
+      if (existing && open) await service.post("/"+result.deliberation.id + "/rounds/" + saved!.id + "/open",{expectedVoters});
       c.navigate("/deliberations/" + result.deliberation.id);
     } catch (reason) { setError(errorText(reason,t,formatError)); }
     finally { setBusy(false); }
   }
-  const units = c.structure.nodes.filter(node => node.kind === "CIRCLE" &&
-    (node.entityId === unit || node.name.toLocaleLowerCase().includes(unitQuery.toLocaleLowerCase())));
+  const nodeIndex = new Map(c.structure.nodes.map(node => [node.nodeId, node.entityId]));
+  const circles = c.structure.nodes.filter(node => node.kind === "CIRCLE").map(node => ({
+    id: node.entityId, name: node.name,
+    parentId: node.parentNodeId ? nodeIndex.get(node.parentNodeId) ?? null : null,
+  }));
+  function choices(nodes: typeof formalUnits) {
+    const index = new Map(nodes.map(node => [node.id, node]));
+    return nodes.map(node => {
+      const path = [node.name];
+      const seen = new Set([node.id]);
+      let parent = node.parentId;
+      while (parent && !seen.has(parent)) {
+        seen.add(parent);
+        const ancestor = index.get(parent);
+        if (!ancestor) break;
+        path.unshift(ancestor.name);
+        parent = ancestor.parentId;
+      }
+      return { id: node.id, label: path.join(" › ") };
+    }).filter(node => node.id === unit || node.label.toLocaleLowerCase().includes(unitQuery.trim().toLocaleLowerCase()))
+      .map(node => <option key={node.id} value={node.id}>{node.label}</option>);
+  }
+  const formalChoices = choices(formalUnits), circleChoices = choices(circles);
+  const unavailable = unit && ![...circles, ...formalUnits].some(node => node.id === unit);
   const preservedOrigin = new URLSearchParams(params);
   preservedOrigin.delete("format");
   const publicationChannel = existing?.deliberation.publicationChannel ?? publication?.channel;
@@ -169,10 +206,24 @@ export function ComposerPage({ c,t,format,formatError,existing }: Props) {
         <section className="delib-block"><h2>{t("Quem responde")}</h2>
           <label className="delib-field">{t("Buscar unidade")}<input value={unitQuery} onChange={e => setUnitQuery(e.target.value)}/></label>
           <label className="delib-field">{t("Unidade da estrutura")}<select value={unit} onChange={e => setUnit(e.target.value)}>
-            <option value="">{t("Organização inteira")}</option>
-            {units.map(node => <option key={node.nodeId} value={node.entityId}>{node.name}</option>)}
+            <option value="" disabled={restricted}>{t("Organização inteira")}</option>
+            {unavailable && <option value={unit} disabled>{audienceError || t("Carregando…")}</option>}
+            {!!formalChoices.length && <optgroup label={t("Organograma")}>{formalChoices}</optgroup>}
+            {!!circleChoices.length && <optgroup label={t("Círculos")}>{circleChoices}</optgroup>}
           </select></label>
+          {loadFailed && <p role="alert">{t("Organograma")} · {t("Não foi possível carregar.")}</p>}
           {unit && <label className="delib-check"><input type="checkbox" checked={children} onChange={e => setChildren(e.target.checked)}/>{t("Incluir subunidades")}</label>}
+          <div className="delib-visibility">
+            {unit && !publicationRoomId && !publicationChannel &&
+              <label className="delib-check">
+                <input type="checkbox" checked={restricted} onChange={e => setRestricted(e.target.checked)} />
+                {t("Restringir a leitura")}
+              </label>}
+            <p>{restricted
+              ? t("Só quem pode votar, quem conduz a consulta e os proprietários da organização podem ver a pergunta e o resultado.")
+              : t("Todos os membros internos podem ler a consulta e o resultado.")}</p>
+            <p>{t("Durante a votação, cada pessoa vê apenas o próprio voto. Ao encerrar, as justificativas podem identificar quem respondeu.")}</p>
+          </div>
           {audienceError && <p role="alert">{audienceError}</p>}
           {audience && <button type="button" className="delib-secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
             {t("Ver quem vai poder votar ({count})",{count:audience.eligibleCount})}

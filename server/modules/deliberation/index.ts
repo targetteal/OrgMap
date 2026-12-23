@@ -82,11 +82,13 @@ function readBody(
 
 export function createDeliberationModule({
   units,
+  destinations,
   source,
   channels,
   scheduling = createPlatformScheduling("deliberation"),
 }: {
   units?: DeliberationUnitPort;
+  destinations?: (ctx: Ctx, ids?: string[]) => Promise<{id:string; name:string; parentId:string|null}[]>;
   source?: DeliberationSourcePort;
   channels?: DeliberationChannelPort;
   scheduling?: ScopeSchedulingPort;
@@ -341,6 +343,8 @@ export function createDeliberationModule({
           createdByName: row.created_by_name,
           managedBy: row.created_by,
           targetId: row.target_entity_id,
+          targetName: row.target_entity_id ? (await destinations?.(ctx, [row.target_entity_id]))?.[0]?.name : undefined,
+          restricted: row.audience_ids !== null,
           includeChildren: row.include_children,
           sourceHref: sourceRef,
           ...(publication ? { publicationChannel: publication.name } : {}),
@@ -410,6 +414,13 @@ export function createDeliberationModule({
       }),
     );
 
+    app.get(base + "/formal-targets", (request) =>
+      core.tenant(request, scope("read"), async ctx => {
+        await requireEnabled(ctx);
+        return { units: await destinations?.(ctx) ?? [] };
+      }),
+    );
+
     app.post(base + "/audience-preview", (request) =>
       core.tenant(request, scope("read"), async (ctx) => {
         await requireEnabled(ctx);
@@ -464,6 +475,8 @@ export function createDeliberationModule({
             ORDER BY d.created_at DESC,d.id DESC LIMIT 31 OFFSET $9`, params,
         )).rows;
         const selected = deliberations.slice(0,30);
+        const ids = [...new Set<string>(selected.flatMap(row => row.target_entity_id ? [row.target_entity_id] : []))];
+        const names = new Map((await destinations?.(ctx, ids) ?? []).map(row => [row.id, row.name]));
         const rounds = (await ctx.c.query(
           `SELECT r.*, count(v.member_id)::int AS eligible_count,
                   count(v.member_id) FILTER (WHERE v.voted)::int AS submitted_count,
@@ -511,6 +524,8 @@ export function createDeliberationModule({
             createdByName: d.created_by_name,
             managedBy: d.created_by,
             targetId: d.target_entity_id,
+            targetName: names.get(d.target_entity_id),
+            restricted: d.audience_ids !== null,
             includeChildren: d.include_children,
             publishedAt: iso(d.published_at),
             archivedAt: iso(d.archived_at),
@@ -532,7 +547,7 @@ export function createDeliberationModule({
           "descriptionRich",
           "method",
           "config",
-          "options","format","targetId","includeChildren","source","open","closesAt","publicationRoomId",
+          "options","format","targetId","includeChildren","source","open","closesAt","publicationRoomId","restricted","expectedVoters",
         ]);
         const title = text(input.title, 200);
         let description = plainDescription(input.description);
@@ -548,6 +563,10 @@ export function createDeliberationModule({
         const destination = await audience(ctx,input.targetId,input.includeChildren);
         const options = parseOptions(input.options);
         const config = parseConfig(method, input.config, options);
+        if (input.restricted !== undefined && typeof input.restricted !== "boolean")
+          fail(400, "INVALID_REQUEST");
+        if (input.restricted && (!destination.targetId || input.publicationRoomId))
+          fail(422, "DOMAIN_INVARIANT");
         const did = uuid();
         const rid = uuid();
         let origin: { roomId: string; messageId: string } | null = null;
@@ -565,8 +584,8 @@ export function createDeliberationModule({
             !await channels?.resolve(ctx, publicationRoomId))) fail(403, "ACTION_DENIED");
         await ctx.c.query(
           `INSERT INTO deliberations(organization_id,id,title,description,description_rich,created_by,
-                                      target_entity_id,include_children,source_room_id,source_message_id,publication_room_id)
-           VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11)`,
+                                      target_entity_id,include_children,source_room_id,source_message_id,publication_room_id,audience_ids)
+           VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12)`,
           [
             ctx.org.id,
             did,
@@ -575,7 +594,7 @@ export function createDeliberationModule({
             descriptionRich === null ? null : JSON.stringify(descriptionRich),
             ctx.member.id,
             destination.targetId, destination.includeChildren, origin?.roomId ?? null, origin?.messageId ?? null,
-            publicationRoomId,
+            publicationRoomId, input.restricted ? [] : null,
           ],
         );
         await ctx.c.query(
@@ -592,7 +611,7 @@ export function createDeliberationModule({
           ],
         );
         if (input.open !== undefined && typeof input.open !== "boolean") fail(400,"INVALID_REQUEST");
-        if (input.open) await openRound(ctx, did, rid, parseDeadline(input.closesAt));
+        if (input.open) await openRound(ctx, did, rid, parseDeadline(input.closesAt), input.expectedVoters);
         return detail(ctx, did);
       });
       return reply.code(201).send(result);
@@ -610,7 +629,7 @@ export function createDeliberationModule({
         await requireEnabled(ctx);
         const did = id((request.params as any).deliberationId);
         const input = parseBody(request, [
-          "title","description","descriptionRich","targetId","includeChildren","method","format","options","config","closesAt",
+          "title","description","descriptionRich","targetId","includeChildren","restricted","method","format","options","config","closesAt",
         ]);
         const rid = (await ctx.c.query(
           "SELECT id FROM deliberation_rounds WHERE organization_id=$1 AND deliberation_id=$2 ORDER BY ordinal DESC LIMIT 1",
@@ -626,6 +645,9 @@ export function createDeliberationModule({
           fail(422, "DOMAIN_INVARIANT");
         const destination = await audience(ctx, input.targetId === undefined ? row.target_entity_id : input.targetId,
           input.includeChildren ?? row.include_children);
+        const restricted = input.restricted === undefined ? row.audience_ids !== null : input.restricted;
+        if (typeof restricted !== "boolean") fail(400, "INVALID_REQUEST");
+        if (restricted && (!destination.targetId || row.publication_room_id)) fail(422, "DOMAIN_INVARIANT");
         const method = input.method === undefined ? round.method : parseMethod(input.method);
         const options = input.options === undefined ? round.options : parseOptions(input.options);
         const config = parseConfig(method, input.config ?? round.config, options);
@@ -653,7 +675,7 @@ export function createDeliberationModule({
         }
         const updated = await ctx.c.query(
           `UPDATE deliberations
-              SET title=$3,description=$4,description_rich=$5::jsonb,target_entity_id=$7,include_children=$8,
+              SET title=$3,description=$4,description_rich=$5::jsonb,target_entity_id=$7,include_children=$8,audience_ids=$9,
                   updated_at=clock_timestamp(),version=version+1
             WHERE organization_id=$1 AND id=$2 AND version=$6
             RETURNING id`,
@@ -663,7 +685,7 @@ export function createDeliberationModule({
             title,
             description,
             descriptionRich === null ? null : JSON.stringify(descriptionRich),
-            row.version, destination.targetId, destination.includeChildren,
+            row.version, destination.targetId, destination.includeChildren, restricted ? [] : null,
           ],
         );
         if (!updated.rowCount) fail(409, "VERSION_CONFLICT");
@@ -701,7 +723,7 @@ export function createDeliberationModule({
       }),
     );
 
-    async function openRound(ctx: Ctx, did: string, rid: string, deadline?: string | null) {
+    async function openRound(ctx: Ctx, did: string, rid: string, deadline?: string | null, expectedVoters?: unknown) {
       // A row lock would also require the owner's UPDATE policy for ordinary authors.
       await ctx.c.query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))", ["deliberation-settings:" + ctx.org.id]);
       await requireEnabled(ctx);
@@ -722,11 +744,18 @@ export function createDeliberationModule({
       ).rowCount;
       if (other) fail(422, "DOMAIN_INVARIANT");
       const voters = await audience(ctx, deliberation.target_entity_id, deliberation.include_children);
+      const audienceIds = voters.members.map(member => member.id);
+      if (expectedVoters !== undefined) {
+        if (!Array.isArray(expectedVoters)) return fail(400, "INVALID_REQUEST");
+        const expected = new Set(expectedVoters.map(value => id(value)));
+        if (expected.size !== audienceIds.length || audienceIds.some(value => !expected.has(value)))
+          fail(409, "VERSION_CONFLICT");
+      }
       if (!voters.members.length) fail(422, "DELIBERATION_EMPTY_AUDIENCE");
       await ctx.c.query(
         `INSERT INTO deliberation_round_voters(organization_id,round_id,member_id,added_by)
          SELECT $1,$2,unnest($4::uuid[]),$3`,
-        [ctx.org.id, rid, ctx.member.id, voters.members.map(member => member.id)],
+        [ctx.org.id, rid, ctx.member.id, audienceIds],
       );
       const opened = await ctx.c.query(
         `UPDATE deliberation_rounds
@@ -741,9 +770,10 @@ export function createDeliberationModule({
       await ctx.c.query(
         `UPDATE deliberations
             SET published_at=coalesce(published_at,clock_timestamp()),
+                audience_ids=CASE WHEN audience_ids IS NULL THEN NULL ELSE $3::uuid[] END,
                 updated_at=clock_timestamp(),version=version+1
           WHERE organization_id=$1 AND id=$2`,
-        [ctx.org.id, did],
+        [ctx.org.id, did, audienceIds],
       );
       await scheduleDeadline(ctx, scheduling, round.created_by, closesAt ? new Date(closesAt) : null);
       const publication = deliberation.publication_room_id &&
@@ -771,8 +801,8 @@ export function createDeliberationModule({
         await requireEnabled(ctx);
         const did = id((request.params as any).deliberationId);
         const rid = id((request.params as any).roundId);
-        const input = readBody(request, ["closesAt"], true);
-        await openRound(ctx,did,rid,input.closesAt === undefined ? undefined : parseDeadline(input.closesAt));
+        const input = readBody(request, ["closesAt","expectedVoters"], true);
+        await openRound(ctx,did,rid,input.closesAt === undefined ? undefined : parseDeadline(input.closesAt),input.expectedVoters);
         return detail(ctx, did);
       }),
     );
@@ -849,6 +879,7 @@ export function createDeliberationModule({
         const did = id((request.params as any).deliberationId);
         const next = id(parseBody(request, ["memberId"]).memberId);
         const current = await loadDeliberation(ctx,did);
+        if (current.audience_ids !== null && !current.audience_ids.includes(next)) fail(403,"ACTION_DENIED");
         if (!current.published_at) fail(422,"DOMAIN_INVARIANT");
         if (!(await ctx.c.query(
           "SELECT 1 FROM members WHERE organization_id=$1 AND id=$2 AND status='ACTIVE' AND member_type='MEMBER'",

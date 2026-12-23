@@ -205,7 +205,8 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
   const { pool } = await import("../../server/src/db.js");
   close = () => pool.end();
   const dbAdmin = new pg.Pool({ connectionString: migrationUrl.href });
-  const unitId = randomUUID();
+  const unitId = randomUUID(), otherUnitId = randomUUID();
+  let otherUnit: string[] = [];
   let unit = [] as string[];
   let allowedSourceAuthor = "";
   const sourceRoom = randomUUID();
@@ -217,7 +218,7 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
     worker = createDeliberationWorker(core);
     core.registerNotificationPublisher(async (_ctx, intent) => { notifications.push(intent); });
   }, createDeliberationModule({
-    units: async (_ctx, target) => target === unitId ? {name:"Operações",members:unit} : null,
+    units: async (_ctx, target) => target === unitId ? {name:"Operações",members:unit} : target === otherUnitId ? {name:"Operações",members:otherUnit} : null,
     source: async (ctx,room,message) => ctx.member.id === allowedSourceAuthor &&
       room === sourceRoom && (message === undefined || message === sourceMessage),
   })]);
@@ -655,6 +656,30 @@ test("deliberation plugin: activation, drafts, voting, results, outcome, isolati
   assert.equal(preview.eligibleCount,1);
   assert.equal(preview.members[0].id,ownerMembership);
   assert.equal((await call("POST",base,{title:"Formato inválido",method:"POSITION",format:"score",options},owner)).statusCode,400);
+  const restricted = { title:"Plantão privado", method:"POSITION", options, targetId:unitId, restricted:true };
+  assert.equal((await call("POST",base,{ ...restricted, targetId:null },owner)).statusCode,422);
+  assert.equal((await call("POST",base,{ ...restricted, publicationRoomId:sourceRoom },owner)).statusCode,422);
+  assert.equal((await call("POST",base,{ ...restricted, open:true, expectedVoters:[memberMembership] },owner)).statusCode,409);
+  otherUnit = [memberMembership];
+  const otherPreview = data(await call("POST",base + "/audience-preview",{targetId:otherUnitId},member));
+  assert.equal(otherPreview.targetName, preview.targetName);
+  assert.equal(otherPreview.members[0].id, memberMembership);
+  const privateDraft = data(await call("POST",base,restricted,owner));
+  const privatePath = base + "/" + privateDraft.deliberation.id;
+  const privateRound = privatePath + "/rounds/" + privateDraft.rounds[0].id;
+  assert.equal(privateDraft.deliberation.restricted,true);
+  const edited = data(await call("PATCH",privatePath,{title:"Plantão privado revisto"},owner,{"if-match":'"1"'}));
+  assert.equal(edited.deliberation.restricted,true);
+  data(await call("POST",privateRound+"/open",{},owner));
+  assert.equal((await call("GET",privatePath,undefined,member)).statusCode,404);
+  assert.equal((await call("POST",privatePath+"/transfer",{memberId:memberMembership},owner)).statusCode,403);
+  data(await call("PUT",privateRound+"/ballot",{response:{option:"o1"}},owner));
+  data(await call("POST",privateRound+"/close",{},owner));
+  unit.push(memberMembership);
+  assert.equal((await call("GET",privatePath,undefined,member)).statusCode,404);
+  assert.equal(data(await call("GET",base+"?q=Plant%C3%A3o",undefined,member)).deliberations.length,0);
+  unit.pop();
+
   const targeted = data(await call("POST",base,{
     title:"Consulta da unidade",method:"POSITION",format:"direction",options,targetId:unitId,open:true,
     source:{roomId:sourceRoom,messageId:sourceMessage},

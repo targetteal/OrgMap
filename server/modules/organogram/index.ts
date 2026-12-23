@@ -297,7 +297,37 @@ export function organogramPorts(core: ModuleRuntime) {
       ],
     };
   };
-  return { unit, positions };
+  async function audience(ctx: Ctx, id: string, includeChildren: boolean) {
+    const target = await unit(ctx, id);
+    if (!target) return null;
+    const { rows } = await ctx.c.query<{ id: string }>(
+      `WITH RECURSIVE scope(id) AS (
+         SELECT $2::uuid
+         UNION
+         SELECT u.id FROM organogram_units u JOIN scope s ON u.parent_id=s.id
+          WHERE u.organization_id=$1 AND $3::boolean
+       )
+       SELECT DISTINCT m.id
+         FROM scope s JOIN organogram_positions p ON p.unit_id=s.id
+         JOIN organogram_occupancies o ON o.organization_id=p.organization_id AND o.position_id=p.id
+         JOIN members m ON m.organization_id=o.organization_id AND m.id=o.member_id
+        WHERE p.organization_id=$1 AND m.status='ACTIVE' AND m.member_type='MEMBER'
+          AND o.starts_at<=now() AND (o.ends_at IS NULL OR o.ends_at>now())`,
+      [ctx.org.id, id, includeChildren],
+    );
+    return { name: target.name, members: rows.map(row => row.id) };
+  }
+  async function destinations(ctx: Ctx, ids?: string[]) {
+    if (ids?.length === 0 || !await enabled(ctx)) return [];
+    const { rows } = await ctx.c.query<{id:string; name:string; parentId:string|null}>(
+      `SELECT id, name, parent_id AS "parentId" FROM organogram_units
+        WHERE organization_id=$1 AND ($2::uuid[] IS NULL OR id=ANY($2))
+        ORDER BY name,id`,
+      [ctx.org.id, ids ?? null],
+    );
+    return rows;
+  }
+  return { unit, positions, audience, destinations };
 }
 function plan(rows: SourceRow[], available: Set<string> = new Set()) {
   const units = new Map<

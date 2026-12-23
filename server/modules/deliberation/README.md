@@ -11,11 +11,12 @@ Antes de desativar, encerre as votações abertas ou cancele as que não receber
 ## Destino e acesso
 
 Qualquer membro interno ativo pode criar. O rascunho é privado a quem o criou.
-Depois da abertura, todos os membros internos ativos podem consultar a deliberação.
-O destino é a organização ou uma unidade, com inclusão opcional de subunidades.
-O port de Estrutura consulta o vínculo de membro pelo modelo ativo da organização.
-A prévia e a abertura aplicam a mesma regra. A abertura grava o snapshot e recusa
-um destino vazio. Mudanças nas unidades depois da abertura preservam o snapshot.
+Por padrão, depois da abertura todos os membros internos ativos podem consultar a deliberação. Esse comportamento é preservado para registros existentes.
+A pessoa responsável escolhe a organização, um círculo ou uma unidade formal e pode incluir subunidades. Círculos usam o modelo ativo de participação. Unidades formais usam ocupações vigentes, com uma entrada por membro interno ativo. O identificador distingue grupos homônimos.
+
+Ao selecionar um grupo, a opção **Restringir a leitura** limita pergunta e resultado ao público registrado, ao responsável atual e aos proprietários da organização. Não se pode combinar essa opção com publicação em canal. Uma transferência de responsabilidade fica limitada aos participantes da lista. A interface envia os identificadores previstos ao abrir uma consulta restrita. Divergência com a lista atual interrompe a abertura com HTTP 409. O servidor sempre calcula o público e recusa um destino vazio.
+
+A lista de quem pode votar é fixada na abertura. Uma mudança de nome ou unidade não reescreve essa lista. Suspensões do vínculo com a organização continuam valendo para todos os acessos.
 
 O servidor aplica autorização por organização, estado e elegibilidade. Enquanto
 a rodada está aberta, a resposta é acessível só a quem votou. A participação fica
@@ -31,6 +32,7 @@ O prefixo é `/api/v1/organizations/:organizationId/deliberations`.
 | --- | --- |
 | `GET /plugins`, `POST /settings` | Consulta de ativação e configuração por Owner. |
 | `GET /impact` | Apenas Owner. Total de rodadas abertas, incluindo as vencidas sem consolidação, e até cinco atalhos. |
+| `GET /formal-targets` | Unidades disponíveis com identificador, nome e unidade superior. |
 | `POST /audience-preview` | Prévia com `targetId` e `includeChildren`. |
 | `GET /` | Busca `q`, `status`, `pending=1`, `format`, `entityId`, `from`, `to`, `page` (30 itens). |
 | `POST /` | Cria rascunho ou abre na mesma transação com `open: true`. |

@@ -449,8 +449,12 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
   const channels = options.fluxerAdmin && options.fluxerOidc
     ? createFluxerDeliberationCards(core, options.fluxerAdmin, options.fluxerOidc.publicOrigin)
     : undefined;
+  const circleAudience = createDeliberationUnitPort(core);
+  const { audience: formalAudience, destinations } = organogramPorts(core);
   const deliberation = {
-    units: createDeliberationUnitPort(core),
+    destinations,
+    units: async (...args: Parameters<typeof circleAudience>) =>
+      (await formalAudience(...args)) ?? circleAudience(...args),
     source: createDeliberationSourcePort(options.fluxer),
     channels,
     scheduling: createPlatformScheduling('deliberation'),
