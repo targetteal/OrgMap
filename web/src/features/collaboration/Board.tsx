@@ -1,3 +1,4 @@
+import { watchCountdown } from "./watchCountdown";
 import { planLinks } from "./BoardFreeroLinks";
 import { planShapeEdits } from "./BoardFreeroGeometry";
 import { fitsBoard, samePlacement } from "./BoardFreeroPositions";
@@ -952,12 +953,13 @@ export function Board({
     if (tool !== "stroke") setTool("select");
     return true;
   }
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(timer);
-  }, []);
   const endsAt = workshop.get("endsAt"),
     duration = Number(workshop.get("duration") ?? 300);
+  // Every tick re-renders the whole board, so only tick during a countdown.
+  useEffect(() => {
+    if (typeof endsAt !== "number") return;
+    return watchCountdown(endsAt, setNow);
+  }, [endsAt]);
   const seconds =
     typeof endsAt === "number"
       ? Math.min(duration, Math.max(0, Math.ceil((endsAt - now) / 1000)))
