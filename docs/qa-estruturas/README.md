@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 113 |
-| Parcial | 9 |
+| Verificada | 117 |
+| Parcial | 5 |
 | Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J07, J09, J10, J11, J15, J16, J18, J19, J22, J23, J24, J25, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J07, J09, J10, J11, J12, J14, J15, J16, J18, J19, J22, J23, J24, J25, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J13, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 829 capturas organizadas por modelo e 250 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 847 capturas organizadas por modelo e 260 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -56,8 +56,8 @@ A galeria reúne 829 capturas organizadas por modelo e 250 comparações. Os par
 ## Terceira rodada · privacidade e histórico
 
 - **Entrada com convite.** Nas cinco organizações, a busca de uma integrante sem posição não revelou o grupo restrito nem a informação pessoal. Nos casos com cargos, a ficha não expôs a faixa salarial. Nos demais o módulo estava indisponível.
-- **Enviar só uma sugestão.** Duas pessoas registraram interpretações divergentes em páginas pessoais. Em Compartilhar página, a autora redigiu a sugestão em branco, conferiu o texto e o destinatário e enviou. O destinatário viu a autoria da sugestão e apresentou objeção. A autora leu a justificativa. A página, seu título e o texto original permaneceram privados. Quatro casos permitiram testar entradas e saídas de círculos. Na Semente, a governança recusou a mudança direta. Falta concluir essa mudança por proposta.
-- **Escuta.** Em Mosaico, Horizonte e Atlas, quatro respostas não geraram agregado visível. Com cinco respostas, o agregado apareceu e o comentário isolado permaneceu oculto. Semente e Nexo não usavam esse módulo. J22 verifica a parcela aplicável a cada modelo. J12 continua parcial nesses dois casos.
+- **Enviar só uma sugestão.** Duas pessoas registraram interpretações divergentes em páginas pessoais. Em Compartilhar página, a autora redigiu a sugestão em branco, conferiu o texto e o destinatário e enviou. O destinatário viu a autoria da sugestão e apresentou objeção. A autora leu a justificativa. A página, seu título e o texto original permaneceram privados. Quatro casos permitiram testar entradas e saídas de círculos. Na Semente, a governança recusou a mudança direta. A décima oitava rodada verificou a mudança por papéis criados com governança.
+- **Escuta.** Em Mosaico, Horizonte e Atlas, quatro respostas não geraram agregado visível. Com cinco respostas, o agregado apareceu e o comentário isolado permaneceu oculto. Semente e Nexo não usavam esse módulo. J22 verifica a parcela aplicável a cada modelo. O teste adicional de J12 aparece na décima oitava rodada.
 - **Histórico.** Uma conta vinculou uma página compartilhada e outra aprovou. A autoridade mudou e a decisão conservou a autoria e a versão original da regra. Ao arquivar a página, o histórico deixou de fornecer o título e o endereço. Os testes de integração cobrem também a desativação do módulo. Esta evidência vale para páginas da Base. Falta testar revogação individual de anexos e documentos abertos em outras abas.
 
 ## Quarta rodada · troca de revisores das metas
@@ -169,10 +169,18 @@ Na segunda proposta, desocupamos uma posição nos três organogramas e um papel
 
 As mutações foram feitas pela API e as consultas pelo navegador, em sessões independentes. A fila aparece ao carregar os dados e preserva a audiência autorizada. Propostas já abertas ficam retidas. Pedidos sem autoridade válida desde o início continuam recusados antes da criação. A fila não infere autoridade para operações avulsas, não cria um rascunho com o pedido recusado e não inicia a segunda rodada por conta própria.
 
+## Décima oitava rodada · mudança de papéis, desligamento e sigilo
+
+Na Semente, o círculo aprovou dois papéis por proposta, com consentimento dos dois participantes. Na Nexo, a gestão pôde criá-los diretamente. Programamos a saída do primeiro papel e a entrada no segundo para o mesmo instante. Na ficha e nos dados do servidor, verificamos a preservação de um papel independente na Semente e dois na Nexo. A segunda ocupação também tinha prazo. Suspendemos o vínculo com a organização, conferimos que a sessão aberta perdeu leitura e aprovação e reativamos depois do prazo. O papel vencido não voltou. A decisão continuou em espera, sem sucessor, e a autora pôde cancelá-la. O teste usa duas vigências coordenadas pela API. Não comprova transferência atômica dos dois papéis nem exclusão definitiva da conta. Na Semente, as ocupações foram agendadas em preparação, seguida de retorno à operação.
+
+A autora da sugestão original passou por dois círculos por meio de papéis com vigência limitada. Testamos a busca, o acesso direto e o texto que chegou à pessoa destinatária antes, durante e depois das participações. A nota pessoal continuou privada. No fim, os vínculos da autora eram os mesmos do início.
+
+Em uma etapa adicional ativamos temporariamente Cargos e Organograma nas duas organizações fictícias para testar a escuta. O resultado ficou oculto com quatro respostas. Com cinco, apareceu o agregado, sem o tema mencionado por uma única pessoa nem IDs de respondentes. As configurações anteriores foram restauradas, com igualdade conferida por API, e o acesso aos módulos voltou a ser recusado. Os registros fictícios de ensaio continuam armazenados com os módulos desligados. As telas de escuta representam essa etapa opcional. Os processos de automação de escuta e transferência que permaneceram abertos após o registro dos resultados foram encerrados localmente.
+
 ## Condições para liberar
 
 - **Autoridade obrigatória.** Limites financeiros continuam restritos a propostas vinculadas. Transferências ficam protegidas quando a regra é ativada. Ainda é preciso testar os demais caminhos de escrita e a combinação de políticas entre origem e destino. A política de transferência é permanente até sua retirada, não admite teto financeiro nem vigência temporária e não substitui permissões de acesso.
-- **Privacidade e continuidade.** Concluir as variantes pendentes de J12 e J14. Conferir revogação de anexos, abas abertas e acessos após desligamento definitivo. Preservar histórico sem reabrir material restrito.
+- **Privacidade e continuidade.** Conferir revogação de anexos, abas abertas e acessos após desligamento definitivo. Preservar histórico sem reabrir material restrito.
 - **Mudança estrutural.** Verificar em homologação a continuidade do serviço, a recuperação após indisponibilidade e a suspensão da conta responsável antes do horário marcado.
 - **Cobertura.** Resolver as pendências da matriz para o escopo de lançamento. As adiadas J17, J20, J21, J27, J28, J32 e J33 precisam de decisão explícita de escopo antes de qualquer alegação de cobertura total.
 - **Homologação.** Medir espaço livre, cópia e restauração do banco e arquivos em ambiente separado, aplicar as migrações sobre uma cópia da versão anterior e executar testes por conta e organização. Confirmar compatibilidade com a versão anterior antes da reversão. Conferir tempo de consulta, bloqueios de banco, falhas de autorização, conflitos e erros de servidor sob carga.
