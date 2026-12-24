@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 108 |
-| Parcial | 14 |
+| Verificada | 113 |
+| Parcial | 9 |
 | Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J07, J09, J10, J11, J15, J16, J18, J19, J22, J23, J24, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J07, J09, J10, J11, J15, J16, J18, J19, J22, J23, J24, J25, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J12, J13, J14, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 804 capturas organizadas por modelo e 235 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 829 capturas organizadas por modelo e 250 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -160,6 +160,14 @@ Na J23, cinco contas votaram por API numa consulta aberta à organização em ca
 Nos três organogramas, a gestão alterou o nome da unidade Expedição. Na Nexo, uma alteração direta autorizada mudou o propósito do papel. Na Semente, o modo direto foi recusado até para a proprietária. A proposta do círculo exigia participação de duas pessoas. A tentativa de decidir com um consentimento foi recusada. A segunda integrante respondeu pela interface. A proposta foi adotada e aplicada em seguida. A versão anterior permaneceu vigente até a aplicação. As alterações e etapas de governança usaram a API local, salvo a resposta indicada.
 
 A pessoa que discordou abriu o resultado novamente nas cinco organizações e encontrou sua justificativa. A consulta era identificada e visível na organização. Os testes de leitura restrita estão descritos na J16. Os módulos desativados antes do teste foram desativados novamente. As capturas mostram a consulta e a alteração estrutural como operações distintas. Não há vínculo automático entre ambas.
+
+## Décima sétima rodada · delegação com limite e espera
+
+Em cada organização, abrimos propostas vinculadas de R$ 2.499 e R$ 2.500 e verificamos a recusa de R$ 2.501. Depois da abertura, alteramos a vigência da primeira autoridade para uma data passada. A conta responsável encontrou a proposta no filtro de espera e não conseguiu aprovar. O ensaio não dependeu de avançar o relógio. O teste de integração também cobriu o cancelamento e a retirada do caso da espera.
+
+Na segunda proposta, desocupamos uma posição nos três organogramas e um papel na Semente e na Nexo. A vacância interrompeu as respostas sem encaminhar o caso à chefia. A pessoa que entrou não encontrou a proposta e recebeu uma recusa ao tentar responder pelo ID. A autora conferiu a troca e abriu uma segunda rodada. Só então a pessoa nova teve acesso e aprovou. A nova rodada começou sem respostas. A anterior permaneceu no histórico da decisão. Na Semente, a nova ocupação foi configurada em preparação e o modelo voltou à operação.
+
+As mutações foram feitas pela API e as consultas pelo navegador, em sessões independentes. A fila aparece ao carregar os dados e preserva a audiência autorizada. Propostas já abertas ficam retidas. Pedidos sem autoridade válida desde o início continuam recusados antes da criação. A fila não infere autoridade para operações avulsas, não cria um rascunho com o pedido recusado e não inicia a segunda rodada por conta própria.
 
 ## Condições para liberar
 

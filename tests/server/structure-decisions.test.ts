@@ -617,6 +617,14 @@ test("authority, consent, consult, transfer and tenant boundary with independent
       ).statusCode,
       409,
     );
+    const held = (await directory()).decisions.find((item: {id: string}) => item.id === atLimit.id);
+    assert.equal(held.holdReason, "EXPIRED");
+    assert.equal(held.responses.length, 0);
+    assert.equal(held.version, 1);
+    ok(await owner.call("POST", api + "/decisions/" + atLimit.id + "/actions", {action:"CANCEL",version:1}));
+    const cancelled = (await directory()).decisions.find((item: {id: string}) => item.id === atLimit.id);
+    assert.equal(cancelled.status, "CANCELLED");
+    assert.equal(cancelled.holdReason, undefined);
     // A circle-based organization can negotiate without enabling the formal map.
     const root = "/organizations/" + other.organization.id;
     const invoke = async (

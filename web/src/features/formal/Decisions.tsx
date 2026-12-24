@@ -122,7 +122,17 @@ type Rule = {
     refId: string;
   }[];
 };
+const holds = {
+  EXPIRED: "Prazo da autoridade encerrado",
+  NOT_STARTED: "Autoridade ainda sem vigência",
+  RETIRED: "Autoridade retirada",
+  REPLACED: "Regra de decisão alterada",
+  OVERLAP: "Mais de uma regra para este assunto",
+  VACANT: "Sem responsável disponível",
+  STRUCTURE: "Estrutura alterada",
+};
 type Decision = {
+  holdReason?: keyof typeof holds;
   scenarioReview?: { id: string };
   hasSource?: boolean;
   basis?: { version: number; amountCents?: number };
@@ -684,6 +694,7 @@ function Directory({
 }) {
   const [q, Q] = useState(""),
     [all, A] = useState(!page.scope),
+    [onlyHeld, setOnlyHeld] = useState(false),
     [amount, M] = useState("");
   const ref = (id?: string | null) => d.refs.find((r) => r.id === id);
   const rules = page.view === "rules";
@@ -704,11 +715,13 @@ function Directory({
     rows.sort(
       (a, b) => Number(b.id === page.item) - Number(a.id === page.item),
     );
-  const decisions = d.decisions.filter(
+  const matching = d.decisions.filter(
     (r) =>
       (all || r.scopeId === page.scope) &&
-      matches(r.title, r.description, ref(r.scopeId)?.name),
+      matches(r.title, r.description, r.ruleSubject, ref(r.scopeId)?.name),
   );
+  const held = matching.filter(item => item.holdReason);
+  const decisions = onlyHeld ? held : matching;
   return (
     <>
       <nav>
@@ -733,6 +746,12 @@ function Directory({
           onChange={(e) => Q(e.target.value)}
         />
       </div>
+      {!rules && (onlyHeld || held.length > 0) && (
+        <label className="sd-check">
+          <input type="checkbox" checked={onlyHeld} onChange={e => setOnlyHeld(e.target.checked)}/>
+          Só decisões em espera ({held.length})
+        </label>
+      )}
       {rules && rows.some((r) => r.maxCents != null) && (
         <label>
           Consultar valor em reais
@@ -909,7 +928,7 @@ function Directory({
               >
                 <span>
                   <small>
-                    {pending ? "Sua vez" : (x.scenarioReview && x.status === "READY" ? "Aprovações registradas" : status[x.status])} · Rodada {x.round}
+                    {x.holdReason ? "Em espera · " + holds[x.holdReason] : pending ? "Sua vez" : (x.scenarioReview && x.status === "READY" ? "Aprovações registradas" : status[x.status])} · Rodada {x.round}
                   </small>
                   {x.title}
                   <small>
@@ -926,7 +945,7 @@ function Directory({
         <p className="sd-tip">
           {q
             ? "Nenhum resultado para esta busca."
-            : rules
+            : !rules && onlyHeld ? "Nenhuma decisão em espera neste recorte." : rules
               ? "Ainda não há responsabilidades registradas aqui."
               : "Você ainda não participa de decisões neste contexto."}
         </p>
@@ -1708,9 +1727,11 @@ function Respond({
     p.people.some((o) => o.id === d.memberId),
   );
   const missing = x.participants.filter((p) => !fresh(p.refId)?.people.length);
-  const open = x.status === "OPEN",
+  const authorityHold = x.holdReason && x.holdReason !== "VACANT" && x.holdReason !== "STRUCTURE"
+    ? x.holdReason : null;
+  const open = x.status === "OPEN" && !x.holdReason,
     locked =
-      !x.scenarioReview && !alreadyMoved &&
+      !authorityHold && !x.scenarioReview && !alreadyMoved &&
       !missing.length &&
       (x.status === "CHANGED" || x.status === "BLOCKED");
   const done = x.status === "APPROVED" || x.status === "CANCELLED";
@@ -1752,7 +1773,7 @@ function Respond({
     <>
       <div className="sd-tip">
         <small>
-          Rodada {x.round} · {(x.scenarioReview && x.status === "READY" ? "Aprovações registradas" : status[x.status])}
+          Rodada {x.round} · {x.holdReason ? "Em espera" : (x.scenarioReview && x.status === "READY" ? "Aprovações registradas" : status[x.status])}
         </small>
         <h3>{x.title}</h3>
         {x.basis && (
@@ -1805,7 +1826,15 @@ function Respond({
           )}
         </div>
       )}
-      {x.status === "CHANGED" && !alreadyMoved && !!missing.length && (
+      {authorityHold && (
+        <div role="alert" className="sd-note">
+          <strong>{holds[authorityHold]}</strong>
+          <p>Esta proposta mantém o histórico, mas não aceita novas respostas.
+            {author ? " Confira a regra vigente antes de cancelar e criar outra proposta. As aprovações não serão transferidas." :
+              " A pessoa que iniciou a proposta precisa revisar a regra."}</p>
+        </div>
+      )}
+      {!authorityHold && x.status === "CHANGED" && !alreadyMoved && !!missing.length && (
         <div role="alert">
           <strong>Decisão em espera</strong>
           <p>
@@ -1816,7 +1845,7 @@ function Respond({
           </p>
         </div>
       )}
-      {!x.scenarioReview && x.status === "CHANGED" && !alreadyMoved && !missing.length && (
+      {!authorityHold && !x.scenarioReview && x.status === "CHANGED" && !alreadyMoved && !missing.length && (
         <p role="alert">
           A estrutura mudou. Confira quem ocupa cada função agora. A nova rodada
           pedirá todas as confirmações novamente.
@@ -1960,7 +1989,7 @@ function Respond({
               Enviar nova rodada
             </button>
           )}
-          {author && !x.scenarioReview && x.status === "READY" && (
+          {author && !x.holdReason && !x.scenarioReview && x.status === "READY" && (
             <button className="sd-main" onClick={() => action("APPLY")}>
               Aplicar transferência
             </button>

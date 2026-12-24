@@ -425,8 +425,36 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         );
         const decisions: Decision[] = [],
           rules: Rule[] = [];
-        const scenarioRules = rows.map(row => row.document).filter(
-          (x): x is Rule => x.kind === "AUTHORITY" && (x.enforceScenario || x.enforceTransfer));
+        const authorities = rows.map(row => row.document).filter(
+          (x): x is Rule => x.kind === "AUTHORITY");
+        const scenarioRules = authorities.filter(x => x.enforceScenario || x.enforceTransfer);
+        const byId = new Map(authorities.map(rule => [rule.id, rule]));
+        const date = today(ctx);
+        const activeSubjects = new Map<string, Rule[]>();
+        for (const rule of authorities) {
+          if ((rule.startsOn && rule.startsOn > date) || (rule.endsOn && rule.endsOn < date)) continue;
+          const key = normalize(rule.subject);
+          const list = activeSubjects.get(key) ?? [];
+          list.push(rule);
+          activeSubjects.set(key, list);
+        }
+        // Project holds onto the reader's existing queue. Never rewrite a
+        // recorded round or grant access to the successor of a previous voter.
+        function holdReason(d: Decision) {
+          if (d.status === "APPROVED" || d.status === "CANCELLED") return;
+          if (d.basis) {
+            const authority = byId.get(d.basis.id);
+            if (!authority) return "RETIRED";
+            if (authority.endsOn && authority.endsOn < date) return "EXPIRED";
+            if (authority.startsOn && authority.startsOn > date) return "NOT_STARTED";
+            if (authority.version !== d.basis.version) return "REPLACED";
+            const same = activeSubjects.get(normalize(authority.subject));
+            if (same?.some(other => other.id !== authority.id &&
+                (!other.scopeId || other.scopeId === d.scopeId))) return "OVERLAP";
+          }
+          if (d.participants.some(p => !refs.get(p.refId)?.people.length)) return "VACANT";
+          if (d.status === "CHANGED") return "STRUCTURE";
+        }
         for (const { document: d } of rows) {
           if (d.kind === "DECISION") {
             if (!authorOrParticipant(d, ctx.member.id)) continue;
@@ -444,7 +472,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
             rules.push(d);
         }
         return {
-          today: today(ctx),
+          today: date,
           memberId: ctx.member.id,
           canManage: await options.can(ctx, "settings.manage"),
           canTransfer: await options.can(ctx, "organogram.manage"),
@@ -453,6 +481,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           decisions: decisions.map(({ pageId, ...rest }) => ({
             ...rest,
             hasSource: !!pageId,
+            holdReason: holdReason(rest),
           })),
         };
       }),
