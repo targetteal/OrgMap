@@ -213,6 +213,16 @@ test("authority, consent, consult, transfer and tenant boundary with independent
     assert.equal((await owner.call("POST",capacity,check)).statusCode,403);
     ok(await first.person.call("POST",capacity,check));
     assert.equal(ok(await owner.call("GET",getWeek)).review,"CONTESTED");
+    const batch=api+"/links/batch";
+    const row={scopeId:unit.id,refId:dest.id,from:"Operações",to:"Destino",relation:"COOPERATION",subject:"Escala conjunta"};
+    const invalid=await owner.call("POST",batch,{rows:[row,{...row,refId:other.rootCircle.id}]});
+    assert.equal(invalid.statusCode,404);
+    assert.equal((await directory()).rules.some((x:{subject:string})=>x.subject===row.subject),false);
+    assert.equal((await observer.person.call("POST",batch,{rows:[row]})).statusCode,403);
+    assert.equal((await owner.call("POST",batch,{rows:[{...row,from:"Desatualizado"}]})).statusCode,409);
+    const pair=ok(await owner.call("POST",batch,{rows:[row]}));
+    assert.equal(ok(await owner.call("POST",batch,{rows:[row]})).id,pair.id);
+    ok(await owner.call("DELETE",api+"/rules/"+pair.id,{version:1}));
     const firstRead = await directory();
     assert.equal(
       firstRead.refs.find((x: StructuralRef) => x.id === unit.id).people[0].id,

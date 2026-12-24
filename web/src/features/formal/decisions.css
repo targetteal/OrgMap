@@ -397,3 +397,21 @@
 .sd .sd-week-fields label { min-width: 0; }
 .sd .sd-week .sd-bar strong { font-size: 1.65rem; }
 .sd .sd-week form { padding-block: 12px; border-top: 1px solid var(--sd-line); }
+
+.sd label.sd-protect:has(input[type="radio"]) {
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--sd-line);
+  border-radius: 10px;
+}
+.sd label.sd-protect:has(input[type="radio"]:checked) {
+  border-color: var(--sd-accent);
+}
+.sd .sd-protect input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 2px 0 0;
+  accent-color: var(--sd-accent);
+}
+.sd .sd-protect:has(input[type="radio"]) span { display: grid; gap: 4px; }

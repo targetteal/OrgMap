@@ -595,8 +595,9 @@ export function createStructureDecisions(options: Options): OrgMapModule {
       values: z.output<typeof rule>,
       previous?: Rule,
       retired = false,
+      known?: Directory,
     ) {
-      const refs = await directory(ctx, core);
+      const refs = known ?? await directory(ctx, core);
       if (
         (!refs.has(values.refId) && !(retired && previous?.enforceScenario)) ||
         (values.scopeId && !refs.has(values.scopeId))
@@ -698,6 +699,36 @@ export function createStructureDecisions(options: Options): OrgMapModule {
       };
       return save(ctx, row, r, core);
     }
+    // Confirm only recognised pairs. An ambiguous or stale row rejects the whole batch.
+    const linkBatch=z.strictObject({
+      rows:z.array(z.strictObject({
+        scopeId:ref,refId:ref,from:title,to:title,subject:title,
+        relation:z.enum(["COOPERATION","DEPENDENCY"]),
+      })).min(1).max(30)
+    });
+    app.post(base+"/links/batch", r=>core.tenant(r,manage,async ctx=>{
+      const {rows}=parse(linkBatch,r);
+      const refs=await directory(ctx,core);
+      const pairs=new Set<string>();
+      for(const row of rows){
+        const left=refs.get(row.scopeId), right=refs.get(row.refId);
+        if(!left || !right || ![left,right].every(x=>x.kind==="CIRCLE"||x.kind==="UNIT"))
+          return fail(404,"RESOURCE_NOT_FOUND");
+        if(left.name!==row.from || right.name!==row.to)return fail(409,"VERSION_CONFLICT");
+        const key=[row.scopeId,row.refId,row.relation,normalize(row.subject)].join(":");
+        if(pairs.has(key)||row.scopeId===row.refId)return fail(422,"INVALID_REQUEST");
+        pairs.add(key);
+      }
+      const saved=[];
+      for(const {from,to,...row} of rows){
+        const match=await ctx.c.query<{id:string}>(`SELECT id FROM structure_decisions WHERE organization_id=$1
+          AND kind='LINK' AND document->>'scopeId'=$2 AND document->>'refId'=$3 AND document->>'relation'=$4
+          AND document->>'subject'=$5 AND document->>'retired' IS DISTINCT FROM 'true' AND document->>'endsOn' IS NULL
+          AND document->>'startsOn' IS NULL LIMIT 1`,[ctx.org.id,row.scopeId,row.refId,row.relation,row.subject]);
+        saved.push(match.rows[0] ?? await saveRule(ctx,r,rule.parse({kind:"LINK",...row}),undefined,false,refs));
+      }
+      return {id:saved[0].id,items:saved};
+    }));
     app.post(base + "/rules", (r) =>
       core.tenant(r, manage, (ctx) => saveRule(ctx, r, parse(rule, r))),
     );

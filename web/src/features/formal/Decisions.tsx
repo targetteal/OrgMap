@@ -187,7 +187,8 @@ type Start = {
   scope?: string;
   dest?: string;
   move?: boolean;
-  view?: "capacity" | "rules" | "list" | "rule" | "link" | "propose" | "detail";
+  copy?:Rule;
+  view?: "guide" | "read" | "reuse" | "capacity" | "rules" | "list" | "rule" | "link" | "propose" | "detail";
   item?: string;
   seed?: Rule;
 };
@@ -453,6 +454,9 @@ function Sheet({
   }
   const view = page.view || "list";
   const heading = {
+    read: "Revisar vínculos",
+    reuse: "Reaproveitar uma prática",
+    guide: "Qual recurso usar?",
     capacity: "Disponibilidade semanal",
     list: "Minhas decisões",
     rules: "Quem decide e colabora",
@@ -485,7 +489,7 @@ function Sheet({
         {view !== "list" && view !== "rules" && (
           <button
             aria-label="Voltar"
-            onClick={() => change(home(view === "rule" || view === "link"))}
+            onClick={() => change(home(["rule","link","read","reuse"].includes(view)))}
           >
             <ArrowLeft />
           </button>
@@ -525,6 +529,9 @@ function Sheet({
           {(view === "rule" || view === "link") && (
             <EditRule d={data} page={page} send={send} home={home} />
           )}
+          {view === "read" && data.canManage && <ReadLinks d={data} send={send} />}
+          {view === "reuse" && data.canManage && <Reuse d={data} change={change} />}
+          {view === "guide" && <NeedGuide d={data} change={change} />}
           {view === "capacity" && <Capacity c={c} d={data} />}
           {view === "propose" && (
             <Propose c={c} d={data} page={page} send={send} />
@@ -749,7 +756,7 @@ function Directory({
           ? "Descubra o que cada função pode decidir e como as equipes colaboram."
           : "Consulte as propostas que você iniciou ou das quais participa."}
       </p>
-      {!rules && <button className="sd-text" onClick={()=>change({view:"capacity"})}>Disponibilidade semanal</button>}
+      {!rules && <div className="sd-bar"><button className="sd-text" onClick={()=>change({view:"capacity"})}>Disponibilidade semanal</button><button className="sd-text" onClick={()=>change({view:"guide"})}>Qual recurso usar?</button></div>}
       <div className="sd-search">
         <Search />
         <input
@@ -814,6 +821,10 @@ function Directory({
           </button>
         )}
       </div>
+      {rules && d.canManage && <details><summary>Mais formas de configurar</summary>
+        <button className="sd-text" onClick={()=>change({view:"read"})}>Revisar vínculos de um texto</button>
+        <button className="sd-text" onClick={()=>change({view:"reuse"})}>Reaproveitar uma prática</button>
+      </details>}
       {rules
         ? rows.map((x) => (
             <section className="sd-block" key={x.id}>
@@ -987,7 +998,7 @@ function EditRule({
   const [scope, S] = useState(rule?.scopeId || page.scope || ""),
     [id, I] = useState(rule?.refId || ""),
     [del, D] = useState(false),
-    [subject, T] = useState(rule?.subject || (scenario ? "Aprovar cenários do organograma" : ""));
+    [subject, T] = useState(rule?.subject || page.copy?.subject || (scenario ? "Aprovar cenários do organograma" : ""));
   const [relation, setRelation] = useState<keyof typeof relations>(
     rule?.relation || "COOPERATION",
   );
@@ -1041,6 +1052,7 @@ function EditRule({
   }
   return (
     <form onSubmit={submit}>
+      {page.copy && <p className="sd-tip">Rascunho a partir de {d.refs.find(r=>r.id===page.copy?.scopeId)?.name}. Revise o texto e escolha quem decide nesta equipe.</p>}
       {link && (
         <>
           <label>
@@ -1189,7 +1201,7 @@ function EditRule({
         <textarea
           name="detail"
           maxLength={4000}
-          defaultValue={rule?.description}
+          defaultValue={rule?.description ?? page.copy?.description}
         />
       </label>
       {!link && !fixed && (
@@ -2379,5 +2391,476 @@ function Capacity({ c, d }: { c: FeatureContext; d: Data }) {
         </details>
       )}
     </fieldset>
+  );
+}
+
+type Reading = {
+  line: string;
+  scopeId: string;
+  refId: string;
+  relation: string;
+  subject: string;
+};
+function ReadLinks({ d, send }: { d: Data; send: Send }) {
+  const teams = d.refs.filter(groupRef);
+  const [text, write] = useState(""),
+    [rows, review] = useState<Reading[]>([]);
+  const team = (id: string) => teams.find((x) => x.id === id);
+  const match = (name: string) => {
+    const hits = teams.filter((t) => fold(t.name.trim()) === fold(name.trim()));
+    return hits.length === 1 ? hits[0].id : "";
+  };
+  function parse(line: string): Reading {
+    const [phrase, ...topic] = line.split(":");
+    const words = phrase.trim().split(/\s+(coopera com|depende de)\s+/i);
+    const exact = words.length === 3;
+    return {
+      line,
+      scopeId: exact ? match(words[0]) : "",
+      refId: exact ? match(words[2]) : "",
+      relation: exact
+        ? words[1].toLowerCase() === "coopera com"
+          ? "COOPERATION"
+          : "DEPENDENCY"
+        : "",
+      subject: topic.join(":").trim(),
+    };
+  }
+  const lines = text
+    .split("\n")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const complete = (x: Reading) =>
+    !!(
+      team(x.scopeId) &&
+      team(x.refId) &&
+      x.scopeId !== x.refId &&
+      x.relation &&
+      x.subject.trim() &&
+      x.subject.length <= 180
+    );
+  const pending = rows.filter((x) => !complete(x)).length;
+  const repeated =
+    new Set(
+      rows.map((x) =>
+        JSON.stringify([
+          x.scopeId,
+          x.refId,
+          x.relation,
+          fold(x.subject.trim()),
+        ]),
+      ),
+    ).size !== rows.length;
+  function field(x: Reading, k: keyof Reading, value: string) {
+    review(rows.map((item) => (item === x ? { ...x, [k]: value } : item)));
+  }
+  return !rows.length ? (
+    <section className="sd-block">
+      <p>
+        Use os nomes das equipes que já estão no mapa. Escreva uma relação por
+        linha e indique o assunto depois dos dois-pontos.
+      </p>
+      <small>
+        Use “coopera com” ou “depende de”. Se faltar algo você poderá completar
+        na revisão. O texto é interpretado neste navegador.
+      </small>
+      <label>
+        Relações entre equipes
+        <textarea
+          rows={6}
+          maxLength={12000}
+          value={text}
+          onChange={(e) => write(e.target.value)}
+          placeholder="Equipe A coopera com Equipe B: plantões"
+        />
+      </label>
+      <button
+        className="sd-main"
+        disabled={!lines.length || lines.length > 30}
+        onClick={() => review(lines.map(parse))}
+      >
+        Revisar relações
+      </button>
+      {lines.length > 30 && (
+        <p role="alert">Revise até 30 linhas de cada vez.</p>
+      )}
+    </section>
+  ) : (
+    <>
+      <p>
+        {pending
+          ? pending +
+            " de " +
+            rows.length +
+            " com dados a conferir. Complete os campos antes de publicar."
+          : "Confira as equipes e os assuntos. Os vínculos iguais já publicados serão mantidos."}
+      </p>
+      {rows.map((row, i) => (
+        <details key={i} open={!complete(row) || undefined}>
+          <summary>
+            {i + 1}. {complete(row) ? row.subject : "Conferir esta linha"}
+          </summary>
+          <p>{row.line}</p>
+          <div className="sd-block">
+            <Picker
+              title={"Origem da linha " + (i + 1)}
+              value={row.scopeId}
+              refs={teams}
+              onPick={(id) => field(row, "scopeId", id)}
+              help="Selecione quem coopera ou precisa da entrega."
+            />
+            <label>
+              Relação
+              <select
+                value={row.relation}
+                onChange={(e) => field(row, "relation", e.target.value)}
+              >
+                <option value="">Qual é o vínculo?</option>
+                <option value="COOPERATION">Coopera com</option>
+                <option value="DEPENDENCY">Depende de</option>
+              </select>
+            </label>
+            <Picker
+              title={"Destino da linha " + (i + 1)}
+              value={row.refId}
+              refs={teams}
+              onPick={(id) => field(row, "refId", id)}
+              help="Escolha a outra equipe. Se houver homônimos, confira o contexto no mapa."
+            />
+            <label>
+              Assunto
+              <input
+                maxLength={180}
+                value={row.subject}
+                onChange={(e) => field(row, "subject", e.target.value)}
+              />
+            </label>
+            {row.refId && row.scopeId === row.refId && (
+              <p role="alert">Escolha equipes diferentes.</p>
+            )}
+          </div>
+        </details>
+      ))}
+      {rows.filter(complete).map((x, i) => (
+        <p className="sd-tip" key={i}>
+          {team(x.scopeId)?.name}{" "}
+          {x.relation === "COOPERATION" ? "coopera com" : "depende de"}{" "}
+          {team(x.refId)?.name} · {x.subject}
+        </p>
+      ))}
+      {repeated && !pending && (
+        <p role="alert">
+          Há duas linhas iguais. Diferencie os assuntos ou retire a repetição.
+        </p>
+      )}
+      <footer>
+        <button className="sd-text" onClick={() => review([])}>
+          Voltar ao texto
+        </button>
+        <button
+          className="sd-main"
+          disabled={!!pending || repeated}
+          onClick={() =>
+            void send(
+              "/links/batch",
+              {
+                rows: rows.map(({ line, ...row }) => ({
+                  ...row,
+                  from: team(row.scopeId)?.name,
+                  to: team(row.refId)?.name,
+                })),
+              },
+              "POST",
+              (item) => ({ view: "rules", item }),
+            )
+          }
+        >
+          Publicar vínculos
+        </button>
+      </footer>
+    </>
+  );
+}
+function Reuse({ d, change }: { d: Data; change: (v: Start) => void }) {
+  const [scope, choose] = useState(""),
+    [topic, select] = useState(""),
+    [source, pick] = useState("");
+  const active = d.rules.filter(
+    (r) =>
+      r.kind === "AUTHORITY" &&
+      (!r.startsOn || r.startsOn <= d.today) &&
+      (!r.endsOn || r.endsOn >= d.today),
+  );
+  const candidates = active.filter(
+    (r) =>
+      !r.enforceScenario &&
+      !r.enforceTransfer &&
+      !r.subunitReview &&
+      r.scopeId &&
+      r.scopeId !== scope,
+  );
+  const normalized = (s: string) => fold(s.trim()).replace(/\s+/g, " ");
+  const groups = new Map(
+    candidates.map((r) => [normalized(r.subject), r.subject]),
+  );
+  const choices = candidates.filter((r) => normalized(r.subject) === topic);
+  const local = active.find(
+    (r) =>
+      normalized(r.subject) === topic && (!r.scopeId || r.scopeId === scope),
+  );
+  const by = (id: string | null) => d.refs.find((r) => r.id === id);
+  const selected = choices.find((r) => r.id === source);
+  return (
+    <>
+      <p>
+        Compare regras já usadas em outras equipes. Escolha uma como ponto de
+        partida. O destino mantém suas exceções.
+      </p>
+      <Picker
+        title="Equipe de destino"
+        refs={d.refs.filter(groupRef)}
+        value={scope}
+        onPick={(id) => {
+          choose(id);
+          select("");
+          pick("");
+        }}
+        help="O rascunho vale só para esta equipe. Quem decide será escolhido novamente."
+      />
+      {scope && (
+        <label>
+          Assunto
+          <select
+            value={topic}
+            onChange={(e) => {
+              select(e.target.value);
+              pick("");
+            }}
+          >
+            <option value="">Escolha um assunto</option>
+            {[...groups].map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {scope && !groups.size && (
+        <small>
+          Não há autoridades vigentes em outras equipes para comparar.
+        </small>
+      )}
+      {local && (
+        <p className="sd-tip">
+          A regra de {by(local.scopeId)?.name || "toda a organização"} continua
+          valendo. Quem decide hoje é {by(local.refId)?.name}. Consulte a regra
+          existente antes de propor uma mudança.
+        </p>
+      )}
+      {choices.length > 1 && (
+        <p>
+          Há mais de uma prática para o mesmo assunto. Compare a origem, a
+          função responsável e os limites.
+        </p>
+      )}
+      {choices.map((r) => (
+        <label key={r.id} className="sd-protect">
+          <input
+            type="radio"
+            name="sourceRule"
+            value={r.id}
+            disabled={!!local}
+            checked={source === r.id}
+            onChange={() => pick(r.id)}
+          />
+          <span>
+            {by(r.scopeId)?.name} · {by(r.refId)?.name}
+            <small>{r.description || "Sem orientação adicional"}</small>
+            <small>
+              {r.maxCents != null
+                ? "Até " + money(r.maxCents)
+                : "Sem limite informado"}
+            </small>
+          </span>
+        </label>
+      ))}
+      {selected && (
+        <div className="sd-tip">
+          Só o assunto e o texto serão copiados. Revise o texto, o limite e a
+          vigência. Escolha a função responsável no destino antes de salvar.
+        </div>
+      )}
+      <footer>
+        <button className="sd-text" onClick={() => change({ view: "rules" })}>
+          Manter como está
+        </button>
+        <button
+          className="sd-main"
+          disabled={!selected || !!local}
+          onClick={() => change({ view: "rule", scope, copy: selected })}
+        >
+          Preparar rascunho
+        </button>
+      </footer>
+    </>
+  );
+}
+function NeedGuide({ d, change }: { d: Data; change: (v: Start) => void }) {
+  const [need, type] = useState(""),
+    [step, next] = useState(0),
+    [choice, pick] = useState(""),
+    [result, expect] = useState("");
+  const choices: {
+    id: string;
+    label: string;
+    detail: string;
+    view?: Start["view"];
+  }[] = [
+    {
+      id: "order",
+      label: "Duas equipes precisam decidir em ordem",
+      detail:
+        "Abra uma proposta, escolha as duas funções e marque “Decidir em sequência”. Teste também uma objeção na primeira etapa.",
+      view: "propose",
+    },
+    {
+      id: "week",
+      label: "Duas equipes disputam o tempo de uma pessoa",
+      detail:
+        "Compare a dedicação na mesma semana. Se houver sobreposição, registre o ajuste e peça à pessoa que confira o resultado.",
+      view: "capacity",
+    },
+    {
+      id: "who",
+      label: "Precisamos saber quem pode decidir",
+      detail:
+        "Pesquise o assunto e confira o escopo. Quem ocupa a função pode mudar. A descrição da autoridade não concede acesso ao sistema.",
+      view: "rules",
+    },
+    {
+      id: "extra",
+      label: "Precisamos de um efeito que o OrgMap ainda não realiza",
+      detail:
+        "Descreva o que outro sistema precisa fazer, quem autoriza e o que deve acontecer se o pedido se repetir. Leve o resumo para avaliação técnica antes de conceder acesso.",
+    },
+  ];
+  const target = choices.find((x) => x.id === choice);
+  const summary = [need, target?.label, target?.detail, result]
+    .filter(Boolean)
+    .join("\n\n");
+  return (
+    <>
+      {step === 0 ? (
+        <>
+          <p>
+            Descubra se uma função existente já resolve seu caso. Este roteiro
+            usa apenas o que você digitar aqui, sem consultar páginas ou notas.
+          </p>
+          <label>
+            O que sua equipe precisa fazer?
+            <textarea
+              value={need}
+              onChange={(e) => type(e.target.value)}
+              placeholder="Conte uma situação concreta, sem dados privados."
+            />
+          </label>
+          <button
+            className="sd-main"
+            disabled={!need.trim()}
+            onClick={() => next(1)}
+          >
+            Avaliar necessidade
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="sd-tip">{need}</p>
+          {step === 1 && (
+            <>
+              <h3>O que precisa acontecer para o pedido estar resolvido?</h3>
+              {choices.map((x) => (
+                <button
+                  key={x.id}
+                  className="sd-row"
+                  aria-pressed={choice === x.id}
+                  onClick={() => pick(x.id)}
+                >
+                  {x.label}
+                  {choice === x.id ? <Check /> : <ChevronRight />}
+                </button>
+              ))}
+              {target && (
+                <>
+                  <section className="sd-block">
+                    <h3>
+                      {target.view
+                        ? "Experimente o recurso disponível"
+                        : "Avalie uma extensão"}
+                    </h3>
+                    <p>{target.detail}</p>
+                    {target.view &&
+                      (d.canManage || target.view !== "propose") && (
+                        <button
+                          className="sd-text"
+                          onClick={() => change({ view: target.view })}
+                        >
+                          Abrir recurso
+                        </button>
+                      )}
+                  </section>
+                  <label>
+                    Como verificar se funcionou?
+                    <textarea
+                      value={result}
+                      onChange={(e) => expect(e.target.value)}
+                      placeholder="Inclua um caso que deve passar e outro que deve ser recusado."
+                    />
+                  </label>
+                </>
+              )}
+              <footer>
+                <button className="sd-text" onClick={() => next(0)}>
+                  Editar pedido
+                </button>
+                <button
+                  className="sd-main"
+                  disabled={!target || !result.trim()}
+                  onClick={() => next(2)}
+                >
+                  Concluir avaliação
+                </button>
+              </footer>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <h3>
+                {target?.view
+                  ? "Há um recurso para experimentar"
+                  : "Pedido pronto para revisão técnica"}
+              </h3>
+              <p>{target?.detail}</p>
+              <p>{result}</p>
+              <p className="sd-tip">
+                Nenhum plugin foi ativado. Nada foi enviado. Baixe o resumo para
+                guardar esta avaliação antes de sair.
+              </p>
+              <a
+                download="avaliacao-orgmap.txt"
+                href={
+                  "data:text/plain;charset=utf-8," + encodeURIComponent(summary)
+                }
+              >
+                Baixar resumo
+              </a>
+              <button className="sd-text" onClick={() => next(1)}>
+                Rever alternativas
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </>
   );
 }
