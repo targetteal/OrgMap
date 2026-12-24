@@ -4,27 +4,37 @@
 
 ## Leitura da matriz
 
-A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, seus passos e aceites anteriores, o critério revisado e a pendência por organização. A coluna de tela usa caminhos relativos à galeria entregue separadamente. Uma tela relacionada pode ilustrar só a primeira etapa. “Verificada” exige o critério revisado aplicável ao arranjo. “Parcial” indica alguma etapa ou condição testada, inclusive por API. “Fora do modelo” vale só para a configuração montada. As sete jornadas adiadas pelo estudo permanecem visíveis.
+A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, seus passos e aceites anteriores, o critério revisado e a pendência por organização. A coluna de tela usa caminhos relativos à galeria entregue separadamente. Uma tela relacionada pode ilustrar só a primeira etapa. “Verificada” exige o critério revisado aplicável ao arranjo. “Parcial” indica alguma etapa ou condição testada, inclusive por API. “Fora do modelo” vale só para a configuração montada. As sete jornadas adiadas pelo estudo foram retomadas nas rodadas 20 e 21. O aceite é o critério revisado da matriz. Os passos anteriores permitem conferir onde a solução mudou. O conjunto reúne rodadas sucessivas na branch, sem uma repetição integral em um único commit.
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 132 |
+| Verificada | 157 |
 | Parcial | 0 |
 | Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
-| Adiada no estudo | 25 |
+| Adiada no estudo | 0 |
 | Total | 170 |
 
-J01, J02, J06, J07, J08, J09, J10, J11, J12, J14, J15, J16, J17, J18, J19, J22, J23, J24, J25, J26, J33 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J13, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J07, J08, J09, J10, J11, J12, J14, J15, J16, J17, J18, J19, J20, J21, J22, J23, J24, J25, J26, J27, J28, J32, J33 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J13, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+
+| Organização | Verificadas | Fora do modelo inicial |
+|---|---:|---|
+| Mosaico | 34 | Nenhuma |
+| Atlas | 34 | Nenhuma |
+| Horizonte | 33 | J05, autonomia por papel |
+| Semente | 28 | J03, J04, J13, J29, J30 e J31 |
+| Nexo | 28 | J03, J04, J13, J29, J30 e J31 |
+
+As seis exclusões em Semente e Nexo exigem organograma formal para importar posições, consultar reporte, transferir unidades ou planejar e aplicar cenários. Os ensaios temporários de J08 e J12 estão contabilizados e identificados separadamente. Os 13 casos excluídos não contam como passagens.
 
 ## O que mudou nas seis frentes
 
 1. **Estrutura.** A referência usa o identificador da unidade, posição, círculo ou papel existente. A cooperação admite reciprocidade e ciclos. Dependência relaciona duas equipes. Representação liga uma equipe ao papel ou à posição que fala por ela. Nenhum vínculo por si confere permissão ou cria chefia. Não há cadastro paralelo de acordos por pessoa.
 2. **Autoridade.** A organização descreve o assunto, onde vale, quem decide, o período e o limite opcional em reais. A decisão registra a versão e os ocupantes. Aprovar e consentir exigem resposta explícita. Consultar permite parecer. Informar permite acompanhar. Troca de ocupante exige revisar. Para efetivar uma transferência também é necessária a permissão de gestão do organograma. É possível exigir aprovação para mover uma unidade. Essa escolha é explícita e vale até a retirada da regra.
 3. **Experiência.** A administração escolhe e antevê a entrada. A pessoa acessa a ficha pelo mapa, consulta o responsável, envia a proposta e acompanha a rodada. Uma transferência começa arrastando a unidade. A revisão de metas aceita participantes da estrutura e remove repetições.
-4. **Persistência.** Migrações aditivas 987 a 990, política de isolamento por organização, versões e registro de eventos. Negociação usa o módulo de metas. O acordo preserva os termos negociados. Alterar uma métrica continua sendo operação independente.
+4. **Persistência.** Migrações aditivas 987 a 992, política de isolamento por organização, versões e registro de eventos. Negociação usa o módulo de metas. O acordo preserva os termos negociados. Alterar uma métrica continua sendo operação independente.
 5. **Validação.** Cinco organizações fictícias criadas na interface. Contas e dados estruturais preparados por API, convites em ambiente local, seis contas com sessões separadas. A cooperativa da décima segunda rodada foi configurada pela interface. A autonomia de pessoas sem treinamento ainda depende do piloto humano. Capturas anteriores usam o frontend da base e posteriores usam a branch, com bases de teste recriadas. Alguns pares mostram o ponto inicial e a ação que passou a existir.
-6. **Operação.** Build concluído com aviso de tamanho de pacotes. Passaram 902 + 8 testes web e 27 testes selecionados de integração com PostgreSQL. A primeira execução em Docker sofreu falha de armazenamento. O ensaio foi repetido em PostgreSQL 18.7 local isolado. Uma cópia física com WAL foi iniciada separadamente. Contagem de organizações, quantidade de registros e resumo do conteúdo ordenado de 55 documentos de estrutura e decisões coincidiram. A instância restaurada foi encerrada.
+6. **Operação.** Build concluído com aviso de tamanho de pacotes. Passaram 902 + 8 testes web e 27 testes selecionados de integração com PostgreSQL e 19 de migração. A primeira execução em Docker sofreu falha de armazenamento. O ensaio foi repetido em PostgreSQL 18.7 local isolado. Uma cópia física com WAL foi iniciada separadamente. Contagem de organizações, quantidade de registros e resumo do conteúdo ordenado de 55 documentos de estrutura e decisões coincidiram. A instância restaurada foi encerrada.
 
 ## Evidências por arranjo
 
@@ -44,7 +54,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 937 capturas organizadas por modelo e 300 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 1.032 capturas organizadas por modelo e 350 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -191,12 +201,19 @@ J17 e J33 estavam adiadas no estudo. Testamos os critérios revisados nas cinco 
 
 No segundo ensaio, vinculamos uma página compartilhada, reduzimos a cotação de R$ 4.000 para R$ 3.500 e conferimos que apenas a segunda aprovação caiu. Após alterar a página no editor, o servidor recusou concluir com as aprovações antigas. A revisão reiniciou as duas etapas. Depois de ambas, o autor registrou a conclusão uma vez e a repetição foi recusada. A ação registra a providência declarada pelo autor. Não cria ordem de compra externa. A verificação de acesso à fonte inclui a página privada, o módulo desligado e o arquivamento. A versão da página usa a revisão da linha no PostgreSQL, de modo conservador. Uma alteração de metadados pode exigir nova análise.
 
+## Rodada 21 · disponibilidade, fontes e reaproveitamento
+
+- **J27 e J28.** A mesma pessoa recebeu 60% e 55% na primeira semana e 55% na seguinte. Uma terceira conta fez uma sugestão, sem consultar o plano ou editar o total. A pessoa contestou os 115% e informou que o conflito persistia mesmo a 100%. Após outro ajuste, confirmou melhora a 90%. A soma serve como sinal. O histórico semanal tem oito registros. A edição exige gestão das configurações e a consulta individual também é permitida à pessoa afetada. Os grupos e nomes são os registrados no momento da distribuição.
+- **J20.** Em Responsabilidades, duas relações com a mesma origem entraram como texto. A publicação ficou bloqueada até completar a relação ambígua. O servidor confirmou os mesmos identificadores no mapa. O leitor reconhece “coopera com” e “depende de” entre equipes preexistentes, com assunto após dois-pontos. Outras frases exigem interpretação manual. O lote aceita até 30 linhas. Um teste de API verificou recusa de referência externa, nome desatualizado, falta de permissão e repetição sem duplicação.
+- **J21.** Comparamos práticas de duas áreas para o mesmo assunto, com limites de R$ 1.000 e R$ 2.000. O rascunho recebeu texto e assunto. A escolha de função e de R$ 750 foi explícita. A próxima tentativa preservou o limite local. A operação reutiliza autoridades descritivas vigentes, sem biblioteca de modelos ou cópia de regras obrigatórias.
+- **J32.** Um pedido vago abriu um roteiro local com alternativas. Testamos uma função já disponível e um pedido de extensão que podia ser baixado para revisão. A configuração ficou idêntica. O roteiro não consulta documentos, envia solicitações ou constrói plugins.
+
 ## Condições para liberar
 
 - **Autoridade obrigatória.** Limites financeiros continuam restritos a propostas vinculadas. Transferências ficam protegidas quando a regra é ativada. Ainda é preciso testar os demais caminhos de escrita, incluindo importação e remoção. A política de transferência é permanente até sua retirada, não admite teto financeiro nem vigência temporária e não substitui permissões de acesso.
 - **Privacidade e continuidade.** Conferir revogação de anexos, abas abertas e acessos após desligamento definitivo. Preservar histórico sem reabrir material restrito.
 - **Mudança estrutural.** Verificar em homologação a continuidade do serviço, a recuperação após indisponibilidade e a suspensão da conta responsável antes do horário marcado.
-- **Cobertura.** Resolver as pendências da matriz para o escopo de lançamento. As adiadas J20, J21, J27, J28 e J32 precisam de decisão explícita de escopo antes de qualquer alegação de cobertura total.
+- **Cobertura.** Repetir os fluxos críticos no candidato final de homologação. Conferir os 13 casos fora do modelo se os módulos forem ativados. Revisar a atribuição de quem pode planejar disponibilidade e o tratamento de histórico após remoção de equipes.
 - **Homologação.** Medir espaço livre, cópia e restauração do banco e arquivos em ambiente separado, aplicar as migrações sobre uma cópia da versão anterior e executar testes por conta e organização. Confirmar compatibilidade com a versão anterior antes da reversão. Conferir tempo de consulta, bloqueios de banco, falhas de autorização, conflitos e erros de servidor sob carga.
 - **Reversão.** Diante de vazamento, efeito duplicado, decisão incorreta ou falha de migração, interromper novas alterações pelos mecanismos operacionais disponíveis, preservar evidências e suspender a expansão. Voltar o aplicativo à versão anterior apenas após ensaio de compatibilidade, mantendo tabelas aditivas e dados. Reconciliar eventos posteriores ao backup antes de considerar restauração. Revalidar os acessos e as cinco entradas. Não há chave global de desligamento demonstrada.
 
@@ -210,5 +227,7 @@ Recrutar uma dupla por arranjo, uma pessoa administradora e outra participante. 
 4. “Troque quem ocupa a função, tente agir com a conta antiga e explique quem pode continuar.”
 5. “Combine um prazo de atendimento com outra equipe. Peça cinco horas em vez de quatro e mostre o que ficou valendo.”
 6. “Se houver hierarquia, transfira uma equipe com aprovação. Caso contrário, mude uma parceria sem criar chefia. Encontre a decisão original.”
+7. “Você recebeu dois plantões que se sobrepõem. O total voltou a 100%, mas o conflito continua. Como você avisa isso e verifica se foi resolvido?”
+8. “Adapte a regra de viagem de outra área sem trazer o limite dela. Depois altere só a cotação de um pedido e mostre quais confirmações continuam válidas.”
 
 Critério proposto para o piloto — todas as duplas devem identificar corretamente quem decide e reconhecer impedimentos sem produzir ação indevida. Pelo menos quatro das cinco devem concluir cada tarefa aplicável sem orientação, com relato separado para tarefas de menor amostra. Repetir com novos participantes após corrigir erros críticos. Nenhuma sessão humana foi realizada nesta rodada.
