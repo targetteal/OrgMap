@@ -128,12 +128,31 @@ if (
   operatorSource.pathname !== runtimeSource.pathname
 )
   throw Error("MATCHING_LOCAL_DATABASE_SOURCES_REQUIRED");
-async function run(args: string[], isolated = false) {
+// Integration fixtures all start from the same full schema. Migrate it once and
+// let each of them clone it instead of replaying every migration.
+const templateName = "orgmap_template_" + randomBytes(8).toString("hex");
+let template: string | undefined;
+async function prepareTemplate() {
+  const url = new URL(adminUrl);
+  url.pathname = "/" + templateName;
+  await admin.query('CREATE DATABASE "' + templateName + '"');
+  template = templateName;
+  await run(["server/src/migrate.ts"], true, {
+    MIGRATION_DATABASE_URL: url.href,
+    MIGRATION_MAX_PREFIX: "999",
+  });
+}
+async function run(
+  args: string[],
+  isolated = false,
+  extraEnv: Record<string, string> = {},
+) {
   const childEnv = { ...process.env };
   // Each isolated owner runner chooses its own schema. Integral runs must not
   // inherit a narrowed selection from the calling shell.
   delete childEnv.MIGRATION_SCOPE;
   delete childEnv.MIGRATION_MAX_PREFIX;
+  delete childEnv.ORGMAP_TEST_TEMPLATE_DATABASE;
   await new Promise<void>((resolve, reject) => {
     const p = spawn(process.execPath, ["--import", "tsx", ...args], {
       stdio: "inherit",
@@ -148,6 +167,7 @@ async function run(args: string[], isolated = false) {
           ? (process.env.DATABASE_URL ??
             "postgres://orgmap_app:orgmap_app_local_only@127.0.0.1:55432/orgmap")
           : runtime.href,
+        ...extraEnv,
       },
     });
     p.on("error", reject);
@@ -190,19 +210,27 @@ try {
       failures.push(error);
     }
   }
-  if (!listOnly && !process.argv.includes("--foundation"))
+  if (!listOnly && !process.argv.includes("--foundation")) {
+    await prepareTemplate();
     for (const args of isolatedCommands)
       try {
-        await run(args, true);
+        // Only server/integration/test-runner.ts reads this, directly or when a
+        // lifecycle snapshot starts it.
+        await run(args, true, { ORGMAP_TEST_TEMPLATE_DATABASE: templateName });
       } catch (error) {
         failures.push(error);
       }
+  }
   if (failures.length)
     throw new AggregateError(failures, "Server test slices failed");
 } finally {
   try {
     if (created)
       await admin.query('DROP DATABASE IF EXISTS "' + name + '" WITH (FORCE)');
+    if (template)
+      await admin.query(
+        'DROP DATABASE IF EXISTS "' + template + '" WITH (FORCE)',
+      );
   } finally {
     await admin.end();
   }
