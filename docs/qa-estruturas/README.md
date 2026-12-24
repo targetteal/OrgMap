@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 122 |
+| Verificada | 132 |
 | Parcial | 0 |
 | Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
-| Adiada no estudo | 35 |
+| Adiada no estudo | 25 |
 | Total | 170 |
 
-J01, J02, J06, J07, J08, J09, J10, J11, J12, J14, J15, J16, J18, J19, J22, J23, J24, J25, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J13, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J07, J08, J09, J10, J11, J12, J14, J15, J16, J17, J18, J19, J22, J23, J24, J25, J26, J33 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J13, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 877 capturas organizadas por modelo e 275 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 937 capturas organizadas por modelo e 300 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -185,12 +185,18 @@ A API recusou edição direta nos cinco casos. Também recusou o cenário em lot
 
 Em Semente e Nexo ativamos o organograma temporariamente e usamos papéis como responsáveis. Restauramos os módulos e verificamos o bloqueio de acesso ao mapa. Em Semente conferimos a política efetiva de um círculo participante. Em Nexo comparamos vínculos, nomes e ocupantes de papéis e círculos, sem ensaio de cenário em lote. Os dados de teste permanecem isolados. O critério de J08 cobre a transferência de unidades. Não há ensaio equivalente de movimentação de círculos.
 
+## Vigésima rodada · ordem e revisão das decisões
+
+J17 e J33 estavam adiadas no estudo. Testamos os critérios revisados nas cinco organizações. Cada ensaio partiu de uma proposta com duas funções, cada uma com um ocupante distinto. No fluxo em sequência, a segunda função não pôde decidir antes da primeira, depois de uma objeção nem no início da rodada revista. Pessoas repetidas em etapas diferentes são recusadas. A escolha de sequência vale para aquela proposta. Não há geração automática de extensões nem imposição de uma ordem para todas as compras da organização.
+
+No segundo ensaio, vinculamos uma página compartilhada, reduzimos a cotação de R$ 4.000 para R$ 3.500 e conferimos que apenas a segunda aprovação caiu. Após alterar a página no editor, o servidor recusou concluir com as aprovações antigas. A revisão reiniciou as duas etapas. Depois de ambas, o autor registrou a conclusão uma vez e a repetição foi recusada. A ação registra a providência declarada pelo autor. Não cria ordem de compra externa. A verificação de acesso à fonte inclui a página privada, o módulo desligado e o arquivamento. A versão da página usa a revisão da linha no PostgreSQL, de modo conservador. Uma alteração de metadados pode exigir nova análise.
+
 ## Condições para liberar
 
 - **Autoridade obrigatória.** Limites financeiros continuam restritos a propostas vinculadas. Transferências ficam protegidas quando a regra é ativada. Ainda é preciso testar os demais caminhos de escrita, incluindo importação e remoção. A política de transferência é permanente até sua retirada, não admite teto financeiro nem vigência temporária e não substitui permissões de acesso.
 - **Privacidade e continuidade.** Conferir revogação de anexos, abas abertas e acessos após desligamento definitivo. Preservar histórico sem reabrir material restrito.
 - **Mudança estrutural.** Verificar em homologação a continuidade do serviço, a recuperação após indisponibilidade e a suspensão da conta responsável antes do horário marcado.
-- **Cobertura.** Resolver as pendências da matriz para o escopo de lançamento. As adiadas J17, J20, J21, J27, J28, J32 e J33 precisam de decisão explícita de escopo antes de qualquer alegação de cobertura total.
+- **Cobertura.** Resolver as pendências da matriz para o escopo de lançamento. As adiadas J20, J21, J27, J28 e J32 precisam de decisão explícita de escopo antes de qualquer alegação de cobertura total.
 - **Homologação.** Medir espaço livre, cópia e restauração do banco e arquivos em ambiente separado, aplicar as migrações sobre uma cópia da versão anterior e executar testes por conta e organização. Confirmar compatibilidade com a versão anterior antes da reversão. Conferir tempo de consulta, bloqueios de banco, falhas de autorização, conflitos e erros de servidor sob carga.
 - **Reversão.** Diante de vazamento, efeito duplicado, decisão incorreta ou falha de migração, interromper novas alterações pelos mecanismos operacionais disponíveis, preservar evidências e suspender a expansão. Voltar o aplicativo à versão anterior apenas após ensaio de compatibilidade, mantendo tabelas aditivas e dados. Reconciliar eventos posteriores ao backup antes de considerar restauração. Revalidar os acessos e as cinco entradas. Não há chave global de desligamento demonstrada.
 
