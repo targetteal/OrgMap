@@ -190,6 +190,29 @@ test("authority, consent, consult, transfer and tenant boundary with independent
       false,
       observer.memberId,
     );
+    const capacity=api+"/capacity";
+    const week={week:"2027-01-04",memberId:first.memberId};
+    const getWeek=capacity+"?memberId="+week.memberId+"&week="+week.week;
+    const assign={...week,action:"ASSIGN",groupId:unit.id,percent:60,version:0};
+    assert.equal((await observer.person.call("POST",capacity,assign)).statusCode,403);
+    assert.equal((await owner.call("POST",capacity,{...assign,groupId:other.rootCircle.id})).statusCode,422);
+    ok(await owner.call("POST",capacity,assign));
+    const secondShare={...assign,groupId:dest.id,percent:55};
+    assert.equal((await owner.call("POST",capacity,secondShare)).statusCode,409);
+    ok(await owner.call("POST",capacity,{...secondShare,version:1}));
+    ok(await owner.call("POST",capacity,{...secondShare,week:"2027-01-11"}));
+    assert.equal((await observer.person.call("GET",getWeek)).statusCode,403);
+    ok(await observer.person.call("POST",capacity,{...secondShare,action:"SUGGEST",percent:40}));
+    assert.equal(ok(await first.person.call("GET",getWeek)).total,115);
+    ok(await first.person.call("POST",capacity,{...week,version:3,action:"CONTEST",note:"Dois plantões"}));
+    ok(await owner.call("POST",capacity,{...secondShare,percent:40,version:4}));
+    const corrected=ok(await first.person.call("GET",getWeek));
+    assert.equal(corrected.total,100);
+    assert.equal(corrected.review,"RECHECK");
+    const check={...week,version:5,action:"CHECK",resolved:false,note:"Mesmo horário"};
+    assert.equal((await owner.call("POST",capacity,check)).statusCode,403);
+    ok(await first.person.call("POST",capacity,check));
+    assert.equal(ok(await owner.call("GET",getWeek)).review,"CONTESTED");
     const firstRead = await directory();
     assert.equal(
       firstRead.refs.find((x: StructuralRef) => x.id === unit.id).people[0].id,

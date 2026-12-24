@@ -187,7 +187,7 @@ type Start = {
   scope?: string;
   dest?: string;
   move?: boolean;
-  view?: "rules" | "list" | "rule" | "link" | "propose" | "detail";
+  view?: "capacity" | "rules" | "list" | "rule" | "link" | "propose" | "detail";
   item?: string;
   seed?: Rule;
 };
@@ -453,6 +453,7 @@ function Sheet({
   }
   const view = page.view || "list";
   const heading = {
+    capacity: "Disponibilidade semanal",
     list: "Minhas decisões",
     rules: "Quem decide e colabora",
     rule: page.item ? "Editar autoridade" : "Definir autoridade",
@@ -524,6 +525,7 @@ function Sheet({
           {(view === "rule" || view === "link") && (
             <EditRule d={data} page={page} send={send} home={home} />
           )}
+          {view === "capacity" && <Capacity c={c} d={data} />}
           {view === "propose" && (
             <Propose c={c} d={data} page={page} send={send} />
           )}
@@ -747,6 +749,7 @@ function Directory({
           ? "Descubra o que cada função pode decidir e como as equipes colaboram."
           : "Consulte as propostas que você iniciou ou das quais participa."}
       </p>
+      {!rules && <button className="sd-text" onClick={()=>change({view:"capacity"})}>Disponibilidade semanal</button>}
       <div className="sd-search">
         <Search />
         <input
@@ -2107,5 +2110,274 @@ function Respond({
         </footer>
       )}
     </>
+  );
+}
+
+type CapacityWeek = {
+  version: number;
+  total: number;
+  review?: "CONTESTED" | "RECHECK" | "CONFIRMED";
+  owner?: string;
+  entries: { name: string; groupId: string; percent: number }[];
+  history: {
+    action: string;
+    at: string;
+    by: string;
+    note: string;
+    total: number;
+    group?: string;
+    percent?: number;
+  }[];
+};
+function monday(value = new Date()) {
+  value.setDate(value.getDate() - ((value.getDay() + 6) % 7));
+  return [
+    value.getFullYear(),
+    String(value.getMonth() + 1).padStart(2, "0"),
+    String(value.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+const capacityLabels: Record<string, string> = {
+  ASSIGN: "Distribuição atualizada",
+  SUGGEST: "Sugestão sem alteração do plano",
+  CONTEST: "Sinal contestado",
+  CONFIRMED: "Melhora confirmada",
+  REOPEN: "Problema ainda presente",
+};
+function Capacity({ c, d }: { c: FeatureContext; d: Data }) {
+  const [memberId, person] = useState(d.memberId),
+    [week, setWeek] = useState(monday),
+    [tick, reload] = useState(0);
+  const [groupId, group] = useState(""),
+    [message, notify] = useState(""),
+    [busy, wait] = useState(false);
+  const people = new Map(
+    d.refs.flatMap((r) => r.people.map((m) => [m.id, m.name] as const)),
+  );
+  const self = memberId === d.memberId;
+  const visible = self || d.canManage;
+  const path = base + "/capacity";
+  const { data: plan, error } = useResource<CapacityWeek>(
+    c,
+    visible ? path + "?memberId=" + memberId + "&week=" + week : null,
+    tick,
+  );
+  const previous = plan?.entries.find((x) => x.groupId === groupId);
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const action = (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
+      "value",
+    );
+    if (busy || !action) return;
+    wait(true);
+    notify("");
+    try {
+      await c.api(resourcePath(c, path), {
+        method: "POST",
+        body: {
+          memberId,
+          week,
+          version: plan?.version ?? 0,
+          action,
+          note: form.get("note") || "",
+          ...(form.has("percent")
+            ? { percent: Number(form.get("percent")), groupId }
+            : {}),
+          ...(action === "CHECK"
+            ? { resolved: form.get("result") === "yes" }
+            : {}),
+        },
+      });
+      notify(
+        action === "SUGGEST"
+          ? "Sugestão enviada. A distribuição não mudou."
+          : "Registro salvo.",
+      );
+      reload((i) => i + 1);
+    } catch (err) {
+      notify(errorMessage(err));
+      reload((i) => i + 1);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <fieldset disabled={busy} className="sd-week">
+      <p>
+        Compare a dedicação prevista em cada equipe. Escolha um dia para ver a
+        semana que começa na segunda-feira.
+      </p>
+      <div className="sd-week-fields">
+        <label>
+          Pessoa
+          <select
+            value={memberId}
+            onChange={(e) => {
+              person(e.target.value);
+              group("");
+              notify("");
+            }}
+          >
+            <option value={d.memberId}>Eu</option>
+            {[...people.entries()]
+              .filter(([id]) => id !== d.memberId)
+              .sort((a, b) => a[1].localeCompare(b[1]))
+              .map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          Semana de
+          <input
+            type="date"
+            value={week}
+            onChange={(e) => {
+              if (e.target.value) {
+                setWeek(monday(new Date(e.target.value + "T12:00:00")));
+                notify("");
+                group("");
+              }
+            }}
+          />
+        </label>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {plan && (
+        <section className="sd-block">
+          <div className="sd-bar">
+            <h3>Dedicação prevista</h3>
+            <strong>{plan.total}%</strong>
+          </div>
+          {plan.entries.map((x) => (
+            <div key={x.groupId} className="sd-bar">
+              <span>{x.name}</span>
+              <b>{x.percent}%</b>
+            </div>
+          ))}
+          {!plan.entries.length && (
+            <small>Nenhuma distribuição registrada nesta semana.</small>
+          )}
+          {plan.total > 100 && (
+            <p className="sd-tip">
+              A soma supera a semana em {plan.total - 100} pontos percentuais.
+              Confira se as atividades se sobrepõem.
+            </p>
+          )}
+          {plan.review && (
+            <p className="sd-tip">
+              {plan.review === "CONTESTED"
+                ? "Aguardando revisão de quem administra."
+                : plan.review === "RECHECK"
+                  ? "Ajuste feito por " +
+                    plan.owner +
+                    ". Falta a pessoa confirmar se a carga melhorou."
+                  : "A pessoa confirmou que a carga melhorou."}
+            </p>
+          )}
+        </section>
+      )}
+      {!visible && (
+        <small>
+          Você pode sugerir uma distribuição. Só a própria pessoa e quem
+          administra a organização consultam o plano.
+        </small>
+      )}
+      {self &&
+        plan &&
+        ((plan.total > 100 && !plan.review) ||
+          plan.review === "RECHECK" ||
+          (plan.total > 100 && plan.review === "CONFIRMED")) && (
+          <form onSubmit={save} key={"check" + plan.version}>
+            {plan.review === "RECHECK" && (
+              <label>
+                Depois do ajuste, como ficou sua carga?
+                <select required name="result" defaultValue="">
+                  <option value="">Escolha uma resposta</option>
+                  <option value="no">O problema continua</option>
+                  <option value="yes">A carga melhorou</option>
+                </select>
+              </label>
+            )}
+            <label>
+              O que aconteceu na prática?
+              <textarea
+                name="note"
+                required
+                maxLength={600}
+                placeholder="Explique o que precisa ser revisto ou o que melhorou."
+              />
+            </label>
+            <button
+              className="sd-main"
+              value={plan.review === "RECHECK" ? "CHECK" : "CONTEST"}
+            >
+              {plan.review === "RECHECK"
+                ? "Registrar retorno"
+                : "Contestar sinal"}
+            </button>
+          </form>
+        )}
+      {(!visible || plan) && (
+        <form onSubmit={save} key={memberId + week + tick}>
+          <h3>{d.canManage ? "Distribuir a semana" : "Sugerir dedicação"}</h3>
+          <Picker
+            title="Equipe"
+            value={groupId}
+            onPick={group}
+            refs={d.refs.filter(groupRef)}
+            help="Selecione uma unidade ou um círculo. Cada equipe conta uma vez por semana."
+          />
+          <label>
+            Dedicação (%)
+            <input
+              type="number"
+              key={groupId}
+              name="percent"
+              min="0"
+              max="100"
+              defaultValue={previous?.percent}
+              required
+            />
+          </label>
+          {d.canManage && previous && (
+            <small>
+              O valor substitui o anterior. Use zero para retirar a equipe da
+              semana.
+            </small>
+          )}
+          <button
+            className="sd-main"
+            disabled={!groupId}
+            value={d.canManage ? "ASSIGN" : "SUGGEST"}
+          >
+            {d.canManage ? "Salvar distribuição" : "Enviar sugestão"}
+          </button>
+        </form>
+      )}
+      {!!plan?.history.length && (
+        <details>
+          <summary>Histórico da semana</summary>
+          {[...plan.history].reverse().map((event) => (
+            <div key={event.at} className="sd-note">
+              <small>
+                {event.by} · {new Date(event.at).toLocaleString("pt-BR")}
+              </small>
+              <b>{capacityLabels[event.action]}</b>
+              {event.group && (
+                <span>
+                  {event.group} · {event.percent}%
+                </span>
+              )}
+              {event.note && <p>{event.note}</p>}
+            </div>
+          ))}
+        </details>
+      )}
+    </fieldset>
   );
 }

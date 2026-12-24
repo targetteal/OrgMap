@@ -1,3 +1,4 @@
+import {weeklyPlan} from "./capacity.js";
 import { z } from "zod";
 import type { FastifyRequest } from "fastify";
 import { fail, id, uuid } from "../../src/core.js";
@@ -426,6 +427,12 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         return true;
       },
     };
+    app.get(base + "/capacity", r=>core.tenant(r,false,async ctx=>{
+      if(!regular(ctx)) return fail(403,"ACTION_DENIED");
+      return weeklyPlan(ctx,core,r,await options.can(ctx,"settings.manage"));
+    }));
+    app.post(base + "/capacity",r=>core.tenant(r,write,async ctx=>
+      weeklyPlan(ctx,core,r,await options.can(ctx,"settings.manage"),true)));
     app.get(base + "/sources", (r) =>
       core.tenant(r, false, async (ctx) => {
         if (!regular(ctx)) return fail(403, "ACTION_DENIED");

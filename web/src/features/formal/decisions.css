@@ -388,3 +388,12 @@
 .sd .sd-fields[hidden] {
   display: none;
 }
+
+.sd .sd-week-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px,100%),1fr));
+  gap: 12px;
+}
+.sd .sd-week-fields label { min-width: 0; }
+.sd .sd-week .sd-bar strong { font-size: 1.65rem; }
+.sd .sd-week form { padding-block: 12px; border-top: 1px solid var(--sd-line); }
