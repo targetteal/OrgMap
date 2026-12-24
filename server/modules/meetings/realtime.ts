@@ -303,10 +303,12 @@ export async function registerCollaboration(
       try {
         const result = await core.tenant(r, { mode: "read" }, async (ctx) => {
           const d = await checked(ctx);
-          return wire(d);
+          // Building the wire form decodes the whole Yjs snapshot. Idle polls
+          // still revalidate access above, but have nothing new to encode.
+          return d.sequence === lastSeq ? null : wire(d);
         });
         const d = result.data;
-        if (d.sequence !== lastSeq) {
+        if (d) {
           lastSeq = d.sequence;
           send({ type: "sync", document: d });
         }
