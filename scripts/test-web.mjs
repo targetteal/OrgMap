@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, relative } from 'node:path';
 import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const web = resolve(root, 'web');
@@ -22,11 +23,19 @@ if (!files.length) throw new Error('No interface tests discovered');
 // Run them from their own tsconfig root so TSX uses React's automatic JSX runtime.
 const editorFiles = (await readdir(editor)).filter(name => /\.test\.tsx$/.test(name)).sort();
 if (!editorFiles.length) throw new Error('No shared editor DOM tests discovered');
+// Node defaults to one test process per core, and each one starts its own Vite
+// and DOM. Cap it so parallel worktrees do not starve each other into timeouts.
+const options = process.argv.slice(2);
+if (!options.some(value => value.startsWith('--test-concurrency'))) {
+  const jobs = process.env.ORGMAP_TEST_JOBS ?? String(Math.max(1, Math.min(4, availableParallelism() - 1)));
+  if (!/^[1-9]\d*$/.test(jobs)) throw new Error('ORGMAP_TEST_JOBS must be a positive integer');
+  options.push(`--test-concurrency=${jobs}`);
+}
 let child;
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child?.kill(signal));
 async function run(cwd, tsconfig, tests) {
   return await new Promise((resolve, reject) => {
-    child = spawn(process.execPath, ['--import', 'tsx', '--test', ...process.argv.slice(2), ...tests], {
+    child = spawn(process.execPath, ['--import', 'tsx', '--test', ...options, ...tests], {
       cwd,
       stdio: 'inherit',
       env: { ...process.env, TSX_TSCONFIG_PATH: tsconfig },
