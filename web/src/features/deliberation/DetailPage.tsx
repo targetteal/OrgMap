@@ -217,6 +217,7 @@ export function DetailPage({
           {canOutcome && (
             <section className="delib-block delib-outcome-form">
               <h3>{round.outcome ? t("Atualizar resultado") : t("Publicar resultado")}</h3>
+              <p className="delib-meta">{t("Publicar o resultado registra a conclusão da consulta. Mudanças na estrutura seguem o processo da organização.")}</p>
               <label className="delib-field">
                 <span>{t("Resultado")}</span>
                 <textarea
