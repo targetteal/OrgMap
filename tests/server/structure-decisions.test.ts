@@ -590,6 +590,22 @@ test("authority, consent, consult, transfer and tenant boundary with independent
       );
     const shared = await page(false, "Critérios de análise");
     const privatePage = await page(true, "Notas individuais");
+    const purchase = {...ordered, pageId:shared.id, followUp:{task:"Emitir solicitação",amountCents:400000}};
+    const record = ok(await owner.call("POST",api+"/decisions",purchase));
+    const purchasePath = api+"/decisions/"+record.id+"/actions";
+    ok(await observer.person.call("POST",purchasePath,{version:1,action:"AGREE"}));
+    ok(await owner.call("POST",purchasePath,{version:2,action:"AGREE"}));
+    ok(await owner.call("POST",purchasePath,{version:3,action:"REVISE",note:"Desconto",amountCents:350000}));
+    const revisedPurchase = (await directory()).decisions.find((x:{id:string})=>x.id===record.id);
+    assert.equal(revisedPurchase.responses.length,1);
+    assert.equal(revisedPurchase.followUp.amountCents,350000);
+    ok(await owner.call("POST",purchasePath,{version:4,action:"AGREE"}));
+    ok(await pages(false));
+    assert.equal((await owner.call("POST",purchasePath,{version:5,action:"APPLY"})).statusCode,403);
+    ok(await pages(true));
+    ok(await owner.call("POST",purchasePath,{version:5,action:"APPLY"}));
+    assert.equal((await owner.call("POST",purchasePath,{version:6,action:"APPLY"})).statusCode,409);
+    assert.equal((await owner.call("POST",api+"/decisions",{...purchase,pageId:privatePage.id})).statusCode,404);
     const sources = ok(await owner.call("GET", api + "/sources"));
     assert.deepEqual(sources.pages, [
       { id: shared.id, title: "Critérios de análise" },

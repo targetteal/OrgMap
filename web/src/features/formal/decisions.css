@@ -360,6 +360,7 @@
   gap: 10px;
   cursor: pointer;
 }
+.sd .sd-check input[type="checkbox"],
 .sd .sd-protect input[type="checkbox"] {
   flex: 0 0 auto;
   width: 16px;

@@ -7,8 +7,8 @@ import { structuralRefs, type StructuralRef, type Actor } from "./ports.js";
 type Options = {
   decisionPages: (
     ctx: Ctx,
-    filter: { id: string } | { query: string },
-  ) => Promise<{ id: string; title: string }[]>;
+    filter: { id: string; lock?: boolean } | { query: string },
+  ) => Promise<{ id: string; title: string; revision: string }[]>;
   lockStructure: (ctx: Ctx) => Promise<void>;
   can: (ctx: Ctx, action: string) => Promise<boolean>;
   transfer: (
@@ -60,6 +60,10 @@ const proposal = z.strictObject({
   description,
   scopeId: scope,
   destinationId: scope,
+  followUp: z.strictObject({
+    amountCents: z.number().int().positive().max(999999999999),
+    task: title,
+  }).optional(),
   sequential: z.boolean().optional(),
   areaRules: z.array(z.strictObject({id: ref, version})).max(2).optional(),
   basis: z.strictObject({ id: ref, version, amountCents: cents }).optional(),
@@ -70,6 +74,7 @@ const command = z.strictObject({
   action: z.enum(["AGREE", "OBJECT", "COMMENT", "REVISE", "CANCEL", "APPLY"]),
   note: z.string().trim().max(2000).default(""),
   description: description.optional(),
+  amountCents: z.number().int().positive().max(999999999999).optional(),
   expectedSourceId: ref.nullable().optional(),
 });
 type Basis = z.output<typeof participant>;
@@ -93,11 +98,14 @@ type Event = {
   round: number;
   sourceId?: string | null;
   sourceName?: string;
+  amountCents?: number;
+  carried?: boolean;
   participants?: Participant[];
   description?: string;
 };
 type Decision = Omit<z.output<typeof proposal>, "participants"> & {
   kind: "DECISION";
+  pageRevision?: string;
   scenarioReview?: ScenarioReview;
   authorId: string;
   id: string;
@@ -203,6 +211,7 @@ function history(ctx: Ctx, d: Decision, action: string, note: string) {
     note,
     ...(action === "CREATE" || action === "REVISE"
       ? {
+          ...(d.followUp ? {amountCents:d.followUp.amountCents,carried:d.responses.length>0} : {}),
           participants: d.participants,
           description: d.description,
           ...(d.destinationId
@@ -424,7 +433,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           .object({ query: z.string().max(180).default("") })
           .safeParse(r.query);
         if (!result.success) return fail(400, "INVALID_REQUEST");
-        return { pages: await options.decisionPages(ctx, result.data) };
+        return { pages: (await options.decisionPages(ctx, result.data)).map(({id,title}) => ({id,title})) };
       }),
     );
     app.get(base + "/decisions/:id/source", (r) =>
@@ -439,7 +448,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         if (!item || !authorOrParticipant(item, ctx.member.id) || !item.pageId)
           return fail(404, "RESOURCE_NOT_FOUND");
         const [page] = await options.decisionPages(ctx, { id: item.pageId });
-        return { page: page ?? null };
+        return { page: page ? {id:page.id,title:page.title} : null, ...(page && item.followUp ? {outdated:page.revision !== item.pageRevision} : {}) };
       }),
     );
     app.get(base, (r) =>
@@ -513,7 +522,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           canTransfer: await options.can(ctx, "organogram.manage"),
           refs: [...refs.values()],
           rules,
-          decisions: decisions.map(({ pageId, ...rest }) => ({
+          decisions: decisions.map(({ pageId, pageRevision, ...rest }) => ({
             ...rest,
             hasSource: !!pageId,
             holdReason: holdReason(rest),
@@ -803,11 +812,14 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           d.sourceName = d.sourceId
             ? refs.get(d.sourceId)?.name
             : "Topo da estrutura";
-        if (
-          d.pageId &&
-          !(await options.decisionPages(ctx, { id: d.pageId })).length
-        )
-          return fail(404, "RESOURCE_NOT_FOUND");
+        if (d.followUp && (!d.sequential || !d.pageId || d.destinationId || d.basis ||
+            d.participants.length !== 2 || d.participants.some(p => p.mode !== "APPROVE")))
+          return fail(422, "INVALID_REQUEST");
+        if (d.pageId) {
+          const [page] = await options.decisionPages(ctx, {id:d.pageId,lock:!!d.followUp});
+          if (!page) return fail(404,"RESOURCE_NOT_FOUND");
+          if (d.followUp) d.pageRevision = page.revision;
+        }
         await checkBasis(ctx, d);
         await checkTransfer(ctx, r, d);
         history(ctx, d, "CREATE", "");
@@ -816,7 +828,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
     );
     app.post(base + "/decisions/:id/actions", (r) =>
       core.tenant(r, write, async (ctx) => {
-        const { version, action, note, description, expectedSourceId } = parse(
+        const { version, action, note, description, expectedSourceId, amountCents } = parse(
           command,
           r,
         );
@@ -824,6 +836,16 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         if (d.kind !== "DECISION") return fail(404, "RESOURCE_NOT_FOUND");
         if (d.status === "CANCELLED" || d.status === "APPROVED")
           return fail(409, "VERSION_CONFLICT");
+        if (amountCents !== undefined && (action !== "REVISE" || !d.followUp)) return fail(422,"INVALID_REQUEST");
+        let pageChanged = false;
+        if (d.followUp && d.pageId && action !== "CANCEL") {
+          if (!authorOrParticipant(d,ctx.member.id)) return fail(404,"RESOURCE_NOT_FOUND");
+          const [page] = await options.decisionPages(ctx,{id:d.pageId,lock:true});
+          if (!page) return fail(403,"ACTION_DENIED");
+          pageChanged = d.pageRevision !== page.revision;
+          if (pageChanged && action !== "REVISE") return fail(409,"REFERENCE_CHANGED");
+          d.pageRevision = page.revision;
+        }
         if (action !== "CANCEL") {
           await checkBasis(ctx, d);
           await checkAreas(ctx,d);
@@ -853,16 +875,22 @@ export function createStructureDecisions(options: Options): OrgMapModule {
                 : "Topo da estrutura";
             }
             await checkTransfer(ctx, r, d);
+            const amountOnly = d.followUp && amountCents !== undefined &&
+              amountCents !== d.followUp.amountCents && !pageChanged && !changed(d,refs) &&
+              (description === undefined || description === d.description) &&
+              d.participants[0].people.every(m => d.responses.some(r => r.memberId === m.id && r.answer === "AGREE"));
+            if (d.followUp && amountCents !== undefined) d.followUp.amountCents = amountCents;
             d.participants = resolve(d.participants, refs);
             checkSequence(d);
             d.description = description ?? d.description;
-            d.responses = [];
+            d.responses = amountOnly ? d.responses.filter(r =>
+              r.answer === "AGREE" && participates(d.participants[0], r.memberId)) : [];
             d.round++;
             d.status = "OPEN";
           } else {
-            if (d.status !== "READY" || !d.destinationId || changed(d, refs))
+            if (d.status !== "READY" || (!d.destinationId && !d.followUp) || changed(d, refs))
               fail(409, "VERSION_CONFLICT");
-            await checkTransfer(ctx, r, d, true);
+            if (d.destinationId) await checkTransfer(ctx, r, d, true);
             d.status = "APPROVED";
           }
         } else {
@@ -902,7 +930,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
                 ),
               )
           )
-            d.status = d.destinationId || d.scenarioReview ? "READY" : "APPROVED";
+            d.status = d.destinationId || d.scenarioReview || d.followUp ? "READY" : "APPROVED";
         }
         d.version++;
         history(ctx, d, action, note);

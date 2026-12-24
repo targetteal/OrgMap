@@ -135,6 +135,7 @@ const holds = {
 };
 type Decision = {
   sequential?: boolean;
+  followUp?: {amountCents:number; task:string};
   holdReason?: keyof typeof holds;
   scenarioReview?: { id: string };
   hasSource?: boolean;
@@ -161,6 +162,8 @@ type Decision = {
     at: string;
     note: string;
     round: number;
+    carried?:boolean;
+    amountCents?:number;
     participants?: Part[];
     description?: string;
   }[];
@@ -1365,7 +1368,7 @@ function DecisionSource({
     window.addEventListener("focus", update);
     return () => window.removeEventListener("focus", update);
   }, []);
-  const { data, error } = useResource<{ page: SourcePage | null }>(
+  const { data, error } = useResource<{ page: SourcePage | null; outdated?: boolean }>(
     c,
     base + "/decisions/" + decisionId + "/source",
     tick,
@@ -1374,6 +1377,7 @@ function DecisionSource({
   return (
     <div className="sd-note">
       <small>Página de referência</small>
+      {data?.outdated && <p role="alert">A página mudou desde a rodada. Para continuar, quem fez a proposta deve revisar as duas etapas.</p>}
       {source ? (
         <button
           type="button"
@@ -1454,6 +1458,9 @@ function Propose({
   const [ordered, setOrdered] = useState(false);
   const stages = parts.filter(required);
   const sequential = ordered && stages.length > 1;
+  const [track, setTrack] = useState(false);
+  const canTrack = sequential && source && !seed && !move && parts.length===2 && parts.every(p => p.mode==="APPROVE");
+  const follow = track && canTrack;
   const vacant = parts.some((x) => !by(x.refId)?.people.length);
   const ids = new Set(
     parts
@@ -1478,6 +1485,7 @@ function Propose({
         scopeId: scope || null,
         destinationId: dest || null,
         ...(sequential ? {sequential} : {}),
+        ...(follow ? {followUp:{task:fd.get("task"),amountCents:cents(String(fd.get("total")))}} : {}),
         ...(local.length ? {areaRules:local.map(({id,version}) => ({id,version}))} : {}),
         ...(source ? { pageId: source.id } : {}),
         title: move
@@ -1734,6 +1742,15 @@ function Propose({
             {shared && <p role="alert">Há alguém em mais de uma etapa. Escolha funções com pessoas diferentes ou desative a sequência.</p>}
           </> : <small>Por enquanto, todos podem responder ao mesmo tempo.</small>}
         </section>}
+        {canTrack && <section className="sd-block">
+          <label className="sd-check"><input type="checkbox" checked={track} onChange={e=>setTrack(e.target.checked)} />Separar documento e valor</label>
+          <small>A primeira etapa valida a página. A segunda aprova o valor com base nela. Alterar apenas o valor preserva a análise da página.</small>
+          {follow && <>
+            <label>Valor (R$)<input name="total" type="number" required min="0.01" step="0.01" /></label>
+            <label>Providência após aprovação<input name="task" required maxLength={180} placeholder="Ex. registrar o pedido de compra" /></label>
+            <small>Você poderá registrar a conclusão aqui. O OrgMap não executa pagamentos nem concede acesso à página.</small>
+          </>}
+        </section>}
         <div className="sd-tip">
           {vacant
             ? "Preencha a vaga ou retire a função sem ocupante."
@@ -1784,6 +1801,8 @@ function Respond({
     [desc, T] = useState(x.description),
     [cancel, C] = useState(false);
   const author = x.authorId === d.memberId;
+  const [editing, edit] = useState(false);
+  const [total, setTotal] = useState(String((x.followUp?.amountCents ?? 0)/100));
   const view = (id: string) =>
     c.members.find((m) => m.id === id)?.displayName || "Participante anterior";
   const fresh = (id: string) => d.refs.find((r) => r.id === id);
@@ -1802,11 +1821,11 @@ function Respond({
   const missing = x.participants.filter((p) => !fresh(p.refId)?.people.length);
   const authorityHold = x.holdReason && x.holdReason !== "VACANT" && x.holdReason !== "STRUCTURE"
     ? x.holdReason : null;
-  const open = x.status === "OPEN" && !x.holdReason,
+  const open = x.status === "OPEN" && !x.holdReason && !editing,
     locked =
       !authorityHold && !x.scenarioReview && !alreadyMoved &&
       !missing.length &&
-      (x.status === "CHANGED" || x.status === "BLOCKED");
+      (x.status === "CHANGED" || x.status === "BLOCKED" || editing);
   const done = x.status === "APPROVED" || x.status === "CANCELLED";
   const stage = x.sequential ? activeStage(x) : undefined;
   const waiting = stage && !mine.includes(stage) && mine.some(required) &&
@@ -1831,13 +1850,15 @@ function Respond({
         ...(a === "REVISE"
           ? {
               description: desc,
+              ...(x.followUp ? {amountCents:cents(total)} : {}),
               ...(x.destinationId ? { expectedSourceId: currentParent } : {}),
             }
           : {}),
       },
       "POST",
       () => {
-        if (a === "APPLY") {
+        edit(false);
+        if (a === "APPLY" && x.destinationId) {
           close();
           c.navigate("/organograma?item=" + x.scopeId);
           c.refresh();
@@ -1873,6 +1894,17 @@ function Respond({
         }}>Ver cenário no organograma</button>
       </div>}
       {x.hasSource && <DecisionSource c={c} decisionId={x.id} close={close} />}
+      {x.followUp && <section className="sd-block">
+        <h3>{x.status==="APPROVED" ? "Providência concluída" : "Providência após aprovação"}</h3>
+        <strong>{x.followUp.task} · {money(x.followUp.amountCents)}</strong>
+        <small>1. Conferir a página · 2. Aprovar o valor. A conclusão é registrada por quem fez a proposta.</small>
+        {author && !done && !x.holdReason && (x.status==="OPEN" || x.status==="READY") &&
+          <button className="sd-text" onClick={()=>edit(!editing)}>{editing ? "Voltar à proposta" : "Revisar documento ou valor"}</button>}
+        {author && locked && <>
+          <label>Valor revisado (R$)<input type="number" value={total} min="0.01" step="0.01" onChange={e=>setTotal(e.target.value)} /></label>
+          <small>Se apenas o valor mudou, mantemos a aprovação do documento. Mudar a página ou a proposta reinicia as duas etapas.</small>
+        </>}
+      </section>}
       {parentChanged && (
         <div className="sd-note">
           <b>Esta unidade mudou de lugar</b>
@@ -2009,6 +2041,7 @@ function Respond({
               {ev.actorName || view(ev.actorId)} ·{" "}
               {verbs[ev.action] || ev.action}
             </b>
+            {ev.amountCents && <small>{money(ev.amountCents)} · {ev.carried ? "Análise da página mantida" : "Revisar as duas etapas"}</small>}
             {ev.sourceName && <small>Origem · {ev.sourceName}</small>}
             <p>{ev.note || ev.description}</p>
             {ev.participants?.map((p) => (
@@ -2058,7 +2091,7 @@ function Respond({
             <button
               className="sd-main"
               disabled={
-                !note.trim() ||
+                !note.trim() || (x.followUp && !(cents(total)>0)) ||
                 (parentChanged && confirmed?.from !== currentParent)
               }
               onClick={() => action("REVISE")}
@@ -2066,9 +2099,9 @@ function Respond({
               Enviar nova rodada
             </button>
           )}
-          {author && !x.holdReason && !x.scenarioReview && x.status === "READY" && (
+          {author && !editing && !x.holdReason && !x.scenarioReview && x.status === "READY" && (
             <button className="sd-main" onClick={() => action("APPLY")}>
-              Aplicar transferência
+              {x.followUp ? "Registrar conclusão" : "Aplicar transferência"}
             </button>
           )}
         </footer>
