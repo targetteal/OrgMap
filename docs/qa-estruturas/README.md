@@ -8,14 +8,14 @@ A [matriz](matriz.csv) mantém os 34 resultados do estudo de compatibilidade, se
 
 | Cobertura | Combinações |
 |---|---:|
-| Verificada | 117 |
-| Parcial | 5 |
+| Verificada | 122 |
+| Parcial | 0 |
 | Não testada integralmente e sem percurso por organização | 0 |
 | Fora do modelo montado | 13 |
 | Adiada no estudo | 35 |
 | Total | 170 |
 
-J01, J02, J06, J07, J09, J10, J11, J12, J14, J15, J16, J18, J19, J22, J23, J24, J25, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J13, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
+J01, J02, J06, J07, J08, J09, J10, J11, J12, J14, J15, J16, J18, J19, J22, J23, J24, J25, J26 e J34 cobriram os critérios revisados nos cinco casos. J05 foi verificada em quatro casos com papéis. J03, J04, J13, J29, J30 e J31 foram verificadas nos três casos formais. Para J14, o encerramento de acesso foi ensaiado com a suspensão do vínculo na organização, sem excluir a conta. As 35 verificações da API são verificações de comportamento, não jornadas adicionais. O mesmo vale para os testes automatizados do repositório.
 
 ## O que mudou nas seis frentes
 
@@ -44,7 +44,7 @@ Testes de regressão duráveis em `tests/server/structure-decisions.test.ts`, `t
 
 ## Segunda rodada · verificações complementares
 
-A galeria reúne 847 capturas organizadas por modelo e 260 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
+A galeria reúne 877 capturas organizadas por modelo e 275 comparações. Os pares identificam o estado de referência, que pode ser a main, a primeira rodada local ou uma etapa da mesma jornada. Cada série usou dados fictícios. As 35 verificações de API da primeira rodada são uma medida diferente das 35 combinações da matriz verificadas após a segunda rodada.
 
 - **Continuidade.** Submetemos uma proposta de governança e reabrimos o mesmo endereço em quatro estados do organograma, desativado, ativado, desativado e reativado. Conferimos IDs, ocupantes, revisões e conteúdo vigente e restauramos as configurações. Em ambientes sem governança, ela foi ativada temporariamente para o teste. Na Semente, o servidor recusou a tentativa no círculo raiz. A autora pôde propor no círculo de que participava.
 - **Autoridade e sucessão.** A autora preparou uma proposta sem receber permissão de definir sua própria autoridade. A vaga impediu resposta e reenvio. A nova rodada substituiu os participantes, retirou a consulta do antigo ocupante e preservou a autoria original no histórico. Na Semente, a autoatribuição foi ativada temporariamente no círculo. Uma pessoa de fora foi barrada e uma integrante assumiu. O teste restaurou a configuração. A mudança de propósito por edição direta foi recusada e encaminhada por proposta. Nos outros três casos com papéis, conferimos também dois ocupantes na mesma ficha.
@@ -177,9 +177,17 @@ A autora da sugestão original passou por dois círculos por meio de papéis com
 
 Em uma etapa adicional ativamos temporariamente Cargos e Organograma nas duas organizações fictícias para testar a escuta. O resultado ficou oculto com quatro respostas. Com cinco, apareceu o agregado, sem o tema mencionado por uma única pessoa nem IDs de respondentes. As configurações anteriores foram restauradas, com igualdade conferida por API, e o acesso aos módulos voltou a ser recusado. Os registros fictícios de ensaio continuam armazenados com os módulos desligados. As telas de escuta representam essa etapa opcional. Os processos de automação de escuta e transferência que permaneceram abertos após o registro dos resultados foram encerrados localmente.
 
+## Décima nona rodada · transferência entre áreas
+
+Em cada organização, Comercial exigiu aprovação para liberar Expansão regional e Operações exigiu consentimento para recebê-la. A tela identificou as duas funções e os ocupantes atuais. Antes do envio, foi preciso confirmar as regras. Duas contas responderam separadamente. Conferimos o vínculo original até a aplicação e o novo destino após recarregar o organograma.
+
+A API recusou edição direta nos cinco casos. Também recusou o cenário em lote em Mosaico, Horizonte, Atlas e Semente. O teste automatizado em PostgreSQL recusou omissão e troca de participante ou rito, duplicação de regra na área e resposta depois de alterar a regra. A proposta desatualizada permite cancelamento. A saída para o topo fica bloqueada quando exige revisão e ainda não tem um destino selecionável nesse fluxo.
+
+Em Semente e Nexo ativamos o organograma temporariamente e usamos papéis como responsáveis. Restauramos os módulos e verificamos o bloqueio de acesso ao mapa. Em Semente conferimos a política efetiva de um círculo participante. Em Nexo comparamos vínculos, nomes e ocupantes de papéis e círculos, sem ensaio de cenário em lote. Os dados de teste permanecem isolados. O critério de J08 cobre a transferência de unidades. Não há ensaio equivalente de movimentação de círculos.
+
 ## Condições para liberar
 
-- **Autoridade obrigatória.** Limites financeiros continuam restritos a propostas vinculadas. Transferências ficam protegidas quando a regra é ativada. Ainda é preciso testar os demais caminhos de escrita e a combinação de políticas entre origem e destino. A política de transferência é permanente até sua retirada, não admite teto financeiro nem vigência temporária e não substitui permissões de acesso.
+- **Autoridade obrigatória.** Limites financeiros continuam restritos a propostas vinculadas. Transferências ficam protegidas quando a regra é ativada. Ainda é preciso testar os demais caminhos de escrita, incluindo importação e remoção. A política de transferência é permanente até sua retirada, não admite teto financeiro nem vigência temporária e não substitui permissões de acesso.
 - **Privacidade e continuidade.** Conferir revogação de anexos, abas abertas e acessos após desligamento definitivo. Preservar histórico sem reabrir material restrito.
 - **Mudança estrutural.** Verificar em homologação a continuidade do serviço, a recuperação após indisponibilidade e a suspensão da conta responsável antes do horário marcado.
 - **Cobertura.** Resolver as pendências da matriz para o escopo de lançamento. As adiadas J17, J20, J21, J27, J28, J32 e J33 precisam de decisão explícita de escopo antes de qualquer alegação de cobertura total.

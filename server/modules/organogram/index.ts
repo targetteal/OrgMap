@@ -152,6 +152,7 @@ type Options = {
     apply(ctx: Ctx, r: FastifyRequest, id: string, scenarioId: string): Promise<void>;
   };
   assertDirectTransferAllowed: (ctx: Ctx, unitId: string) => Promise<void>;
+  assertAreaTransferAllowed: (ctx: Ctx, parents: (string | null)[]) => Promise<void>;
   can: Grant;
   readProfile: (
     ctx: Ctx,
@@ -830,9 +831,17 @@ export function organogramImportAdapter(
   };
 }
 
+// Individual cross-area approvals cannot be replaced by a batch scenario.
+function changedParents(before: {id:string;parentId:string|null}[], after: {id:string;parentId:string|null}[]) {
+  const previous = new Map(before.map(unit => [unit.id, unit.parentId]));
+  return after.flatMap(unit => {
+    const from = previous.get(unit.id);
+    return from !== undefined && from !== unit.parentId ? [from, unit.parentId] : [];
+  });
+}
 export function createScenarioService(
   core: ModuleRuntime,
-  options: Pick<Options, "can" | "governance" | "review" | "assertDirectTransferAllowed">,
+  options: Pick<Options, "can" | "governance" | "review" | "assertDirectTransferAllowed" | "assertAreaTransferAllowed">,
   queue: { schedule(ctx: Ctx, options: {availableAt: Date}): Promise<void> },
 ) {
     async function change(
@@ -884,6 +893,7 @@ export function createScenarioService(
           fail(409, "ORGANOGRAM_SCENARIO_UNAPPROVED");
         if (data.baseRevision !== (await revision(ctx)))
           fail(409, "ORGANOGRAM_SCENARIO_STALE");
+        await options.assertAreaTransferAllowed(ctx, changedParents(data.before.units, data.after.units));
         if (data.structural) {
           if ((await core.organizationSettings(ctx)).settings.modules.governance === true)
             return fail(409, "SCENARIO_REVIEW_CHANGED");
@@ -1213,8 +1223,10 @@ export function createOrganogram(options: Options & { scenarios: ReturnType<type
               "SELECT id,name,level_id,parent_id,abbreviation,staff FROM organogram_units WHERE organization_id=$1",
             )) as Unit[];
             const before = units.find((unit) => unit.id === rid);
-            if (before && before.parentId !== data.parentId)
+            if (before && before.parentId !== data.parentId) {
               await options.assertDirectTransferAllowed(ctx,rid);
+              await options.assertAreaTransferAllowed(ctx,[before.parentId, data.parentId]);
+            }
             if (!isCreate && !before) fail(404, "RESOURCE_NOT_FOUND");
             const levels = await values(
               ctx,
@@ -1544,6 +1556,7 @@ export function createOrganogram(options: Options & { scenarios: ReturnType<type
           return fail(409, "SCENARIO_REVIEW_CHANGED");
         const movedUnits = computed.changes.units.filter(id =>
           before.units.find(u => u.id === id)?.parentId !== computed.after.units.find(u => u.id === id)?.parentId);
+        await options.assertAreaTransferAllowed(ctx, changedParents(before.units, computed.after.units));
         const proposal = structural
           ? await options.review.create(ctx, r, { id: rid, title: plan.label, body, movedUnits, expected: plan.approvals! })
           : await options.governance.create(ctx, r, { circleId: plan.circleId!, title: plan.label, body });

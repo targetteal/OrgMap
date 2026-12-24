@@ -323,6 +323,32 @@ test("authority, consent, consult, transfer and tenant boundary with independent
     const retry = ok(await connect(team.id, dest.id, "REPORTING"));
     ok(await owner.call("DELETE", api + "/rules/" + retry.id, { version: 1 }));
 
+    const exit = { ...rule, subject: "Saída", scopeId: unit.id, refId: head, subunitReview: "APPROVE" };
+    const entry = { ...rule, subject: "Entrada", scopeId: dest.id, refId: otherHead, subunitReview: "CONSENT" };
+    const out = ok(await owner.call("POST", api + "/rules", exit));
+    const into = ok(await owner.call("POST", api + "/rules", entry));
+    assert.equal((await owner.call("POST", api + "/rules", {...exit,subject:"Alternativa"})).statusCode,409);
+    assert.equal((await owner.call("PATCH", api + "/rules/" + out.id, {...exit,subunitReview:undefined,version:1})).statusCode,409);
+    const blocked = await call("PATCH","/organogram/units/"+team.id,
+      {name:"Suporte",levelId:lower.id,parentId:dest.id},ok(await call("GET","/organogram")).revision);
+    assert.equal(blocked.json().error.code,"AREA_REVIEW_REQUIRED");
+    const across = { title:"Reunir equipes",scopeId:team.id,destinationId:dest.id,
+      areaRules:[{id:out.id,version:1},{id:into.id,version:1}],
+      participants:[{refId:head,mode:"APPROVE"},{refId:otherHead,mode:"CONSENT"}]};
+    for (const override of [{areaRules:undefined},{participants:across.participants.slice(0,1)},
+      {participants:across.participants.map(p=>({...p,mode:"APPROVE"}))}]) {
+      const refused = await owner.call("POST",api+"/decisions",{...across,...override});
+      assert.equal(refused.json().error.code,"AREA_REVIEW_REQUIRED");
+    }
+    const transfer = ok(await owner.call("POST",api+"/decisions",across));
+    ok(await owner.call("PATCH",api+"/rules/"+into.id,{...entry,description:"Novo escopo",version:1}));
+    const answer = api+"/decisions/"+transfer.id+"/actions";
+    assert.equal((await first.person.call("POST",answer,{version:1,action:"AGREE"})).statusCode,409);
+    assert.equal((await directory()).decisions.find((d:{id:string})=>d.id===transfer.id).holdReason,"AREA_CHANGED");
+    ok(await owner.call("POST",answer,{version:1,action:"CANCEL"}));
+    ok(await owner.call("DELETE",api+"/rules/"+out.id,{version:1}));
+    ok(await owner.call("DELETE",api+"/rules/"+into.id,{version:2}));
+
     const protectedRule = {
       ...rule,
       subject: "Transferir Suporte",
@@ -440,7 +466,7 @@ test("authority, consent, consult, transfer and tenant boundary with independent
     assert.equal((await action(owner, 4, "REVISE", "Rever")).statusCode, 422);
     await occupy(head, second.memberId);
     ok(await action(owner, 4, "REVISE", "Novas condições"));
-    assert.equal((await directory(first.person)).decisions.length, 0);
+    assert.deepEqual((await directory(first.person)).decisions.map((x:{id:string})=>x.id), [transfer.id]);
     assert.equal(
       (await directory(second.person)).decisions[0].responses.length,
       0,

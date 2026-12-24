@@ -19,7 +19,7 @@ type Frame = Pick<
 >;
 type ApprovalRule = {
   id: string; version: number; refId: string; scopeId: string | null;
-  enforceScenario?: boolean; enforceTransfer?: boolean; subject: string;
+  subunitReview?: "APPROVE" | "CONSENT"; enforceScenario?: boolean; enforceTransfer?: boolean; subject: string;
 };
 type ReviewDirectory = {
   canManage: boolean;
@@ -358,7 +358,7 @@ export function OrganogramScenarios({
     .map((node): [string, string] => [node.entityId, node.name]);
   const scenario = item.data;
   const preserve = "@keep";
-  const review = useResource<ReviewDirectory>(c, !governance && model.capabilities.manage ? "/structure-decisions" : null, tick + round);
+  const review = useResource<ReviewDirectory>(c, model.capabilities.manage ? "/structure-decisions" : null, tick + round);
   const policy = review.data?.rules.find(r => r.enforceScenario);
   const ref = (rule: ApprovalRule) => review.data?.refs.find(x => x.id === rule.refId);
   function affected(form?: FormData) {
@@ -371,6 +371,20 @@ export function OrganogramScenarios({
     }
     return (review.data?.rules ?? []).filter(r => r.enforceScenario || (r.enforceTransfer && r.scopeId && ids.has(r.scopeId)));
   }
+  function protectedArea(form?: FormData) {
+    const parents = new Set<string>();
+    for (const row of draft) {
+      if (row.kind !== "unit") continue;
+      const id = form?.get("target" + row.id) ?? row.target;
+      const to = form?.get("parent" + row.id) ?? row.parent ?? preserve;
+      const from = model.units.find(unit => unit.id === id)?.parentId;
+      if (!id || typeof to !== "string" || to === preserve || (to || null) === from) continue;
+      if (from) parents.add(from);
+      if (to) parents.add(to);
+    }
+    return review.data?.rules.some(rule => rule.subunitReview && rule.scopeId && parents.has(rule.scopeId));
+  }
+  const separate = protectedArea(changes);
   const approvalRules = affected(changes);
   const vacant = approvalRules.some(rule => !ref(rule)?.people.length);
   return (
@@ -401,6 +415,7 @@ export function OrganogramScenarios({
                   id="scenario-plan"
                   busy={busy}
                   onSubmit={async (form) => {
+                    if (protectedArea(form)) return;
                     const move = (field: string, id: number) => {
                       const value = str(form, field + id);
                       return value === preserve ? undefined : value || null;
@@ -564,7 +579,8 @@ export function OrganogramScenarios({
                     </div></div>)}
                     {vacant && <p role="alert">Preencha a função vaga no mapa antes de enviar.</p>}
                   </div>}
-                  <button className="primary" disabled={busy || (!governance && vacant)}>
+                  {separate && <p role="alert">Uma das áreas exige uma decisão separada. No organograma, abra a unidade que vai mudar e escolha “Transferir”. Retire essa mudança do cenário para continuar.</p>}
+                  <button className="primary" disabled={busy || separate || (!governance && vacant)}>
                     {governance ? "Criar cenário e proposta" : "Enviar cenário para aprovação"}
                   </button>
                 </Form>

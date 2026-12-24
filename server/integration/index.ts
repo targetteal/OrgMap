@@ -7,7 +7,7 @@ import { channelCardParticipant } from '../modules/deliberation/channel-card-res
 import { createDeliberationWorker } from '../modules/deliberation/worker.js';
 import type {PositionCatalogPort} from "../modules/collaboration/position-catalog.js";
 import {decisionPages} from "../modules/collaboration/decision-pages.js";
-import {assertDirectTransferAllowed,createStructureDecisions,scenarioReviewPort} from "../modules/structure-decisions/index.js";
+import {assertAreaTransferAllowed,assertDirectTransferAllowed,createStructureDecisions,scenarioReviewPort} from "../modules/structure-decisions/index.js";
 import {lockMap,reviewedUnitTransfer,createScenarioService,createOrganogram,organogramPorts,organogramImportAdapter,formalUnitSearch} from "../modules/organogram/index.js";
 import {createPositions,positionProfilePort,positionProfileSearch,fromPlainText} from "../modules/positions/index.js";
 import {Governance} from "../modules/governance/service.js";
@@ -517,7 +517,7 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
         },
       };
   const scenarios = createScenarioService(core, {
-    governance: formalGovernance, review: scenarioReviewPort(core), can: canManage, assertDirectTransferAllowed,
+    governance: formalGovernance, review: scenarioReviewPort(core), can: canManage, assertAreaTransferAllowed, assertDirectTransferAllowed,
   }, createPlatformScheduling("organogram-scenarios"));
   return { formalGovernance, scenarios, deliberation, deliberationWorker, deliberationCardWorker, fluxer: fluxerConsumer(core,options.fluxer), structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
 }
@@ -549,7 +549,7 @@ export function createOrgMapIntegration(options: IntegrationOptions = {}): OrgMa
     const { formalGovernance, scenarios } = environment;
     const plugins = [
       createStructureDecisions({decisionPages,lockStructure:lockMap,can:canManage,transfer:reviewedUnitTransfer}),
-      createOrganogram({scenarios,review:scenarioReviewPort(core),assertDirectTransferAllowed,can:canManage,readProfile,governance:formalGovernance,readLive:async ctx=>{
+      createOrganogram({scenarios,review:scenarioReviewPort(core),assertAreaTransferAllowed,assertDirectTransferAllowed,can:canManage,readProfile,governance:formalGovernance,readLive:async ctx=>{
         if((await core.organizationSettings(ctx)).settings.modules.structure===false) return [];
         return (await ctx.c.query(`SELECT DISTINCT o.member_id AS "memberId", r.id AS "roleId",r.name AS role,c.id AS "circleId",c.name AS circle
           FROM occupancies o JOIN entities r ON r.organization_id=o.organization_id AND r.id=o.role_id AND NOT r.archived

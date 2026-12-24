@@ -102,6 +102,7 @@ const groupRef = (r: Ref) => r.kind === "UNIT" || r.kind === "CIRCLE";
 type Rule = {
   relation?: keyof typeof relations;
   enforceTransfer?: boolean;
+  subunitReview?: "APPROVE" | "CONSENT";
   enforceScenario?: boolean;
   maxCents?: number | null;
   id: string;
@@ -123,6 +124,7 @@ type Rule = {
   }[];
 };
 const holds = {
+  AREA_CHANGED: "As regras de entrada ou saída mudaram",
   EXPIRED: "Prazo da autoridade encerrado",
   NOT_STARTED: "Autoridade ainda sem vigência",
   RETIRED: "Autoridade retirada",
@@ -811,6 +813,9 @@ function Directory({
                 · {x.scopeId ? label(ref(x.scopeId)) : "Toda a organização"}
               </small>
               <h3>{x.subject}</h3>
+              {x.subunitReview && <p className="sd-tip">
+                {x.subunitReview === "CONSENT" ? "Consentimento" : "Aprovação"} para entrada e saída de subunidades. Inicie a transferência pelo mapa.
+              </p>}
               {x.enforceTransfer && (
                 <p className="sd-tip">
                   Aprovação obrigatória para mover esta unidade.
@@ -847,7 +852,7 @@ function Directory({
               )}
               <div className="sd-bar">
                 {valid(x, d) &&
-                  x.kind === "AUTHORITY" && !x.enforceScenario &&
+                  x.kind === "AUTHORITY" && !x.enforceScenario && !x.subunitReview &&
                   !!ref(x.refId)?.people.length &&
                   (x.maxCents == null ||
                     !amount ||
@@ -980,6 +985,9 @@ function EditRule({
   const invalidDates = !!from && !!until && from > until;
   const current = d.refs.find((x) => x.id === id);
   const [protect, setProtect] = useState(!!rule?.enforceTransfer);
+  const [area, setArea] = useState<Rule["subunitReview"]>(rule?.subunitReview);
+  const fixed = !!area || protect || scenario;
+  const otherArea = d.rules.find(x => x.scopeId === scope && x.subunitReview && x.id !== rule?.id);
   const isUnit = d.refs.some((x) => x.id === scope && x.kind === "UNIT");
   const otherPolicy = d.rules.find(
     (x) => x.enforceTransfer && x.scopeId === scope && x.id !== rule?.id,
@@ -987,7 +995,7 @@ function EditRule({
   const duplicate = d.rules.find(
     (x) =>
       x.id !== rule?.id &&
-      (protect || scenario || ((!until || !x.startsOn || x.startsOn <= until) &&
+      (fixed || ((!until || !x.startsOn || x.startsOn <= until) &&
         (!from || !x.endsOn || x.endsOn >= from))) &&
       !link &&
       x.kind === "AUTHORITY" &&
@@ -1008,6 +1016,7 @@ function EditRule({
         refId: id,
         ...(link ? { relation } : {}),
         enforceTransfer: protect,
+        subunitReview: area,
         enforceScenario: scenario,
         maxCents: fd.get("max") ? cents(String(fd.get("max"))) : null,
         startsOn: fd.get("start") || null,
@@ -1063,7 +1072,7 @@ function EditRule({
       </label>
       {scenario ? (
         <p className="sd-note">Vale para o organograma inteiro quando Governança está desativada. Cada cenário precisa de aprovação. Se uma unidade tiver uma regra própria de transferência, ela também será exigida.</p>
-      ) : rule?.enforceTransfer ? (
+      ) : rule?.enforceTransfer || rule?.subunitReview ? (
         <div className="sd-note">
           <small>Unidade protegida</small>
           <b>{label(d.refs.find((x) => x.id === scope))}</b>
@@ -1081,6 +1090,7 @@ function EditRule({
             S(v);
             if (link && v === id) I("");
             setProtect(false);
+            setArea(undefined);
           }}
           optional={!link}
           help="A escolha delimita o assunto. Não inclui subequipes automaticamente."
@@ -1114,12 +1124,12 @@ function EditRule({
             {names(current)}
           </p>
           {!link &&
-            !protect && !scenario &&
+            !fixed &&
             "Este registro orienta propostas. Não concede acesso nem cria aprovações obrigatórias."}
         </div>
       )}
       {!link &&
-        isUnit &&
+        isUnit && !area &&
         (otherPolicy ? (
           <p className="sd-note">
             A transferência desta unidade já é regida por “{otherPolicy.subject}
@@ -1143,6 +1153,18 @@ function EditRule({
             </small>
           </div>
         ))}
+      {!link && isUnit && !protect && !otherArea && (
+        <label>Entrada e saída de subunidades
+          <select value={area || ""} onChange={event => setArea(event.target.value as Rule["subunitReview"] || undefined)}>
+            {!rule?.subunitReview && <option value="">Não exigir resposta desta área</option>}
+            <option value="APPROVE">Exigir aprovação</option>
+            <option value="CONSENT">Exigir consentimento</option>
+          </select>
+          <small>{area
+            ? "Ao mover uma subunidade direta, cada área envolvida mantém sua regra. Todas as pessoas indicadas precisam responder. Para voltar à transferência livre, retire a regra."
+            : "Vale para transferências entre áreas. Não altera a forma de decidir nas equipes abaixo."}</small>
+        </label>
+      )}
       {duplicate && (
         <p role="alert">
           “{duplicate.subject}” já vale {duplicate.scopeId ? "em " + label(d.refs.find(x => x.id === duplicate.scopeId)) : "em toda a organização"} nesse período.
@@ -1158,7 +1180,7 @@ function EditRule({
           defaultValue={rule?.description}
         />
       </label>
-      {!link && !protect && !scenario && (
+      {!link && !fixed && (
         <details open={rule?.maxCents != null}>
           <summary>Definir limite de valor</summary>
           <label>
@@ -1178,7 +1200,7 @@ function EditRule({
           </small>
         </details>
       )}
-      {!protect && !scenario && (
+      {!fixed && (
         <details open={!!(rule?.startsOn || rule?.endsOn)}>
           <summary>Definir período de validade</summary>
           <div className="sd-bar">
@@ -1205,7 +1227,7 @@ function EditRule({
         </details>
       )}
       <footer>
-        {!protect && invalidDates && (
+        {!fixed && invalidDates && (
           <small role="alert">O fim não pode ser anterior ao início.</small>
         )}
         {rule && (
@@ -1228,7 +1250,7 @@ function EditRule({
             !id ||
             !!duplicate ||
             !subject.trim() ||
-            (!protect && invalidDates) ||
+            (!fixed && invalidDates) ||
             (link && (!scope || scope === id))
           }
           className="sd-main"
@@ -1393,14 +1415,27 @@ function Propose({
     ? d.rules.find((x) => x.enforceTransfer && x.scopeId === scope)
     : undefined;
   const seed = policy || page.seed;
-  const initial: Basis[] = seed
-    ? [{ refId: seed.refId, mode: "APPROVE" }]
-    : move
-      ? [parent, dest]
-          .filter((id): id is string => !!id && !!by(id)?.people.length)
-          .map((refId) => ({ refId, mode: "APPROVE" }))
-      : [];
-  const [parts, P] = useState(initial);
+  const boundary = (id?:string | null) =>
+    id && move ? d.rules.find(x => x.subunitReview && x.scopeId === id) : undefined;
+  const local = [boundary(parent), boundary(dest)].filter((x): x is Rule => !!x);
+  const [accepted, accept] = useState("");
+  const signature = JSON.stringify([scope, parent, dest, ...local.map(x => [x.id,x.version])]);
+  const locked = new Map<string,Basis["mode"]>();
+  if (policy) locked.set(policy.refId, "APPROVE");
+  let incompatible = false;
+  for (const rule of local) {
+    if (locked.has(rule.refId) && locked.get(rule.refId) !== rule.subunitReview) incompatible = true;
+    locked.set(rule.refId, rule.subunitReview!);
+  }
+  function defaults(to:string):Basis[] {
+    if (seed) return [{refId: seed.refId, mode:"APPROVE"}];
+    if (!move || boundary(parent) || boundary(to)) return [];
+    return [parent,to].filter((id):id is string => !!id && !!by(id)?.people.length)
+      .map(refId => ({refId,mode:"APPROVE"}));
+  }
+  const [extra, P] = useState(() => defaults(dest));
+  const parts:Basis[] = [...Array.from(locked, ([refId,mode]) => ({refId,mode})),
+    ...extra.filter(part => !locked.has(part.refId))];
   const audience = Array.from(
     new Map<string, string>(
       parts.flatMap(
@@ -1432,6 +1467,7 @@ function Propose({
       {
         scopeId: scope || null,
         destinationId: dest || null,
+        ...(local.length ? {areaRules:local.map(({id,version}) => ({id,version}))} : {}),
         ...(source ? { pageId: source.id } : {}),
         title: move
           ? (label(by(scope)) + " → " + label(by(dest))).slice(0, 180)
@@ -1507,16 +1543,30 @@ function Propose({
               )}
               onPick={(v) => {
                 D(v);
-                if (policy) return;
-                P([
-                  ...parts.filter((x) => x.refId !== dest && x.refId !== v),
-                  ...(by(v)?.people.length
-                    ? [{ refId: v, mode: "APPROVE" as const }]
-                    : []),
-                ]);
+                accept("");
+                const old = new Set(defaults(dest).map(p => p.refId));
+                P([...defaults(v), ...extra.filter(p => !old.has(p.refId) && p.refId !== v && p.refId !== parent)]);
               }}
               help="Escolha a nova unidade superior. O mapa só muda quando a proposta aprovada for aplicada."
             />
+            {dest && !!local.length && (
+              <section className="sd-block" aria-label="Regras das áreas">
+                <h3>Quem precisa responder?</h3>
+                {local.map(rule => <div className="sd-tip" key={rule.id}>
+                  <small>{rule.scopeId === parent ? "Saída" : "Entrada"} · {label(by(rule.scopeId))}</small>
+                  <strong>{rule.subunitReview === "CONSENT" ? "Consentimento" : "Aprovação"} · {label(by(rule.refId))}</strong>
+                  <p>{names(by(rule.refId))}</p>
+                  <small>{rule.subject}</small>
+                </div>)}
+                {incompatible ? <p role="alert">A mesma função recebeu exigências diferentes. Revise as regras das áreas antes de mover a unidade.</p> :
+                 <label className="sd-protect">
+                   <input type="checkbox" checked={accepted === signature}
+                     onChange={e => accept(e.target.checked ? signature : "")}/>
+                   Aplicar as regras indicadas nesta transferência
+                 </label>}
+                <small>As regras internas de cada equipe continuam iguais.</small>
+              </section>
+            )}
             {dest && (
               <div className="sd-tip">
                 <b>
@@ -1537,7 +1587,7 @@ function Propose({
                   }{" "}
                   unidades diretas.
                 </p>
-                {!by(dest)?.people.length &&
+                {!boundary(dest) && !by(dest)?.people.length &&
                   "A unidade de destino está sem titular. Confira os participantes."}
               </div>
             )}
@@ -1624,12 +1674,12 @@ function Propose({
                 <small>{names(by(p.refId))}</small>
               </span>
               <select
-                disabled={policy?.refId === p.refId}
+                disabled={locked.has(p.refId)}
                 aria-label={"Participação de " + label(by(p.refId))}
                 value={p.mode}
                 onChange={(e) =>
                   P(
-                    parts.map((x) =>
+                    extra.map((x) =>
                       x === p
                         ? { ...x, mode: e.target.value as Basis["mode"] }
                         : x,
@@ -1645,9 +1695,9 @@ function Propose({
               </select>
               <button
                 type="button"
-                disabled={policy?.refId === p.refId}
+                disabled={locked.has(p.refId)}
                 aria-label={"Retirar " + label(by(p.refId))}
-                onClick={() => P(parts.filter((x) => x !== p))}
+                onClick={() => P(extra.filter((x) => x !== p))}
               >
                 <X />
               </button>
@@ -1658,7 +1708,7 @@ function Propose({
             refs={d.refs}
             value=""
             exclude={parts.map((x) => x.refId)}
-            onPick={(refId) => P([...parts, { refId, mode: "APPROVE" }])}
+            onPick={(refId) => P([...extra, { refId, mode: "APPROVE" }])}
             help="Escolha funções. A mesma pessoa confirma uma única vez por rodada, mesmo que ocupe vários papéis."
           />
         </section>
@@ -1680,7 +1730,8 @@ function Propose({
             disabled={
               !ids.size ||
               vacant ||
-              (move && !dest) ||
+              (move && !dest) || incompatible ||
+              (!!local.length && accepted !== signature) ||
               (!!policy &&
                 !parts.some(
                   (x) => x.refId === policy.refId && x.mode === "APPROVE",

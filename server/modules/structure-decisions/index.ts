@@ -46,6 +46,7 @@ const rule = z.strictObject({
   maxCents: cents,
   relation: z.enum(["COOPERATION", "DEPENDENCY", "REPRESENTATION", "ACCOUNTABILITY", "REPORTING"]).optional(),
   enforceTransfer: z.boolean().default(false),
+  subunitReview: z.enum(["APPROVE","CONSENT"]).optional(),
   enforceScenario: z.boolean().default(false),
   scopeId: scope,
   refId: ref,
@@ -59,6 +60,7 @@ const proposal = z.strictObject({
   description,
   scopeId: scope,
   destinationId: scope,
+  areaRules: z.array(z.strictObject({id: ref, version})).max(2).optional(),
   basis: z.strictObject({ id: ref, version, amountCents: cents }).optional(),
   participants: z.array(participant).min(1).max(60),
 });
@@ -264,6 +266,25 @@ async function transferPolicy(ctx: Ctx, unitId: string) {
   if (result.rows.length > 1) return fail(409, "TRANSFER_POLICY_CONFLICT");
   return result.rows[0]?.document;
 }
+async function areaPolicies(ctx: Ctx, parents: (string | null)[]) {
+  const ids = [...new Set(parents.filter((id): id is string => !!id))];
+  if (!ids.length) return [];
+  const result = await ctx.c.query<{document: Rule}>(
+    `SELECT document FROM structure_decisions WHERE organization_id=$1
+     AND kind='AUTHORITY' AND document->>'scopeId'=ANY($2::text[])
+     AND document->>'subunitReview' IS NOT NULL
+     AND document->>'retired' IS DISTINCT FROM 'true'`, [ctx.org.id, ids]);
+  return result.rows.map(row => row.document);
+}
+function sameAreaRules(d:Decision, policies:Rule[]) {
+  const expected = d.areaRules ?? [];
+  if (expected.length !== policies.length) return false;
+  return policies.every(rule => expected.some(row => row.id === rule.id && row.version === rule.version) &&
+    d.participants.some(p => p.refId === rule.refId && p.mode === rule.subunitReview));
+}
+export async function assertAreaTransferAllowed(ctx: Ctx, parents: (string | null)[]) {
+  if ((await areaPolicies(ctx,parents)).length) fail(409, "AREA_REVIEW_REQUIRED");
+}
 export async function assertDirectTransferAllowed(ctx: Ctx, unitId: string) {
   if (await transferPolicy(ctx, unitId)) fail(409, "TRANSFER_REVIEW_REQUIRED");
 }
@@ -427,6 +448,8 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           rules: Rule[] = [];
         const authorities = rows.map(row => row.document).filter(
           (x): x is Rule => x.kind === "AUTHORITY");
+        const byArea = new Map(authorities.filter(rule => rule.subunitReview && rule.scopeId)
+          .map(rule => [rule.scopeId!, rule]));
         const scenarioRules = authorities.filter(x => x.enforceScenario || x.enforceTransfer);
         const byId = new Map(authorities.map(rule => [rule.id, rule]));
         const date = today(ctx);
@@ -442,6 +465,10 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         // recorded round or grant access to the successor of a previous voter.
         function holdReason(d: Decision) {
           if (d.status === "APPROVED" || d.status === "CANCELLED") return;
+          if (d.destinationId) {
+            const policies = [d.sourceId, d.destinationId].flatMap(id => id && byArea.has(id) ? [byArea.get(id)!] : []);
+            if (!sameAreaRules(d, policies)) return "AREA_CHANGED";
+          }
           if (d.basis) {
             const authority = byId.get(d.basis.id);
             if (!authority) return "RETIRED";
@@ -580,6 +607,17 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           await checkChain(ctx, values, previous?.id);
         }
       }
+      if (previous?.subunitReview && !retired &&
+          (!values.subunitReview || previous.scopeId !== values.scopeId))
+        return fail(409, "TRANSFER_POLICY_RETIRE_FIRST");
+      if (values.subunitReview && !retired) {
+        if (values.kind !== "AUTHORITY" || values.enforceScenario || values.enforceTransfer ||
+            !values.scopeId || refs.get(values.scopeId)?.kind !== "UNIT" ||
+            values.maxCents != null || values.startsOn || values.endsOn)
+          return fail(422, "INVALID_REQUEST");
+        const existing = await areaPolicies(ctx,[values.scopeId]);
+        if (existing.some(rule => rule.id !== previous?.id)) return fail(409, "AREA_POLICY_CONFLICT");
+      }
       if (previous?.enforceScenario && !values.enforceScenario && !retired)
         return fail(409, "SCENARIO_POLICY_RETIRE_FIRST");
       if (values.enforceScenario && !retired) {
@@ -674,6 +712,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
       if (!d.destinationId) return;
       if (!d.scopeId || !(await options.can(ctx, "organogram.manage")))
         return fail(403, "ACTION_DENIED");
+      await checkAreas(ctx,d);
       const policy = await transferPolicy(ctx, d.scopeId);
       if (
         policy &&
@@ -692,6 +731,14 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         apply,
       });
     }
+    async function checkAreas(ctx: Ctx, d: Decision) {
+      if (!d.destinationId) {
+        if (d.areaRules?.length) return fail(422, "INVALID_REQUEST");
+        return;
+      }
+      const policies = await areaPolicies(ctx, [d.sourceId, d.destinationId]);
+      if (!sameAreaRules(d, policies)) return fail(409, "AREA_REVIEW_REQUIRED");
+    }
     async function checkBasis(ctx: Ctx, d: Decision) {
       if (!d.basis) return;
       const current = (
@@ -705,6 +752,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
         !current ||
         current.kind !== "AUTHORITY" ||
         current.enforceScenario ||
+        current.subunitReview ||
         (current.enforceTransfer && !d.destinationId) ||
         current.retired ||
         current.version !== d.basis.version ||
@@ -741,6 +789,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           responses: [],
           events: [],
         };
+        if (!d.destinationId && d.areaRules?.length) return fail(422,"INVALID_REQUEST");
         if (d.destinationId)
           d.sourceName = d.sourceId
             ? refs.get(d.sourceId)?.name
@@ -768,6 +817,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           return fail(409, "VERSION_CONFLICT");
         if (action !== "CANCEL") {
           await checkBasis(ctx, d);
+          await checkAreas(ctx,d);
           if (d.scenarioReview && (action === "REVISE" ||
               await policyChanged(ctx, d.scenarioReview))) return fail(409, "AUTHORITY_CHANGED");
         }
