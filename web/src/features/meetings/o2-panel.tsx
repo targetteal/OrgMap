@@ -1,3 +1,4 @@
+import { pollVisible } from './pollVisible';
 import { PersonAvatar } from "../../PersonAvatar";
 import { ProcessHistory } from "./process-history";
 import { useEffect, useState } from "react";
@@ -223,14 +224,11 @@ export function O2MeetingPanel({
   useEffect(() => {
     const abort = new AbortController();
     setDetail(undefined); setPanel(undefined); setNotes(null); setPreparedId(null); setDialog(""); setError("");
-    const refresh = () => {
-      if (!abort.signal.aborted) void load(abort.signal).catch((e) => { if (!abort.signal.aborted) setError(e.message); });
-    };
-    refresh();
-    const timer = setInterval(refresh, 2500);
+    const refresh = () => load(abort.signal).catch((e) => { if (!abort.signal.aborted) setError(e.message); });
+    const stop = pollVisible(document, refresh, 2500);
     return () => {
       abort.abort();
-      clearInterval(timer);
+      stop();
     };
   }, [meetingId, context.organizationId, context.bootstrap.membership.id, context.bootstrap.authorizationRevision]);
   const selected = detail?.agenda.find(

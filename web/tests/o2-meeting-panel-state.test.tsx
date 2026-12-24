@@ -5,6 +5,8 @@ import { createServer } from "vite";
 import React, { act } from "react";
 const dom = new JSDOM("<!doctype html><main></main>", {
   url: "http://o2-panel.localhost",
+  // JSDOM pages are hidden by default, and the panel only polls while visible.
+  pretendToBeVisual: true,
 });
 for (const key of ["window", "document", "navigator", "HTMLElement", "HTMLInputElement", "Event", "FormData", "MutationObserver"])
   Object.defineProperty(globalThis, key, {
