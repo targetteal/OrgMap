@@ -1,6 +1,9 @@
 services:
   postgres:
     image: postgres:18
+    # Without an init, orphaned health-check processes are adopted by Postgres
+    # (PID 1), which treats their exit as a crash and restarts every session.
+    init: true
     environment:
       POSTGRES_USER: orgmap_migrator
       POSTGRES_PASSWORD: orgmap_local_only
@@ -9,6 +12,8 @@ services:
     volumes: ["./.orgmap/postgres:/var/lib/postgresql"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U orgmap_migrator -d orgmap"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+      start_interval: 1s
