@@ -349,6 +349,25 @@ test("authority, consent, consult, transfer and tenant boundary with independent
     ok(await owner.call("DELETE",api+"/rules/"+out.id,{version:1}));
     ok(await owner.call("DELETE",api+"/rules/"+into.id,{version:2}));
 
+    const ordered = {title:"Validar investimento",sequential:true,
+      participants:[{refId:notice,mode:"APPROVE"},{refId:otherHead,mode:"APPROVE"}]};
+    const repeated = await owner.call("POST",api+"/decisions",{...ordered,
+      participants:[{refId:head,mode:"APPROVE"},{refId:unit.id,mode:"APPROVE"}]});
+    assert.equal(repeated.json().error.code,"DISTINCT_STAGES_REQUIRED");
+    const staged = ok(await owner.call("POST",api+"/decisions",ordered));
+    const stages = api+"/decisions/"+staged.id+"/actions";
+    for (const action of ["AGREE","OBJECT"]) {
+      const early = await owner.call("POST",stages,{version:1,action,note:"Antes da primeira etapa"});
+      assert.equal(early.json().error.code,"WAIT_FOR_PREVIOUS_STAGE");
+    }
+    ok(await observer.person.call("POST",stages,{version:1,action:"OBJECT",note:"Rever limite"}));
+    assert.equal((await owner.call("POST",stages,{version:2,action:"AGREE"})).statusCode,409);
+    ok(await owner.call("POST",stages,{version:2,action:"REVISE",note:"Limite revisto"}));
+    assert.equal((await owner.call("POST",stages,{version:3,action:"AGREE"})).statusCode,409);
+    ok(await observer.person.call("POST",stages,{version:3,action:"AGREE"}));
+    ok(await owner.call("POST",stages,{version:4,action:"AGREE"}));
+    assert.equal((await directory()).decisions.find((x:{id:string})=>x.id===staged.id).status,"APPROVED");
+
     const protectedRule = {
       ...rule,
       subject: "Transferir Suporte",

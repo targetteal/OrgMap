@@ -232,6 +232,8 @@ const messages: Record<string, string> = {
   REPORTING_CYCLE: "Esse reporte voltaria ao grupo de origem. Revise o destino ou o período do vínculo.",
   ACCOUNTABILITY_CYCLE: "Neste assunto, a prestação de contas voltaria ao grupo de origem. Confira o destino e as datas.",
   DEPENDENCY_TARGET: "Escolha duas equipes diferentes, cada uma representada por uma unidade ou um círculo.",
+  WAIT_FOR_PREVIOUS_STAGE: "Aguarde a conclusão da etapa anterior para decidir.",
+  DISTINCT_STAGES_REQUIRED: "Escolha pelo menos dois grupos sem pessoas em comum para decidir em sequência.",
   AREA_REVIEW_REQUIRED: "A origem ou o destino exige revisão. Abra uma nova transferência pelo mapa e confira quem precisa responder.",
   AREA_POLICY_CONFLICT: "Já existe uma regra de entrada e saída nesta área. Edite a regra existente.",
   TRANSFER_REVIEW_REQUIRED: "Esta unidade exige aprovação para mudar de lugar. Arraste-a no organograma e envie a proposta para quem decide.",

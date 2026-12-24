@@ -60,6 +60,7 @@ const proposal = z.strictObject({
   description,
   scopeId: scope,
   destinationId: scope,
+  sequential: z.boolean().optional(),
   areaRules: z.array(z.strictObject({id: ref, version})).max(2).optional(),
   basis: z.strictObject({ id: ref, version, amountCents: cents }).optional(),
   participants: z.array(participant).min(1).max(60),
@@ -164,6 +165,13 @@ function resolve(list: Basis[], refs: Directory): Participant[] {
       kind: r.kind,
     };
   });
+}
+function checkSequence(d: Decision) {
+  if (!d.sequential) return;
+  const stages = d.participants.filter(required);
+  const people = stages.flatMap(stage => stage.people.map(m => m.id));
+  if (stages.length < 2 || people.length !== new Set(people).size)
+    fail(422, "DISTINCT_STAGES_REQUIRED");
 }
 function changed(d: Decision, refs: Directory) {
   if (d.status === "APPROVED" || d.status === "CANCELLED") return false;
@@ -789,6 +797,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
           responses: [],
           events: [],
         };
+        checkSequence(d);
         if (!d.destinationId && d.areaRules?.length) return fail(422,"INVALID_REQUEST");
         if (d.destinationId)
           d.sourceName = d.sourceId
@@ -845,6 +854,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
             }
             await checkTransfer(ctx, r, d);
             d.participants = resolve(d.participants, refs);
+            checkSequence(d);
             d.description = description ?? d.description;
             d.responses = [];
             d.round++;
@@ -874,6 +884,11 @@ export function createStructureDecisions(options: Options): OrgMapModule {
             )
           )
             fail(409, "VERSION_CONFLICT");
+          if (d.sequential && action !== "COMMENT") {
+            const stage = d.participants.find(p => required(p) && p.people.some(member =>
+              !d.responses.some(r => r.memberId === member.id && r.answer === "AGREE")));
+            if (!stage || !participates(stage, actor)) fail(409, "WAIT_FOR_PREVIOUS_STAGE");
+          }
           d.responses.push({ memberId: actor, answer: action, note });
           if (action === "OBJECT") d.status = "BLOCKED";
           else if (

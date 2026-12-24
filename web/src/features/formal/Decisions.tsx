@@ -134,6 +134,7 @@ const holds = {
   STRUCTURE: "Estrutura alterada",
 };
 type Decision = {
+  sequential?: boolean;
   holdReason?: keyof typeof holds;
   scenarioReview?: { id: string };
   hasSource?: boolean;
@@ -164,6 +165,10 @@ type Decision = {
     description?: string;
   }[];
 };
+function activeStage(d: Decision) {
+  return d.participants.find(p => required(p) && p.people.some(member =>
+    !d.responses.some(r => r.memberId === member.id && r.answer === "AGREE")));
+}
 type Data = {
   today: string;
   refs: Ref[];
@@ -913,6 +918,7 @@ function Directory({
               mine.some(
                 (p) =>
                   p.mode !== "INFORM" &&
+                  (!x.sequential || !required(p) || activeStage(x) === p) &&
                   !x.responses.some(
                     (r) =>
                       r.memberId === d.memberId &&
@@ -1445,12 +1451,16 @@ function Propose({
       ),
     ).values(),
   );
+  const [ordered, setOrdered] = useState(false);
+  const stages = parts.filter(required);
+  const sequential = ordered && stages.length > 1;
   const vacant = parts.some((x) => !by(x.refId)?.people.length);
   const ids = new Set(
     parts
       .filter(required)
       .flatMap((x) => by(x.refId)?.people.map((p) => p.id) || []),
   );
+  const shared = sequential && stages.reduce((n,stage) => n + (by(stage.refId)?.people.length ?? 0),0) !== ids.size;
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -1467,6 +1477,7 @@ function Propose({
       {
         scopeId: scope || null,
         destinationId: dest || null,
+        ...(sequential ? {sequential} : {}),
         ...(local.length ? {areaRules:local.map(({id,version}) => ({id,version}))} : {}),
         ...(source ? { pageId: source.id } : {}),
         title: move
@@ -1712,6 +1723,17 @@ function Propose({
             help="Escolha funções. A mesma pessoa confirma uma única vez por rodada, mesmo que ocupe vários papéis."
           />
         </section>
+        {stages.length > 1 && <section className="sd-block">
+          <label className="sd-check">
+            <input type="checkbox" checked={ordered} onChange={e => setOrdered(e.target.checked)} />
+            Decidir em sequência
+          </label>
+          {sequential ? <>
+            <ol>{stages.map(stage => <li key={stage.refId}>{label(by(stage.refId))}</li>)}</ol>
+            <small>Cada grupo só decide depois que todos do anterior concordarem. Uma objeção interrompe a rodada.</small>
+            {shared && <p role="alert">Há alguém em mais de uma etapa. Escolha funções com pessoas diferentes ou desative a sequência.</p>}
+          </> : <small>Por enquanto, todos podem responder ao mesmo tempo.</small>}
+        </section>}
         <div className="sd-tip">
           {vacant
             ? "Preencha a vaga ou retire a função sem ocupante."
@@ -1730,7 +1752,7 @@ function Propose({
             disabled={
               !ids.size ||
               vacant ||
-              (move && !dest) || incompatible ||
+              shared || (move && !dest) || incompatible ||
               (!!local.length && accepted !== signature) ||
               (!!policy &&
                 !parts.some(
@@ -1786,8 +1808,11 @@ function Respond({
       !missing.length &&
       (x.status === "CHANGED" || x.status === "BLOCKED");
   const done = x.status === "APPROVED" || x.status === "CANCELLED";
+  const stage = x.sequential ? activeStage(x) : undefined;
+  const waiting = stage && !mine.includes(stage) && mine.some(required) &&
+    !x.responses.some(r => r.memberId === d.memberId && r.answer === "AGREE");
   const pending =
-    mine.some(required) &&
+    !waiting && mine.some(required) &&
     !x.responses.some(
       (r) => r.memberId === d.memberId && r.answer !== "COMMENT",
     );
@@ -1913,11 +1938,12 @@ function Respond({
           </div>
         ))}
       <section className="sd-block">
-        <h3>Participação nesta rodada</h3>
+        <h3>{x.sequential ? "Ordem das decisões" : "Participação nesta rodada"}</h3>
+        {open && stage && <p className="sd-tip">Agora é a vez de {stage.name}. {waiting ? "Você poderá decidir quando as etapas anteriores terminarem." : "Só depois da última etapa a decisão será concluída."}</p>}
         {x.participants.map((p) => (
           <div className="sd-basis" key={p.refId}>
             <span>
-              {p.name}
+              {x.sequential && required(p) ? (x.participants.filter(required).indexOf(p)+1)+". " : ""}{p.name}
               <small>
                 {modes[p.mode]} · {p.people.map((v) => v.name).join(", ")}
               </small>
