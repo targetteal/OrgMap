@@ -161,6 +161,23 @@ async function postgresTool(args: string[], input?: string, output?: string) {
   await runPostgresTool("docker", ["compose", "exec", "-T", "postgres", ...args], input, output);
 }
 
+function localTool(connectionString: string): PostgresTool {
+  return process.env.ORGMAP_NATIVE_PG_TOOLS === "1" ? loopbackPostgresTool(connectionString) : postgresTool;
+}
+
+/** Opt-in for local restore drills with matching PostgreSQL client tools. */
+function loopbackPostgresTool(connectionString: string): PostgresTool {
+  const url = localUrl(connectionString);
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) || url.search)
+    throw Error("LOOPBACK_POSTGRES_REQUIRED");
+  const env = { ...process.env, PGHOST: url.hostname.replace(/[\[\]]/g, ""),
+    PGHOSTADDR: "", PGPORT: url.port || "5432", PGPASSWORD: decodeURIComponent(url.password) };
+  return ([program, ...args], input, output) => {
+    if (program !== "pg_dump" && program !== "pg_restore") throw Error("INVALID_POSTGRES_TOOL");
+    return runPostgresTool(program, args, input, output, env);
+  };
+}
+
 /** The self-hosted operator image has PostgreSQL clients and a private Unix socket. */
 export function socketPostgresTool(connectionString: string): PostgresTool {
   const url = localUrl(connectionString);
@@ -282,7 +299,7 @@ export async function createBackup(options: {
       const stageAware = !!(await c.query("SELECT to_regclass('public.administration_branding_stages') AS name")).rows[0].name;
       if (brandingReferences.length && !options.brandingDirectory) throw Error("BRANDING_BACKUP_DIRECTORY_REQUIRED");
       if (brandingReferences.length) await copyBrandingBackupBlobs(c, brandingReferences, options.brandingDirectory!, join(staging, "org-branding"));
-      await (options.postgresTool ?? postgresTool)(
+      await (options.postgresTool ?? localTool(options.adminUrl))(
         [
           "pg_dump",
           "-U",
@@ -456,7 +473,7 @@ export async function restoreBackup<T>(options: {
     await admin.query('CREATE DATABASE "' + database + '"');
     createdDatabase = true;
     await options.resourceEvent?.({name:database,state:'CREATED'});
-    await (options.postgresTool ?? postgresTool)(
+    await (options.postgresTool ?? localTool(options.adminUrl))(
       [
         "pg_restore",
         "-U",

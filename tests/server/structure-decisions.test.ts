@@ -812,6 +812,32 @@ test("authority, consent, consult, transfer and tenant boundary with independent
     await occupy(support, first.memberId);
     assert.equal((await call("POST", outdated + "/apply", {})).statusCode, 409);
     await occupy(support, adviser.memberId);
+    // The dispatcher can be offline throughout suspension and reactivation.
+    const suspendedPlan = await reviewPlan();
+    const backupOwner = await join("Responsável de plantão");
+    ok(await call("PATCH", "/members/" + backupOwner.memberId, {orgRole:"OWNER"}, 1));
+    ok(await call("POST", suspendedPlan+"/schedule", {
+      version:0,dueAt:new Date(Date.now()+3600000).toISOString(),
+    }));
+    const changeAccess = async (status:string) => {
+      const roster = ok(await backupOwner.person.call("GET",base+"/members"));
+      const current = roster.items.find((x:{id:string})=>x.id===org.membership.id);
+      ok(await backupOwner.person.call("PATCH",base+"/members/"+current.id,{status},current.version));
+    };
+    const fixture = Buffer.from("Documento de teste de acesso").toString("base64");
+    const file = ok(await call("POST","/platform/resources/circle/"+org.rootCircle.id+"/uploads",
+      {name:"teste.txt",mime:"text/plain",base64:fixture}),201);
+    const download = "/platform/files/"+file.id+"/download";
+    assert.equal(ok(await call("GET",download)).base64,fixture);
+    await changeAccess("SUSPENDED");
+    assert.ok([403,404].includes((await call("GET",download)).statusCode));
+    assert.equal(ok(await backupOwner.person.call("GET",base+download)).base64,fixture);
+    assert.ok([403,404].includes((await call("GET", suspendedPlan)).statusCode));
+    await changeAccess("ACTIVE");
+    const paused = ok(await call("GET",suspendedPlan)).data;
+    assert.equal(paused.schedule.reason,"SCHEDULER_SUSPENDED");
+    assert.deepEqual(paused.scheduleHistory.map((e:{action:string})=>e.action),["SCHEDULED","BLOCKED"]);
+    assert.equal(paused.appliedAt,undefined);
     const reviewed = await reviewPlan();
     await toggle({ governance: true });
     assert.equal((await call("POST", reviewed + "/apply", {})).statusCode, 409);

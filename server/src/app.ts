@@ -1079,6 +1079,7 @@ export async function buildApp(
       ).rows[0];
       let fluxerRemoval: { guildId: string; fluxerUserId: string; jobId: string } | null = null;
       if (nextStatus !== "ACTIVE" && m.status === "ACTIVE") {
+        await core.memberSuspended(ctx, r, m.id);
         fluxerRemoval = await recordFluxerMemberRemoval(ctx.c, ctx.org.id, m.id);
       }
       if (nextRole !== m.org_role)

@@ -519,6 +519,7 @@ export function createIntegrationEnvironment(core: ModuleRuntime, options: Integ
   const scenarios = createScenarioService(core, {
     governance: formalGovernance, review: scenarioReviewPort(core), can: canManage, assertAreaTransferAllowed, assertDirectTransferAllowed,
   }, createPlatformScheduling("organogram-scenarios"));
+  core.onMemberSuspended(scenarios.blockSuspended);
   return { formalGovernance, scenarios, deliberation, deliberationWorker, deliberationCardWorker, fluxer: fluxerConsumer(core,options.fluxer), structure, structureOptions, governance, registry, comments, uploads, blobs, worker, reportPackages, configureScopedDeliveries, meetings, meetingReadPolicy, workOptions, deliveryScheduling, interoperabilityWorker, governanceConsentWorker, publicationSource, publicationGate, exportJobs, branding };
 }
 

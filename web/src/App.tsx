@@ -852,6 +852,7 @@ export function App() {
         if (disposed || controller.signal.aborted) return;
         if (current.data.membership.id !== bootstrap.membership.id ||
             current.data.membership.memberType !== bootstrap.membership.memberType ||
+            current.data.membership.orgRole !== bootstrap.membership.orgRole ||
             (knownGuest && current.data.authorizationRevision !== bootstrap.authorizationRevision)) {
           invalidate();
         } else dialog?.close();
@@ -892,8 +893,10 @@ export function App() {
     const stopWatching = watchWorkspaceReturn(window, document, conceal, check);
     dialog?.addEventListener("click", retry);
     window.addEventListener("orgmap:verify-membership", verify);
-    if (knownGuest) window.addEventListener("focus", check);
-    const timer = knownGuest ? window.setInterval(check, 30000) : undefined;
+    // A member can lose access while a visible tab stays open for hours.
+    // Recheck even without a navigation, retaining unsent edits on transient errors.
+    window.addEventListener("focus", check);
+    const timer = window.setInterval(check, 30000);
     return () => {
       disposed = true;
       pending?.abort();

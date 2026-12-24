@@ -126,7 +126,9 @@ function SchedulePanel({ scenario, manage, governance, save, busy, refresh }: {
       <strong>{scheduleLabel[schedule.action]} · {when(schedule.action === "APPLIED" ? schedule.at : schedule.dueAt)}</strong>
       {pending && <p>{overdue ? "O horário chegou. Aguardando confirmação do processamento." :
         "Na hora marcada, o OrgMap confere o mapa, as permissões e as aprovações. Se algo mudar, a aplicação será interrompida."}</p>}
-      {schedule.action==="BLOCKED" && <p>{schedule.reason==="ORGANOGRAM_SCENARIO_STALE"
+      {schedule.action==="BLOCKED" && <p>{schedule.reason==="SCHEDULER_SUSPENDED"
+        ? "O acesso de quem agendou foi suspenso. Reativar o acesso não retoma a aplicação. Confira a proposta e agende novamente."
+        : schedule.reason==="ORGANOGRAM_SCENARIO_STALE"
         ? "O mapa mudou antes da execução. Confira a comparação e prepare uma nova versão."
         : "Não foi possível confirmar a autorização para esta mudança. Confira os responsáveis e as permissões antes de tentar novamente."}</p>}
     </div>}

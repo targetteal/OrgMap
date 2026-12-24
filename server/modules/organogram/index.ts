@@ -1016,7 +1016,20 @@ export function createScenarioService(
         return due.length > 10;
       });
     }
-    return { scenario, change, schedule, apply, runDelivery };
+    async function blockSuspended(ctx: Ctx, request: FastifyRequest, memberId: string) {
+      // A suspended member cannot enter the worker context. Invalidate the job
+      // in the same transaction as revocation, even if the worker is offline.
+      await lockMap(ctx);
+      const active = await ctx.c.query<{id: string; data: StoredScenario}>(`
+        SELECT id,data FROM organogram_captures WHERE organization_id=$1
+        AND data->>'kind'='SCENARIO' AND data->>'appliedAt' IS NULL
+        AND data #>> '{schedule,memberId}'=$2
+        AND data #>> '{schedule,action}' IN ('SCHEDULED','RESCHEDULED')
+        ORDER BY id FOR UPDATE`, [ctx.org.id, memberId]);
+      for (const {id,data} of active.rows)
+        await record(ctx, request, id, data, "BLOCKED", data.schedule!.dueAt, "SCHEDULER_SUSPENDED");
+    }
+    return { scenario, change, schedule, apply, runDelivery, blockSuspended };
 }
 
 export function createOrganogram(options: Options & { scenarios: ReturnType<typeof createScenarioService> }): OrgMapModule {

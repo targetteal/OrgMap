@@ -62,3 +62,9 @@ docker build -f ops/docker/Dockerfile --target operator \
 ```
 
 Guarde logs e capturas locais em `.orgmap/qa/`.
+
+## Ensaio local com PostgreSQL nativo
+
+Para testar backup fora do Docker Compose, use um banco descartável em loopback, configure as variáveis locais de conexão do migrador e do aplicativo e inclua no PATH os clientes pg_dump e pg_restore compatíveis com a versão do servidor. Execute `ORGMAP_NATIVE_PG_TOOLS=1 npm run test:ops-backup`. O operador local recusa hosts remotos. O modo padrão continua usando o serviço postgres no Compose. Nunca grave as credenciais no relatório.
+
+O [roteiro das duplas](qa-estruturas/piloto.html) funciona offline. Abra a ficha em um navegador separado das duas sessões no ambiente de ensaio. Use contas sem dados reais. A verificação automatizada da ficha não conta como sessão humana.

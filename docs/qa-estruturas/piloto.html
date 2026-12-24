@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OrgMap · Observação das duplas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#173438;background:#f2f7f6;font:16px/1.55 system-ui}main{max-width:850px;margin:auto;padding:32px 5%}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #c4d6d6;padding-bottom:16px}b,a{color:#086364}h1{font-size:clamp(26px,4vw,36px);letter-spacing:-.04em;line-height:1.2}small,summary{color:#446264}section{background:white;padding:clamp(16px,4vw,30px);border:1px solid #d1e1df;border-radius:16px;margin-block:22px}label{display:block;font-weight:600;margin-block:12px}select,input,textarea,button{color:inherit;background:#fff;font:inherit;border:1px solid #abc4c1;padding:9px 12px;border-radius:8px;max-width:100%}select,textarea{display:block;margin-top:6px;width:100%;font-weight:400}textarea{resize:vertical}button,summary{cursor:pointer}button:disabled{opacity:.5;cursor:default}button.main{background:#086b70;color:white;border-color:#086b70}progress{width:100%;accent-color:#086b70;height:9px}output{font-variant-numeric:tabular-nums}details{padding-block:12px}footer{margin-top:24px}input[type=checkbox]{accent-color:#086b70}fieldset{padding:0;border:0;margin:0;min-width:0}#prompt{font-size:21px;line-height:1.4}
+</style>
+<main>
+<header><b>OrgMap · Piloto de usabilidade</b><button id="download" disabled>Baixar registros</button></header>
+<h1>Como a dupla toma decisões?</h1>
+<p>Use esta ficha como observador. Reserve 45 a 60 minutos. Abra o OrgMap local em dois perfis de navegador com contas de teste distintas. Comece em uma organização vazia. Uma pessoa administra e a outra participa. Use nomes fictícios.</p>
+<details><summary>Antes de começar e como avaliar</summary>
+<p>Explique que estamos testando o produto. A participação é voluntária e pode parar a qualquer momento. Peça autorização para anotar. Não grave nem identifique pessoas. Guarde apenas os registros autorizados. Leia uma tarefa por vez, sem sugerir botões. Anote a primeira escolha, o erro observado e a ajuda dada.</p>
+<p>Avalie cada tarefa aplicável. Meta de quatro das cinco duplas sem orientação. Nas tarefas aplicáveis a menos duplas, reporte a fração observada. Todas devem identificar quem decide sem praticar ação indevida. Um erro de permissão interrompe o piloto para revisão.</p>
+<p>Os registros ficam somente nesta aba até o download. Baixe antes de fechar. Para repetir uma dupla, abra outra aba. Não compartilhe credenciais.</p></details>
+<label>Dupla e contexto<select id="model"></select></label><p id="scenario"></p>
+<label><input type="checkbox" id="consent"> A dupla autorizou o registro anônimo.</label>
+<section><div class="row"><b id="counter"></b><output id="clock">00:00</output></div>
+<progress max="8" value="0"></progress>
+<p id="prompt"></p>
+<button id="start" disabled>Iniciar tarefa</button>
+<fieldset disabled id="fields">
+<label>Primeira escolha, dificuldade e ajuda recebida<textarea id="note" rows="3" maxlength="1500"></textarea></label>
+<label>Resultado<select id="outcome"><option value="">Escolha o resultado</option><option>Concluiu sem ajuda</option><option>Concluiu com ajuda</option><option>Não concluiu</option><option>Não se aplica ao modelo</option><option>Erro de permissão</option></select></label>
+<label><input type="checkbox" id="authority"> A dupla explicou corretamente quem decide.</label>
+</fieldset>
+<footer><span id="status" role="status">Aguardando autorização</span><button class="main" id="next" disabled>Registrar e avançar</button></footer>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),models={
+Horizonte:"Uma diretoria com gerências e posições formais. Não é necessário criar papéis de governança.",
+Semente:"Círculos autogeridos. Mudanças de papéis passam por consentimento.",
+Mosaico:"As diretorias convivem com círculos. A função que coordena a atividade pode ser diferente da chefia.",
+Atlas:"Duas linhas de responsabilidade, uma pela carreira e outra pela entrega do produto.",
+Nexo:"Núcleos autônomos cooperam em rede sem chefia entre eles."};
+const tasks=["Monte duas equipes como elas trabalham hoje. Mostre onde a segunda pessoa começa e entre com a outra conta.","Mostre uma cooperação sem chefia. Quem pode autorizar uma compra de R$ 2.500? E de R$ 2.501?","Proponha uma decisão. Na segunda conta, apresente uma objeção. Reveja a proposta e identifique a versão que vale.","Troque a pessoa responsável. Descubra o que a antiga ocupante pode fazer e quem responde pelo pedido pendente.","Combine um prazo de atendimento. Peça cinco horas em vez de quatro e mostre o que ficou valendo.","Transfira uma equipe com aprovação ou altere uma parceria sem criar chefia. Encontre a decisão original.","Dois plantões coincidem. O total voltou a 100%, mas o conflito continua. Avise a equipe e acompanhe a solução.","Adapte uma regra de outra área sem trazer o limite dela. Mude só o valor de um pedido. Quais confirmações continuam válidas?"];
+const rows=[];let start=0,ended=false;
+for(const key in models)$("model").add(new Option(key,key));
+function sync(){const n=rows.length;$("scenario").textContent=models[$("model").value];$("counter").textContent=ended?"Sessão encerrada":"Tarefa "+(n+1)+" de 8";document.querySelector("progress").value=n;$("prompt").textContent=ended?"Baixe os registros desta dupla.":tasks[n];$("model").disabled=!!(n||start);$("start").disabled=ended||!!start||!$("consent").checked;$("fields").disabled=!start||!$("consent").checked;$("next").disabled=$("fields").disabled||!$("outcome").value||!$("note").value.trim();$("download").disabled=!n||!$("consent").checked;$("status").textContent=!$("consent").checked?"Aguardando autorização":start?"Em observação":n+" registros nesta aba"}
+document.addEventListener("input",sync);
+$("start").onclick=()=>{start=performance.now();sync()};
+setInterval(()=>{$("clock").textContent=new Date(start?performance.now()-start:0).toISOString().slice(14,19)},500);
+$("next").onclick=()=>{rows.push({modelo:$("model").value,tarefa:rows.length+1,segundos:Math.round((performance.now()-start)/1000),resultado:$("outcome").value,autoridade:$("authority").checked,observacao:$("note").value});ended=rows.length===8||$("outcome").value==="Erro de permissão";start=0;$("authority").checked=false;$("outcome").value=$("note").value="";sync()};
+$("download").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:"application/json"}));a.download="piloto-"+$("model").value+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};sync();
+</script></html>

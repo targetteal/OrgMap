@@ -633,6 +633,15 @@ export function createRuntime() {
     if (!e || (kind && e.kind !== kind)) fail(404, "RESOURCE_NOT_FOUND");
     return e;
   }
+  type SuspensionHandler = (ctx: Ctx, request: FastifyRequest, memberId: string) => Promise<void>;
+  const suspensionHandlers = new Set<SuspensionHandler>();
+  function onMemberSuspended(handler: SuspensionHandler) {
+    suspensionHandlers.add(handler);
+  }
+  async function memberSuspended(ctx: Ctx, request: FastifyRequest, memberId: string) {
+    for (const handler of suspensionHandlers) await handler(ctx, request, memberId);
+  }
+
   async function changed(
     ctx: Ctx,
     r: FastifyRequest,
@@ -716,7 +725,8 @@ export function createRuntime() {
     ).rows[0];
     if (m?.org_role === "OWNER" && input.status !== "ACTIVE" && ctx.member.org_role !== "OWNER")
       fail(422, "LAST_OWNER_PROTECTED");
-    if (m?.status === "ACTIVE" && input.status === "SUSPENDED")
+    const suspending = m?.status === "ACTIVE" && input.status === "SUSPENDED";
+    if (suspending)
       await assertTargetAccountLocked(ctx, m.account_id);
     if (m)
       m = (
@@ -743,6 +753,7 @@ export function createRuntime() {
           ],
         )
       ).rows[0];
+    if (suspending) await memberSuspended(ctx, r, m.id);
     await changed(ctx, r, m.id, "OrganizationMemberProvisioned");
     return camel(m);
   }
@@ -884,6 +895,8 @@ export function createRuntime() {
     },
     withWorkerContext,
     withResourceWorkerContext,
+    onMemberSuspended,
+    memberSuspended,
     registerFoundationStructure,
     foundationStructure,
     assertLoginMethodRemovalAllowed,
