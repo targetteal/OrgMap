@@ -1635,8 +1635,8 @@ export function App() {
             <>
               <h1>Crie seu espaço de trabalho</h1>
               <p>
-                Comece com uma organização vazia. Construa os círculos, os papéis e
-                as relações que fazem sentido para vocês.
+                Comece com uma organização vazia. Depois, você pode montar um
+                organograma, criar círculos e papéis ou combinar os dois modelos.
               </p>
             </>
           )}
