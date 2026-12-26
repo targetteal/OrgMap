@@ -399,7 +399,7 @@ test("real cut, durable ledger and stopped-host receipt produce Q and inventory 
   assert.equal((await source.query("SELECT count(*)::int n FROM accounts WHERE id=$1",[account])).rows[0].n,1);
   assert.equal((await source.query("SELECT state FROM organization_lifecycle WHERE organization_id=$1",[other])).rows[0].state,'ACTIVE');
   for (const table of ["structure_decisions", "structure_capacity"]) {
-    const survivors = await source.query(`SELECT organization_id, document FROM ${table} WHERE organization_id IN ($1,$2)`, [org, other]);
+    const survivors: pg.QueryResult<{ organization_id: string; document: { person: string } }> = await source.query(`SELECT organization_id, document FROM ${table} WHERE organization_id IN ($1,$2)`, [org, other]);
     assert.deepEqual(survivors.rows, [{ organization_id: other, document: { person: otherMember } }]);
   }
   assert.equal((await source.query("SELECT count(*)::int n FROM administration_map_style_personal WHERE organization_id=$1",[org])).rows[0].n,0);
