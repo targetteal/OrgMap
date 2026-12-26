@@ -1,3 +1,4 @@
+import { rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { OrganizationLedger } from '../../server/ops/organization-ledger.js';
@@ -9,6 +10,8 @@ if (!process.env.DATABASE_URL || !process.env.ORGMAP_LIFECYCLE_LEDGER_DIRECTORY 
   throw Error('ORGMAP_RUNTIME_CONFIGURATION_REQUIRED');
 }
 
+const marker = '/tmp/orgmap-supervisor.ready';
+rmSync(marker, { force: true });
 const ledger = await OrganizationLedger.open(process.env.ORGMAP_LIFECYCLE_LEDGER_DIRECTORY);
 const lease = await acquireOrganizationHostLease(ledger);
 const children = [];
@@ -38,6 +41,7 @@ function start(name, args) {
 async function stop(exitCode = 0) {
   if (stopPromise) return stopPromise;
   stopping = true;
+  try { rmSync(marker, { force: true }); } catch (error) { console.error(error.message); }
   stopPromise = (async () => {
     for (const child of [...children].reverse()) {
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
@@ -62,18 +66,23 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { void stop
 try {
   const api = start('api', ['server/src/main.ts']);
   let ready = false;
-  for (let attempt = 0; attempt < 100 && !stopping; attempt++) {
+  const deadline = performance.now() + 120_000;
+  while (!stopping && performance.now() < deadline) {
     if (api.exitCode !== null || api.signalCode !== null) break;
     try {
-      const response = await fetch(`http://127.0.0.1:${apiPort}/api/ready`, { signal: AbortSignal.timeout(1000) });
+      const response = await fetch(`http://127.0.0.1:${apiPort}/api/ready`, { signal: AbortSignal.timeout(2000) });
+      await response.body?.cancel();
       if (response.ok) { ready = true; break; }
     } catch { /* startup in progress */ }
-    await delay(200);
+    await delay(500);
   }
   if (!ready) throw Error('ORGMAP_API_NOT_READY');
   if (!stopping) start('platform-worker', ['server/modules/platform/worker-cli.ts', 'server/modules/platform/composition.ts']);
   if (!stopping && process.env.ORGMAP_ENABLE_IAM_MAIL === 'true') start('iam-mail', ['scripts/iam-mail.ts']);
-  console.log('OrgMap runtime ready on loopback');
+  if (!stopping) {
+    writeFileSync(marker, JSON.stringify(children.map(child => child.pid)), { flag: 'wx', mode: 0o600 });
+    console.log('OrgMap runtime ready on loopback');
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   await stop(1);
