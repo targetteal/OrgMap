@@ -562,12 +562,24 @@ export async function recordFluxerMemberRemoval(
   organizationId: string,
   memberId: string,
 ): Promise<{ guildId: string; fluxerUserId: string; jobId: string } | null> {
+  // Foundation-only hosts do not install migration 951. A partial install
+  // must fail closed so suspension cannot silently leave channel access.
+  const { rows: [schema] } = await c.query<{ installed: number }>(
+    `SELECT count(to_regclass(name))::int AS installed
+       FROM unnest(ARRAY['public.collaboration_fluxer_channels',
+                         'public.collaboration_fluxer_identities',
+                         'public.collaboration_fluxer_guilds',
+                         'public.collaboration_fluxer_sync_jobs']) AS tables(name)`,
+  );
+  if (schema.installed === 0) return null;
+  if (schema.installed !== 4) throw Error("FLUXER_PROVISIONING_SCHEMA_INCOMPLETE");
+
   await c.query(
     `UPDATE collaboration_fluxer_channels
         SET reader_member_ids = array_remove(reader_member_ids, $2)
       WHERE organization_id = $1 AND $2 = ANY(reader_member_ids)`,
     [organizationId, memberId],
-  ).catch(() => {});
+  );
 
   const identity = (
     await c.query<{ fluxer_user_id: string | null }>(
