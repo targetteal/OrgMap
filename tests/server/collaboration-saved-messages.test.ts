@@ -1,23 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import pg from "pg";
 
 test("saved messages stay private, preserve timestamps, allow state-only changes and cascade source deletion", async (t) => {
-  const raw = await readFile(
-    new URL("./collaboration.test.ts", import.meta.url),
-    "utf8",
-  );
   const adminUrl = new URL(
-    raw.match(/"(postgres:\/\/orgmap_migrator:[^"]+)"/)![1],
+    process.env.MIGRATION_DATABASE_URL ??
+      "postgres://orgmap_migrator:orgmap_local_only@127.0.0.1:55432/orgmap",
   );
-  adminUrl.port = "55433";
   const runtimeUrl = new URL(
-    raw.match(/"(postgres:\/\/orgmap_app:[^"]+)"/)![1],
+    process.env.DATABASE_URL ??
+      "postgres://orgmap_app:orgmap_app_local_only@127.0.0.1:55432/orgmap",
   );
-  runtimeUrl.port = "55433";
+  assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(adminUrl.hostname));
+  assert.equal(adminUrl.host, runtimeUrl.host);
   const admin = new pg.Pool({ connectionString: adminUrl.href });
   const database = "orgmap_saved_messages_" + randomUUID().replaceAll("-", "");
   let created = false;
