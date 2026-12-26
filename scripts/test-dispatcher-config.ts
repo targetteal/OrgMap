@@ -46,6 +46,10 @@ try {
     DISPATCH_PHASE: 'pre432', DISPATCH_ADMIN_URL: databaseUrl.href,
     DISPATCH_APP_URL: appUrl.href, DISPATCH_TEST_ROLE: role, DISPATCH_TEST_FILE: credentialFile,
   });
+  // The partial 429 fixture is intentionally not an upgrade source. The
+  // dispatcher checks readiness against the complete current migration plan.
+  await admin.query('DROP DATABASE "' + database + '"');
+  await admin.query('CREATE DATABASE "' + database + '"');
   await run(['server/src/migrate.ts']);
   await run(['--test', 'tests/server/dispatcher-config.test.ts'], {
     DISPATCH_PHASE: 'post432', DISPATCH_ADMIN_URL: databaseUrl.href,
