@@ -13,7 +13,17 @@ RUN npm ci --no-audit --no-fund
 FROM dependencies AS runtime-dependencies
 RUN npm prune --omit=dev --no-audit --no-fund
 
-FROM dependencies AS frontend-source
+# The web bundle is the same on every platform, so build it natively instead of
+# under emulation. Runtime modules still come from the target-platform stage.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build-dependencies
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY web/package.json web/
+COPY packages/content/package.json packages/content/
+COPY packages/contracts/package.json packages/contracts/
+RUN npm ci --no-audit --no-fund
+
+FROM build-dependencies AS frontend-source
 COPY server server/
 COPY packages packages/
 COPY web web/
