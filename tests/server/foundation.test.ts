@@ -156,6 +156,7 @@ test("real PostgreSQL foundation: isolation, lifecycle, concurrency and rollback
     b = await user();
   const A = await org(a, "Alpha"),
     B = await org(b, "Beta");
+  await checkSharedDirectoryReads(a, A);
   const p = "/organizations/" + A.organization.id,
     q = "/organizations/" + B.organization.id;
   let graph = data(await call("GET", p + "/structure", undefined, a));
@@ -1073,13 +1074,12 @@ test("readiness rejects missing/checksum-mismatched migrations and liveness stay
   }
 });
 
-test("directory reads share both guards and respect the batch limit", async () => {
+async function checkSharedDirectoryReads(owner: User, workspace: Awaited<ReturnType<typeof org>>) {
   const { default: pg } = await import("pg");
   const admin = new pg.Pool({ connectionString: process.env.MIGRATION_DATABASE_URL });
   const c = await admin.connect();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const owner = await user(), workspace = await org(owner, "Shared reads");
     const base = "/organizations/" + workspace.organization.id;
     await c.query("BEGIN");
     await c.query("SELECT id FROM organizations WHERE id=$1 FOR SHARE", [workspace.organization.id]);
@@ -1100,7 +1100,7 @@ test("directory reads share both guards and respect the batch limit", async () =
     c.release();
     await admin.end();
   }
-});
+}
 
 test("logout wins while create-organization waits on account guard; expiration is checked after org guard", async () => {
   const { default: pg } = await import("pg");
