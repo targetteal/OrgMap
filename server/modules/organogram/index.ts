@@ -1160,7 +1160,7 @@ export function createOrganogram(options: Options & { scenarios: ReturnType<type
       }),
     );
     app.get(root, (r) =>
-      core.tenant(r, false, async (ctx) => {
+      core.tenant(r, { mode: "read", sharedRead: true }, async (ctx) => {
         regular(ctx);
         return {
           ...(await organization(ctx)),

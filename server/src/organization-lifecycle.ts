@@ -12,12 +12,15 @@ export async function requireLifecycleReadCommitted(c: PoolClient): Promise<void
  * The org lock serializes against a future cutover; absent metadata fails closed.
  * Special-purpose callers must set their own RLS context before calling.
  */
-export async function lockOrganizationIfActive(c: PoolClient, organizationId: string) {
+export async function lockOrganizationIfActive(c: PoolClient, organizationId: string, sharedRead = false) {
   await requireLifecycleReadCommitted(c);
   // Separate statements are essential at READ COMMITTED: a joined statement can
   // take its snapshot before waiting for the organization lock and see stale state.
   const org = (await c.query(
-    "SELECT * FROM organizations WHERE id=$1 FOR UPDATE", [organizationId],
+    sharedRead
+      ? "SELECT * FROM organizations WHERE id=$1 FOR SHARE"
+      : "SELECT * FROM organizations WHERE id=$1 FOR UPDATE",
+    [organizationId],
   )).rows[0];
   if (!org) return null;
   const lifecycle: OrganizationLifecycle | undefined = (await c.query(
@@ -28,8 +31,8 @@ export async function lockOrganizationIfActive(c: PoolClient, organizationId: st
   return org;
 }
 
-export async function lockActiveOrganization(c: PoolClient, organizationId: string) {
-  const org = await lockOrganizationIfActive(c, organizationId);
+export async function lockActiveOrganization(c: PoolClient, organizationId: string, sharedRead = false) {
+  const org = await lockOrganizationIfActive(c, organizationId, sharedRead);
   if (!org) fail(404, "RESOURCE_NOT_FOUND");
   return org;
 }

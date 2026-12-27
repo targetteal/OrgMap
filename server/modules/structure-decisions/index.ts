@@ -459,7 +459,7 @@ export function createStructureDecisions(options: Options): OrgMapModule {
       }),
     );
     app.get(base, (r) =>
-      core.tenant(r, false, async (ctx) => {
+      core.tenant(r, { mode: "read", sharedRead: true }, async (ctx) => {
         const refs = await directory(ctx, core);
         const { rows } = await ctx.c.query<{ document: Entry }>(
           `SELECT document FROM structure_decisions WHERE organization_id=$1

@@ -494,7 +494,7 @@ export async function buildApp(
   }
   const base = "/api/v1/organizations/:organizationId";
   app.get(base + "/bootstrap", (r) =>
-    tenant(r, { mode: "read", capabilities: core.invitationCapabilities }, async (ctx) => {
+    tenant(r, { mode: "read", sharedRead: true, capabilities: core.invitationCapabilities }, async (ctx) => {
       const view = await core.organizationSettings(ctx),
         settings = view.settings;
       if (core.isGuest(ctx)) {
@@ -927,13 +927,13 @@ export async function buildApp(
     return res;
   });
   app.get(base + "/members", (r) =>
-    tenant(r, false, async (ctx) => {
+    tenant(r, { mode: "read", sharedRead: true }, async (ctx) => {
       const { c, org } = ctx;
       const q = r.query as any;
       if (Object.keys(q).some((k) => !["cursor", "limit", "query"].includes(k)))
         fail(400, "INVALID_REQUEST");
       const limit = q.limit === undefined ? 50 : Number(q.limit);
-      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000)
         fail(400, "INVALID_REQUEST");
       const filter = q.query ?? "";
       if (typeof filter !== "string" || filter.length > 200)

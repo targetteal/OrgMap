@@ -62,6 +62,8 @@ export type Ctx = {
 export type NotificationPublisher = (ctx: Ctx, input: import("../../packages/contracts/notifications.js").NotificationIntent) => Promise<void>;
 /** All tenant commands share the organization lock with revocation and structure edits. */
 export type TenantOptions = {
+  /** Opt in only for GET handlers that never upgrade organization or account locks. */
+  sharedRead?: true;
   /** Trusted module owns durable multi-transaction create replay (never an HTTP option). */
   moduleManagedCreateIdempotency?: true;
   afterWrite?: (ctx: Ctx) => Promise<void>;
@@ -497,7 +499,11 @@ export function createRuntime() {
       await c.query("SELECT set_config('orgmap.organization_id',$1,true)", [
         orgId,
       ]);
-      const org = await lockActiveOrganization(c, orgId);
+      // Keep the Org → Accounts → Session order and hold all locks until commit.
+      // Writes, token resolvers and custom account lookups retain exclusive locks.
+      const shared = options.sharedRead === true && !write && r.method === "GET" &&
+        !bearer && !options.accountLocks;
+      const org = await lockActiveOrganization(c, orgId, shared);
       let principal: TrustedPrincipal | undefined;
       let a = cookieAccount;
       if (bearer) {
@@ -512,7 +518,12 @@ export function createRuntime() {
       const extras = options.accountLocks ? await options.accountLocks(c, orgId, r) : [];
       if (!Array.isArray(extras) || extras.length > 100) fail(503, "AUTH_CONTINUITY_UNAVAILABLE");
       const accountIds = [...new Set([id(principal?.accountId ?? a.id).toLowerCase(), ...extras.map(value => id(value).toLowerCase())])].sort();
-      const locked = await c.query("SELECT id FROM accounts WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE", [accountIds]);
+      const locked = await c.query(
+        shared
+          ? "SELECT id FROM accounts WHERE id=ANY($1::uuid[]) ORDER BY id FOR SHARE"
+          : "SELECT id FROM accounts WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE",
+        [accountIds],
+      );
       if (locked.rowCount !== accountIds.length) fail(404, "RESOURCE_NOT_FOUND");
       if (!bearer) a = await auth(r, c);
       else {
@@ -604,7 +615,7 @@ export function createRuntime() {
           hash,
           result,
         ]);
-      const current = (
+      const current = shared ? org : (
         await c.query("SELECT * FROM organizations WHERE id=$1", [orgId])
       ).rows[0];
       return envelope(

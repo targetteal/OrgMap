@@ -1073,6 +1073,35 @@ test("readiness rejects missing/checksum-mismatched migrations and liveness stay
   }
 });
 
+test("directory reads share both guards and respect the batch limit", async () => {
+  const { default: pg } = await import("pg");
+  const admin = new pg.Pool({ connectionString: process.env.MIGRATION_DATABASE_URL });
+  const c = await admin.connect();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const owner = await user(), workspace = await org(owner, "Shared reads");
+    const base = "/organizations/" + workspace.organization.id;
+    await c.query("BEGIN");
+    await c.query("SELECT id FROM organizations WHERE id=$1 FOR SHARE", [workspace.organization.id]);
+    await c.query("SELECT id FROM accounts WHERE id=$1 FOR SHARE", [owner.id]);
+    const reads = await Promise.race([
+      Promise.all(["/bootstrap", "/members?limit=1000", "/members?limit=1001"].map(
+        suffix => call("GET", base + suffix, undefined, owner),
+      )),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(Error("Concurrent reads waited on a shared guard")), 5000);
+      }),
+    ]);
+    assert.deepEqual(reads.map(r => r.statusCode), [200, 200, 400]);
+    assert.equal(data(reads[1]).items[0].id, workspace.membership.id);
+  } finally {
+    clearTimeout(timer);
+    await c.query("ROLLBACK");
+    c.release();
+    await admin.end();
+  }
+});
+
 test("logout wins while create-organization waits on account guard; expiration is checked after org guard", async () => {
   const { default: pg } = await import("pg");
   const admin = new pg.Pool({

@@ -356,7 +356,7 @@ export function createPlatform(options: {
       },
     );
     route("GET", "/search", [], (r: FastifyRequest) =>
-      core.tenant(r, false, async (ctx) => {
+      core.tenant(r, { mode: "read", sharedRead: true }, async (ctx) => {
         const q = r.query as any,
           query = typeof q.q === "string" ? q.q.slice(0, 200) : "",
           types = q.type ? [text(q.type, 50)] : registry.types(),

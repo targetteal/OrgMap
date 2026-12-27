@@ -1427,8 +1427,8 @@ function Organogram({ context: c }: { context: FeatureContext }) {
   const unit = units.find((u) => u.id === selected),
     seat = positions.find((p) => p.id === selected);
   const manager = seat && positions.find((p) => p.id === seat.reportsTo);
-  const name = (id: string | null) =>
-    units.find((u) => u.id === id)?.name ?? "";
+  const byUnit = new Map(units.map((u) => [u.id, u]));
+  const name = (id: string | null) => (id && byUnit.get(id)?.name) || "";
   const levelsOptions: [string, string][] = levels.map((l) => [l.id, l.name]);
   const unitOptions: [string, string][] = [
     ["", "Sem unidade superior"],
@@ -1492,14 +1492,25 @@ function Organogram({ context: c }: { context: FeatureContext }) {
   const maxDepth = levels.find((l) => l.id === level)?.depth ?? 16;
   const depth = new Map(levels.map((l) => [l.id, l.depth]));
   const shown = units.filter((u) => (depth.get(u.levelId) ?? 0) <= maxDepth);
-  const unitSeats = (id: string) => positions.filter((p) => p.unitId === id);
-  const rollup = (id: string) => {
-    const sub = new Set<string>([id]);
-    for (let i = 0; i < levels.length; i++)
-      for (const u of units)
-        if (u.parentId && sub.has(u.parentId)) sub.add(u.id);
-    return positions.filter((p) => sub.has(p.unitId));
-  };
+  // Index each seat once per ancestor, keeping the server's ordering for lists.
+  const direct = new Map<string, typeof positions>();
+  const totals = new Map<string, typeof positions>();
+  const reports = new Map<string, number>();
+  for (const seat of positions) {
+    if (seat.reportsTo) reports.set(seat.reportsTo, (reports.get(seat.reportsTo) ?? 0) + 1);
+    if (!direct.has(seat.unitId)) direct.set(seat.unitId, []);
+    direct.get(seat.unitId)!.push(seat);
+    let current = byUnit.get(seat.unitId);
+    const visited = new Set<string>();
+    while (current && !visited.has(current.id)) {
+      visited.add(current.id);
+      if (!totals.has(current.id)) totals.set(current.id, []);
+      totals.get(current.id)!.push(seat);
+      current = current.parentId ? byUnit.get(current.parentId) : undefined;
+    }
+  }
+  const unitSeats = (id: string) => direct.get(id) ?? [];
+  const rollup = (id: string) => totals.get(id) ?? [];
   function unitButton(u: Unit) {
     const all = rollup(u.id),
       occ = all.filter((p) => p.memberId).length;
@@ -1561,9 +1572,10 @@ function Organogram({ context: c }: { context: FeatureContext }) {
         )) &&
       (filter !== "vacant" || rollup(item.id).some((p) => !p.memberId)),
   );
-  const mapSeats = positions.filter(
+  const shownIds = new Set(shown.map((u) => u.id));
+  const mapSeats = mode !== "people" ? [] : positions.filter(
     (p) =>
-      shown.some((item) => item.id === p.unitId) &&
+      shownIds.has(p.unitId) &&
       (!search ||
         match(p.label + " " + (p.memberName ?? "") + " " + name(p.unitId))) &&
       (filter !== "vacant" || !p.memberId),
@@ -1724,7 +1736,7 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       </FieldHelp>
     </GuidedForm>
   );
-  const compare = shown
+  const compare = mode !== "peers" ? [] : shown
     .filter((u) => !level || u.levelId === level)
     .map((u) => {
       const all = rollup(u.id),
@@ -1733,7 +1745,7 @@ function Organogram({ context: c }: { context: FeatureContext }) {
       const vacant = all.length - occupied,
         head = own.find((p) => p.head);
       const span = head
-        ? positions.filter((p) => p.reportsTo === head.id).length
+        ? (reports.get(head.id) ?? 0)
         : 0;
       const linked = all.filter((p) => p.profileId).length;
       const objectives = (goals.data?.items ?? []).filter(

@@ -754,13 +754,13 @@ export function App() {
       const m = await request<{
         items: Member[];
         page: { hasMore: boolean; nextCursor: string | null };
-      }>(base + "/members?limit=100", { signal: controller.signal });
+      }>(base + "/members?limit=1000", { signal: controller.signal });
       let all = m.data.items;
       let page = m.data.page;
       while (page?.hasMore && page.nextCursor) {
         const more = await request<{ items: Member[]; page: typeof page }>(
           base +
-            "/members?limit=100&cursor=" +
+            "/members?limit=1000&cursor=" +
             encodeURIComponent(page.nextCursor),
           { signal: controller.signal },
         );
