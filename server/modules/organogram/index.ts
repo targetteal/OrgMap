@@ -1287,9 +1287,23 @@ export function createOrganogram(options: Options & { scenarios: ReturnType<type
             if (!isCreate) await assertRevision(ctx, r);
             const rid = isCreate ? uuid() : entityId(r),
               patch = input(positionInput, r.body);
-            const seats = (await values(
+            // Only the edited seat and its proposed reporting chain are
+            // relevant. UNION also terminates if stored data contains a cycle.
+            const seats = isCreate && !patch.reportsTo ? [] : (await values(
               ctx,
-              "SELECT id,label,unit_id,profile_id,reports_to,head FROM organogram_positions WHERE organization_id=$1",
+              `WITH RECURSIVE path AS (
+                 SELECT id,label,unit_id,profile_id,reports_to,head
+                 FROM organogram_positions WHERE organization_id=$1 AND id=$2
+                 UNION
+                 SELECT p.id,p.label,p.unit_id,p.profile_id,p.reports_to,p.head
+                 FROM organogram_positions p JOIN path ON path.reports_to=p.id
+                 WHERE p.organization_id=$1
+               )
+               SELECT * FROM path
+               UNION ALL
+               SELECT id,label,unit_id,profile_id,reports_to,head
+               FROM organogram_positions WHERE organization_id=$1 AND id=$3`,
+              [patch.reportsTo ?? null, isCreate ? null : rid],
             )) as Seat[];
             const before = seats.find((seat) => seat.id === rid);
             const data = {

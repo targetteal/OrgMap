@@ -496,13 +496,20 @@ export function createRuntime() {
     const cookieAccount = bearer ? undefined : await auth(r);
     const orgId = id((r.params as any).organizationId);
     return transaction(async (c) => {
-      await c.query("SELECT set_config('orgmap.organization_id',$1,true)", [
-        orgId,
-      ]);
       // Keep the Org → Accounts → Session order and hold all locks until commit.
       // Writes, token resolvers and custom account lookups retain exclusive locks.
       const shared = options.sharedRead === true && !write && r.method === "GET" &&
         !bearer && !options.accountLocks;
+      // PostgreSQL row SHARE locks can admit more readers while an UPDATE
+      // waits on the current holders. Queue tenant requests before taking row
+      // locks, so a waiting writer can proceed after the active readers finish.
+      // This is scheduling only. The lifecycle and identity guards still apply.
+      await c.query(
+        shared
+          ? "SELECT set_config('orgmap.organization_id',$1,true), pg_advisory_xact_lock_shared(hashtextextended('tenant-admission:' || lower($1),0))"
+          : "SELECT set_config('orgmap.organization_id',$1,true), pg_advisory_xact_lock(hashtextextended('tenant-admission:' || lower($1),0))",
+        [orgId],
+      );
       const org = await lockActiveOrganization(c, orgId, shared);
       let principal: TrustedPrincipal | undefined;
       let a = cookieAccount;
