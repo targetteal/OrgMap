@@ -83,12 +83,16 @@ async function run(args: string[]) {
     });
   });
 }
+// scripts/test-server.ts may offer an already migrated database to clone.
+const template = process.env.ORGMAP_TEST_TEMPLATE_DATABASE;
+if (template && !/^orgmap_template_[a-f0-9]{16}$/.test(template)) throw Error('INVALID_TEMPLATE_DATABASE');
 let created = false;
 try {
-  await admin.query(`CREATE DATABASE "${database}"`);
+  await admin.query(`CREATE DATABASE "${database}"${template ? ` TEMPLATE "${template}"` : ''}`);
   created = true;
   console.log(`Integration fixture database: ${database}`);
   checkInterrupted();
+  // On a clone this only revalidates the recorded checksums.
   await run(['server/src/migrate.ts']);
   const arguments_ = process.argv.slice(2);
   const namePattern = arguments_.filter(value => value.startsWith('--test-name-pattern='));
